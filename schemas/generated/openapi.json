@@ -7348,7 +7348,7 @@
                     },
                     "next": {
                       "title": "Next steps",
-                      "description": "Show neighbourhood with `direction: down`: the elements whose relations and references point at this one, which `element` does not list. It names the repository of the element only when the input picks one with `repository` or `file`.",
+                      "description": "Show neighbourhood with `direction: down`: the elements whose relations and references point at this one, which `element` does not list. It names the repository of the element only when the input picks one with `repository` or `file`, and is empty while another file of that repository shares the UUID of the element, because `trace.neighbourhood` cannot pick that copy.",
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/common/$defs/nextStep"

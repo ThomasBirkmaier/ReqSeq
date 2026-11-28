@@ -15,13 +15,29 @@
 // `next` names the neighbourhood downwards, the incoming relations (SR-226, #2547).
 import type { CommandOutput } from "../../catalog.js";
 import { CommandError, defineCommand } from "../../catalog.js";
+import type { NextStep } from "../../generated/types.js";
 import type { ElementHints } from "../../model/index.js";
-import { getElement } from "../../model/index.js";
+import type { Workspace } from "../../runtime/workspace.js";
+import { elementStoreState, getElement, resolveRef, shortIdState } from "../../model/index.js";
 import { shownWithNames } from "../../data/index.js";
 import { elementHints } from "../../hints/index.js";
 import { incompleteNote, named, problemsNote, sentence } from "../answer.js";
 import { commandTitle } from "../../runtime/command-titles.js";
 import { incomingStep } from "../../next-steps.js";
+
+/** Whether the ref and repository of `step` name one element, as trace.neighbourhood resolves them. */
+const resolvesAlone = async (workspace: Workspace, step: NextStep): Promise<boolean> => {
+  const { ref, repository } = step.input as { readonly ref: string; readonly repository?: string };
+  const store = await workspace.get(elementStoreState);
+  const shortIds = await workspace.get(shortIdState);
+  try {
+    resolveRef(store, shortIds, ref, repository === undefined ? {} : { repository });
+    return true;
+  } catch {
+    // ref.ambiguous: the only error left for a ref element.get has just resolved.
+    return false;
+  }
+};
 
 export default defineCommand({
   name: "element.get",
@@ -49,8 +65,13 @@ export default defineCommand({
     // Status, replacements, exclusions, names and incomplete as element.resolve gives them (#456).
     const { element, ...rest } = await shownWithNames(ctx.workspace, shown);
     // The incoming relations as the next step (SR-226, #2547); the repository only where the call picked a copy.
-    const picked = input.repository !== undefined || input.file !== undefined;
-    const next = [incomingStep(input.ref, picked ? element.repository : undefined)];
+    // None when trace.neighbourhood cannot resolve the step's ref to this element: another file of its
+    // repository shares its UUID (SR-088), and that command takes no file.
+    const step = incomingStep(
+      input.ref,
+      input.repository === undefined && input.file === undefined ? undefined : element.repository,
+    );
+    const next = (await resolvesAlone(ctx.workspace, step)) ? [step] : [];
     return { element, fileSha256: shown.fileSha256, ...rest, next };
   },
 });

@@ -254,6 +254,13 @@ describe("element.get", () => {
       const copy = await get(opened, { ref: "N-cf2661", file: COPY });
       expect([original.id, original.file, original.repository]).toEqual([COPIED, ORIGINAL, "system"]);
       expect([copy.id, copy.file, copy.repository]).toEqual([COPIED, COPY, "system"]);
+      // No next step: trace.neighbourhood cannot pick one of two copies in one repository (#2547).
+      const shown = (await invoke(
+        "element.get",
+        { ref: COPIED, file: COPY },
+        { workspace: opened.workspace },
+      )) as CommandOutput<"element.get">;
+      expect(shown.next).toEqual([]);
       // Opening a copy changes neither file (SR-088): a person gives one of them a new UUID.
       expect(await get(opened, { ref: COPIED, repository: "system", file: COPY })).toEqual(copy);
       expect(await snapshot(opened.fixture.root)).toEqual(before);
