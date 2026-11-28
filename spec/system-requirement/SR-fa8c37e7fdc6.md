@@ -1,7 +1,7 @@
 ---
 id: 2a5189ca-9ba4-4099-8f65-fa8c37e7fdc6
 type: system-requirement
-status: draft
+status: approved
 title: Vor einer Baseline Befunde, Nachweisgrad und Änderungen zeigen
 spec-id: SR-242
 requirement-type: functional

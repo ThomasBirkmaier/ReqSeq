@@ -1,7 +1,7 @@
 ---
 id: 87a074c7-fd20-4eac-a3f2-9c97ba464fcf
 type: system-requirement
-status: draft
+status: approved
 title: Folgende Kennung beim Anlegen vergeben
 spec-id: SR-245
 rationale: "Wer ein Element anlegt, soll die nächste Nummer im Schema des Projekts nicht nachschlagen müssen. Die ID bleibt die UUID (D-017). Das Tool sieht dabei nur die Elemente der lokalen Kopie: Kennungen in anderen Kopien, in Branches oder aus einem gleichzeitigen Aufruf in einem anderen Prozess sieht es nicht; im selben Prozess gilt SR-166 AK1. Eine so entstandene Doppelung meldet die Prüfung des Bestands als Warnung (SR-088 AK4). Lücken füllt das Tool nicht, und es rät keine Schreibweise: Die erste Kennung eines Kennungspräfixes mit einer gewünschten Stellenzahl, etwa SR-001, setzt man von Hand; mit einem angegebenen Kennungspräfix beginnt das Tool bei 1. Eine Kennung, die nicht auf eine Ziffer endet, etwa wegen Leerraum am Ende, zählt nicht. Ein Kennungspräfix mit `/`, `[` oder `]` ergibt eine Kennung, die sich aus einem Testnamen nicht zurücklesen lässt (SR-205 AK1)."
