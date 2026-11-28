@@ -46,12 +46,38 @@ const insideReal = (realRoot: string, realFolder: string): boolean => {
 };
 
 /**
+ * The real paths of the folders resolved in the current turn (`realFolderSync`), cleared by a
+ * microtask when the turn ends. A blocking read of many files (a page of search hits, a chunk of a
+ * cold load) resolves the same root and the same few folders for every file, and on Windows each
+ * resolution opens and closes a handle (#2516). Kept no longer than the turn, so a folder replaced
+ * by a link afterwards is resolved again; within the turn the answer is as current as the read
+ * that follows it.
+ */
+let realFolders: Map<string, string> | undefined;
+
+/** `realpathSync.native(folder)`, resolved once per turn (`realFolders`); throws as it does. */
+const realFolderSync = (folder: string): string => {
+  if (realFolders === undefined) {
+    realFolders = new Map<string, string>();
+    queueMicrotask(() => {
+      realFolders = undefined;
+    });
+  }
+  let real = realFolders.get(folder);
+  if (real === undefined) {
+    real = realpathSync.native(folder);
+    realFolders.set(folder, real);
+  }
+  return real;
+};
+
+/**
  * True when the real folder of `absolute` (after following links) is inside the real `root`; only
  * for files the folder walk listed (no link on their path), as other paths need `linksStayInside`
- * first (#294).
+ * first (#294). Each folder is resolved once per turn (`realFolders`).
  */
 export const folderInsideRootSync = (root: string, absolute: string): boolean =>
-  insideReal(realpathSync.native(root), realpathSync.native(path.dirname(absolute)));
+  insideReal(realFolderSync(root), realFolderSync(path.dirname(absolute)));
 
 /** The `code` of a Node file system error (they always carry one), else undefined. */
 export const errorCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code;
