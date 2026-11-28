@@ -254,6 +254,13 @@ describe("element.get", () => {
       const copy = await get(opened, { ref: "N-cf2661", file: COPY });
       expect([original.id, original.file, original.repository]).toEqual([COPIED, ORIGINAL, "system"]);
       expect([copy.id, copy.file, copy.repository]).toEqual([COPIED, COPY, "system"]);
+      // No next step: trace.neighbourhood cannot pick one of two copies in one repository (#2547).
+      const shown = (await invoke(
+        "element.get",
+        { ref: COPIED, file: COPY },
+        { workspace: opened.workspace },
+      )) as CommandOutput<"element.get">;
+      expect(shown.next).toEqual([]);
       // Opening a copy changes neither file (SR-088): a person gives one of them a new UUID.
       expect(await get(opened, { ref: COPIED, repository: "system", file: COPY })).toEqual(copy);
       expect(await snapshot(opened.fixture.root)).toEqual(before);
@@ -872,5 +879,46 @@ describe("element.get names the variants that replace or exclude a core requirem
     expect(a1.element).not.toHaveProperty("replacedBy");
     const missing = await open({ fixture: "SR-089/missing-targets" }, "system");
     expect(await output(missing, "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")).toHaveProperty("incomplete", true);
+  });
+});
+
+describe("element.get, the incoming relations as the next step (SR-226, #2547)", () => {
+  const DECISION = "5e107a7d-2b4f-4c61-9d08-0d0000000001";
+  const REQUIREMENT = "5e107a7d-2b4f-4c61-9d08-0b0000000001";
+
+  it("names the neighbourhood downwards, which reaches the requirement that rests on a decision without relations", async () => {
+    const opened = await open({ fixture: "SR-107/neighbourhood" });
+    const shown = (await invoke(
+      "element.get",
+      { ref: DECISION },
+      { workspace: opened.workspace },
+    )) as CommandOutput<"element.get">;
+    expect(shown.element.relations).toEqual([]);
+    expect(shown.next).toEqual([
+      { command: "trace.neighbourhood", input: { ref: DECISION, direction: "down" }, open: [] },
+    ]);
+    // The step as it is named, run as it is.
+    const reached = (await invoke(
+      "trace.neighbourhood",
+      { ref: DECISION, direction: "down" },
+      { workspace: opened.workspace },
+    )) as CommandOutput<"trace.neighbourhood">;
+    expect(reached.nodes.map((node) => node.id)).toContain(REQUIREMENT);
+  });
+
+  it("names the repository of the element when the call picked one copy", async () => {
+    const opened = await open({ fixture: "SR-107/neighbourhood" });
+    const shown = (await invoke(
+      "element.get",
+      { ref: DECISION, repository: "system" },
+      { workspace: opened.workspace },
+    )) as CommandOutput<"element.get">;
+    expect(shown.next).toEqual([
+      {
+        command: "trace.neighbourhood",
+        input: { ref: DECISION, repository: "system", direction: "down" },
+        open: [],
+      },
+    ]);
   });
 });

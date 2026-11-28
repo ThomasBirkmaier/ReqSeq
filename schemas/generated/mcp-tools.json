@@ -8341,6 +8341,14 @@
             },
             "description": "The elements the element names by UUID only, each once in the order first named: the variants of `validity`, `replacedBy` and `excludedBy`, the replacements and the views of `verification`. Left out when it names none."
           },
+          "next": {
+            "title": "Next steps",
+            "description": "Show neighbourhood with `direction: down`: the elements whose relations and references point at this one, which `element` does not list. It names the repository of the element only when the input picks one with `repository` or `file`, and is empty while another file of that repository shares the UUID of the element, because `trace.neighbourhood` cannot pick that copy.",
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/common/$defs/nextStep"
+            }
+          },
           "incomplete": {
             "$ref": "#/$defs/common/$defs/incomplete",
             "description": "A repository of the workspace is not here: replacements, exclusions and records stored there are missing."
@@ -8350,7 +8358,8 @@
         "required": [
           "answer",
           "element",
-          "fileSha256"
+          "fileSha256",
+          "next"
         ]
       }
     },

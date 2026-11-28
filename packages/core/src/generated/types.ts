@@ -3391,6 +3391,8 @@ export interface ElementGetOutput {
   readonly criterionReferences?: DataExportCriterionReferences;
   /** The elements the element names by UUID only, each once in the order first named: the variants of `validity`, `replacedBy` and `excludedBy`, the replacements and the views of `verification` (SR-046, SR-047 AK3, ThomasBirkmaier/ReqSeq-archive#588). Left out when it names none. */
   readonly names?: readonly ElementName[];
+  /** Show neighbourhood with `direction: down`: the elements whose relations and references point at this one, which `element` does not list (SR-226). It names the repository of the element only when the input picks one with `repository` or `file`, and is empty while another file of that repository shares the UUID of the element (SR-088), because `trace.neighbourhood` cannot pick that copy. */
+  readonly next: readonly NextStep[];
   /** A repository of the workspace is not here (SR-006 AK2): replacements, exclusions and records stored there are missing. */
   readonly incomplete?: Incomplete;
 }
