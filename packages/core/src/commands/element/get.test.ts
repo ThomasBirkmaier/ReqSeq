@@ -874,3 +874,44 @@ describe("element.get names the variants that replace or exclude a core requirem
     expect(await output(missing, "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")).toHaveProperty("incomplete", true);
   });
 });
+
+describe("element.get, the incoming relations as the next step (SR-226, #2547)", () => {
+  const DECISION = "5e107a7d-2b4f-4c61-9d08-0d0000000001";
+  const REQUIREMENT = "5e107a7d-2b4f-4c61-9d08-0b0000000001";
+
+  it("names the neighbourhood downwards, which reaches the requirement that rests on a decision without relations", async () => {
+    const opened = await open({ fixture: "SR-107/neighbourhood" });
+    const shown = (await invoke(
+      "element.get",
+      { ref: DECISION },
+      { workspace: opened.workspace },
+    )) as CommandOutput<"element.get">;
+    expect(shown.element.relations).toEqual([]);
+    expect(shown.next).toEqual([
+      { command: "trace.neighbourhood", input: { ref: DECISION, direction: "down" }, open: [] },
+    ]);
+    // The step as it is named, run as it is.
+    const reached = (await invoke(
+      "trace.neighbourhood",
+      { ref: DECISION, direction: "down" },
+      { workspace: opened.workspace },
+    )) as CommandOutput<"trace.neighbourhood">;
+    expect(reached.nodes.map((node) => node.id)).toContain(REQUIREMENT);
+  });
+
+  it("names the repository of the element when the call picked one copy", async () => {
+    const opened = await open({ fixture: "SR-107/neighbourhood" });
+    const shown = (await invoke(
+      "element.get",
+      { ref: DECISION, repository: "system" },
+      { workspace: opened.workspace },
+    )) as CommandOutput<"element.get">;
+    expect(shown.next).toEqual([
+      {
+        command: "trace.neighbourhood",
+        input: { ref: DECISION, repository: "system", direction: "down" },
+        open: [],
+      },
+    ]);
+  });
+});

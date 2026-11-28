@@ -12,6 +12,7 @@
 // their targets, and nothing when the element has none. A core requirement names the variants that
 // replace it (with the replacement) and those that exclude it (`replacedBy`, `excludedBy`, SR-046
 // AK3), with `names` and `incomplete` (`shownWithNames` of `data/`, shared with element.resolve, #456).
+// `next` names the neighbourhood downwards, the incoming relations (SR-226, #2547).
 import type { CommandOutput } from "../../catalog.js";
 import { CommandError, defineCommand } from "../../catalog.js";
 import type { ElementHints } from "../../model/index.js";
@@ -20,6 +21,7 @@ import { shownWithNames } from "../../data/index.js";
 import { elementHints } from "../../hints/index.js";
 import { incompleteNote, named, problemsNote, sentence } from "../answer.js";
 import { commandTitle } from "../../runtime/command-titles.js";
+import { incomingStep } from "../../next-steps.js";
 
 export default defineCommand({
   name: "element.get",
@@ -46,6 +48,9 @@ export default defineCommand({
     });
     // Status, replacements, exclusions, names and incomplete as element.resolve gives them (#456).
     const { element, ...rest } = await shownWithNames(ctx.workspace, shown);
-    return { element, fileSha256: shown.fileSha256, ...rest };
+    // The incoming relations as the next step (SR-226, #2547); the repository only where the call picked a copy.
+    const picked = input.repository !== undefined || input.file !== undefined;
+    const next = [incomingStep(input.ref, picked ? element.repository : undefined)];
+    return { element, fileSha256: shown.fileSha256, ...rest, next };
   },
 });

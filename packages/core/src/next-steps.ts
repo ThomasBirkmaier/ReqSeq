@@ -29,3 +29,14 @@ export const GET_STARTED: readonly NextStep[] = [
   { command: "element.create", input: {}, open: ["type", "title"] },
   { command: "tool.guide", input: {}, open: [] },
 ];
+
+/**
+ * The next step after an element was shown (element.get): its neighbourhood downwards, the elements whose
+ * relations and references point at it, since the element shows only its own relations (#2547). `ref` as
+ * the call named it; `repository` only when the call picked one copy of the element.
+ */
+export const incomingStep = (ref: string, repository: string | undefined): NextStep => ({
+  command: "trace.neighbourhood",
+  input: { ref, ...(repository === undefined ? {} : { repository }), direction: "down" },
+  open: [],
+});

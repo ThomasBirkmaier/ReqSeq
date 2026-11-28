@@ -14940,7 +14940,8 @@
           "SR-091",
           "SR-152",
           "SR-171",
-          "SR-205"
+          "SR-205",
+          "SR-226"
         ],
         "arguments": [
           {
@@ -15040,6 +15041,14 @@
               },
               "description": "The elements the element names by UUID only, each once in the order first named: the variants of `validity`, `replacedBy` and `excludedBy`, the replacements and the views of `verification`. Left out when it names none."
             },
+            "next": {
+              "title": "Next steps",
+              "description": "Show neighbourhood with `direction: down`: the elements whose relations and references point at this one, which `element` does not list. It names the repository of the element only when the input picks one with `repository` or `file`.",
+              "type": "array",
+              "items": {
+                "$ref": "../common.schema.json#/$defs/nextStep"
+              }
+            },
             "incomplete": {
               "$ref": "../common.schema.json#/$defs/incomplete",
               "description": "A repository of the workspace is not here: replacements, exclusions and records stored there are missing."
@@ -15049,7 +15058,8 @@
           "required": [
             "answer",
             "element",
-            "fileSha256"
+            "fileSha256",
+            "next"
           ]
         },
         "outputFields": [
@@ -15488,6 +15498,29 @@
           {
             "path": "names[].title",
             "title": "Title"
+          },
+          {
+            "path": "next",
+            "title": "Next steps"
+          },
+          {
+            "path": "next[].command",
+            "title": "Command",
+            "technical": true
+          },
+          {
+            "path": "next[].input",
+            "title": "Known input"
+          },
+          {
+            "path": "next[].open",
+            "title": "Open fields",
+            "technical": true
+          },
+          {
+            "path": "next[].workspace",
+            "title": "Workspace",
+            "technical": true
           },
           {
             "path": "incomplete",
