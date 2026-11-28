@@ -7,7 +7,8 @@
 // supersede and is nothing to review (SR-072 AK2, #170), and
 // except a relation whose source has an invalid status itself: nobody reviews that source again
 // (SR-072 AK2, D-044). Such a source still counts as a successor. The hint names the successors:
-// the sources of `succession` relations to the same element.
+// the sources of `succession` relations to the same element; a successor with an invalid status is
+// marked as superseded (#2548).
 // Relation-valued properties (validity, packages) and inline references are not counted here; a
 // superseded variant in a validity is `variant.superseded-in-validity` (SR-040 AK3,
 // variants/superseded-validity.ts).
@@ -159,6 +160,21 @@ const successorsOf = (hits: readonly Hit[]): ReadonlyMap<string, readonly Elemen
 };
 
 /**
+ * How the hint names a successor: like any element, and marked as superseded with its status when
+ * that status is invalid itself (#2548), so the reader sees which successor no longer holds without
+ * opening it. Every successor is still named (SR-072 AK3).
+ */
+const successorLabel = (
+  context: SupersededContext,
+  invalid: ReadonlyMap<string, MetamodelStatus>,
+  successor: ElementRecord,
+): string => {
+  const status = invalid.get(String(successor.data["status"]));
+  const label = elementLabel(context, successor);
+  return status === undefined ? label : `${label} (superseded, status ${status.name})`;
+};
+
+/**
  * The hint of each hit but a successor's own relation (`isSuccession`) and a relation from a source
  * with an invalid status (SR-072 AK2, D-044); it names the target's successors other than the hit's
  * source.
@@ -176,7 +192,7 @@ const findingsOf = (
       const successorText =
         others.length === 0
           ? ""
-          : `; ${others.length === 1 ? "successor" : "successors"}: ${others.map((s) => elementLabel(context, s)).join(", ")}`;
+          : `; ${others.length === 1 ? "successor" : "successors"}: ${others.map((s) => successorLabel(context, invalid, s)).join(", ")}`;
       const problem: Problem = {
         code: "relation.target-superseded",
         severity: "warning",
