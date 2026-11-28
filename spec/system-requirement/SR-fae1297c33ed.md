@@ -1,7 +1,7 @@
 ---
 id: 83faee50-44fe-45cf-8251-fae1297c33ed
 type: system-requirement
-status: draft
+status: obsolete
 title: Varianten und die Wahl der Ansicht auffindbar machen
 spec-id: SR-178
 rationale: "In der Bereinigung der offenen Issues aus #500 als Wunsch ins Paket Später übernommen. Bei der Abnahme der Stufe 5 waren die Varianten der eigenen Spec in der App zunächst nicht auffindbar, ebenso die optionalen Argumente eines Befehls."
