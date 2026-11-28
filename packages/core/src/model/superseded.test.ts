@@ -115,16 +115,22 @@ describe("hints on relations to superseded elements (SR-072 AK2)", () => {
     ]);
   });
 
-  it("[SR-072/AK-y5gr] marks a successor that is superseded itself and still names it", async () => {
+  it("[SR-072/AK-y5gr] marks a successor that is superseded itself in a chain and still names it", async () => {
     const supersedes = `supersedes:\n  - { id: ${N_OLD}, version: n1:1111111111111111 }\n`;
     const out = await hints({
       "needs/N-a1b2c3d4e5f6.md": OLD_NEED,
       "needs/N-b2c3d4e5f6a7.md": element(N_NEW, "need", "obsolete", supersedes),
-      "needs/N-0a0a0a0a0a0a.md": element("7a1e0c2b-4d3f-4a5b-8c6d-0a0a0a0a0a0a", "need", "draft", supersedes),
+      // A chain: N-0a0a0a supersedes N-e5f6a7, which superseded N-d4e5f6.
+      "needs/N-0a0a0a0a0a0a.md": element(
+        "7a1e0c2b-4d3f-4a5b-8c6d-0a0a0a0a0a0a",
+        "need",
+        "draft",
+        `supersedes:\n  - { id: ${N_NEW}, version: n1:1111111111111111 }\n`,
+      ),
     });
     expect(out.map((p) => (p as { message: string }).message)).toEqual([
-      "Relation Derives from (derives-from) from System Requirement SR-f6a7b8 points to Need N-d4e5f6, which is superseded (status Obsolete); successors: Need N-0a0a0a, Need N-e5f6a7 (superseded, status Obsolete)",
-      "Relation Derives from (derives-from) from System Requirement SR-b8c9d0 points to Need N-d4e5f6, which is superseded (status Obsolete); successors: Need N-0a0a0a, Need N-e5f6a7 (superseded, status Obsolete)",
+      "Relation Derives from (derives-from) from System Requirement SR-f6a7b8 points to Need N-d4e5f6, which is superseded (status Obsolete); successor: Need N-e5f6a7 (superseded, status Obsolete)",
+      "Relation Derives from (derives-from) from System Requirement SR-b8c9d0 points to Need N-d4e5f6, which is superseded (status Obsolete); successor: Need N-e5f6a7 (superseded, status Obsolete)",
     ]);
   });
 

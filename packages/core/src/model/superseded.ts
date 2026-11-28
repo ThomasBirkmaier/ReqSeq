@@ -162,7 +162,7 @@ const successorsOf = (hits: readonly Hit[]): ReadonlyMap<string, readonly Elemen
 /**
  * How the hint names a successor: like any element, and marked as superseded with its status when
  * that status is invalid itself (#2548), so the reader sees which successor no longer holds without
- * opening it. Every successor is still named (SR-072 AK3).
+ * opening it. Every successor is still named (SR-072 AK2).
  */
 const successorLabel = (
   context: SupersededContext,
