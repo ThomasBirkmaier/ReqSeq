@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -600,6 +601,32 @@ describe("readElementFileSync (worker threads of a cold load, ADR-0008)", () => 
 
   it("refuses paths outside the root like readElementFile", () => {
     expect(() => readElementFileSync(root, "../x.md")).toThrow(/not inside the workspace/);
+  });
+
+  it("resolves the root and each folder once per turn, and again in the next turn (#2516)", async () => {
+    await put("req/a.md", good("a"));
+    await put("req/b.md", good("b"));
+    await put("other/c.md", good("c"));
+    const outside = await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-outside-"));
+    onTestFinished(() => fs.rm(outside, { recursive: true, force: true }));
+    await fs.writeFile(path.join(outside, "a.md"), good("a"));
+    const resolved = vi.spyOn(realpathSync, "native");
+    onTestFinished(() => {
+      resolved.mockRestore();
+    });
+    for (const file of ["req/a.md", "req/b.md", "other/c.md", "req/a.md"]) {
+      expect(readElementFileSync(root, file).kind, file).toBe("parsed");
+    }
+    expect(resolved.mock.calls.map(([folder]) => folder)).toEqual([
+      root,
+      path.join(root, "req"),
+      path.join(root, "other"),
+    ]);
+    // In a later turn the folder is resolved again: linked out of the root now, it is refused.
+    await new Promise((resolve) => setImmediate(resolve));
+    await fs.rename(path.join(root, "req"), path.join(root, "was-req"));
+    await fs.symlink(outside, path.join(root, "req"), "junction");
+    expect(problemOf(readElementFileSync(root, "req/a.md")).message).toMatch(/outside the workspace/);
   });
 });
 
