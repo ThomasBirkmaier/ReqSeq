@@ -1422,7 +1422,7 @@
             },
             "multiValued": {
               "title": "Several values",
-              "description": "Whether the attribute can have several values: its MULTI-VALUED, false where the file leaves it out.",
+              "description": "Whether the attribute can have several values: its MULTI-VALUED; false where the file leaves it out.",
               "type": "boolean"
             },
             "values": {

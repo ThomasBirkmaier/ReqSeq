@@ -712,7 +712,7 @@ export interface ReqifUnmapped {
   readonly attribute?: string;
   /** The datatype of an attribute in the file (SR-168 AK1): its DATATYPE-DEFINITION, or the kind of its ATTRIBUTE-DEFINITION where the file does not define the datatype. */
   readonly datatype?: "string" | "xhtml" | "integer" | "real" | "date" | "boolean" | "enumeration";
-  /** Whether the attribute can have several values: its MULTI-VALUED, false where the file leaves it out (SR-168 AK1). */
+  /** Whether the attribute can have several values: its MULTI-VALUED (SR-168 AK1); false where the file leaves it out. */
   readonly multiValued?: boolean;
   /** The values of an ENUMERATION attribute in the order of the file (SR-168 AK2): each by its LONG-NAME, or by its IDENTIFIER where it has none or another value of the same enumeration has the same one. Empty for an enumeration without values and for a datatype the file does not define. */
   readonly values?: readonly string[];

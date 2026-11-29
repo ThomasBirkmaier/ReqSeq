@@ -883,7 +883,7 @@
         },
         "multiValued": {
           "title": "Several values",
-          "description": "Whether the attribute can have several values: its MULTI-VALUED, false where the file leaves it out (SR-168 AK1).",
+          "description": "Whether the attribute can have several values: its MULTI-VALUED (SR-168 AK1); false where the file leaves it out.",
           "type": "boolean"
         },
         "values": {
