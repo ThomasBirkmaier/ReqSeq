@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { identifiersOf, keyNames, valueNames } from "./value-names.js";
+import { identifiersOf, keyNames, valueName, valueNames } from "./value-names.js";
 
 describe("valueNames and keyNames", () => {
   const values = [
@@ -38,5 +38,10 @@ describe("valueNames and keyNames", () => {
     expect(named("Done")).toEqual(["ev-done-1", "ev-done-2"]);
     expect(named("")).toEqual(["ev-empty"]);
     expect(named("unknown")).toEqual([]);
+  });
+
+  it("gives the list name of one value, and its IDENTIFIER for a value not among them", () => {
+    expect(values.map((v) => valueName(values, v))).toEqual(valueNames(values));
+    expect(valueName(values, { identifier: "other", longName: "Other" })).toBe("other");
   });
 });

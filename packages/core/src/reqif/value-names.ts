@@ -62,3 +62,7 @@ export const keyNames = (
   identifier: string,
   longName: string | undefined,
 ): boolean => (identifiers.has(key) ? key === identifier : key === longName);
+
+/** The name of `value` among `values` in the list of SR-055 (SR-168 AK2), its IDENTIFIER if it is not one of them. */
+export const valueName = (values: readonly NamedValue[], value: NamedValue): string =>
+  namedValues(values).find((named) => named.value === value)?.name ?? value.identifier;

@@ -19,6 +19,7 @@ import { markdownText, xhtmlText } from "./xhtml-text.js";
 import { datatypeOf, invalidFile, nameOf } from "./import-context.js";
 import type { AttributeEntry, Context, Draft, Loss } from "./import-context.js";
 import { choiceOf } from "./import-coverage.js";
+import { valueName } from "./value-names.js";
 import { ownOnly } from "./import-own.js";
 
 const MIDNIGHT = /^T00:00:00(?:\.0+)?(?:Z|[+-]00:00)?$/;
@@ -117,7 +118,7 @@ const choiceValue = (
   for (const v of enumValuesOf(refs, datatype, loss)) {
     const key = choiceOf(entry, datatype, v);
     if (key === undefined) {
-      loss("omitted-value", `the mapping omits the value ${nameOf(v)}`);
+      loss("omitted-value", `the mapping omits the value ${valueName(datatype.values, v)}`);
     } else if (!keys.includes(key)) {
       keys.push(key);
     }
