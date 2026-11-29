@@ -1,0 +1,31 @@
+---
+// Starlight's links in the header, and online before them a link to the product page
+// (thomasbirkmaier.github.io/ReqSeq-web/, repository ThomasBirkmaier/ReqSeq-web), whose navigation links back here.
+// The offline build of a delivery (REQSEQ_DOCS_OFFLINE=1) has no network, so it leaves the link out, as it leaves out
+// the repository link and the legal links of the footer.
+import Default from "@astrojs/starlight/components/SocialIcons.astro";
+
+const online = process.env.REQSEQ_DOCS_OFFLINE !== "1";
+---
+
+{
+  online && (
+    <a class="website" href="https://thomasbirkmaier.github.io/ReqSeq-web/">
+      Website
+    </a>
+  )
+}
+<Default />
+
+<style>
+  .website {
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+    text-decoration: none;
+    padding: 0.5em;
+    margin: -0.5em;
+  }
+  .website:hover {
+    color: var(--sl-color-white);
+  }
+</style>
