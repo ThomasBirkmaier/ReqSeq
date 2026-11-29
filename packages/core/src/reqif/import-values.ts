@@ -323,8 +323,9 @@ const OUTER_SPACE = /^\p{White_Space}+|\p{White_Space}+$/gu;
  * Sets the title of `draft` from the first of `titles` that has a value (SR-167): in the order of
  * their entries under `attributes`, attributes of one entry in the order of type `t`. A value is a
  * text that is not empty without white space at its ends (AK2). Every further one with a value is
- * one loss `unused-title-attribute`, without the losses of its conversion; the losses of the others
- * are reported. Without one, the title stays the LONG-NAME of the object, else its IDENTIFIER (AK3).
+ * one loss `unused-title-attribute` (both attributes named by IDENTIFIER when they share a name),
+ * without the losses of its conversion; the losses of the others are reported, after the other
+ * losses of the object. Without one, the title stays the LONG-NAME of the object, else its IDENTIFIER (AK3).
  */
 const takeTitle = (t: ReqifSpecType, draft: Draft, titles: readonly TitleCandidate[]): void => {
   const position = (c: TitleCandidate): number => t.attributes.indexOf(c.a);
@@ -333,9 +334,12 @@ const takeTitle = (t: ReqifSpecType, draft: Draft, titles: readonly TitleCandida
   for (const candidate of ordered) {
     const valued = candidate.text.replace(OUTER_SPACE, "") !== "";
     if (valued && taken !== undefined) {
+      // Two attributes of one name are told apart by IDENTIFIER.
+      const same = nameOf(candidate.a) === nameOf(taken.a);
+      const name = (a: ReqifAttributeDefinition): string => (same ? a.identifier : nameOf(a));
       candidate.loss(
         "unused-title-attribute",
-        `${nameOf(candidate.a)} has a value, but the title is taken from ${nameOf(taken.a)}`,
+        `${name(candidate.a)} has a value, but the title is taken from ${name(taken.a)}`,
       );
       continue;
     }

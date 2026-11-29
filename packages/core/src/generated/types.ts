@@ -1844,7 +1844,7 @@ export interface ReqifMappingFile {
     readonly "source-type"?: string;
     /** LONG-NAME or IDENTIFIER of the ATTRIBUTE-DEFINITION. */
     readonly source: string;
-    /** Where the value goes: `title`, `text` or the key of a property. Several attributes of a SPEC-OBJECT-TYPE may go to `title`: each element takes the first of them that has a value, in the order of their entries (an entry with `source-type` before one without), and the import lists each further one with a value as a loss (SR-167). */
+    /** Where the value goes: `title`, `text` or the key of a property. Several attributes of a SPEC-OBJECT-TYPE may go to `title`: each element takes the first of them that has a value, in the order of their entries (per attribute, its entry with matching `source-type` before the one without), and the import lists each further one with a value as a loss (SR-167). */
     readonly property?: Key;
     /** Enumeration value -> choice key. */
     readonly values?: Readonly<Record<string, Key>>;
@@ -1931,7 +1931,7 @@ export interface ReqifMappingSettings {
     readonly "source-type"?: string;
     /** LONG-NAME or IDENTIFIER of the ATTRIBUTE-DEFINITION. */
     readonly source: string;
-    /** Where the value goes: `title`, `text` or the key of a property. Several attributes of a SPEC-OBJECT-TYPE may go to `title`: each element takes the first of them that has a value, in the order of their entries (an entry with `source-type` before one without), and the import lists each further one with a value as a loss (SR-167). */
+    /** Where the value goes: `title`, `text` or the key of a property. Several attributes of a SPEC-OBJECT-TYPE may go to `title`: each element takes the first of them that has a value, in the order of their entries (per attribute, its entry with matching `source-type` before the one without), and the import lists each further one with a value as a loss (SR-167). */
     readonly property?: Key;
     /** Enumeration value -> choice key. */
     readonly values?: Readonly<Record<string, Key>>;
@@ -5748,7 +5748,7 @@ export interface ReqifSaveMappingInput {
       readonly "source-type"?: string;
       /** LONG-NAME or IDENTIFIER of the ATTRIBUTE-DEFINITION. */
       readonly source: string;
-      /** Where the value goes: `title`, `text` or the key of a property. Several attributes of a SPEC-OBJECT-TYPE may go to `title`: each element takes the first of them that has a value, in the order of their entries (an entry with `source-type` before one without), and the import lists each further one with a value as a loss (SR-167). */
+      /** Where the value goes: `title`, `text` or the key of a property. Several attributes of a SPEC-OBJECT-TYPE may go to `title`: each element takes the first of them that has a value, in the order of their entries (per attribute, its entry with matching `source-type` before the one without), and the import lists each further one with a value as a loss (SR-167). */
       readonly property?: Key;
       /** Enumeration value -> choice key. */
       readonly values?: Readonly<Record<string, Key>>;

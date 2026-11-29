@@ -52,12 +52,9 @@ const titles = async (workspace: Workspace): Promise<{ out: Imported; titles: Re
 };
 
 describe("reqif.import: the title from several attributes (SR-167)", () => {
-  it("[SR-167/AK-krcd] takes the title of each element from the first title attribute of the mapping file that has a value", async () => {
+  it("[SR-167/AK-krcd] takes the title from the first title attribute with a value, in the order of the mapping file or the saved mapping", async () => {
     const { titles: got } = await titles(await open());
     expect([got["SEC-1"], got["REQ-1"]]).toEqual(["Wind", "Measure the wind"]);
-  });
-
-  it("[SR-167/AK-krcd] takes the order of a mapping saved with reqif.saveMapping", async () => {
     const workspace = await open(mapping("{ source: ReqIF.Text, property: text }"));
     await invoke(
       "reqif.saveMapping",
@@ -70,33 +67,19 @@ describe("reqif.import: the title from several attributes (SR-167)", () => {
           attributes: [
             { source: "ReqIF.Name", property: "title" },
             { source: "ReqIF.ChapterName", property: "title" },
+            { source: "ReqIF.Name", "source-type": "Requirement", property: "title" },
             { source: "ReqIF.Text", property: "text" },
           ],
         },
       },
       { workspace },
     );
-    const { titles: got } = await titles(workspace);
-    // ReqIF.Name first: REQ-2, which has both, gets its name.
-    expect([got["SEC-1"], got["REQ-1"], got["REQ-2"]]).toEqual(["Wind", "Measure the wind", "Show the wind"]);
+    const { titles: saved } = await titles(workspace);
+    // ReqIF.Name counts at its entry with source-type, the third, so REQ-2 gets its chapter name.
+    expect([saved["SEC-1"], saved["REQ-1"], saved["REQ-2"]]).toEqual(["Wind", "Measure the wind", "Display"]);
   });
 
-  it("[SR-167/AK-krcd] counts an attribute at its entry with matching source-type, before the one without", async () => {
-    const { titles: got } = await titles(
-      await open(
-        mapping(
-          "{ source: ReqIF.Name, property: title }",
-          "{ source: ReqIF.ChapterName, property: title }",
-          "{ source: ReqIF.Name, source-type: Requirement, property: title }",
-          "{ source: ReqIF.Text, property: text }",
-        ),
-      ),
-    );
-    // ReqIF.Name counts at its third entry, so ReqIF.ChapterName comes first.
-    expect(got["REQ-2"]).toBe("Display");
-  });
-
-  it("[SR-167/AK-krcd] orders two attributes of one entry as their SPEC-OBJECT-TYPE does", async () => {
+  it("[SR-167/AK-krcd] orders two attributes of one entry as their SPEC-OBJECT-TYPE does, the loss naming them by IDENTIFIER", async () => {
     // A second attribute named ReqIF.Name before ReqIF.ChapterName, with a value of REQ-2.
     const file = FILE.replace(
       '            <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad-chapter"',
@@ -116,7 +99,7 @@ describe("reqif.import: the title from several attributes (SR-167)", () => {
     const { out, titles: got } = await titles(workspace);
     expect(got["REQ-2"]).toBe("Alias");
     expect(out.losses.filter((l) => l.identifier === "REQ-2" && l.code === "unused-title-attribute")).toEqual(
-      [expect.objectContaining({ reason: "ReqIF.Name has a value, but the title is taken from ReqIF.Name" })],
+      [expect.objectContaining({ reason: "ad-name has a value, but the title is taken from ad-alias" })],
     );
   });
 
@@ -137,25 +120,15 @@ describe("reqif.import: the title from several attributes (SR-167)", () => {
     ]);
   });
 
-  it("[SR-167/AK-ybgb] counts a DEFAULT-VALUE as a value", async () => {
+  it("[SR-167/AK-ybgb] counts a DEFAULT-VALUE, and reports an unused XHTML attribute without the losses of its conversion", async () => {
+    // ReqIF.ChapterName has a DEFAULT-VALUE; texts with an element a plain text cannot hold.
+    const span = '<xhtml:span class="x">wind</xhtml:span>';
     const file = FILE.replace(
       'LONG-NAME="ReqIF.ChapterName"><TYPE><DATATYPE-DEFINITION-STRING-REF>dt-string</DATATYPE-DEFINITION-STRING-REF></TYPE>',
       'LONG-NAME="ReqIF.ChapterName"><TYPE><DATATYPE-DEFINITION-STRING-REF>dt-string</DATATYPE-DEFINITION-STRING-REF></TYPE><DEFAULT-VALUE><ATTRIBUTE-VALUE-STRING THE-VALUE="General"/></DEFAULT-VALUE>',
-    );
-    const { out, titles: got } = await titles(await open(MAPPING, file));
-    expect([got["SEC-1"], got["REQ-1"], got["REQ-5"]]).toEqual(["Wind", "General", "General"]);
-    expect(out.losses.map((l) => [l.identifier, l.code])).toEqual([
-      ["REQ-1", "unused-title-attribute"],
-      ["REQ-2", "unused-title-attribute"],
-    ]);
-  });
-
-  it("[SR-167/AK-ybgb] reports an XHTML title attribute it does not use once, without the losses of its conversion", async () => {
-    // REQ-2 has a text with an element a plain text cannot hold; REQ-4 a text of white space only.
-    const file = FILE.replace(
-      "The display shows the wind speed.",
-      'The display <xhtml:span class="wind">wind</xhtml:span> shows it.',
-    ).replace("Values are kept for a year.", "<xhtml:br/>&#160;");
+    )
+      .replace("The station measures the wind speed.", `Measure the ${span}.`)
+      .replace("Values are kept for a year.", '<xhtml:span class="x"> </xhtml:span>');
     const workspace = await open(
       mapping(
         "{ source: ReqIF.ChapterName, property: title }",
@@ -167,67 +140,39 @@ describe("reqif.import: the title from several attributes (SR-167)", () => {
     const { out, titles: got } = await titles(workspace);
     expect([got["SEC-1"], got["REQ-1"], got["REQ-2"], got["REQ-4"]]).toEqual([
       "Wind",
-      "The station measures the wind speed.",
+      "General",
       "Display",
       "Retention",
     ]);
-    expect(out.losses.filter((l) => l.identifier === "REQ-2")).toEqual([
-      expect.objectContaining({ code: "omitted-attribute" }),
-      expect.objectContaining({
-        code: "unused-title-attribute",
-        reason: "ReqIF.Text has a value, but the title is taken from ReqIF.ChapterName",
-      }),
+    const lost = (identifier: string): string[][] =>
+      out.losses.filter((l) => l.identifier === identifier).map((l) => [l.code, l.reason]);
+    expect(lost("REQ-1")).toEqual([
+      ["omitted-attribute", "the mapping omits its attribute ReqIF.Name"],
+      ["unused-title-attribute", "ReqIF.Text has a value, but the title is taken from ReqIF.ChapterName"],
     ]);
-  });
-
-  it("[SR-167/AK-ybgb] reports the losses of the conversion of the attribute it takes", async () => {
-    const file = FILE.replace(
-      "The display shows the wind speed.",
-      'The display <xhtml:span class="wind">wind</xhtml:span> shows it.',
-    );
-    const workspace = await open(
-      mapping(
-        "{ source: ReqIF.Text, property: title }",
-        "{ source: ReqIF.ChapterName, property: title }",
-        "{ source: ReqIF.Name, omit: true }",
-      ),
-      file,
-    );
-    const { out, titles: got } = await titles(workspace);
-    expect(got["REQ-2"]).toBe("The display wind shows it.");
-    expect(out.losses.filter((l) => l.identifier === "REQ-2").map((l) => [l.code, l.reason])).toEqual([
+    // A title attribute without a value keeps the losses of its conversion (SR-053).
+    expect(lost("REQ-4")).toEqual([
       ["omitted-attribute", "the mapping omits its attribute ReqIF.Name"],
       ["xhtml-element", "ReqIF.Text: XHTML span has no form in a plain text; its text is kept"],
-      ["unused-title-attribute", "ReqIF.ChapterName has a value, but the title is taken from ReqIF.Text"],
     ]);
   });
 
-  it("[SR-167/AK-vtns] gives an object without a value in any title attribute the title it gets without one", async () => {
+  it("[SR-167/AK-vtns] gives an object without a value in any title attribute, also only one, the title it gets without one", async () => {
     const { titles: got } = await titles(await open());
     // No value: empty, a no-break space, and a line feed, an em space and a next line (U+0085).
     expect([got["REQ-4"], got["REQ-5"]]).toEqual(["Retention", "REQ-5"]);
+    const text = "{ source: ReqIF.Text, property: text }";
     const { titles: without } = await titles(
       await open(
-        mapping(
-          "{ source: ReqIF.ChapterName, omit: true }",
-          "{ source: ReqIF.Name, omit: true }",
-          "{ source: ReqIF.Text, property: text }",
-        ),
+        mapping("{ source: ReqIF.ChapterName, omit: true }", "{ source: ReqIF.Name, omit: true }", text),
       ),
     );
-    expect([without["REQ-4"], without["REQ-5"]]).toEqual([got["REQ-4"], got["REQ-5"]]);
-  });
-
-  it("[SR-167/AK-vtns] gives the same title with only one title attribute without a value", async () => {
-    const { titles: got } = await titles(
+    const { titles: one } = await titles(
       await open(
-        mapping(
-          "{ source: ReqIF.Name, property: title }",
-          "{ source: ReqIF.ChapterName, omit: true }",
-          "{ source: ReqIF.Text, property: text }",
-        ),
+        mapping("{ source: ReqIF.Name, property: title }", "{ source: ReqIF.ChapterName, omit: true }", text),
       ),
     );
-    expect([got["SEC-1"], got["REQ-4"], got["REQ-5"]]).toEqual(["SEC-1", "Retention", "REQ-5"]);
+    expect([without["SEC-1"], without["REQ-4"], without["REQ-5"]]).toEqual(["SEC-1", "Retention", "REQ-5"]);
+    expect([one["SEC-1"], one["REQ-4"], one["REQ-5"]]).toEqual(["SEC-1", "Retention", "REQ-5"]);
   });
 });

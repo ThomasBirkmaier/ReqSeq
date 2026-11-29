@@ -4146,7 +4146,7 @@
                     "description": "LONG-NAME or IDENTIFIER of the ATTRIBUTE-DEFINITION."
                   },
                   "property": {
-                    "description": "Where the value goes: `title`, `text` or the key of a property. Several attributes of a SPEC-OBJECT-TYPE may go to `title`: each element takes the first of them that has a value, in the order of their entries (an entry with `source-type` before one without), and the import lists each further one with a value as a loss.",
+                    "description": "Where the value goes: `title`, `text` or the key of a property. Several attributes of a SPEC-OBJECT-TYPE may go to `title`: each element takes the first of them that has a value, in the order of their entries (per attribute, its entry with matching `source-type` before the one without), and the import lists each further one with a value as a loss.",
                     "anyOf": [
                       {
                         "enum": [
