@@ -2,8 +2,9 @@
 // numbers. Part of import.ts, whose file comment says what the plan does; "the file comment" here
 // means that one.
 import type { PropertyValue } from "../files/index.js";
-import type { MetamodelProperty } from "../generated/types.js";
+import type { MetamodelProperty, ReqifLoss } from "../generated/types.js";
 import type {
+  ReqifAttributeDefinition,
   ReqifDatatype,
   ReqifIdentifiable,
   ReqifSpecObject,
@@ -305,6 +306,53 @@ const itemText = async (
         await textsOf(context, draft, { kind: "xhtml", definition, value: item }, datatype, target, loss)
       ).join("");
 
+/** The value of an attribute mapped to `title`, converted, with the losses of its conversion. */
+interface TitleCandidate {
+  readonly a: ReqifAttributeDefinition;
+  /** The index of its entry in `attributes` of the mapping. */
+  readonly order: number;
+  readonly text: string;
+  readonly losses: readonly (readonly [ReqifLoss["code"], string])[];
+  readonly loss: Loss;
+}
+
+/** Unicode white space (the property White_Space) at the start or end of a text. */
+const OUTER_SPACE = /^\p{White_Space}+|\p{White_Space}+$/gu;
+
+/**
+ * Sets the title of `draft` from the first of `titles` that has a value (SR-167): in the order of
+ * their entries under `attributes`, attributes of one entry in the order of type `t`. A value is a
+ * text that is not empty without white space at its ends (AK2). Every further one with a value is
+ * one loss `unused-title-attribute` (both attributes named by IDENTIFIER when they share a name),
+ * without the losses of its conversion; the losses of the others are reported, after the other
+ * losses of the object. Without one, the title stays the LONG-NAME of the object, else its IDENTIFIER (AK3).
+ */
+const takeTitle = (t: ReqifSpecType, draft: Draft, titles: readonly TitleCandidate[]): void => {
+  const position = (c: TitleCandidate): number => t.attributes.indexOf(c.a);
+  const ordered = [...titles].sort((x, y) => x.order - y.order || position(x) - position(y));
+  let taken: TitleCandidate | undefined;
+  for (const candidate of ordered) {
+    const valued = candidate.text.replace(OUTER_SPACE, "") !== "";
+    if (valued && taken !== undefined) {
+      // Two attributes of one name are told apart by IDENTIFIER.
+      const same = nameOf(candidate.a) === nameOf(taken.a);
+      const name = (a: ReqifAttributeDefinition): string => (same ? a.identifier : nameOf(a));
+      candidate.loss(
+        "unused-title-attribute",
+        `${name(candidate.a)} has a value, but the title is taken from ${name(taken.a)}`,
+      );
+      continue;
+    }
+    if (valued) {
+      taken = candidate;
+      draft.title = candidate.text;
+    }
+    for (const [code, reason] of candidate.losses) {
+      candidate.loss(code, `${nameOf(candidate.a)}: ${reason}`);
+    }
+  }
+};
+
 /** Takes the values of `object` into `draft` (see the file comment). */
 export const planValues = async (
   context: Context,
@@ -313,6 +361,7 @@ export const planValues = async (
   draft: Draft,
 ): Promise<void> => {
   const { index, coverage, losses } = context;
+  const titles: TitleCandidate[] = [];
   // An attribute without a value of its own has its DEFAULT-VALUE (ReqIF 1.2 §10.8.3).
   const given = new Set(object.values.map((value) => value.definition));
   const defaults = t.attributes.flatMap((a) =>
@@ -345,12 +394,16 @@ export const planValues = async (
       loss(code, `${nameOf(a)}: ${reason}`);
     };
     if (definition === undefined) {
-      const target = property === "text" ? "text" : "plain";
-      const text = (await textsOf(context, draft, value, datatype, target, prefixed)).join(", ");
       if (property === "title") {
-        draft.title = text;
+        const kept: [ReqifLoss["code"], string][] = [];
+        const text = (
+          await textsOf(context, draft, value, datatype, "plain", (code, reason) => {
+            kept.push([code, reason]);
+          })
+        ).join(", ");
+        titles.push({ a, order: checked.index, text, losses: kept, loss });
       } else {
-        draft.text = text;
+        draft.text = (await textsOf(context, draft, value, datatype, "text", prefixed)).join(", ");
       }
       continue;
     }
@@ -359,4 +412,5 @@ export const planValues = async (
       draft.properties.set(property, result);
     }
   }
+  takeTitle(t, draft, titles);
 };

@@ -156,10 +156,13 @@ export const datatypeOf = (index: Index, a: ReqifAttributeDefinition): ReqifData
 
 /** What the mapping makes of the file's types and attributes, by IDENTIFIER; undefined: omitted. */
 export interface Coverage {
-  /** Each attribute's entry, with the definition of its property (undefined: `title`, `text`, omitted). */
+  /**
+   * Each attribute's entry and its index in `attributes` of the mapping, with the definition of its
+   * property (undefined: `title`, `text`, omitted).
+   */
   readonly attributes: Map<
     string,
-    { readonly entry: AttributeEntry; definition?: MetamodelProperty | undefined }
+    { readonly entry: AttributeEntry; readonly index: number; definition?: MetamodelProperty | undefined }
   >;
   /** The own type of each SPEC-OBJECT-TYPE. */
   readonly types: Map<string, string | undefined>;

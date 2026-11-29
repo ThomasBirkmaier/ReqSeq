@@ -116,6 +116,24 @@ export const DATATYPES: FixtureOptions = {
     ].join("\n"),
   },
 };
+/**
+ * SR-004/one-repository with the file of another tool of fixtures/SR-167/titles, headings in
+ * ReqIF.ChapterName and requirements in ReqIF.Name within one type, and its mapping, which names both
+ * for the title, ReqIF.ChapterName first (SR-167).
+ */
+export const TITLES: FixtureOptions = {
+  ...ONE_REPOSITORY,
+  files: {
+    "in/sample2.reqif": readFileSync(
+      new URL("../../../../fixtures/SR-167/titles/sample2.reqif", import.meta.url),
+      "utf8",
+    ),
+    "reqif/strictdoc.yaml": readFileSync(
+      new URL("../../../../fixtures/SR-167/titles/strictdoc.yaml", import.meta.url),
+      "utf8",
+    ),
+  },
+};
 /** The fixture files of fixtures/SR-056 under `name`. */
 const sr056 = (name: string): string =>
   readFileSync(new URL(`../../../../fixtures/SR-056/${name}`, import.meta.url), "utf8");
