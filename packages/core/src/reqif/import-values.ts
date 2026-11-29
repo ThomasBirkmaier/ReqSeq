@@ -115,7 +115,7 @@ const choiceValue = (
 ): PropertyValue | undefined => {
   const keys: string[] = [];
   for (const v of enumValuesOf(refs, datatype, loss)) {
-    const key = choiceOf(entry, v);
+    const key = choiceOf(entry, datatype, v);
     if (key === undefined) {
       loss("omitted-value", `the mapping omits the value ${nameOf(v)}`);
     } else if (!keys.includes(key)) {

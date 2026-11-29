@@ -1,10 +1,12 @@
 // The datatype, MULTI-VALUED and enumeration values of each unmapped attribute (SR-168) on
 // SR-004/one-repository with fixtures/SR-168/datatypes/export.reqif: one attribute of each datatype,
 // enumerations with and without LONG-NAMEs, one without values and two whose datatype the file does
-// not define.
+// not define; and fixtures/SR-168/crossed/export.reqif, whose values x and y each have the other's
+// IDENTIFIER as LONG-NAME, next to a value with an empty LONG-NAME.
 import { readFileSync } from "node:fs";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { stringify } from "yaml";
 import type { CommandOutput } from "../../catalog.js";
 import { CommandError } from "../../catalog.js";
 import { invoke } from "../../runtime/invoke.js";
@@ -19,6 +21,25 @@ const EXPORT = readFileSync(
   "utf8",
 );
 const FILE = "in/export.reqif";
+const CROSSED = "in/crossed.reqif";
+const CROSSED_EXPORT = readFileSync(
+  new URL("../../../../../fixtures/SR-168/crossed/export.reqif", import.meta.url),
+  "utf8",
+);
+
+/** A mapping of the crossed file: Kind to verification-method with `values` and `omit-values`. */
+const crossedMapping = (
+  values: Readonly<Record<string, string>>,
+  omit: readonly string[] = [],
+): Record<string, unknown> => ({
+  "reqseq-reqif-mapping": 1,
+  source: { name: "Other" },
+  types: [{ source: "Requirement", type: "system-requirement" }],
+  attributes: [
+    { source: "ReqIF.Name", property: "title" },
+    { source: "Kind", property: "verification-method", values, "omit-values": omit },
+  ],
+});
 
 /** The attributes of type Requirement as the list names them. */
 const ATTRIBUTES = (
@@ -87,7 +108,7 @@ const UNMAPPED: readonly Unmapped[] = [
 const open = async (files: Readonly<Record<string, string>> = {}): Promise<Workspace> => {
   const fixture = await createFixtureWorkspace({
     fixture: "SR-004/one-repository",
-    files: { [FILE]: EXPORT, ...files },
+    files: { [FILE]: EXPORT, [CROSSED]: CROSSED_EXPORT, ...files },
   });
   onTestFinished(() => fixture.cleanup());
   const workspace = new Workspace(fixture.root);
@@ -174,6 +195,23 @@ describe("datatype and values of each unmapped attribute (SR-168)", () => {
     expect(byName.get("ReqIF.Name")).not.toHaveProperty("values");
     expect(byName.get("Requirement")).toEqual({ kind: "type", source: "Requirement" });
     expect(byName.get("trace")).toEqual({ kind: "relation", source: "trace" });
+    // A LONG-NAME that is the IDENTIFIER of another value, and an empty one: by IDENTIFIER, so the
+    // names are distinct; the entries of the values once the attribute is mapped name them so too.
+    const crossed = new Map((await analyze(workspace, { file: CROSSED })).unmapped.map((u) => [u.source, u]));
+    expect(crossed.get("Kind")?.values).toEqual(["x", "y", "ev-empty"]);
+    await invoke(
+      "reqif.saveMapping",
+      { file: "reqif/crossed.yaml", mapping: crossedMapping({}) },
+      { workspace },
+    );
+    expect((await analyze(workspace, { file: CROSSED, mapping: "reqif/crossed.yaml" })).unmapped).toEqual(
+      ["x", "y", "ev-empty"].map((source) => ({
+        kind: "value",
+        source,
+        sourceType: "Requirement",
+        attribute: "Kind",
+      })),
+    );
   });
 
   it("[SR-168/AK-mskq] a mapping that completes each entry of the list, the values of the attributes mapped to a property with fixed values included, is not refused with reqif.unmapped", async () => {
@@ -201,5 +239,40 @@ describe("datatype and values of each unmapped attribute (SR-168)", () => {
       "requirement-type": "functional",
       "verification-method": "test",
     });
+  });
+
+  it("[SR-168/AK-mskq] a name from the list under values or omit-values names only the value it is listed for", async () => {
+    /** The verification method of REQ-X and REQ-Y after an import of the crossed file with `mapping`. */
+    const methods = async (mapping: Record<string, unknown>): Promise<unknown[]> => {
+      const workspace = await open({ "reqif/crossed.yaml": stringify(mapping) });
+      expect((await analyze(workspace, { file: CROSSED, mapping: "reqif/crossed.yaml" })).unmapped).toEqual(
+        [],
+      );
+      const out = (await invoke(
+        "reqif.import",
+        { file: CROSSED, mapping: "reqif/crossed.yaml", delivery: "1" },
+        { workspace },
+      )) as Imported;
+      return Promise.all(
+        out.created.map(async (c) => {
+          const got = (await invoke(
+            "element.get",
+            { ref: c.id },
+            { workspace },
+          )) as CommandOutput<"element.get">;
+          return [c.identifier, got.element.properties["verification-method"]];
+        }),
+      );
+    };
+    // Each name of the list to its own choice: x, the LONG-NAME of y, still names x.
+    expect(await methods(crossedMapping({ x: "test", y: "analysis", "ev-empty": "inspection" }))).toEqual([
+      ["REQ-X", "test"],
+      ["REQ-Y", "analysis"],
+    ]);
+    // Omitting x leaves out x only; y, whose LONG-NAME is x, keeps its choice.
+    expect(await methods(crossedMapping({ y: "analysis" }, ["x", "ev-empty"]))).toEqual([
+      ["REQ-X", undefined],
+      ["REQ-Y", "analysis"],
+    ]);
   });
 });

@@ -716,7 +716,7 @@ export interface ReqifUnmapped {
   readonly datatype?: "string" | "xhtml" | "integer" | "real" | "date" | "boolean" | "enumeration";
   /** Whether the attribute can have several values: its MULTI-VALUED (SR-168 AK1); false where the file leaves it out. */
   readonly multiValued?: boolean;
-  /** The values of an ENUMERATION attribute in the order of the file (SR-168 AK2): each by its LONG-NAME, or by its IDENTIFIER where it has none or another value of the same enumeration has the same one. Empty for an enumeration without values and for a datatype the file does not define. */
+  /** The values of an ENUMERATION attribute in the order of the file (SR-168 AK2): each by its LONG-NAME, or by its IDENTIFIER where the LONG-NAME is missing or empty, another value of the same enumeration has the same one, or it is the IDENTIFIER of another value of the same enumeration. A name from this list, as a key under `values` or `omit-values` of the mapping, names only that value (SR-168 AK3). Empty for an enumeration without values and for a datatype the file does not define. */
   readonly values?: readonly string[];
 }
 

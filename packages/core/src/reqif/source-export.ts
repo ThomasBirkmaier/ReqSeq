@@ -16,8 +16,9 @@
 //   used. An element without one is counted; a STRING, XHTML or ENUMERATION attribute gets an empty
 //   value, the others none.
 // - Values by the source's datatype, the reverse of the import: a number into INTEGER or REAL, a
-//   date into DATE `T00:00:00Z`, a choice into ENUMERATION by `values` (with statements, only the
-//   `values` of an entry of the statement property; several source values for one choice: the
+//   date into DATE `T00:00:00Z`, a choice into ENUMERATION by `values`, whose keys name values as
+//   on import (an IDENTIFIER only its own value, SR-168 AK3; value-names.ts; with statements, only
+//   the `values` of an entry of the statement property; several source values for one choice: the
 //   first in the mapping's order, one warning `reqif.source-value-chosen` per item, #1835); a choice
 //   (by its name), number or date into STRING or XHTML as text, and with statements a list joined
 //   by `, ` (SR-058 AK1); the title, the text and a text property into any datatype: STRING as plain
@@ -52,6 +53,7 @@ import type { ReqifWritable } from "./write.js";
 import { markdownToXhtml } from "./xhtml-markdown.js";
 import { xhtmlText } from "./xhtml-text.js";
 import { DATE_TIME, LEXICAL, dayTime } from "./import-values.js";
+import { identifiersOf, keyNames } from "./value-names.js";
 
 /** REQ-IF-TOOL-ID of a file in the source's model (#1835). */
 export const SOURCE_MODEL_TOOL_ID = "reqseq-source-model";
@@ -216,7 +218,12 @@ const itemValues = (
     const sources = Object.entries({ ...entry?.values }).flatMap(([source, key]) =>
       key === item ? [source] : [],
     );
-    const found = sources.flatMap((source) => valuesNamed(d, source));
+    // A key names a value as on import (SR-168 AK3): an IDENTIFIER only its own value.
+    const values = d.values ?? [];
+    const identifiers = identifiersOf(values);
+    const found = sources.flatMap((source) =>
+      values.filter((v) => keyNames(identifiers, source, v.identifier, v["long-name"])),
+    );
     return found.filter((v, at) => found.findIndex((w) => w.identifier === v.identifier) === at);
   }
   const whole = valuesNamed(d, text).slice(0, 1);
