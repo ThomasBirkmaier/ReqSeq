@@ -7,9 +7,11 @@ import {
   attributeOptions,
   choiceOf,
   chosenIn,
+  datatypeNote,
   emptyMapping,
   groupsOf,
   guess,
+  hasChoices,
   mappedProperty,
   mappedType,
   relationOptions,
@@ -107,9 +109,16 @@ describe("groupsOf", () => {
     expect(
       groupsOf([
         { kind: "type", source: "Item" },
-        { kind: "attribute", source: "Name", sourceType: "Item" },
+        { kind: "attribute", source: "Name", sourceType: "Item", datatype: "string", multiValued: false },
         { kind: "relation", source: "trace" },
-        { kind: "attribute", source: "Label", sourceType: "Memo" },
+        {
+          kind: "attribute",
+          source: "Label",
+          sourceType: "Memo",
+          datatype: "enumeration",
+          multiValued: true,
+          values: ["A", "B"],
+        },
         { kind: "value", source: "Low", sourceType: "Item", attribute: "Level" },
         { kind: "value", source: "High", sourceType: "Item", attribute: "Level" },
         { kind: "attribute", source: "Loose" },
@@ -117,9 +126,17 @@ describe("groupsOf", () => {
       ]),
     ).toEqual({
       types: [
-        { source: "Item", unmapped: true, attributes: ["Name"] },
-        { source: "Memo", unmapped: false, attributes: ["Label"] },
-        { source: "", unmapped: false, attributes: ["Loose"] },
+        {
+          source: "Item",
+          unmapped: true,
+          attributes: [{ source: "Name", datatype: "string", multiValued: false }],
+        },
+        {
+          source: "Memo",
+          unmapped: false,
+          attributes: [{ source: "Label", datatype: "enumeration", multiValued: true, values: ["A", "B"] }],
+        },
+        { source: "", unmapped: false, attributes: [{ source: "Loose", multiValued: false }] },
       ],
       relations: ["trace"],
       values: [
@@ -127,6 +144,18 @@ describe("groupsOf", () => {
         { sourceType: "", attribute: "", values: ["Odd"] },
       ],
     });
+  });
+});
+
+describe("the datatype of an attribute", () => {
+  it("names the datatype and whether it can have several values, and which properties take the values of an enumeration", () => {
+    expect(datatypeNote({ datatype: "enumeration", multiValued: true })).toBe("ENUMERATION, several values");
+    expect(datatypeNote({ datatype: "string", multiValued: false })).toBe("STRING, one value");
+    expect(datatypeNote({ multiValued: false })).toBeUndefined();
+    expect(hasChoices(mm, "kind")).toBe(true);
+    expect(hasChoices(mm, "rationale")).toBe(false);
+    expect(hasChoices(mm, "title")).toBe(false);
+    expect(hasChoices(mm, undefined)).toBe(false);
   });
 });
 
@@ -171,6 +200,27 @@ describe("withChoices", () => {
     expect(mappedProperty(mapping, "Item", "Name")).toBe("title");
     expect(mappedProperty(mapping, "", "Loose")).toBe("text");
     expect(mappedProperty(mapping, "Item", "Loose")).toBeUndefined();
+  });
+
+  it("writes an attribute and the choices of its values in the same step", () => {
+    const mapping = withChoices(emptyMapping("Tool"), "Tool", {
+      ...none,
+      types: map([["Item", { to: "req" }]]),
+      attributes: map([[attributeId("Item", "Level"), { to: "kind" }]]),
+      values: map([
+        [valueId("Item", "Level", "Low"), { to: "func" }],
+        [valueId("Item", "Level", "v-2"), { omit: true }],
+      ]),
+    });
+    expect(mapping.attributes).toEqual([
+      {
+        "source-type": "Item",
+        source: "Level",
+        property: "kind",
+        values: { Low: "func" },
+        "omit-values": ["v-2"],
+      },
+    ]);
   });
 
   it("keeps the entries without a choice, replaces those with one and adds the values", () => {

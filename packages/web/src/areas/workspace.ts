@@ -18,7 +18,7 @@ import { el, load, refOf, store } from "../store.js";
 import { absoluteFolder, pathField } from "../shell.js";
 import { mappingFields } from "../reqif-editor.js";
 import type { Mapping } from "../reqif-mapping.js";
-import { emptyMapping, withChoices } from "../reqif-mapping.js";
+import { datatypeNote, emptyMapping, withChoices } from "../reqif-mapping.js";
 import type { Theme } from "../theme.js";
 import { setTheme, theme } from "../theme.js";
 
@@ -522,6 +522,17 @@ const UNMAPPED: Readonly<Record<Analysis["unmapped"][number]["kind"], string>> =
   value: "Value",
 };
 
+/** The datatype of an unmapped attribute and the values of an enumeration, which a mapping file needs (SR-168). */
+const unmappedNote = (u: Analysis["unmapped"][number]): string | null => {
+  const note = datatypeNote(u);
+  if (note === undefined) {
+    return null;
+  }
+  return u.values === undefined || u.values.length === 0
+    ? ` · ${note}`
+    : ` · ${note}: ${u.values.join(", ")}`;
+};
+
 const refList = (title: string, refs: readonly Ref[]): Child =>
   refs.length === 0
     ? null
@@ -775,6 +786,7 @@ function importForm(
                   null,
                   `${UNMAPPED[u.kind]}: ${u.source}`,
                   u.sourceType === undefined ? null : ` (${u.sourceType})`,
+                  unmappedNote(u),
                 ),
               ),
           ),

@@ -1,7 +1,15 @@
 // Cross-access scenarios of reqif.analyze, in addition to the default one (cross-access.test.ts).
 import { expect } from "vitest";
 import { scenariosOf } from "../../scenario.js";
-import { DELIVERY, PARTIAL_DELIVERY, REPEAT, REPEATED, coreOutput, imported } from "../../fixtures.js";
+import {
+  DATATYPES,
+  DELIVERY,
+  PARTIAL_DELIVERY,
+  REPEAT,
+  REPEATED,
+  coreOutput,
+  imported,
+} from "../../fixtures.js";
 
 scenariosOf("reqif.analyze", [
   {
@@ -17,6 +25,29 @@ scenariosOf("reqif.analyze", [
     fixture: PARTIAL_DELIVERY,
     input: { file: "in/lieferung.reqif", mapping: "reqif/kunde-a.yaml" },
     expect: "output",
+  },
+  {
+    tag: "[SR-168/AK-ctj8]",
+    name: "a file of another tool without mapping: each unmapped attribute with its datatype, MULTI-VALUED and enumeration values",
+    fixture: DATATYPES,
+    input: { file: "in/export.reqif" },
+    expect: "output",
+  },
+  {
+    tag: "[SR-168/AK-ctj8]",
+    name: "a file of another tool through a mapping of its type only: the same attribute entries",
+    fixture: DATATYPES,
+    input: { file: "in/export.reqif", mapping: "reqif/other.yaml" },
+    expect: "output",
+    check: (results) => {
+      const out = coreOutput(results) as { unmapped: readonly { source: string; values?: unknown }[] };
+      expect(out.unmapped.find((u) => u.source === "State")?.values).toEqual([
+        "Open",
+        "ev-nameless",
+        "ev-done-1",
+        "ev-done-2",
+      ]);
+    },
   },
   {
     name: "a delivery through its saved mapping: the objects the import would create and its losses",

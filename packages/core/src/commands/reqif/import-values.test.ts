@@ -446,27 +446,39 @@ describe("reqif.import of each datatype (SR-053)", () => {
       { kind: "value", source: "High", sourceType: "Item", attribute: "Priority" },
     ]);
     const bare = await open("reqseq-reqif-mapping: 1\nsource: { name: Values }\n");
-    // An unmapped type names its attributes too (SR-055 AK2).
-    const attributes = (sourceType: string, names: readonly string[]): object[] =>
-      names.map((source) => ({ kind: "attribute", source, sourceType }));
+    // An unmapped type names its attributes too (SR-055 AK2), each with its datatype (SR-168).
+    const attributes = (
+      sourceType: string,
+      names: readonly (readonly [string, string, string[]?])[],
+    ): object[] =>
+      names.map(([source, datatype, values]) => ({
+        kind: "attribute",
+        source,
+        sourceType,
+        datatype,
+        // MULTI-VALUED="true" on every definition of the file; ReqIF 1.2 has it only for an enumeration.
+        multiValued: datatype === "enumeration",
+        ...(values === undefined ? {} : { values }),
+      }));
+    const level = ["Low", "High"];
     expect((await failure(bare)).details?.["unmapped"]).toEqual([
       { kind: "type", source: "Item" },
       ...attributes("Item", [
-        "Name",
-        "Weight",
-        "Count",
-        "Due",
-        "Platforms",
-        "Priority",
-        "Tags",
-        "Note",
-        "Criteria",
-        "Body",
-        "Reviews",
+        ["Name", "string"],
+        ["Weight", "real"],
+        ["Count", "integer"],
+        ["Due", "date"],
+        ["Platforms", "enumeration", ["Linux", "Windows", "Mac"]],
+        ["Priority", "enumeration", level],
+        ["Tags", "enumeration", level],
+        ["Note", "enumeration", level],
+        ["Criteria", "string"],
+        ["Body", "string"],
+        ["Reviews", "date"],
       ]),
       { kind: "type", source: "Skip" },
       { kind: "type", source: "Memo" },
-      ...attributes("Memo", ["Label"]),
+      ...attributes("Memo", [["Label", "string"]]),
       { kind: "relation", source: "trace" },
       { kind: "relation", source: "skip" },
     ]);
@@ -475,7 +487,7 @@ describe("reqif.import of each datatype (SR-053)", () => {
     );
     expect((await failure(typed)).details?.["unmapped"]).toEqual(
       expect.arrayContaining([
-        { kind: "attribute", source: "Name", sourceType: "Item" },
+        { kind: "attribute", source: "Name", sourceType: "Item", datatype: "string", multiValued: false },
         { kind: "type", source: "Skip" },
       ]),
     );

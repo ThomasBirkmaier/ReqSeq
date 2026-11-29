@@ -355,8 +355,22 @@
   padding-left: 12px;
   border-left: 2px solid var(--line-soft);
 }
-.rmattrs[hidden] {
+.rmattrs[hidden],
+.rmgroup[hidden] {
   display: none;
+}
+.rmattr {
+  display: grid;
+  gap: 8px;
+}
+.rmname {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.rmnote {
+  font-size: 12px;
+  color: var(--faint);
 }
 .rmsub {
   margin: 0;

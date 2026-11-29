@@ -5,7 +5,7 @@ description: Analyse a ReqIF file, save its mapping, import it and its next deli
 
 ReqIF 1.2 is the exchange format of tools such as DOORS Next or Polarion. ReqSeq reads a `.reqif` file, not a packed `.reqifz`, in this order:
 
-1. The analysis lists the types, attributes, relation types and enumeration values of the file that no mapping covers yet. It writes nothing.
+1. The analysis lists the types, attributes, relation types and enumeration values of the file that no mapping covers yet, each attribute with its datatype, whether it is multi-valued, and its enumeration values (SR-168). It writes nothing.
 2. The mapping says what in your metamodel each of them becomes, or that it is left out. It is a YAML file in the mapping folder (`reqif/` by default), one per source; your metamodel stays unchanged. Imports of other tools' files also store the source's types there (`source-model`).
 3. The import creates one element per object, all or nothing, turns XHTML text into Markdown, and lists as losses what it leaves out. Each element keeps its origin: source, source identifier, import date and delivery.
 4. The next delivery of the same source updates these elements in place. Its analysis shows the new, changed and dropped requirements; dropped ones are only listed. An element changed both locally and in the delivery is a conflict: the import refuses with `reqif.conflict` until you take the delivery or keep your version of each.
@@ -15,7 +15,7 @@ The export writes a package or any selection and can leave out properties; a rel
 ## Web UI
 
 1. Open **Import ReqIF** in the rail. Type the path of the ReqIF file, relative to the workspace folder, and for a file of another tool the path of its mapping file, then click **Check file**: the page shows what the import would change.
-2. Without a mapping file, **Map the file** lets you choose for each part of the file what it becomes in the workspace; **Save mapping** writes the mapping into the mapping folder of the workspace and checks the file again with it.
+2. Without a mapping file, **Map the file** lets you choose for each part of the file what it becomes in the workspace. Each attribute shows its datatype; enumeration values appear once it goes to a property with fixed values. **Save mapping** writes the mapping into the mapping folder of the workspace and checks the file again with it.
 3. Give the name of the delivery, and of the source when you map the file, and import. For the next delivery, each conflict offers **Take the delivery** or **Keep mine**.
 4. **Export** in the rail writes the whole workspace as one ReqIF file under **ReqIF**. A package alone, and the statements or the source model for your answer to the source, are not possible in the web UI: use the CLI, the API or MCP.
 
@@ -88,12 +88,18 @@ unmapped:
   - kind: attribute
     source: ReqIF.Name
     sourceType: Customer Requirement
+    datatype: string
+    multiValued: false
   - kind: attribute
     source: ReqIF.Text
     sourceType: Customer Requirement
+    datatype: xhtml
+    multiValued: false
   - kind: attribute
     source: Internal Note
     sourceType: Customer Requirement
+    datatype: string
+    multiValued: false
 ...
 ```
 

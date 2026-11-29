@@ -96,6 +96,26 @@ export const PARTIAL_DELIVERY: FixtureOptions = {
   ...DELIVERY,
   files: { ...DELIVERY.files, "reqif/kunde-a.yaml": PARTIAL_MAPPING },
 };
+/**
+ * SR-004/one-repository with the file of another tool of fixtures/SR-168/datatypes, an attribute of each
+ * datatype and enumerations with values, and a mapping of its type only, which leaves every attribute
+ * unmapped (SR-168).
+ */
+export const DATATYPES: FixtureOptions = {
+  ...ONE_REPOSITORY,
+  files: {
+    "in/export.reqif": readFileSync(
+      new URL("../../../../fixtures/SR-168/datatypes/export.reqif", import.meta.url),
+      "utf8",
+    ),
+    "reqif/other.yaml": [
+      "reqseq-reqif-mapping: 1",
+      "source: { name: Other }",
+      "types: [{ source: Requirement, type: system-requirement }]",
+      "",
+    ].join("\n"),
+  },
+};
 /** The fixture files of fixtures/SR-056 under `name`. */
 const sr056 = (name: string): string =>
   readFileSync(new URL(`../../../../fixtures/SR-056/${name}`, import.meta.url), "utf8");

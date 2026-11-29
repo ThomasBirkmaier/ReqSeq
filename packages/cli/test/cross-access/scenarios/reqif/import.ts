@@ -5,6 +5,7 @@ import { expect } from "vitest";
 import type { Result } from "../../scenario.js";
 import { scenariosOf } from "../../scenario.js";
 import {
+  DATATYPES,
   DELIVERY,
   FIRST_IMPORT,
   PARTIAL_DELIVERY,
@@ -241,13 +242,59 @@ scenariosOf("reqif.import", [
       ).error;
       expect(error?.code).toBe("reqif.unmapped");
       expect(error?.details?.unmapped).toEqual([
-        { kind: "attribute", source: "ReqIF.Text", sourceType: "Customer Requirement" },
-        { kind: "attribute", source: "Priority", sourceType: "Customer Requirement" },
-        { kind: "attribute", source: "Internal Comment", sourceType: "Customer Requirement" },
+        {
+          kind: "attribute",
+          source: "ReqIF.Text",
+          sourceType: "Customer Requirement",
+          datatype: "xhtml",
+          multiValued: false,
+        },
+        {
+          kind: "attribute",
+          source: "Priority",
+          sourceType: "Customer Requirement",
+          datatype: "enumeration",
+          multiValued: false,
+          values: ["High", "Low"],
+        },
+        {
+          kind: "attribute",
+          source: "Internal Comment",
+          sourceType: "Customer Requirement",
+          datatype: "string",
+          multiValued: false,
+        },
         { kind: "type", source: "Heading" },
-        { kind: "attribute", source: "Heading Text", sourceType: "Heading" },
+        {
+          kind: "attribute",
+          source: "Heading Text",
+          sourceType: "Heading",
+          datatype: "string",
+          multiValued: false,
+        },
         { kind: "relation", source: "satisfies" },
       ]);
+    },
+  },
+  {
+    tag: "[SR-168/AK-ctj8]",
+    name: "a mapping of a type only is refused with reqif.unmapped, each attribute with its datatype and values",
+    fixture: DATATYPES,
+    input: { file: "in/export.reqif", mapping: "reqif/other.yaml", delivery: "1" },
+    expect: "error",
+    check: (results) => {
+      const error = (
+        results["core"]?.outcome as { error?: { code: string; details?: { unmapped?: readonly object[] } } }
+      ).error;
+      expect(error?.code).toBe("reqif.unmapped");
+      expect(error?.details?.unmapped).toContainEqual({
+        kind: "attribute",
+        source: "Priority",
+        sourceType: "Requirement",
+        datatype: "enumeration",
+        multiValued: false,
+        values: ["1", "2", "3", "4"],
+      });
     },
   },
   {
