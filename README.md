@@ -10,6 +10,7 @@ The CLI, API and MCP run the same commands with the same result, and the web UI 
 [![Latest release](https://img.shields.io/github/v/release/ThomasBirkmaier/ReqSeq)](https://github.com/ThomasBirkmaier/ReqSeq/releases/latest)
 [![License: free to try](https://img.shields.io/badge/license-free%20to%20try-lightgrey)](#license)
 [![Documentation](https://img.shields.io/badge/docs-thomasbirkmaier.github.io%2FReqSeq-blue)](https://thomasbirkmaier.github.io/ReqSeq/)
+[![Website](https://img.shields.io/badge/website-ReqSeq--web-blue)](https://thomasbirkmaier.github.io/ReqSeq-web/)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/guide/images/chain-dark.svg">
