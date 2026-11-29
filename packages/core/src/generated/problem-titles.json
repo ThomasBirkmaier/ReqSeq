@@ -93,6 +93,7 @@
     "reqif.mapping-differs": "Different saved mapping",
     "reqif.source-model-unsaved": "Source model not saved",
     "reqif.source-value-chosen": "First source value written",
+    "reqif.mapping-entry-unused": "Mapping entry names nothing",
     "html.unsafe-content": "Content shown as text",
     "html.image-not-copied": "Image not copied",
     "html.formula-error": "Formula with an error",

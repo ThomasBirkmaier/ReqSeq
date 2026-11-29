@@ -20,6 +20,7 @@ import {
   valueOf,
   valueOptions,
   withChoices,
+  withOmitOthers,
 } from "./reqif-mapping.js";
 
 const ORIGIN = ["source", "source-identifier", "import-date", "delivery", "import-version"];
@@ -308,5 +309,13 @@ describe("chosenIn", () => {
     expect(chosen.value("Item", "Level", "Old")).toEqual({ omit: true });
     expect(chosen.value("Item", "Level", "High")).toBeUndefined();
     expect(chosenIn(undefined).type("Item")).toBeUndefined();
+  });
+
+  it("sets omit-others when everything not named is left out, and removes it otherwise", () => {
+    const mapping: Mapping = { ...emptyMapping("Tool"), types: [{ source: "Item", type: "req" }] };
+    const on = withOmitOthers(mapping, true);
+    expect(on).toEqual({ ...mapping, "omit-others": true });
+    expect(withOmitOthers(on, false)).toEqual(mapping);
+    expect(withOmitOthers(mapping, false)).toEqual(mapping);
   });
 });

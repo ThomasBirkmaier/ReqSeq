@@ -117,6 +117,24 @@ export const DATATYPES: FixtureOptions = {
   },
 };
 /**
+ * SR-004/one-repository with the file of another tool of fixtures/SR-169/omit-others and its mapping
+ * with `omit-others: true`, which names one type, two attributes and one relation type of it, and
+ * one relation type the file does not have (SR-169).
+ */
+export const OMIT_OTHERS: FixtureOptions = {
+  ...ONE_REPOSITORY,
+  files: {
+    "in/export.reqif": readFileSync(
+      new URL("../../../../fixtures/SR-169/omit-others/export.reqif", import.meta.url),
+      "utf8",
+    ),
+    "reqif/doors.yaml": `${readFileSync(
+      new URL("../../../../fixtures/SR-169/omit-others/doors.yaml", import.meta.url),
+      "utf8",
+    )}  - { source: satisfied, omit: true }\n`,
+  },
+};
+/**
  * SR-004/one-repository with the file of another tool of fixtures/SR-167/titles, headings in
  * ReqIF.ChapterName and requirements in ReqIF.Name within one type, and its mapping, which names both
  * for the title, ReqIF.ChapterName first (SR-167).

@@ -258,6 +258,15 @@ export function withChoices(mapping: Mapping, name: string, choices: Choices): M
   };
 }
 
+/**
+ * `mapping` that leaves out every type, relation type and attribute it does not name (`omit-others`, SR-169), or
+ * no longer does so.
+ */
+export function withOmitOthers(mapping: Mapping, on: boolean): Mapping {
+  const { "omit-others": _before, ...rest } = mapping;
+  return on ? { ...rest, "omit-others": true } : rest;
+}
+
 /** What `mapping` already says for a part of the file: its choice, or none. */
 export interface Chosen {
   readonly type: (source: string) => Choice | undefined;

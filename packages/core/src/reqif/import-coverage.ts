@@ -164,6 +164,12 @@ const checkObjectType = (
 ): void => {
   const at = (mapping.types ?? []).findIndex((e) => matches(e.source, t));
   const typeEntry = mapping.types?.[at];
+  const others = mapping["omit-others"] === true;
+  if (typeEntry === undefined && others) {
+    // Left out as with `omit: true` (SR-169 AK1, AK2): its objects are losses.
+    coverage.types.set(t.identifier, undefined);
+    return;
+  }
   if (typeEntry === undefined) {
     // Its attributes too, so mapping the list once covers the type (SR-055 AK2).
     coverage.unmapped.push({ kind: "type", source: nameOf(t) });
@@ -190,7 +196,10 @@ const checkObjectType = (
   for (const a of t.attributes) {
     const found = attributeEntry(mapping, t, a);
     if (found === undefined) {
-      coverage.unmapped.push(unmappedAttribute(index, t, a));
+      // Without an entry its values are losses, as of an omitted one (`planValues`, SR-169 AK2).
+      if (!others) {
+        coverage.unmapped.push(unmappedAttribute(index, t, a));
+      }
     } else {
       checkAttribute(coverage, index, metamodel, base, t, a, found);
     }
@@ -199,7 +208,7 @@ const checkObjectType = (
 
 /**
  * Checks the mapping against the file: `reqif.unmapped` with every entry it neither maps nor omits
- * (SR-055), `input.invalid` for an attribute mapped to a property that cannot hold it or that its
+ * (SR-055; with `omit-others` only the enumeration values, SR-169 AK3), `input.invalid` for an attribute mapped to a property that cannot hold it or that its
  * type does not have, and for a type mapped to one without the origin properties `keys`.
  */
 export const checkCoverage = (
@@ -220,7 +229,9 @@ export const checkCoverage = (
   for (const t of file.specTypes) {
     if (t.category === "spec-relation") {
       const relationEntry = (mapping.relations ?? []).find((e) => matches(e.source, t));
-      if (relationEntry === undefined) {
+      if (relationEntry === undefined && mapping["omit-others"] === true) {
+        coverage.relations.set(t.identifier, undefined);
+      } else if (relationEntry === undefined) {
         coverage.unmapped.push({ kind: "relation", source: nameOf(t) });
       } else {
         coverage.relations.set(t.identifier, relationEntry.kind);

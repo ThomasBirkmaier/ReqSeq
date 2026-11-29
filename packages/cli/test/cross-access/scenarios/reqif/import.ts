@@ -8,6 +8,7 @@ import {
   DATATYPES,
   DELIVERY,
   FIRST_IMPORT,
+  OMIT_OTHERS,
   PARTIAL_DELIVERY,
   PARTIAL_MAPPING,
   REPEAT,
@@ -98,6 +99,26 @@ scenariosOf("reqif.import", [
     input: { file: "in/lieferung.reqif", mapping: "reqif/kunde-a.yaml", delivery: "Lastenheft 2026-11" },
     expect: "output",
     newElement: true,
+  },
+  {
+    tag: "[SR-169/AK-dwbp]",
+    name: "a delivery through a mapping with omit-others: the named type imported, the rest lost, a warning for an entry that names nothing",
+    fixture: OMIT_OTHERS,
+    input: { file: "in/export.reqif", mapping: "reqif/doors.yaml", delivery: "1" },
+    expect: "output",
+    newElement: true,
+    check: (results) => {
+      const out = coreOutput(results) as {
+        created: readonly { identifier: string }[];
+        losses: readonly unknown[];
+        problems: readonly { code: string }[];
+      };
+      expect([
+        out.created.map((c) => c.identifier),
+        out.losses.length,
+        out.problems.map((p) => p.code),
+      ]).toEqual([["REQ-1", "REQ-2"], 9, ["reqif.mapping-entry-unused"]]);
+    },
   },
   {
     tag: "[SR-053/AK-gkxw]",

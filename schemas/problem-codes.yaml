@@ -371,6 +371,10 @@ problems:
     title: First source value written
     cause: "`reqif.export` with `sourceModel` writes a choice into an enumeration of the source whose mapping (`values`) gives several values of the source for it; it wrote the first in the mapping's order. The message names the requirement and the attribute."
     remedy: If another value is meant, map only that one to the choice in the mapping's `values`.
+  reqif.mapping-entry-unused:
+    title: Mapping entry names nothing
+    cause: "A mapping with `omit-others: true` has an entry under `types`, `relations` or `attributes` that names no SPEC-OBJECT-TYPE, SPEC-RELATION-TYPE or attribute of a SPEC-OBJECT-TYPE of the delivery, so it changes nothing; a misspelt name would leave the type or attribute out without a refusal. An attribute entry with `source-type` names only an attribute of that type. The message names the entry."
+    remedy: Correct the LONG-NAME or IDENTIFIER of the entry, or remove it if the source no longer has it.
 
   html.unsafe-content:
     title: Content shown as text

@@ -497,6 +497,7 @@ export type ProblemCode =
   | "reqif.mapping-differs"
   | "reqif.source-model-unsaved"
   | "reqif.source-value-chosen"
+  | "reqif.mapping-entry-unused"
   | "html.unsafe-content"
   | "html.image-not-copied"
   | "html.formula-error"
@@ -1824,6 +1825,8 @@ export interface ReqifMappingFile {
   };
   /** Folder where imported elements are written. */
   readonly target?: WorkspaceLocation;
+  /** Leaves out each type, relation type and attribute no entry names, as `omit: true` does (SR-169) */
+  readonly "omit-others"?: true;
   /** Each SPEC-OBJECT-TYPE of the source, mapped to a type or omitted. */
   readonly types?: readonly ({
     /** LONG-NAME or IDENTIFIER of the SPEC-OBJECT-TYPE. */
@@ -1911,6 +1914,8 @@ export interface ReqifMappingSettings {
   };
   /** Folder where imported elements are written. */
   readonly target?: WorkspaceLocation;
+  /** Leaves out each type, relation type and attribute no entry names, as `omit: true` does (SR-169) */
+  readonly "omit-others"?: true;
   /** Each SPEC-OBJECT-TYPE of the source, mapped to a type or omitted. */
   readonly types?: readonly ({
     /** LONG-NAME or IDENTIFIER of the SPEC-OBJECT-TYPE. */
@@ -4586,9 +4591,9 @@ export interface HintConfirmInput {
   readonly target?: ElementRef;
   /** Select the open confirmable hints of the whole workspace with a code of `kind`, as hint.list gives them with a hintId for that `kind` alone. Needs `kind` with confirmable codes only (see `kind`; a since-baseline code is refused with its reason, other codes are `input.invalid`) and `expected`; not with `ref` or `target`. */
   readonly all: boolean;
-  /** Only selected hints with one of these codes; the confirmable codes are `relation.outdated` and `variant.core-changed`; a since-baseline code gives `hint.not-confirmable` (SR-103 AK5, see `ref`). */
+  /** Only selected hints with one of these codes; the confirmable codes are `relation.outdated` and `variant.core-changed`; a since-baseline code gives `hint.not-confirmable` (see `ref`). */
   readonly kind?: readonly ProblemCode[];
-  /** The number of hints the call confirms as the person reviewed them: the hints the selection holds, counted as hint.list counts them (a relation written twice is two hints with one ID), plus one per given hint ID that the selection does not hold (with `all`: `total` of hint.list with the same `kind` and no other filter). When the call would confirm another number, it is refused and nothing is written (`input.invalid`, details `count`). Required with `all`. */
+  /** The number of hints the call confirms as the person reviewed them: the hints the selection holds, counted as hint.list counts them (a relation written twice is two hints with one ID), plus one per given hint ID that the selection does not hold (with `all`: `total` of hint.list with the same `kind` and no other filter). Another number is refused and nothing is written (`input.invalid`, details `count`). Required with `all`. */
   readonly expected?: number;
 }
 
@@ -5728,6 +5733,8 @@ export interface ReqifSaveMappingInput {
     };
     /** Folder where imported elements are written. */
     readonly target?: WorkspaceLocation;
+    /** Leaves out each type, relation type and attribute no entry names, as `omit: true` does (SR-169) */
+    readonly "omit-others"?: true;
     /** Each SPEC-OBJECT-TYPE of the source, mapped to a type or omitted. */
     readonly types?: readonly ({
       /** LONG-NAME or IDENTIFIER of the SPEC-OBJECT-TYPE. */

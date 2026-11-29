@@ -7,6 +7,9 @@
 // the saved one of the source, extended, or the one-to-one one), whose `reqif.mapping-differs`
 // warning is in `problems`; of any other file every type and relation type is unmapped, with the
 // attributes of each type, each attribute with its datatype, MULTI-VALUED and enumeration values (SR-168).
+// A mapping with `omit-others` (SR-169) leaves out what it does not name, so only enumeration
+// values can be unmapped, and `problems` warns of each of its entries that names nothing in the
+// delivery (`unusedEntries`, `reqif.mapping-entry-unused`), with an unmapped list too.
 //
 // A repeated delivery (SR-056 AK1): `changed` lists every element of the source the delivery
 // changes, `conflicts` those of them also changed locally, `dropped` the elements whose object the
@@ -32,6 +35,7 @@ import {
   readDelivery,
   readMappingFile,
   unreadableFiles,
+  unusedEntries,
 } from "../../reqif/index.js";
 import type { ReqifFile } from "../../reqif/model.js";
 import type { WorkspaceLayout } from "../../workspace/index.js";
@@ -105,6 +109,8 @@ export default defineCommand({
         message: `${String(p.file)} is not matched, as it cannot be read as an element (${p.message}); ${commandTitle("reqif.import")} refuses until it is fixed`,
       })),
       ...mapped.problems,
+      // Also next to an unmapped list, which the enumeration values still give (SR-169 AK3, AK6).
+      ...unusedEntries(delivery, mapping),
     ];
     const empty: Analysis = {
       unmapped: [],

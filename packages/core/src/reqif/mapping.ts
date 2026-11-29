@@ -43,6 +43,7 @@ export const MAPPING_KEYS = [
   "reqseq-reqif-mapping",
   "source",
   "target",
+  "omit-others",
   "types",
   "attributes",
   "relations",

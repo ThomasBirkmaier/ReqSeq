@@ -4,7 +4,7 @@
   "summary": "Preview the import of a ReqIF file: types, attributes and values without mapping; for a repeated delivery the new, changed and dropped requirements and the conflicts with local changes; the losses. Writes nothing.",
   "effect": "read",
   "stage": 6,
-  "implements": ["SR-053", "SR-055", "SR-056", "SR-168"],
+  "implements": ["SR-053", "SR-055", "SR-056", "SR-168", "SR-169"],
   "arguments": [
     { "field": "file", "complete": "file" },
     { "field": "mapping", "complete": "file" },

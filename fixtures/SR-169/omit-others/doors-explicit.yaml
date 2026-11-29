@@ -1,0 +1,17 @@
+reqseq-reqif-mapping: 1
+source: { name: DOORS }
+types:
+  - { source: Requirement, type: system-requirement }
+  - { source: Heading, omit: true }
+  - { source: ot-nameless, omit: true }
+attributes:
+  - { source: ReqIF.Name, property: title }
+  - { source: ReqIF.Text, property: text }
+  - { source: Priority, omit: true }
+  - { source: Comment, omit: true }
+  - { source: Owner, omit: true }
+  - { source: Unused, omit: true }
+  - { source: ad-raw, omit: true }
+relations:
+  - { source: satisfies, kind: derives-from }
+  - { source: rt-link, omit: true }

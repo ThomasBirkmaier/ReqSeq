@@ -540,6 +540,7 @@
         "reqif.mapping-differs",
         "reqif.source-model-unsaved",
         "reqif.source-value-chosen",
+        "reqif.mapping-entry-unused",
         "html.unsafe-content",
         "html.image-not-copied",
         "html.formula-error",
