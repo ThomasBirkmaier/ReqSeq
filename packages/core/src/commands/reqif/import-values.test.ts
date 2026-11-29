@@ -456,8 +456,8 @@ describe("reqif.import of each datatype (SR-053)", () => {
         source,
         sourceType,
         datatype,
-        // MULTI-VALUED="true" on every definition of the file; ReqIF 1.2 has it only for an enumeration.
-        multiValued: datatype === "enumeration",
+        // MULTI-VALUED="true" on every definition of the file, as read.
+        multiValued: true,
         ...(values === undefined ? {} : { values }),
       }));
     const level = ["Low", "High"];
@@ -487,7 +487,7 @@ describe("reqif.import of each datatype (SR-053)", () => {
     );
     expect((await failure(typed)).details?.["unmapped"]).toEqual(
       expect.arrayContaining([
-        { kind: "attribute", source: "Name", sourceType: "Item", datatype: "string", multiValued: false },
+        { kind: "attribute", source: "Name", sourceType: "Item", datatype: "string", multiValued: true },
         { kind: "type", source: "Skip" },
       ]),
     );

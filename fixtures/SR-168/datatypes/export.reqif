@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- A file of another tool for SR-168: one attribute of each of the seven datatypes, enumerations
-     with values named by LONG-NAME, without one and with one used twice, an enumeration without
-     values, two attributes whose datatype the file does not define, and attributes of a relation
-     type and a specification type, which the list leaves out. -->
+<!-- A file of another tool for SR-168: one attribute of each of the seven datatypes (a REAL with
+     MULTI-VALUED="true"), enumerations with values named by LONG-NAME, without one and with one
+     used twice, an enumeration without values, two attributes whose datatype the file does not
+     define, and attributes of a relation type and a specification type, which the list leaves out. -->
 <REQ-IF xmlns="http://www.omg.org/spec/ReqIF/20110401/reqif.xsd">
   <THE-HEADER>
     <REQ-IF-HEADER IDENTIFIER="_hd-168">
@@ -43,7 +43,7 @@
             <ATTRIBUTE-DEFINITION-STRING IDENTIFIER="ad-name" LONG-NAME="ReqIF.Name"><TYPE><DATATYPE-DEFINITION-STRING-REF>dt-string</DATATYPE-DEFINITION-STRING-REF></TYPE></ATTRIBUTE-DEFINITION-STRING>
             <ATTRIBUTE-DEFINITION-XHTML IDENTIFIER="ad-text" LONG-NAME="ReqIF.Text"><TYPE><DATATYPE-DEFINITION-XHTML-REF>dt-xhtml</DATATYPE-DEFINITION-XHTML-REF></TYPE></ATTRIBUTE-DEFINITION-XHTML>
             <ATTRIBUTE-DEFINITION-INTEGER IDENTIFIER="ad-effort" LONG-NAME="Effort"><TYPE><DATATYPE-DEFINITION-INTEGER-REF>dt-integer</DATATYPE-DEFINITION-INTEGER-REF></TYPE></ATTRIBUTE-DEFINITION-INTEGER>
-            <ATTRIBUTE-DEFINITION-REAL IDENTIFIER="ad-weight" LONG-NAME="Weight"><TYPE><DATATYPE-DEFINITION-REAL-REF>dt-real</DATATYPE-DEFINITION-REAL-REF></TYPE></ATTRIBUTE-DEFINITION-REAL>
+            <ATTRIBUTE-DEFINITION-REAL IDENTIFIER="ad-weight" LONG-NAME="Weight" MULTI-VALUED="true"><TYPE><DATATYPE-DEFINITION-REAL-REF>dt-real</DATATYPE-DEFINITION-REAL-REF></TYPE></ATTRIBUTE-DEFINITION-REAL>
             <ATTRIBUTE-DEFINITION-DATE IDENTIFIER="ad-due" LONG-NAME="Due"><TYPE><DATATYPE-DEFINITION-DATE-REF>dt-date</DATATYPE-DEFINITION-DATE-REF></TYPE></ATTRIBUTE-DEFINITION-DATE>
             <ATTRIBUTE-DEFINITION-BOOLEAN IDENTIFIER="ad-safety" LONG-NAME="Safety"><TYPE><DATATYPE-DEFINITION-BOOLEAN-REF>dt-boolean</DATATYPE-DEFINITION-BOOLEAN-REF></TYPE></ATTRIBUTE-DEFINITION-BOOLEAN>
             <ATTRIBUTE-DEFINITION-ENUMERATION IDENTIFIER="ad-priority" LONG-NAME="Priority" MULTI-VALUED="false"><TYPE><DATATYPE-DEFINITION-ENUMERATION-REF>dt-priority</DATATYPE-DEFINITION-ENUMERATION-REF></TYPE></ATTRIBUTE-DEFINITION-ENUMERATION>

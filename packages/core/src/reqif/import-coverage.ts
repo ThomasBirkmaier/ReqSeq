@@ -63,8 +63,8 @@ const unmappedAttribute = (index: Index, t: ReqifSpecType, a: ReqifAttributeDefi
     source: nameOf(a),
     sourceType: nameOf(t),
     datatype: kind,
-    // ReqIF 1.2 has MULTI-VALUED only on ATTRIBUTE-DEFINITION-ENUMERATION; any other datatype has one value.
-    multiValued: kind === "enumeration" && a.multiValued,
+    // MULTI-VALUED as the ATTRIBUTE-DEFINITION has it, for every datatype; false where it is left out.
+    multiValued: a.multiValued,
     ...(kind === "enumeration" ? { values: datatype === undefined ? [] : valueNames(datatype) } : {}),
   };
 };

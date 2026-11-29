@@ -35,7 +35,8 @@ const ATTRIBUTES = (
   source,
   sourceType: "Requirement",
   datatype,
-  multiValued: false,
+  // MULTI-VALUED as the file has it, for any datatype: Weight, a REAL, has MULTI-VALUED="true".
+  multiValued: source === "Weight",
 }));
 const ENUMERATIONS: readonly Unmapped[] = [
   {

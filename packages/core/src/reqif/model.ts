@@ -39,7 +39,7 @@ export interface ReqifAttributeDefinition extends ReqifIdentifiable {
   readonly kind: ReqifDatatypeKind;
   /** IDENTIFIER of its datatype. */
   readonly datatype: string;
-  /** `MULTI-VALUED` of an enumeration attribute. */
+  /** `MULTI-VALUED` as written, on any kind; false where it is left out. */
   readonly multiValued: boolean;
   /**
    * Its `DEFAULT-VALUE` (ReqIF 1.2 §10.8.3), the value of an object that has none of its own;
