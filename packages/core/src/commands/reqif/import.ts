@@ -26,6 +26,10 @@
 // file (SR-158, reqif/source-model.ts): planned and checked before the first write (a mapping outside
 // the mapping folder only warns, `reqif.source-model-unsaved`), saved after the elements and listed
 // last in `files`; when that save fails, the element writes are undone as above.
+//
+// A mapping with `omit-others` (SR-169) leaves out every type, relation type and attribute it does
+// not name, each with the losses of an entry with `omit: true`, and `problems` warns of each of its
+// entries that names nothing in the delivery (`unusedEntries`, `reqif.mapping-entry-unused`).
 import path from "node:path";
 import type { CommandOutput } from "../../catalog.js";
 import { CommandError, defineCommand } from "../../catalog.js";
@@ -73,6 +77,7 @@ import {
   readDelivery,
   readMappingFile,
   unreadableFiles,
+  unusedEntries,
 } from "../../reqif/index.js";
 import type { ReqifFile } from "../../reqif/model.js";
 import type { SourceModelPlan, SourceModelSave } from "../../reqif/source-model.js";
@@ -506,7 +511,12 @@ export default defineCommand({
         ...copies.map((c) => workspacePath(layout, c.repository, c.path)),
         ...files,
       ],
-      problems: [...mapped.problems, ...plan.problems, ...sourceModel.problems],
+      problems: [
+        ...mapped.problems,
+        ...unusedEntries(delivery, mapped.mapping),
+        ...plan.problems,
+        ...sourceModel.problems,
+      ],
     };
   },
 });

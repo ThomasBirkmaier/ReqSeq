@@ -42,7 +42,7 @@
       },
       "kind": {
         "type": "array",
-        "description": "Only selected hints with one of these codes; the confirmable codes are `relation.outdated` and `variant.core-changed`; a since-baseline code gives `hint.not-confirmable` (SR-103 AK5, see `ref`).",
+        "description": "Only selected hints with one of these codes; the confirmable codes are `relation.outdated` and `variant.core-changed`; a since-baseline code gives `hint.not-confirmable` (see `ref`).",
         "items": {
           "$ref": "../common.schema.json#/$defs/problemCode"
         }
@@ -50,7 +50,7 @@
       "expected": {
         "type": "integer",
         "minimum": 0,
-        "description": "The number of hints the call confirms as the person reviewed them: the hints the selection holds, counted as hint.list counts them (a relation written twice is two hints with one ID), plus one per given hint ID that the selection does not hold (with `all`: `total` of hint.list with the same `kind` and no other filter). When the call would confirm another number, it is refused and nothing is written (`input.invalid`, details `count`). Required with `all`."
+        "description": "The number of hints the call confirms as the person reviewed them: the hints the selection holds, counted as hint.list counts them (a relation written twice is two hints with one ID), plus one per given hint ID that the selection does not hold (with `all`: `total` of hint.list with the same `kind` and no other filter). Another number is refused and nothing is written (`input.invalid`, details `count`). Required with `all`."
       }
     },
     "additionalProperties": false

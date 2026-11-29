@@ -6,7 +6,7 @@
   "whileReadOnly": "refuse",
   "whileReadOnlyReason": "Maps a source to the own metamodel, which is missing or faulty.",
   "stage": 6,
-  "implements": ["SR-054", "SR-055", "SR-059"],
+  "implements": ["SR-054", "SR-055", "SR-059", "SR-169"],
   "arguments": [
     {
       "field": "mapping",

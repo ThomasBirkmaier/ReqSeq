@@ -363,6 +363,65 @@ test("the mapping of a file of another tool is chosen on the page, saved, and th
   }
 });
 
+test("a mapping that leaves out everything not named is saved from the page with the parts chosen", async ({
+  page,
+}) => {
+  const target = await scratch();
+  try {
+    const run = runOn(target.dir);
+    await run("workspace.init", { path: target.dir, name: "Target", skill: false });
+    await fs.mkdir(path.join(target.dir, "in"));
+    await fs.writeFile(path.join(target.dir, "in", "tool.reqif"), FOREIGN);
+    const to = targetsOf(await run("metamodel.get"));
+    const server = await startUi(target.dir);
+    try {
+      await openUrl(page, server.url, "/w/import");
+      await page.getByLabel("ReqIF file").fill("in/tool.reqif");
+      await page.getByRole("button", { name: "Check file" }).click();
+      const map = page.getByRole("region", { name: "Map the file" });
+      const others = map.getByLabel("Leave out everything not named");
+      await expect(others).not.toBeChecked();
+      await expect(others).toHaveAccessibleDescription(/without a choice is left out/);
+      // Only the type and its title are chosen; every other part stays without a choice.
+      const requirement = map.getByRole("group", { name: "Type Requirement" });
+      await requirement.getByLabel("Import as").selectOption(`=${to.type}`);
+      await expect(requirement.getByLabel("Title", { exact: true })).toHaveValue("=title");
+      for (const select of [
+        requirement.getByLabel("Requirement type"),
+        requirement.getByLabel("Legacy"),
+        map.getByRole("group", { name: "Type Heading" }).getByLabel("Import as"),
+        map.getByRole("group", { name: "Relation types" }).getByLabel("satisfies"),
+      ]) {
+        await select.selectOption({ label: "Not chosen" });
+      }
+      await others.check();
+      const axe = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .analyze();
+      expect(axe.violations.map((v) => v.id)).toEqual([]);
+      await map.getByRole("button", { name: "Save mapping" }).click();
+      await expect(page.getByRole("status").first()).toContainText("Saved the mapping in");
+      // Nothing is unmapped any more, so the choices are gone and the import is planned.
+      await expect(map).toHaveCount(0);
+      const mappingFile = await page.getByLabel("Mapping file").inputValue();
+      const saved = await fs.readFile(path.join(target.dir, mappingFile), "utf8");
+      expect(saved).toContain("omit-others: true");
+      const analysis = await run("reqif.analyze", { file: "in/tool.reqif", mapping: mappingFile });
+      expect(analysis.unmapped).toEqual([]);
+      const plan = page.getByRole("region", { name: "What the import would do" });
+      await expect(plan.locator("dt", { hasText: "New elements" }).locator("+ dd")).toHaveText("2");
+      await expect(plan.locator("dt", { hasText: "Not taken over without loss" }).locator("+ dd")).toHaveText(
+        String(analysis.losses.length),
+      );
+      expect(analysis.losses.length).toBeGreaterThan(0);
+    } finally {
+      await server.close();
+    }
+  } finally {
+    await target.done();
+  }
+});
+
 test("a saved mapping that ReqSeq refuses keeps its choices on the page to change the refused one", async ({
   page,
 }) => {

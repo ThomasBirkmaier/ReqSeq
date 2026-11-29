@@ -18,7 +18,7 @@ import { el, load, refOf, store } from "../store.js";
 import { absoluteFolder, pathField } from "../shell.js";
 import { mappingFields } from "../reqif-editor.js";
 import type { Mapping } from "../reqif-mapping.js";
-import { datatypeNote, emptyMapping, withChoices } from "../reqif-mapping.js";
+import { datatypeNote, emptyMapping, withChoices, withOmitOthers } from "../reqif-mapping.js";
 import type { Theme } from "../theme.js";
 import { setTheme, theme } from "../theme.js";
 
@@ -629,10 +629,19 @@ function importPage(): HTMLElement {
       "The tool or project the file comes from. Each imported element keeps it as its source.",
     );
     const { fields, choices } = mappingFields(store.mm, unmapped, own?.mapping);
+    const others = h("input", {
+      type: "checkbox",
+      id: "reqif-omit-others",
+      checked: own?.mapping["omit-others"] === true,
+      "aria-describedby": "reqif-omit-others-note",
+    });
     const saveButton = button("Save mapping");
     onPress(saveButton, out, async () => {
       const name = source.input.value.trim();
-      const next = withChoices(own?.mapping ?? emptyMapping(name), name, choices());
+      const next = withOmitOthers(
+        withChoices(own?.mapping ?? emptyMapping(name), name, choices()),
+        others.checked,
+      );
       const saved = await call("reqif.saveMapping", { mapping: next });
       const written = saved.files[0] ?? own?.path;
       if (written === undefined) {
@@ -648,7 +657,7 @@ function importPage(): HTMLElement {
       h(
         "p",
         { class: "note" },
-        "Choose for each part of the file what it becomes in this workspace, or leave it out; a part without a choice stays unmapped. Saving writes the mapping into the mapping folder of the workspace and checks the file again with it.",
+        "Choose for each part of the file what it becomes in this workspace, or leave it out; a part without a choice stays unmapped; with everything not named left out, only enumeration values do. Saving writes the mapping into the mapping folder of the workspace and checks the file again with it.",
       ),
       h(
         "p",
@@ -656,6 +665,17 @@ function importPage(): HTMLElement {
         "A mapping file of the same source in that folder is replaced as a whole. To keep one, give it as the mapping file instead.",
       ),
       source.box,
+      h(
+        "div",
+        { class: "fld check" },
+        others,
+        h("label", { for: "reqif-omit-others" }, "Leave out everything not named"),
+      ),
+      h(
+        "p",
+        { class: "fhelp", id: "reqif-omit-others-note" },
+        "Each type, relation type and attribute without a choice is left out, and the check lists what that loses. The values of an attribute that goes to a property with fixed values still need a choice each.",
+      ),
       fields,
       saveButton,
     );

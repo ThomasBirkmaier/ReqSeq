@@ -998,6 +998,7 @@
             "reqif.mapping-differs",
             "reqif.source-model-unsaved",
             "reqif.source-value-chosen",
+            "reqif.mapping-entry-unused",
             "html.unsafe-content",
             "html.image-not-copied",
             "html.formula-error",
@@ -4050,6 +4051,7 @@
         "reqseq-reqif-mapping": true,
         "source": true,
         "target": true,
+        "omit-others": true,
         "types": true,
         "attributes": true,
         "relations": true,
@@ -4091,6 +4093,10 @@
             "target": {
               "$ref": "#/$defs/workspace/$defs/location",
               "description": "Folder where imported elements are written."
+            },
+            "omit-others": {
+              "description": "Leaves out each type, relation type and attribute no entry names, as `omit: true` does",
+              "const": true
             },
             "types": {
               "description": "Each SPEC-OBJECT-TYPE of the source, mapped to a type or omitted.",
@@ -12176,7 +12182,7 @@
           "expected": {
             "type": "integer",
             "minimum": 0,
-            "description": "The number of hints the call confirms as the person reviewed them: the hints the selection holds, counted as hint.list counts them (a relation written twice is two hints with one ID), plus one per given hint ID that the selection does not hold (with `all`: `total` of hint.list with the same `kind` and no other filter). When the call would confirm another number, it is refused and nothing is written (`input.invalid`, details `count`). Required with `all`."
+            "description": "The number of hints the call confirms as the person reviewed them: the hints the selection holds, counted as hint.list counts them (a relation written twice is two hints with one ID), plus one per given hint ID that the selection does not hold (with `all`: `total` of hint.list with the same `kind` and no other filter). Another number is refused and nothing is written (`input.invalid`, details `count`). Required with `all`."
           }
         },
         "additionalProperties": false

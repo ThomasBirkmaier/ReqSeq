@@ -3,7 +3,7 @@
 // the header TITLE (`input.invalid` without either). The mapping file of the source in the mapping
 // folder (`mappingTarget`) is used when it exists, with a warning `reqif.mapping-differs` when its
 // source name or tool ID differs, and extended by the one-to-one entries (`ownMapping`, own.ts) it
-// lacks; else the one-to-one mapping. `save` is the mapping file to write, which only the import does.
+// lacks, with `omit-others` by enumeration values only (SR-169 AK7); else the one-to-one mapping. `save` is the mapping file to write, which only the import does.
 import path from "node:path";
 import type { Problem } from "../catalog.js";
 import { CommandError } from "../catalog.js";
@@ -47,12 +47,15 @@ const mappingBytes = (mapping: ReqifMappingFile): Uint8Array => {
 /**
  * `saved` with the entries of the one-to-one mapping `fresh` it lacks (SR-052 AK3: a later file of
  * the same source needs no mapping by hand): each type, attribute and relation type by its source,
- * and each enumeration value an attribute entry with `values` neither maps nor omits. Entries
- * `saved` has stay as they are. Undefined when nothing is added.
+ * and each enumeration value an attribute entry with `values` neither maps nor omits; with
+ * `omit-others` only the values (SR-169 AK7). Entries `saved` has stay as they are. Undefined when
+ * nothing is added.
  */
 const extendedMapping = (saved: ReqifMappingFile, fresh: OwnMappingFile): ReqifMappingFile | undefined => {
   // Set in the callbacks below, so an object: a `let` would read as never changed.
   const found = { added: false };
+  // A mapping that leaves out what it does not name gets no new entries, only values (SR-169 AK7).
+  const others = saved["omit-others"] === true;
   const missing = <T extends { readonly source: string }>(
     have: readonly T[] = [],
     more: readonly T[],
@@ -63,26 +66,26 @@ const extendedMapping = (saved: ReqifMappingFile, fresh: OwnMappingFile): ReqifM
     return [...have, ...rest];
   };
   const freshValues = new Map(fresh.attributes.map((e) => [e.source, e.values ?? {}]));
-  const attributes = missing(
-    (saved.attributes ?? []).map((entry) => {
-      const omitted = new Set(entry["omit-values"] ?? []);
-      const values = Object.entries(freshValues.get(entry.source) ?? {}).filter(
-        ([value]) => entry.values !== undefined && !(value in entry.values) && !omitted.has(value),
-      );
-      found.added ||= values.length > 0;
-      // An entry with `values` maps to a property, and keeps doing so.
-      return values.length === 0
-        ? entry
-        : ({ ...entry, values: { ...entry.values, ...Object.fromEntries(values) } } as typeof entry);
-    }),
-    fresh.attributes,
-  );
-  const extended: ReqifMappingFile = {
-    ...saved,
-    types: missing(saved.types, fresh.types),
-    attributes,
-    relations: missing(saved.relations, fresh.relations),
-  };
+  const valued = (saved.attributes ?? []).map((entry) => {
+    const omitted = new Set(entry["omit-values"] ?? []);
+    const values = Object.entries(freshValues.get(entry.source) ?? {}).filter(
+      ([value]) => entry.values !== undefined && !(value in entry.values) && !omitted.has(value),
+    );
+    found.added ||= values.length > 0;
+    // An entry with `values` maps to a property, and keeps doing so.
+    return values.length === 0
+      ? entry
+      : ({ ...entry, values: { ...entry.values, ...Object.fromEntries(values) } } as typeof entry);
+  });
+  // Values go only into entries `saved` has, so `attributes` is never added empty.
+  const extended: ReqifMappingFile = others
+    ? { ...saved, attributes: valued }
+    : {
+        ...saved,
+        types: missing(saved.types, fresh.types),
+        attributes: missing(valued, fresh.attributes),
+        relations: missing(saved.relations, fresh.relations),
+      };
   return found.added ? extended : undefined;
 };
 

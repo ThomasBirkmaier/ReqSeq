@@ -14,6 +14,7 @@
     "reqseq-reqif-mapping": true,
     "source": true,
     "target": true,
+    "omit-others": true,
     "types": true,
     "attributes": true,
     "relations": true,
@@ -53,6 +54,10 @@
         "target": {
           "$ref": "workspace.schema.json#/$defs/location",
           "description": "Folder where imported elements are written."
+        },
+        "omit-others": {
+          "description": "Leaves out each type, relation type and attribute no entry names, as `omit: true` does (SR-169)",
+          "const": true
         },
         "types": {
           "description": "Each SPEC-OBJECT-TYPE of the source, mapped to a type or omitted.",

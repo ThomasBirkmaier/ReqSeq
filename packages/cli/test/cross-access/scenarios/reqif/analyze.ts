@@ -4,6 +4,7 @@ import { scenariosOf } from "../../scenario.js";
 import {
   DATATYPES,
   DELIVERY,
+  OMIT_OTHERS,
   PARTIAL_DELIVERY,
   REPEAT,
   REPEATED,
@@ -46,6 +47,25 @@ scenariosOf("reqif.analyze", [
         "ev-nameless",
         "ev-done-1",
         "ev-done-2",
+      ]);
+    },
+  },
+  {
+    tag: "[SR-169/AK-dwbp]",
+    name: "a mapping with omit-others: nothing unmapped, the losses of what it does not name, a warning for an entry that names nothing",
+    fixture: OMIT_OTHERS,
+    input: { file: "in/export.reqif", mapping: "reqif/doors.yaml" },
+    expect: "output",
+    check: (results) => {
+      const out = coreOutput(results) as {
+        unmapped: unknown;
+        losses: readonly unknown[];
+        problems: readonly { code: string }[];
+      };
+      expect([out.unmapped, out.losses.length, out.problems.map((p) => p.code)]).toEqual([
+        [],
+        9,
+        ["reqif.mapping-entry-unused"],
       ]);
     },
   },

@@ -236,6 +236,43 @@ describe("reqif.import of a file of ReqSeq (SR-052)", () => {
     expect(fifth.files).toContain(MAPPING);
   });
 
+  it("[SR-169/AK-j98z] does not extend a saved mapping with omit-others by the types, relation types and attributes of a later file, which it leaves out, but still by enumeration values", async () => {
+    const one = await exported([TEMPERATURE]);
+    const all = await exported(undefined);
+    const { fixture, workspace } = await target(one.text, undefined, { "in/all.reqif": all.text });
+    await fs.cp(all.images, fixture.path("in/x-images"), { recursive: true });
+    await run<Imported>(workspace, "reqif.import", { file: "in/x.reqif", delivery: "1" });
+    const choice = "_ad-system-requirement.requirement-type";
+    await editMapping(fixture, (m) => {
+      m["omit-others"] = true;
+      delete attributeEntry(m, choice).values?.["_ev-requirement-type.quality"];
+    });
+    const before = parse(await fs.readFile(fixture.path(MAPPING), "utf8")) as Record<string, Entry[]>;
+    const sources = (m: Record<string, Entry[]>): unknown =>
+      ["types", "attributes", "relations"].map((key) => m[key]?.map((e) => e.source));
+    // The analysis plans with the same mapping and writes nothing.
+    const analysis = await run<CommandOutput<"reqif.analyze">>(workspace, "reqif.analyze", {
+      file: "in/all.reqif",
+    });
+    const second = await run<Imported>(workspace, "reqif.import", { file: "in/all.reqif", delivery: "2" });
+    const after = parse(await fs.readFile(fixture.path(MAPPING), "utf8")) as Record<string, Entry[]>;
+    expect(sources(after)).toEqual(sources(before));
+    expect(after["omit-others"]).toBe(true);
+    // The value it lacked is added again, so the file is saved.
+    expect(second.files).toContain(MAPPING);
+    expect(Object.keys(attributeEntry(after, choice).values ?? {})).toContain("_ev-requirement-type.quality");
+    // The objects of the types it does not name are left out, each a loss, as with omit: true.
+    const omitted = second.losses.filter((l) => l.code === "omitted-type" && l.kind === "spec-object");
+    expect(omitted.map((l) => [l.identifier, l.reason.startsWith("the mapping omits its type")])).toEqual(
+      expect.arrayContaining([NEED, DECISION, VARIANT, PACKAGE].map((id) => [`_${id}`, true])),
+    );
+    expect(second.created.map((c) => c.identifier)).not.toContain(`_${NEED}`);
+    expect([analysis.unmapped, analysis.losses.map(({ id: _id, ...l }) => l)]).toEqual([
+      [],
+      second.losses.map(({ id: _id, ...l }) => l),
+    ]);
+  });
+
   it("[SR-056/AK-c7b8] warns before a repeated file of ReqSeq writes over a local edit of packages, which does not count (#575/4a)", async () => {
     const all = await exported(undefined);
     const { workspace } = await target(all.text, all.images);

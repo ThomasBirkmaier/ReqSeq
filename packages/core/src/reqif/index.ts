@@ -15,6 +15,7 @@ export { REQIF_LIMITS, parseReqif } from "./parse.js";
 export { readDelivery } from "./delivery.js";
 export { planImport } from "./import.js";
 export { checkOmissions, exportOmissions, saveOmissions } from "./omit.js";
+export { unusedEntries } from "./omit-others.js";
 export type { Omissions } from "./omit.js";
 export type {
   ConflictChoices,
