@@ -657,7 +657,7 @@ function importPage(): HTMLElement {
       h(
         "p",
         { class: "note" },
-        "Choose for each part of the file what it becomes in this workspace, or leave it out; a part without a choice stays unmapped, unless everything not named is left out. Saving writes the mapping into the mapping folder of the workspace and checks the file again with it.",
+        "Choose for each part of the file what it becomes in this workspace, or leave it out; a part without a choice stays unmapped; with everything not named left out, only enumeration values do. Saving writes the mapping into the mapping folder of the workspace and checks the file again with it.",
       ),
       h(
         "p",
