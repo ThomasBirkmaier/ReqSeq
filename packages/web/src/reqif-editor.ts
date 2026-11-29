@@ -1,10 +1,12 @@
 // The choices of the ReqIF mapping on the import page: one select per type, attribute, relation type and value of
-// the file that `reqif.analyze` lists as unmapped, filled from the metamodel (`reqif-mapping.ts`). The page saves
-// what is chosen with `reqif.saveMapping`; a part without a choice stays unmapped.
+// the file that `reqif.analyze` lists as unmapped, filled from the metamodel (`reqif-mapping.ts`). Each attribute
+// shows its datatype and whether it can have several values; the values of an enumeration are offered under it as
+// soon as it goes to a property with fixed values, so one round maps the file (SR-168). The page saves what is
+// chosen with `reqif.saveMapping`; a part without a choice stays unmapped.
 import type { Child } from "./dom.js";
 import { h } from "./dom.js";
 import type { Metamodel } from "./meaning.js";
-import type { Choice, Choices, Mapping, Option, Unmapped } from "./reqif-mapping.js";
+import type { Attribute, Choice, Choices, Mapping, Option, Unmapped } from "./reqif-mapping.js";
 import {
   NONE,
   OMIT,
@@ -12,8 +14,10 @@ import {
   attributeOptions,
   choiceOf,
   chosenIn,
+  datatypeNote,
   groupsOf,
   guess,
+  hasChoices,
   mappedProperty,
   mappedType,
   relationOptions,
@@ -34,10 +38,11 @@ function select(
   options: readonly Option[],
   source: string,
   before?: Choice,
+  note?: string,
 ): { readonly box: HTMLElement; readonly input: HTMLSelectElement } {
   selects += 1;
   const id = `rm-${String(selects)}`;
-  const input = h("select", { id, name: id });
+  const input = h("select", { id, name: id, "aria-describedby": note === undefined ? null : `${id}-note` });
   fill(
     input,
     options,
@@ -48,7 +53,19 @@ function select(
   }
   return {
     input,
-    box: h("div", { class: "rmrow" }, h("label", { for: id }, label), input),
+    box: h(
+      "div",
+      { class: "rmrow" },
+      note === undefined
+        ? h("label", { for: id }, label)
+        : h(
+            "div",
+            { class: "rmname" },
+            h("label", { for: id }, label),
+            h("span", { class: "rmnote", id: `${id}-note` }, note),
+          ),
+      input,
+    ),
   };
 }
 
@@ -81,6 +98,51 @@ export function mappingFields(
   const values = new Map<string, HTMLSelectElement>();
   const fields: HTMLElement[] = [];
 
+  /**
+   * The values of the unmapped enumeration attribute `a` of `sourceType`, offered in the same step once its select
+   * `input` names a property with fixed values (SR-168 AK3); hidden, and so not saved, otherwise.
+   */
+  const enumerationValues = (
+    sourceType: string,
+    a: Attribute,
+    input: HTMLSelectElement,
+  ): { readonly box: HTMLElement; readonly refresh: () => void } | undefined => {
+    if (a.values === undefined || a.values.length === 0) {
+      return undefined;
+    }
+    const property = (): string | undefined => {
+      const c = choiceOf(input.value);
+      return c !== undefined && "to" in c && hasChoices(mm, c.to) ? c.to : undefined;
+    };
+    const key = property();
+    const options = key === undefined ? [] : valueOptions(mm, key);
+    const rows = a.values.map((value) => {
+      const row = select(value, options, value, chosen.value(sourceType, a.source, value));
+      values.set(valueId(sourceType, a.source, value), row.input);
+      return { value, input: row.input, box: row.box };
+    });
+    const box = group(
+      `Values of ${a.source}${sourceType === "" ? "" : ` (${sourceType})`}`,
+      rows.map((r) => r.box),
+    );
+    box.toggleAttribute("hidden", key === undefined);
+    const refresh = (): void => {
+      const next = property();
+      box.toggleAttribute("hidden", next === undefined);
+      const offered = next === undefined ? [] : valueOptions(mm, next);
+      for (const row of rows) {
+        const before = choiceOf(row.input.value);
+        const kept = before !== undefined && "to" in before && offered.some((o) => o.key === before.to);
+        fill(row.input, offered, kept ? before.to : guess(offered, row.value)?.key);
+        if (before !== undefined && "omit" in before) {
+          row.input.value = OMIT;
+        }
+      }
+    };
+    input.addEventListener("change", refresh);
+    return { box, refresh };
+  };
+
   for (const t of groups.types) {
     const typeSelect = t.unmapped
       ? select("Import as", typeOptions(mm), t.source, chosen.type(t.source))
@@ -94,13 +156,21 @@ export function mappingFields(
     const rows = t.attributes.map((a) => {
       const target = targetOf();
       const row = select(
-        a,
+        a.source,
         target === undefined ? [] : attributeOptions(mm, target),
-        a,
-        chosen.attribute(t.source, a),
+        a.source,
+        chosen.attribute(t.source, a.source),
+        datatypeNote(a),
       );
-      attributes.set(attributeId(t.source, a), row.input);
-      return row;
+      attributes.set(attributeId(t.source, a.source), row.input);
+      const listed = enumerationValues(t.source, a, row.input);
+      return listed === undefined
+        ? { ...row, refresh: undefined }
+        : {
+            input: row.input,
+            box: h("div", { class: "rmattr" }, row.box, listed.box),
+            refresh: listed.refresh,
+          };
     });
     const list =
       rows.length === 0
@@ -121,11 +191,12 @@ export function mappingFields(
           const options = target === undefined ? [] : attributeOptions(mm, target);
           const before = choiceOf(row.input.value);
           const kept = before !== undefined && "to" in before && options.some((o) => o.key === before.to);
-          const name = t.attributes[i] ?? "";
+          const name = t.attributes[i]?.source ?? "";
           fill(row.input, options, kept ? before.to : guess(options, name)?.key);
           if (before !== undefined && "omit" in before) {
             row.input.value = OMIT;
           }
+          row.refresh?.();
         }
       };
       typeSelect.input.addEventListener("change", update);

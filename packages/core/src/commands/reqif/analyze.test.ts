@@ -32,11 +32,36 @@ const PARTIAL = [
 
 /** What PARTIAL neither maps nor omits. */
 const UNMAPPED = [
-  { kind: "attribute", source: "ReqIF.Text", sourceType: "Customer Requirement" },
-  { kind: "attribute", source: "Priority", sourceType: "Customer Requirement" },
-  { kind: "attribute", source: "Internal Comment", sourceType: "Customer Requirement" },
+  {
+    kind: "attribute",
+    source: "ReqIF.Text",
+    sourceType: "Customer Requirement",
+    datatype: "xhtml",
+    multiValued: false,
+  },
+  {
+    kind: "attribute",
+    source: "Priority",
+    sourceType: "Customer Requirement",
+    datatype: "enumeration",
+    multiValued: false,
+    values: ["High", "Low"],
+  },
+  {
+    kind: "attribute",
+    source: "Internal Comment",
+    sourceType: "Customer Requirement",
+    datatype: "string",
+    multiValued: false,
+  },
   { kind: "type", source: "Heading" },
-  { kind: "attribute", source: "Heading Text", sourceType: "Heading" },
+  {
+    kind: "attribute",
+    source: "Heading Text",
+    sourceType: "Heading",
+    datatype: "string",
+    multiValued: false,
+  },
   { kind: "relation", source: "satisfies" },
 ];
 
@@ -108,7 +133,13 @@ describe("unknown types before a ReqIF import (SR-055)", () => {
     // Without a mapping, every type and relation type with the attributes of each type.
     expect((await analyze(workspace, { file: IMPORT.file })).unmapped).toEqual([
       { kind: "type", source: "Customer Requirement" },
-      { kind: "attribute", source: "ReqIF.Name", sourceType: "Customer Requirement" },
+      {
+        kind: "attribute",
+        source: "ReqIF.Name",
+        sourceType: "Customer Requirement",
+        datatype: "string",
+        multiValued: false,
+      },
       ...UNMAPPED,
     ]);
     expect(await snapshot(fixture)).toEqual(before);

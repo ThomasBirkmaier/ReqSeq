@@ -7,7 +7,18 @@
   "whileReadOnly": "refuse",
   "whileReadOnlyReason": "Creates and changes elements, and no change can be checked against a missing or faulty metamodel.",
   "stage": 6,
-  "implements": ["SR-052", "SR-053", "SR-054", "SR-055", "SR-056", "SR-057", "SR-087", "SR-095", "SR-158"],
+  "implements": [
+    "SR-052",
+    "SR-053",
+    "SR-054",
+    "SR-055",
+    "SR-056",
+    "SR-057",
+    "SR-087",
+    "SR-095",
+    "SR-158",
+    "SR-168"
+  ],
   "arguments": [
     { "field": "file", "complete": "file" },
     { "field": "delivery", "complete": "text", "class": "name" },

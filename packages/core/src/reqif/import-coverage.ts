@@ -1,13 +1,19 @@
 // The check of the mapping against the file before the plan (`checkCoverage`, SR-055). Part of
 // import.ts, whose file comment says what the plan does; "the file comment" here means that one.
 import { CommandError } from "../catalog.js";
-import type { MetamodelProperty } from "../generated/types.js";
+import type { MetamodelProperty, ReqifUnmapped } from "../generated/types.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { keyDefinition } from "../metamodel/index.js";
 import type { NewElementBase } from "../model/index.js";
 import { newElementBase, propertyKeyRefusal } from "../model/index.js";
 import type { AnyMapping } from "./mapping.js";
-import type { ReqifAttributeDefinition, ReqifFile, ReqifIdentifiable, ReqifSpecType } from "./model.js";
+import type {
+  ReqifAttributeDefinition,
+  ReqifDatatype,
+  ReqifFile,
+  ReqifIdentifiable,
+  ReqifSpecType,
+} from "./model.js";
 import type { OriginKeys } from "./origin.js";
 import { datatypeOf, matches, nameOf } from "./import-context.js";
 import type { AttributeEntry, Coverage, Index } from "./import-context.js";
@@ -25,6 +31,42 @@ const attributeEntry = (
     named.find(({ entry }) => matches(entry["source-type"], t)) ??
     named.find(({ entry }) => entry["source-type"] === undefined)
   );
+};
+
+/**
+ * The names of the values of enumeration `datatype` in file order (SR-168 AK2): the LONG-NAME, or the
+ * IDENTIFIER where a value has none or shares it with another value of the enumeration.
+ */
+const valueNames = (datatype: ReqifDatatype): string[] => {
+  const counts = new Map<string, number>();
+  for (const { longName } of datatype.values) {
+    if (longName !== undefined) {
+      counts.set(longName, (counts.get(longName) ?? 0) + 1);
+    }
+  }
+  return datatype.values.map((v) =>
+    v.longName !== undefined && counts.get(v.longName) === 1 ? v.longName : v.identifier,
+  );
+};
+
+/**
+ * The entry of attribute `a` of type `t` that the mapping neither maps nor omits, with its datatype,
+ * whether it is multi-valued and the values of an enumeration (SR-168). A datatype the file does not
+ * define gives the kind of the ATTRIBUTE-DEFINITION and no values, and refuses nothing (`datatypeOf`
+ * would).
+ */
+const unmappedAttribute = (index: Index, t: ReqifSpecType, a: ReqifAttributeDefinition): ReqifUnmapped => {
+  const datatype = index.datatypes.get(a.datatype);
+  const kind = datatype?.kind ?? a.kind;
+  return {
+    kind: "attribute",
+    source: nameOf(a),
+    sourceType: nameOf(t),
+    datatype: kind,
+    // MULTI-VALUED as the ATTRIBUTE-DEFINITION has it, for every datatype; false where it is left out.
+    multiValued: a.multiValued,
+    ...(kind === "enumeration" ? { values: datatype === undefined ? [] : valueNames(datatype) } : {}),
+  };
 };
 
 /** The choice key `values` maps an enumeration value to, by LONG-NAME or IDENTIFIER. */
@@ -123,7 +165,7 @@ const checkObjectType = (
     coverage.unmapped.push({ kind: "type", source: nameOf(t) });
     for (const a of t.attributes) {
       if (attributeEntry(mapping, t, a) === undefined) {
-        coverage.unmapped.push({ kind: "attribute", source: nameOf(a), sourceType: nameOf(t) });
+        coverage.unmapped.push(unmappedAttribute(index, t, a));
       }
     }
     return;
@@ -144,7 +186,7 @@ const checkObjectType = (
   for (const a of t.attributes) {
     const found = attributeEntry(mapping, t, a);
     if (found === undefined) {
-      coverage.unmapped.push({ kind: "attribute", source: nameOf(a), sourceType: nameOf(t) });
+      coverage.unmapped.push(unmappedAttribute(index, t, a));
     } else {
       checkAttribute(coverage, index, metamodel, base, t, a, found);
     }

@@ -307,10 +307,23 @@ test("the mapping of a file of another tool is chosen on the page, saved, and th
       await map.getByLabel("Name of the source").fill("Other tool");
 
       const requirement = map.getByRole("group", { name: "Type Requirement" });
+      // The enumeration values wait until the attribute goes to a property with fixed values.
+      const values = map.getByRole("group", { name: "Values of Requirement type (Requirement)" });
+      await expect(values).toBeHidden();
       await requirement.getByLabel("Import as").selectOption(`=${to.type}`);
       // The attribute named like the title is guessed; a property is picked by its name.
       await expect(requirement.getByLabel("Title", { exact: true })).toHaveValue("=title");
+      // Each attribute shows its datatype; the enumeration values come in the same step once the attribute goes to a
+      // choice property (SR-168), each with a first guess or none.
+      await expect(requirement.getByLabel("Requirement type")).toHaveAccessibleDescription(
+        "ENUMERATION, one value",
+      );
+      await expect(requirement.getByLabel("Legacy")).toHaveAccessibleDescription("STRING, one value");
       await requirement.getByLabel("Requirement type").selectOption(`=${to.property}`);
+      await expect(values).toBeVisible();
+      for (const v of ["Functional", "Quality"]) {
+        await values.getByLabel(v).selectOption(`=${v === "Functional" ? to.first : to.second}`);
+      }
       await requirement.getByLabel("Legacy").selectOption({ label: "Leave out" });
 
       const heading = map.getByRole("group", { name: "Type Heading" });
@@ -320,21 +333,15 @@ test("the mapping of a file of another tool is chosen on the page, saved, and th
         .getByRole("group", { name: "Relation types" })
         .getByLabel("satisfies")
         .selectOption(`=${to.relation}`);
-      await map.getByRole("button", { name: "Save mapping" }).click();
-      await expect(page.getByRole("status").first()).toContainText("Saved the mapping in");
-      const mappingFile = await page.getByLabel("Mapping file").inputValue();
-      expect(mappingFile).toMatch(/\.yaml$/);
-
-      // The enumeration values come once the attribute goes to a choice property; each has a first guess or none.
-      const values = map.getByRole("group", { name: "Values of Requirement type (Requirement)" });
-      for (const v of ["Functional", "Quality"]) {
-        await values.getByLabel(v).selectOption(`=${v === "Functional" ? to.first : to.second}`);
-      }
       const axe2 = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         .analyze();
       expect(axe2.violations.map((v) => v.id)).toEqual([]);
+      // One save maps the whole file.
       await map.getByRole("button", { name: "Save mapping" }).click();
+      await expect(page.getByRole("status").first()).toContainText("Saved the mapping in");
+      const mappingFile = await page.getByLabel("Mapping file").inputValue();
+      expect(mappingFile).toMatch(/\.yaml$/);
       await expect(map).toHaveCount(0);
 
       const analysis = await run("reqif.analyze", { file: "in/tool.reqif", mapping: mappingFile });

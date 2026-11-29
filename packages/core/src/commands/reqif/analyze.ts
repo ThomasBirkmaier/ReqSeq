@@ -6,7 +6,7 @@
 // `reqseq`, SR-052 AK3) is planned with the mapping `reqif.import` builds for it (`ownMappingOf`:
 // the saved one of the source, extended, or the one-to-one one), whose `reqif.mapping-differs`
 // warning is in `problems`; of any other file every type and relation type is unmapped, with the
-// attributes of each type.
+// attributes of each type, each attribute with its datatype, MULTI-VALUED and enumeration values (SR-168).
 //
 // A repeated delivery (SR-056 AK1): `changed` lists every element of the source the delivery
 // changes, `conflicts` those of them also changed locally, `dropped` the elements whose object the

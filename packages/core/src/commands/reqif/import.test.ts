@@ -304,12 +304,30 @@ describe("reqif.import (SR-053)", () => {
     const error = await failure(workspace);
     expect(error.code).toBe("reqif.unmapped");
     expect(error.details?.["unmapped"]).toEqual([
-      { kind: "attribute", source: "ReqIF.Text", sourceType: "Customer Requirement" },
+      {
+        kind: "attribute",
+        source: "ReqIF.Text",
+        sourceType: "Customer Requirement",
+        datatype: "xhtml",
+        multiValued: false,
+      },
       { kind: "value", source: "Low", sourceType: "Customer Requirement", attribute: "Priority" },
-      { kind: "attribute", source: "Internal Comment", sourceType: "Customer Requirement" },
+      {
+        kind: "attribute",
+        source: "Internal Comment",
+        sourceType: "Customer Requirement",
+        datatype: "string",
+        multiValued: false,
+      },
       { kind: "type", source: "Heading" },
       // An unmapped type names its attributes too (SR-055 AK2).
-      { kind: "attribute", source: "Heading Text", sourceType: "Heading" },
+      {
+        kind: "attribute",
+        source: "Heading Text",
+        sourceType: "Heading",
+        datatype: "string",
+        multiValued: false,
+      },
       { kind: "relation", source: "satisfies" },
     ]);
     expect(await tree(fixture)).toEqual(before);

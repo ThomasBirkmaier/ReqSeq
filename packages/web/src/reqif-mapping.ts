@@ -7,6 +7,7 @@ import { propOfType, propsOf, propDef, sentence, typeName } from "./meaning.js";
 
 export type Mapping = ReqifSaveMappingInput["mapping"];
 export type Unmapped = ReqifAnalyzeOutput["unmapped"][number];
+export type Datatype = NonNullable<Unmapped["datatype"]>;
 
 /** What one part of the file becomes: a key of the metamodel (or `title`, `text`), or left out. */
 export type Choice = { readonly to: string } | { readonly omit: true };
@@ -26,13 +27,22 @@ export const valueOf = (key: string): string => `=${key}`;
 export const choiceOf = (value: string): Choice | undefined =>
   value === OMIT ? { omit: true } : value.startsWith("=") ? { to: value.slice(1) } : undefined;
 
+/** An unmapped attribute: its name, its datatype in the file, whether it can have several values, and the values of an enumeration. */
+export interface Attribute {
+  readonly source: string;
+  readonly datatype?: Datatype;
+  readonly multiValued: boolean;
+  /** Only for an enumeration. */
+  readonly values?: readonly string[];
+}
+
 /** The unmapped parts of a file, grouped as the page shows them. */
 export interface Groups {
   /** Each SPEC-OBJECT-TYPE: unmapped itself or not, with its unmapped attributes. */
   readonly types: readonly {
     readonly source: string;
     readonly unmapped: boolean;
-    readonly attributes: readonly string[];
+    readonly attributes: readonly Attribute[];
   }[];
   readonly relations: readonly string[];
   /** The unmapped values of each enumeration attribute. */
@@ -44,8 +54,8 @@ export interface Groups {
 }
 
 export function groupsOf(unmapped: readonly Unmapped[]): Groups {
-  const types = new Map<string, { source: string; unmapped: boolean; attributes: string[] }>();
-  const typeOf = (source: string): { source: string; unmapped: boolean; attributes: string[] } => {
+  const types = new Map<string, { source: string; unmapped: boolean; attributes: Attribute[] }>();
+  const typeOf = (source: string): { source: string; unmapped: boolean; attributes: Attribute[] } => {
     const found = types.get(source) ?? { source, unmapped: false, attributes: [] };
     types.set(source, found);
     return found;
@@ -57,7 +67,12 @@ export function groupsOf(unmapped: readonly Unmapped[]): Groups {
     if (u.kind === "type") {
       typeOf(u.source).unmapped = true;
     } else if (u.kind === "attribute") {
-      typeOf(sourceType).attributes.push(u.source);
+      typeOf(sourceType).attributes.push({
+        source: u.source,
+        ...(u.datatype === undefined ? {} : { datatype: u.datatype }),
+        multiValued: u.multiValued === true,
+        ...(u.values === undefined ? {} : { values: u.values }),
+      });
     } else if (u.kind === "relation") {
       relations.push(u.source);
     } else {
@@ -100,6 +115,19 @@ export const attributeOptions = (mm: Metamodel, type: string): Option[] => [
 
 export const relationOptions = (mm: Metamodel): Option[] =>
   mm.relations.map((r) => ({ key: r.key, name: r.name }));
+
+/** What the page says of an attribute's datatype: its name in the file and whether it can have several values. */
+export const datatypeNote = (a: {
+  readonly datatype?: Datatype;
+  readonly multiValued?: boolean;
+}): string | undefined =>
+  a.datatype === undefined
+    ? undefined
+    : `${a.datatype.toUpperCase()}, ${a.multiValued === true ? "several values" : "one value"}`;
+
+/** Whether the property `key` has fixed values, so the values of an enumeration attribute mapped to it need a choice each. */
+export const hasChoices = (mm: Metamodel, key: string | undefined): boolean =>
+  key !== undefined && propDef(mm, key)?.kind === "choice";
 
 /** The choices of the property `key`, for the values of an enumeration attribute mapped to it. */
 export const valueOptions = (mm: Metamodel, key: string): Option[] =>
