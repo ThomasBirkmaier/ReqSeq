@@ -10,14 +10,15 @@ import type { AnyMapping } from "./mapping.js";
 import type {
   ReqifAttributeDefinition,
   ReqifDatatype,
+  ReqifEnumValue,
   ReqifFile,
-  ReqifIdentifiable,
   ReqifSpecType,
 } from "./model.js";
 import type { OriginKeys } from "./origin.js";
 import { datatypeOf, matches, nameOf } from "./import-context.js";
 import type { AttributeEntry, Coverage, Index } from "./import-context.js";
 import { commandTitle } from "../runtime/command-titles.js";
+import { identifiersOf, keyNames, namedValues, valueNames } from "./value-names.js";
 
 /** The mapping entry of attribute `a` of type `t`, and its index; one with `source-type` first. */
 const attributeEntry = (
@@ -30,22 +31,6 @@ const attributeEntry = (
   return (
     named.find(({ entry }) => matches(entry["source-type"], t)) ??
     named.find(({ entry }) => entry["source-type"] === undefined)
-  );
-};
-
-/**
- * The names of the values of enumeration `datatype` in file order (SR-168 AK2): the LONG-NAME, or the
- * IDENTIFIER where a value has none or shares it with another value of the enumeration.
- */
-const valueNames = (datatype: ReqifDatatype): string[] => {
-  const counts = new Map<string, number>();
-  for (const { longName } of datatype.values) {
-    if (longName !== undefined) {
-      counts.set(longName, (counts.get(longName) ?? 0) + 1);
-    }
-  }
-  return datatype.values.map((v) =>
-    v.longName !== undefined && counts.get(v.longName) === 1 ? v.longName : v.identifier,
   );
 };
 
@@ -65,16 +50,23 @@ const unmappedAttribute = (index: Index, t: ReqifSpecType, a: ReqifAttributeDefi
     datatype: kind,
     // MULTI-VALUED as the ATTRIBUTE-DEFINITION has it, for every datatype; false where it is left out.
     multiValued: a.multiValued,
-    ...(kind === "enumeration" ? { values: datatype === undefined ? [] : valueNames(datatype) } : {}),
+    ...(kind === "enumeration" ? { values: datatype === undefined ? [] : valueNames(datatype.values) } : {}),
   };
 };
 
-/** The choice key `values` maps an enumeration value to, by LONG-NAME or IDENTIFIER. */
-export const choiceOf = (entry: AttributeEntry, value: ReqifIdentifiable): string | undefined =>
-  Object.entries(entry.values ?? {}).find(([source]) => matches(source, value))?.[1];
+/** Whether `key` names `value` of enumeration `datatype` (`keyNames`, SR-168 AK3). */
+const named = (datatype: ReqifDatatype, key: string, value: ReqifEnumValue): boolean =>
+  keyNames(identifiersOf(datatype.values), key, value.identifier, value.longName);
 
-const omittedValue = (entry: AttributeEntry, value: ReqifIdentifiable): boolean =>
-  (entry["omit-values"] ?? []).some((source) => matches(source, value));
+/** The choice key `values` maps value `value` of enumeration `datatype` to (SR-168 AK3). */
+export const choiceOf = (
+  entry: AttributeEntry,
+  datatype: ReqifDatatype,
+  value: ReqifEnumValue,
+): string | undefined => Object.entries(entry.values ?? {}).find(([key]) => named(datatype, key, value))?.[1];
+
+const omittedValue = (entry: AttributeEntry, datatype: ReqifDatatype, value: ReqifEnumValue): boolean =>
+  (entry["omit-values"] ?? []).some((key) => named(datatype, key, value));
 
 /**
  * Whether a property can hold values of datatype `kind` (see the file comment): `title`, `text`
@@ -141,11 +133,12 @@ const checkAttribute = (
   if (definition?.kind !== "choice") {
     return;
   }
-  for (const value of datatype.values) {
-    if (choiceOf(entry, value) === undefined && !omittedValue(entry, value)) {
+  for (const { value, name } of namedValues(datatype.values)) {
+    if (choiceOf(entry, datatype, value) === undefined && !omittedValue(entry, datatype, value)) {
       coverage.unmapped.push({
         kind: "value",
-        source: nameOf(value),
+        // Named as in the list of the attribute (SR-168 AK2).
+        source: name,
         sourceType: nameOf(t),
         attribute: nameOf(a),
       });

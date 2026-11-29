@@ -918,4 +918,55 @@ describe("reqif.export with sourceModel (SR-158)", () => {
     ]);
     expect(await exists(fixture, "back.reqif")).toBe(true);
   });
+
+  it("writes a choice as the value whose IDENTIFIER the key under values is, not the one with that LONG-NAME (SR-168 AK3)", async () => {
+    const { fixture, workspace, ids } = await open();
+    const one = { selection: { ids: [ids["REQ-1"]] }, omitProperties: ["requirement-type"] };
+    // x and y each have the other's IDENTIFIER as LONG-NAME.
+    await withAttribute(
+      fixture,
+      "Kind",
+      {
+        identifier: "dt-kind",
+        kind: "enumeration",
+        values: [
+          { identifier: "x", "long-name": "y", key: "1", "other-content": "" },
+          { identifier: "y", "long-name": "x", key: "2", "other-content": "" },
+        ],
+      },
+      { property: "tags", values: { x: "a", y: "b" } },
+      { "multi-valued": true },
+    );
+    for (const [tags, written] of [
+      [["a"], ["x"]],
+      [["b"], ["y"]],
+      [
+        ["a", "b"],
+        ["x", "y"],
+      ],
+    ] as const) {
+      await update(workspace, ids["REQ-1"] ?? "", { tags });
+      const out = await run(workspace, one);
+      expect(out.problems).toEqual([]);
+      expect(objects(await parsed(fixture))[0]).toEqual([
+        "REQ-1",
+        [
+          ["ad-name", "Measure the wind"],
+          ["ad-text", expect.stringContaining("Every 10 s.") as unknown],
+          ["ad-Kind", written],
+        ],
+      ]);
+    }
+    // Stored without values, the enumeration has none a key could name.
+    await editMapping(fixture, (m) => {
+      for (const d of m["source-model"].datatypes) {
+        if (d.identifier === "dt-kind") {
+          delete d["values"];
+        }
+      }
+    });
+    expect((await failure(workspace, one)).message).toMatch(
+      /: Kind of Customer Requirement: a is mapped to no value of dt-kind/,
+    );
+  });
 });

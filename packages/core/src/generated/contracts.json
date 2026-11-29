@@ -1439,7 +1439,7 @@
             },
             "values": {
               "title": "Values",
-              "description": "The values of an ENUMERATION attribute in the order of the file: each by its LONG-NAME, or by its IDENTIFIER where it has none or another value of the same enumeration has the same one. Empty for an enumeration without values and for a datatype the file does not define.",
+              "description": "The values of an ENUMERATION attribute in the order of the file: each by its LONG-NAME, or by its IDENTIFIER where the LONG-NAME is missing or empty, another value of the same enumeration has the same one, or it is the IDENTIFIER of another value of the same enumeration. A name from this list, as a key under `values` or `omit-values` of the mapping, names only that value. Empty for an enumeration without values and for a datatype the file does not define.",
               "type": "array",
               "items": {
                 "type": "string"
