@@ -106,7 +106,11 @@ const checkAttribute = (
   a: ReqifAttributeDefinition,
   { entry, index: i }: { readonly entry: AttributeEntry; readonly index: number },
 ): void => {
-  const checked: { readonly entry: AttributeEntry; definition?: MetamodelProperty | undefined } = { entry };
+  const checked: {
+    readonly entry: AttributeEntry;
+    readonly index: number;
+    definition?: MetamodelProperty | undefined;
+  } = { entry, index: i };
   coverage.attributes.set(a.identifier, checked);
   const { property } = entry;
   if (property === undefined) {

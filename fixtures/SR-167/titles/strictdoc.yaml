@@ -1,0 +1,8 @@
+reqseq-reqif-mapping: 1
+source: { name: StrictDoc, tool-id: StrictDoc }
+types:
+  - { source: Requirement, type: system-requirement }
+attributes:
+  - { source: ReqIF.ChapterName, property: title }
+  - { source: ReqIF.Name, property: title }
+  - { source: ReqIF.Text, property: text }

@@ -12,6 +12,7 @@ import {
   PARTIAL_MAPPING,
   REPEAT,
   REPEATED,
+  TITLES,
   coreOutput,
   imported,
 } from "../../fixtures.js";
@@ -295,6 +296,34 @@ scenariosOf("reqif.import", [
         multiValued: false,
         values: ["1", "2", "3", "4"],
       });
+    },
+  },
+  {
+    tag: "[SR-167/AK-g34p]",
+    name: "a mapping with two title attributes takes the title from the first one with a value, the other as a loss",
+    fixture: TITLES,
+    input: { file: "in/sample2.reqif", mapping: "reqif/strictdoc.yaml", delivery: "Lieferung 1" },
+    expect: "output",
+    newElement: true,
+    check: (results) => {
+      const out = coreOutput(results) as {
+        files: readonly string[];
+        losses: readonly { identifier: string; code: string }[];
+      };
+      expect(out.losses.map((l) => [l.identifier, l.code])).toEqual([["REQ-2", "unused-title-attribute"]]);
+      for (const { files } of Object.values(results)) {
+        const titles = out.files
+          .filter((file) => file.endsWith(".md"))
+          .map((file) => /^title: (.*)$/m.exec(String(files[file]))?.[1]);
+        expect(titles).toEqual([
+          "Wind",
+          "Measure the wind",
+          "Display",
+          "Store the wind",
+          "Retention",
+          "REQ-5",
+        ]);
+      }
     },
   },
   {

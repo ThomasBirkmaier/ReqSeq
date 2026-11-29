@@ -835,6 +835,7 @@
             "omitted-type",
             "omitted-attribute",
             "omitted-value",
+            "unused-title-attribute",
             "hierarchy",
             "relation-group",
             "relation-end-not-imported",

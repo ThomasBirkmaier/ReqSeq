@@ -7,8 +7,9 @@
 //   mapped to a choice must be mapped or omitted, else `reqif.unmapped` with the list (SR-055). An
 //   attribute whose datatype the property cannot hold is `input.invalid` at its mapping entry.
 // - Elements: one per SPEC-OBJECT whose type is mapped, with a new UUID (D-056), the initial status
-//   of its type (D-030), the title from the attribute mapped to `title` (else LONG-NAME, else
-//   IDENTIFIER), the text from the attribute mapped to `text` (XHTML as Markdown, `xhtmlToMarkdown`, SR-095) and the
+//   of its type (D-030), the title from the first attribute mapped to `title` that has a value
+//   (SR-167, `takeTitle`; every further one with a value a loss; else LONG-NAME, else IDENTIFIER),
+//   the text from the attribute mapped to `text` (XHTML as Markdown, `xhtmlToMarkdown`, SR-095) and the
 //   mapped properties: INTEGER and REAL as number, DATE as its date, ENUMERATION as the choice keys
 //   of `values`, and every datatype as text in `title`, `text` and a text property (enumeration
 //   values by name).
