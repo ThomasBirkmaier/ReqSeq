@@ -86,11 +86,11 @@ export const skillProblems = async (
   if (context.restricted) {
     return [];
   }
-  const places = await readSkillFiles(workspace, ENTRIES);
   const pinned = (await workspace.get(workspaceLayoutState)).file["reqseq-version"];
   if (pinned !== undefined && pinned !== PRODUCT_VERSION) {
     return [];
   }
+  const places = await readSkillFiles(workspace, ENTRIES);
   const holder = places.find((place) => place.state === "own");
   const problems: Problem[] = [];
   for (const place of places) {

@@ -171,7 +171,9 @@ describe("workspace.check: the skill file of an older ReqSeq version", () => {
   });
 
   it("passes on an error that is not ReqSeq's", async () => {
+    // The layout reads, with no pinned ReqSeq version; the skill places then fail.
     const broken = {
+      get: () => Promise.resolve({ file: {} }),
       get root(): string {
         throw new TypeError("no root");
       },
