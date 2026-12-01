@@ -1,4 +1,5 @@
 // Cross-access scenarios of workspace.init, in addition to the default one (cross-access.test.ts).
+import { PRODUCT_VERSION } from "@reqseq/core";
 import { scenariosOf } from "../../scenario.js";
 
 /** The places of the skill file (D-079). */
@@ -96,6 +97,24 @@ scenariosOf("workspace.init", [
           changed.some((name) => name.includes("new/metamodel/"))
         ) {
           throw new Error(`${access}: the existing metamodel was not taken as it is: ${changed.join(", ")}`);
+        }
+      }
+    },
+  },
+  {
+    name: "pinned ReqSeq version",
+    // The version of ReqSeq as the unquoted line reqseq-version of the new workspace file, the same in every access.
+    tag: "[SR-255/AK-q6f0] [SR-014/AK-yh7s]",
+    fixture: { files: { "new/.keep": "" } },
+    input: { path: "new", name: "New" },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { files }] of Object.entries(results)) {
+        const workspaceFile = Object.entries(files).find(([name]) =>
+          name.endsWith("new/reqseq-workspace.yaml"),
+        );
+        if (!(workspaceFile?.[1] ?? "").includes(`\nreqseq-version: ${PRODUCT_VERSION}\n`)) {
+          throw new Error(`${access}: no pinned ReqSeq version in the workspace file`);
         }
       }
     },

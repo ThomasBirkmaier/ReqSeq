@@ -1,4 +1,4 @@
-// Creating a workspace (SR-014): `reqseq-workspace.yaml`, with the folder `evidence` as its evidence location,
+// Creating a workspace (SR-014): `reqseq-workspace.yaml` with the pinned ReqSeq version (SR-255 AK1), with the folder `evidence` as its evidence location,
 // created with an empty `.gitkeep` when nothing was at its path (SR-230 AK4), and a metamodel file (the standard model,
 // passed in by `workspace.init`) in a folder, created when only it is missing (#637). Writes only through the files block,
 // creates files without ever replacing one, and never touches Git (D-036): no `git init`, no commit.
@@ -12,6 +12,7 @@ import { describeViolations, fileSchemaValidator, schemaViolations } from "../ru
 import { LOCAL_FILE, WORKSPACE_FILE } from "./config.js";
 import { refuseGitAt } from "./git-folder.js";
 import { commandTitle } from "../runtime/command-titles.js";
+import { isPinnableVersion } from "../product.js";
 
 /** The metamodel folder of a new workspace when the caller names none. */
 export const DEFAULT_METAMODEL_FOLDER = "metamodel";
@@ -44,6 +45,11 @@ export interface NewWorkspace {
    * block. Without it, no folder holds a metamodel.
    */
   readonly existingMetamodelFiles?: ((folder: string) => Promise<number>) | undefined;
+  /**
+   * The version of ReqSeq, written as the pinned ReqSeq version `reqseq-version` when it has the form x.y.z (SR-255
+   * AK1); otherwise no such line. Without it, none is written.
+   */
+  readonly reqseqVersion?: string | undefined;
 }
 
 /** What `createWorkspace` wrote and found. */
@@ -86,9 +92,11 @@ const workspaceFileFor = (main: string, input: NewWorkspace): WorkspaceFile => {
   if (metamodel.repository !== main) {
     repositories.push({ name: metamodel.repository, url: "" });
   }
+  const pinned = isPinnableVersion(input.reqseqVersion) ? { "reqseq-version": input.reqseqVersion } : {};
   const file: WorkspaceFile = {
     "reqseq-workspace": 1,
     name: input.name,
+    ...pinned,
     repositories,
     metamodel,
     evidence: [{ repository: main, path: DEFAULT_EVIDENCE_FOLDER }],

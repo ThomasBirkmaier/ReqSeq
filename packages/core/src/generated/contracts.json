@@ -1064,7 +1064,7 @@
               "type": "string"
             },
             "details": {
-              "description": "Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there. For `tool.guide` with `write` when a place of the skill file was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`.",
+              "description": "Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there. For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file still names a pinned ReqSeq version other than the running one. For `tool.guide` with `write` when a place of the skill file was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`.",
               "type": "object"
             }
           },
@@ -4531,6 +4531,10 @@
           "type": "string",
           "minLength": 1
         },
+        "reqseq-version": {
+          "$ref": "#/$defs/pinnedVersion",
+          "description": "The pinned ReqSeq version: the version of ReqSeq that everyone who works on the workspace and the pipeline should use. `workspace.init` writes the version of ReqSeq here when it has the form `x.y.z`. A key without a value, an empty value or a value of another form makes the file faulty (`file.faulty`), and no element is read. A ReqSeq version that does not know this key reports the file as faulty. When a faulty workspace file still names a pinned ReqSeq version other than the running one, the message names it, says to install it and gives the address of its release page."
+        },
         "repositories": {
           "type": "array",
           "minItems": 1,
@@ -4594,6 +4598,11 @@
       },
       "additionalProperties": false,
       "$defs": {
+        "pinnedVersion": {
+          "description": "Exactly `x.y.z`: three numbers separated by dots and nothing else, each `0` or up to five digits not starting with `0`.",
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,4})\\.(0|[1-9][0-9]{0,4})\\.(0|[1-9][0-9]{0,4})$"
+        },
         "repository": {
           "type": "object",
           "required": [
@@ -5028,7 +5037,7 @@
         "name": "workspace.init",
         "title": "Create workspace",
         "summary": "Create a workspace in a folder, created when only it is missing, with the standard model unless its metamodel folder holds one, with the folder `evidence` as its evidence location, and write the skill file for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.",
-        "details": "The standard model is written as `standard-model.yaml` into the metamodel folder in the main repository. When that folder already holds a file read as a metamodel file (`*.yaml`, not hidden), no standard model is written and no file there is changed except `.gitignore`: the workspace takes that metamodel, `existingMetamodel` gives the number of its files, and its problems go into `existingMetamodel` instead of `problems`, so they do not change the exit code. A metamodel in another repository is listed in the workspace file and nothing is written into that repository. The skill file is written as `tool.guide` with `skill` and `write` writes it, without `replace`, at each of its places: `.claude/skills/managing-requirements/SKILL.md` and `.agents/skills/managing-requirements/SKILL.md` in the root of the Git repository of the folder, or in the folder without Git. Each place written is listed in `files`. ReqSeq's own unchanged file of another version is left as it is and not listed. A file at a place that ReqSeq did not write, or that was changed since, is kept, and one problem `workspace.skill-not-written` per place not written says where and why; the other place is written all the same, and the workspace is created all the same. `skill: false` writes no skill file. The folder `evidence` is created with an empty `.gitkeep`, so that Git keeps it, when nothing is at its path; a folder, file or link already there is left as it is; when the folder or `.gitkeep` cannot be created, the workspace is created all the same and the problem `workspace.evidence-folder-not-created` says why.",
+        "details": "The workspace file names the version of ReqSeq as its pinned ReqSeq version (`reqseq-version`) when that version has the form `x.y.z`; otherwise it names none, and the answer says so. The standard model is written as `standard-model.yaml` into the metamodel folder in the main repository. When that folder already holds a file read as a metamodel file (`*.yaml`, not hidden), no standard model is written and no file there is changed except `.gitignore`: the workspace takes that metamodel, `existingMetamodel` gives the number of its files, and its problems go into `existingMetamodel` instead of `problems`, so they do not change the exit code. A metamodel in another repository is listed in the workspace file and nothing is written into that repository. The skill file is written as `tool.guide` with `skill` and `write` writes it, without `replace`, at each of its places: `.claude/skills/managing-requirements/SKILL.md` and `.agents/skills/managing-requirements/SKILL.md` in the root of the Git repository of the folder, or in the folder without Git. Each place written is listed in `files`. ReqSeq's own unchanged file of another version is left as it is and not listed. A file at a place that ReqSeq did not write, or that was changed since, is kept, and one problem `workspace.skill-not-written` per place not written says where and why; the other place is written all the same, and the workspace is created all the same. `skill: false` writes no skill file. The folder `evidence` is created with an empty `.gitkeep`, so that Git keeps it, when nothing is at its path; a folder, file or link already there is left as it is; when the folder or `.gitkeep` cannot be created, the workspace is created all the same and the problem `workspace.evidence-folder-not-created` says why.",
         "effect": "write-files",
         "whileReadOnly": "allow",
         "whileReadOnlyReason": "Creates the workspace, so there is no metamodel yet that could make it read-only.",
@@ -7198,7 +7207,7 @@
         "name": "tool.info",
         "title": "About ReqSeq",
         "summary": "Version and build of ReqSeq and its parts, the open workspace, the licence notices and where the documentation and the releases are. Reads only and opens no network connection.",
-        "details": "The versions of the command line and the MCP server, the build (commit, build date, platform, architecture), the version of Node, the open workspace (path, name, repositories, number of elements), and the licence notice of ReqSeq and of its third-party components.",
+        "details": "The versions of the command line and the MCP server, the build (commit, build date, platform, architecture), the version of Node, the open workspace (path, name, repositories, number of elements, pinned ReqSeq version or that none is pinned), and the licence notice of ReqSeq and of its third-party components.",
         "effect": "read",
         "stage": 6,
         "implements": [
@@ -7325,6 +7334,14 @@
                   "type": "integer",
                   "minimum": 0,
                   "description": "The number of elements in the available repositories, in no view."
+                },
+                "pinnedVersion": {
+                  "title": "Pinned ReqSeq version",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The pinned ReqSeq version of the workspace file (`reqseq-version`); null when it pins none."
                 }
               },
               "additionalProperties": false,
@@ -7332,7 +7349,8 @@
                 "path",
                 "name",
                 "repositories",
-                "elements"
+                "elements",
+                "pinnedVersion"
               ]
             },
             "license": {
@@ -7472,6 +7490,10 @@
             "title": "Elements",
             "elements": "selection",
             "keys": []
+          },
+          {
+            "path": "workspace.pinnedVersion",
+            "title": "Pinned ReqSeq version"
           },
           {
             "path": "license",

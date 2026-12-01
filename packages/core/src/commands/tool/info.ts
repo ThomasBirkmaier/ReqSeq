@@ -10,7 +10,7 @@ import { defineCommand } from "../../catalog.js";
 import type { BuildInfo } from "../../build-info.js";
 import { readBuildInfo } from "../../build-info.js";
 import { elementStoreState } from "../../model/index.js";
-import { PRODUCT_LICENSE, PRODUCT_VERSION } from "../../product.js";
+import { PRODUCT_LICENSE, PRODUCT_VERSION, RELEASES } from "../../product.js";
 import { workspaceLayoutState } from "../../workspace/index.js";
 import { counted, sentence } from "../answer.js";
 
@@ -18,7 +18,7 @@ type Output = CommandOutput<"tool.info">;
 
 /** The addresses the info names as text only; ReqSeq never opens them. */
 export const ONLINE_DOCUMENTATION = "https://thomasbirkmaier.github.io/ReqSeq/";
-export const RELEASES = "https://github.com/ThomasBirkmaier/ReqSeq/releases";
+export { RELEASES };
 
 /** In a delivery, relative to its folder (ADR-0020); the documentation site is `docs/` of the CLI in `lib/` (SR-141). */
 export const THIRD_PARTY_NOTICES = "THIRD_PARTY_NOTICES.txt";
@@ -73,6 +73,8 @@ export default defineCommand({
         name: layout.name,
         repositories: layout.repositories.map((repository) => repository.name),
         elements: store.elements.length,
+        // The pinned ReqSeq version, or null when the workspace file pins none (SR-161 AK1, SR-255).
+        pinnedVersion: layout.file["reqseq-version"] ?? null,
       },
       license: facts.license,
       documentation: facts.documentation,

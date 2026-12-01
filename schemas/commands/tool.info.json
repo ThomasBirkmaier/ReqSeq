@@ -2,7 +2,7 @@
   "name": "tool.info",
   "title": "About ReqSeq",
   "summary": "Version and build of ReqSeq and its parts, the open workspace, the licence notices and where the documentation and the releases are. Reads only and opens no network connection.",
-  "details": "The versions of the command line and the MCP server, the build (commit, build date, platform, architecture), the version of Node, the open workspace (path, name, repositories, number of elements), and the licence notice of ReqSeq and of its third-party components.",
+  "details": "The versions of the command line and the MCP server, the build (commit, build date, platform, architecture), the version of Node, the open workspace (path, name, repositories, number of elements, pinned ReqSeq version or that none is pinned), and the licence notice of ReqSeq and of its third-party components.",
   "effect": "read",
   "stage": 6,
   "implements": ["SR-161"],
@@ -119,10 +119,15 @@
             "type": "integer",
             "minimum": 0,
             "description": "The number of elements in the available repositories, in no view."
+          },
+          "pinnedVersion": {
+            "title": "Pinned ReqSeq version",
+            "type": ["string", "null"],
+            "description": "The pinned ReqSeq version of the workspace file (`reqseq-version`, D-085); null when it pins none."
           }
         },
         "additionalProperties": false,
-        "required": ["path", "name", "repositories", "elements"]
+        "required": ["path", "name", "repositories", "elements", "pinnedVersion"]
       },
       "license": {
         "title": "Licence",

@@ -20,6 +20,7 @@ import {
   metamodelState,
   runnableSteps,
 } from "../../metamodel/index.js";
+import { PINNED_VERSION_PATTERN, PRODUCT_VERSION } from "../../product.js";
 import { contractsBundle } from "../../runtime/contracts.js";
 import { Workspace } from "../../runtime/workspace.js";
 import { createWorkspace, workspaceLayoutState } from "../../workspace/index.js";
@@ -76,6 +77,15 @@ const existingNote = (existing: CommandOutput<"workspace.init">["existingMetamod
         existing.problems.length === 0 ? "" : ` with ${counted(existing.problems.length, "problem")}`
       }`;
 
+/**
+ * The note that the new workspace file names no pinned ReqSeq version, as the version of ReqSeq does not have the form
+ * x.y.z (SR-255 AK1, `createWorkspace` writes it otherwise); "" when it does or nothing was created.
+ */
+const unpinnedNote = (created: boolean): string =>
+  !created || PINNED_VERSION_PATTERN.test(PRODUCT_VERSION)
+    ? ""
+    : `wrote no pinned ReqSeq version, as ReqSeq ${PRODUCT_VERSION} does not have the form x.y.z`;
+
 /** The path with links resolved, so two spellings of one folder compare equal; the path itself when it does not exist. */
 const realPath = async (folder: string): Promise<string> => fs.realpath(folder).catch(() => folder);
 
@@ -85,6 +95,7 @@ export default defineCommand({
     sentence(
       output.files.length === 0 ? `Created no workspace ${input.name}` : `Created workspace ${input.name}`,
       existingNote(output.existingMetamodel),
+      unpinnedNote(output.files.length > 0),
       filesNote(output.files),
       problemsNote(output.problems),
     ),
@@ -96,6 +107,8 @@ export default defineCommand({
       metamodel: input.metamodel,
       metamodelFile: { name: STANDARD_MODEL_FILE, text: STANDARD_MODEL_TEXT },
       existingMetamodelFiles: metamodelFileCount,
+      // Pinned as `reqseq-version` when it has the form x.y.z (SR-255 AK1).
+      reqseqVersion: PRODUCT_VERSION,
     });
     const own = (await realPath(root)) === (await realPath(ctx.workspace.root));
     if (own) {

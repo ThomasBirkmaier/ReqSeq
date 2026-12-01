@@ -1054,7 +1054,7 @@
               "type": "string"
             },
             "details": {
-              "description": "Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there. For `tool.guide` with `write` when a place of the skill file was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`.",
+              "description": "Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there. For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file still names a pinned ReqSeq version other than the running one. For `tool.guide` with `write` when a place of the skill file was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`.",
               "type": "object"
             }
           },
@@ -4499,6 +4499,10 @@
           "type": "string",
           "minLength": 1
         },
+        "reqseq-version": {
+          "$ref": "#/$defs/workspace/$defs/pinnedVersion",
+          "description": "The pinned ReqSeq version: the version of ReqSeq that everyone who works on the workspace and the pipeline should use. `workspace.init` writes the version of ReqSeq here when it has the form `x.y.z`. A key without a value, an empty value or a value of another form makes the file faulty (`file.faulty`), and no element is read. A ReqSeq version that does not know this key reports the file as faulty. When a faulty workspace file still names a pinned ReqSeq version other than the running one, the message names it, says to install it and gives the address of its release page."
+        },
         "repositories": {
           "type": "array",
           "minItems": 1,
@@ -4562,6 +4566,11 @@
       },
       "additionalProperties": false,
       "$defs": {
+        "pinnedVersion": {
+          "description": "Exactly `x.y.z`: three numbers separated by dots and nothing else, each `0` or up to five digits not starting with `0`.",
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,4})\\.(0|[1-9][0-9]{0,4})\\.(0|[1-9][0-9]{0,4})$"
+        },
         "repository": {
           "type": "object",
           "required": [
@@ -5737,6 +5746,14 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "The number of elements in the available repositories, in no view."
+              },
+              "pinnedVersion": {
+                "title": "Pinned ReqSeq version",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The pinned ReqSeq version of the workspace file (`reqseq-version`); null when it pins none."
               }
             },
             "additionalProperties": false,
@@ -5744,7 +5761,8 @@
               "path",
               "name",
               "repositories",
-              "elements"
+              "elements",
+              "pinnedVersion"
             ]
           },
           "license": {

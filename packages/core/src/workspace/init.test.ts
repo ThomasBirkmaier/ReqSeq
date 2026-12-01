@@ -5,6 +5,7 @@ import { CommandError } from "../catalog.js";
 import type * as FilesBlock from "../files/index.js";
 import { writeFileAtomic } from "../files/index.js";
 import { WORKSPACE_FILE } from "./config.js";
+import type { CreatedWorkspace } from "./init.js";
 import { EVIDENCE_KEEP_FILE, FALLBACK_REPOSITORY_NAME, createWorkspace, repositoryNameFor } from "./init.js";
 
 // The real files block, with writeFileAtomic wrapped so that a test can make one write fail.
@@ -119,6 +120,40 @@ describe("createWorkspace when the evidence folder cannot be created", () => {
         ],
       });
       await expect(fs.lstat(ws.path(WORKSPACE_FILE))).resolves.toBeDefined();
+    }
+  });
+});
+
+describe("createWorkspace with the version of ReqSeq (SR-255 AK1)", () => {
+  const model = { name: "standard-model.yaml", text: "reqseq-metamodel: 1\n" };
+
+  const created = async (
+    reqseqVersion: string | undefined,
+  ): Promise<{ readonly text: string; readonly created: CreatedWorkspace }> => {
+    const ws = await createFixtureWorkspace();
+    onTestFinished(() => ws.cleanup());
+    const result = await createWorkspace(ws.root, { name: "W", metamodelFile: model, reqseqVersion });
+    return { text: await fs.readFile(ws.path(WORKSPACE_FILE), "utf8"), created: result };
+  };
+
+  it("[SR-255/AK-q6f0] writes a version of the form x.y.z as an unquoted line reqseq-version, the format number unchanged", async () => {
+    for (const version of ["0.0.0", "0.15.0", "99999.0.10"]) {
+      const { text, created: result } = await created(version);
+      expect(text.split("\n").slice(0, 3)).toEqual([
+        "reqseq-workspace: 1",
+        "name: W",
+        `reqseq-version: ${version}`,
+      ]);
+      expect(result.problems).toEqual([]);
+    }
+  });
+
+  it("[SR-255/AK-q6f0] writes no line for a version of another form, or without a version", async () => {
+    for (const version of ["0.16.0-rc.1", "1.2", "01.2.3", "100000.0.0", "1.2.3.4", "", undefined]) {
+      const { text, created: result } = await created(version);
+      expect(text).toMatch(/^reqseq-workspace: 1\nname: W\nrepositories:/);
+      expect(text).not.toContain("reqseq-version");
+      expect(result.problems).toEqual([]);
     }
   });
 });

@@ -2,6 +2,10 @@
 import { expect } from "vitest";
 import { scenariosOf } from "../../scenario.js";
 
+/** The workspace file of the fixture SR-004/one-repository. */
+const ONE_REPOSITORY =
+  'reqseq-workspace: 1\nname: Weather station\nrepositories:\n  - { name: system, url: "git@git.example.com:ws/system.git", main: true }\nmetamodel: { repository: system, path: metamodel }\n';
+
 scenariosOf("workspace.status", [
   { name: "one repository", input: {}, expect: "output" },
   {
@@ -87,6 +91,48 @@ scenariosOf("workspace.status", [
       expect(problems.filter((p) => p.file === ".reqseq/local.yaml").map((p) => p.message)).toEqual([
         expect.stringContaining("is tracked by Git"),
       ]);
+    },
+  },
+  {
+    // A key reqseq-version of another form than x.y.z: the workspace file is faulty and nothing is read (SR-255 AK1).
+    name: "workspace file with a pinned ReqSeq version of another form",
+    tag: "[SR-255/AK-q6f0] [SR-004/AK-gm6w]",
+    fixture: {
+      fixture: "SR-004/one-repository",
+      files: { "reqseq-workspace.yaml": `${ONE_REPOSITORY}reqseq-version: 1.2\n` },
+      git: true,
+    },
+    input: {},
+    expect: "error",
+    check: (results) => {
+      const { error } = results["core"]?.outcome as { error: { code: string; message: string } };
+      expect(error.code).toBe("file.faulty");
+      expect(error.message).toContain("reqseq-version");
+    },
+  },
+  {
+    // A faulty workspace file that pins another ReqSeq version: the message names it, to install it, and its
+    // release page, the same in every access (SR-255 AK5).
+    name: "faulty workspace file that names a pinned ReqSeq version",
+    tag: "[SR-255/AK-fg1s] [SR-008/AK-pm64]",
+    fixture: {
+      fixture: "SR-004/one-repository",
+      files: {
+        "reqseq-workspace.yaml": `${ONE_REPOSITORY.replace("reqseq-workspace: 1", "reqseq-workspace: 2")}reqseq-version: 0.1.0\n`,
+      },
+      git: true,
+    },
+    input: {},
+    expect: "error",
+    check: (results) => {
+      const { error } = results["core"]?.outcome as {
+        error: { code: string; message: string; details: { pinnedVersion?: string } };
+      };
+      expect(error.code).toBe("file.faulty");
+      expect(error.message).toMatch(
+        /; its pinned ReqSeq version is 0\.1\.0: install that version \(release page: https:\/\/github\.com\/ThomasBirkmaier\/ReqSeq\/releases\/tag\/v0\.1\.0\)$/,
+      );
+      expect(error.details.pinnedVersion).toBe("0.1.0");
     },
   },
   { name: "unknown input field", input: { extra: 1 }, expect: "error" },

@@ -8,6 +8,10 @@
   "properties": {
     "reqseq-workspace": { "description": "Version of this file format.", "const": 1 },
     "name": { "description": "Name of the workspace.", "type": "string", "minLength": 1 },
+    "reqseq-version": {
+      "$ref": "#/$defs/pinnedVersion",
+      "description": "The pinned ReqSeq version: the version of ReqSeq that everyone who works on the workspace and the pipeline should use (D-085). `workspace.init` writes the version of ReqSeq here when it has the form `x.y.z` (SR-255 AK1). A key without a value, an empty value or a value of another form makes the file faulty (`file.faulty`), and no element is read (SR-004 AK5, SR-255 AK1). A ReqSeq version that does not know this key reports the file as faulty (D-076). When a faulty workspace file still names a pinned ReqSeq version other than the running one, the message names it, says to install it and gives the address of its release page (SR-255 AK5)."
+    },
     "repositories": {
       "type": "array",
       "minItems": 1,
@@ -55,6 +59,11 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "pinnedVersion": {
+      "description": "Exactly `x.y.z`: three numbers separated by dots and nothing else, each `0` or up to five digits not starting with `0` (SR-255 AK1).",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,4})\\.(0|[1-9][0-9]{0,4})\\.(0|[1-9][0-9]{0,4})$"
+    },
     "repository": {
       "type": "object",
       "required": ["name", "url"],

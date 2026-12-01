@@ -5,6 +5,8 @@ import type { FixtureWorkspace } from "@reqseq/testkit";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Problem } from "../catalog.js";
 import { CommandError } from "../catalog.js";
+import { PINNED_VERSION_PATTERN, PRODUCT_VERSION } from "../product.js";
+import { contractsBundle } from "../runtime/contracts.js";
 import { invoke } from "../runtime/invoke.js";
 import { Workspace } from "../runtime/workspace.js";
 import { LOCAL_FILE, WORKSPACE_FILE } from "./config.js";
@@ -646,6 +648,84 @@ describe("loadWorkspaceLayout", () => {
       new Set([`workspace.invalid error ${WORKSPACE_FILE}`]),
     );
     expect(error.message).toContain("Invalid reqseq-workspace.yaml: reqseq-workspace 2 is not 1");
+  });
+
+  it("[SR-255/AK-q6f0] checks reqseq-version with the pattern the code uses", () => {
+    const schema = contractsBundle.schemas.find(
+      (s) => s["$id"] === "https://reqseq.dev/schemas/workspace.schema.json",
+    );
+    const properties = schema?.["properties"] as Record<string, { $ref?: string }> | undefined;
+    const defs = schema?.["$defs"] as Record<string, { pattern?: string }> | undefined;
+    expect(properties?.["reqseq-version"]?.$ref).toBe("#/$defs/pinnedVersion");
+    expect(defs?.["pinnedVersion"]?.pattern).toBe(PINNED_VERSION_PATTERN.source);
+  });
+
+  it("[SR-255/AK-q6f0] reads a pinned ReqSeq version of the form x.y.z, quoted or not", async () => {
+    for (const value of ["0.0.0", "1.15.3", "99999.99999.99999", '"2.0.1"']) {
+      const ws = await setup(
+        yaml(MAIN, `metamodel: { repository: main, path: metamodel }\nreqseq-version: ${value}\n`),
+      );
+      const layout = await loadWorkspaceLayout(ws.path("main"));
+      expect(layout.file["reqseq-version"]).toBe(value.replaceAll('"', ""));
+    }
+  });
+
+  it("[SR-255/AK-q6f0] [SR-004/AK-gm6w] fails with file.faulty for reqseq-version without a value, empty or not text of the form x.y.z", async () => {
+    for (const value of [
+      "",
+      '""',
+      "~",
+      "1.2",
+      "1",
+      "01.2.3",
+      "1.02.3",
+      "100000.0.0",
+      "1.2.3.4",
+      "v1.2.3",
+      '"1.2.3 "',
+      "[1.2.3]",
+      "1.2.3-rc.1",
+    ]) {
+      const ws = await setup(
+        yaml(MAIN, `metamodel: { repository: main, path: metamodel }\nreqseq-version: ${value}\n`),
+      );
+      const error = await failure(loadWorkspaceLayout(ws.path("main")));
+      expect(error.code, value).toBe("file.faulty");
+      expect(error.message, value).toContain("reqseq-version");
+      expect(error.details?.["pinnedVersion"], value).toBeUndefined();
+    }
+  });
+
+  it("[SR-255/AK-fg1s] [SR-008/AK-pm64] names the pinned ReqSeq version of a faulty workspace file, its release page and to install it", async () => {
+    const ws = await setup("reqseq-workspace: 2\nname: W\nreqseq-version: 0.1.0\nrepositories: []\n");
+    const error = await failure(loadWorkspaceLayout(ws.path("main")));
+    expect(error.code).toBe("file.faulty");
+    expect(error.message).toMatch(
+      /^reqseq-workspace\.yaml is faulty: Invalid reqseq-workspace\.yaml: .*; its pinned ReqSeq version is 0\.1\.0: install that version \(release page: https:\/\/github\.com\/ThomasBirkmaier\/ReqSeq\/releases\/tag\/v0\.1\.0\)$/,
+    );
+    expect(error.details?.["pinnedVersion"]).toBe("0.1.0");
+  });
+
+  it("[SR-255/AK-fg1s] keeps the message of a faulty workspace file in every other case", async () => {
+    for (const text of [
+      // The version of this ReqSeq.
+      `reqseq-workspace: 2\nname: W\nreqseq-version: ${PRODUCT_VERSION}\n`,
+      // Not of the form x.y.z.
+      "reqseq-workspace: 2\nname: W\nreqseq-version: 0.1\n",
+      "reqseq-workspace: 2\nname: W\nreqseq-version: { v: 0.1.0 }\n",
+      // Not valid YAML: a key given twice, an unclosed bracket.
+      "reqseq-workspace: 2\nreqseq-version: 0.1.0\nreqseq-version: 0.1.0\n",
+      "reqseq-workspace: 2\nreqseq-version: 0.1.0\nname: [\n",
+      // No mapping at the top level.
+      "- reqseq-version: 0.1.0\n",
+      "0.1.0\n",
+    ]) {
+      const ws = await setup(text);
+      const error = await failure(loadWorkspaceLayout(ws.path("main")));
+      expect(error.code, text).toBe("file.faulty");
+      expect(error.message, text).not.toContain("pinned ReqSeq version");
+      expect(error.details?.["pinnedVersion"], text).toBeUndefined();
+    }
   });
 });
 
