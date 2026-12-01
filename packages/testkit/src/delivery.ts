@@ -227,6 +227,8 @@ async function fileFindings(
     scoped("core", "dist", "code-fingerprint.json"),
     scoped("core", "dist", "model", "read-worker.js"),
     scoped("core", "dist", "model", "agent-beat-worker.js"),
+    scoped("core", "dist", "model", "stat-worker.js"),
+    scoped("core", "dist", "query", "body-worker.js"),
     path.join(layout.web, "index.html"),
     path.join(layout.docs, "index.html"),
     path.join(layout.docs, "search-index.json"),

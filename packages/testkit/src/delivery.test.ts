@@ -64,6 +64,8 @@ const writeDelivery = async (root: string, system: DeliverySystem): Promise<void
   await write(path.join(lib, "node_modules", "@t", "core", "dist", "code-fingerprint.json"), "{}");
   await write(path.join(lib, "node_modules", "@t", "core", "dist", "model", "read-worker.js"), "");
   await write(path.join(lib, "node_modules", "@t", "core", "dist", "model", "agent-beat-worker.js"), "");
+  await write(path.join(lib, "node_modules", "@t", "core", "dist", "model", "stat-worker.js"), "");
+  await write(path.join(lib, "node_modules", "@t", "core", "dist", "query", "body-worker.js"), "");
   await write(path.join(layout.web, "index.html"), "");
   await write(path.join(layout.docs, "index.html"), "");
   await write(path.join(layout.docs, "search-index.json"), "{}");
@@ -173,6 +175,8 @@ describe("inspectDelivery", () => {
       `missing: ${path.join(modules, "core", "dist", "code-fingerprint.json")}`,
       `missing: ${path.join(modules, "core", "dist", "model", "read-worker.js")}`,
       `missing: ${path.join(modules, "core", "dist", "model", "agent-beat-worker.js")}`,
+      `missing: ${path.join(modules, "core", "dist", "model", "stat-worker.js")}`,
+      `missing: ${path.join(modules, "core", "dist", "query", "body-worker.js")}`,
       `missing: ${path.join("lib", "web", "index.html")}`,
       `missing: ${path.join("lib", "docs", "index.html")}`,
       `missing: ${path.join("lib", "docs", "search-index.json")}`,

@@ -19,8 +19,10 @@
 //   The snippet comes only from the chosen fields (SR-216 AK5): a chosen property, not an earlier one.
 // - A criterion key or criterion reference is found in its acceptance criterion (SR-222 AK1, AK2), and a
 //   snippet from an acceptance criterion names its number and key (`criterion`, AK3).
-// - Each hit of the page has its snippet (SR-174, `query/search-snippet.ts`): its file is read again,
-//   in the same turn, only when a word was found in its text; the title marks come from the title.
+// - Each hit of the page has its snippet (SR-174, `query/search-snippet.ts`): its file is read again
+//   only when a word was found in its text; the title marks come from the title. A server reads the
+//   files of a page in worker threads first (`pageBodies`, `query/body-pool.ts`, #2581), every other
+//   process in the turn it searches in; a file changed meanwhile gives what a changed file gives.
 //   So a page costs the search and the files of its hits (SR-098: measured for 50 and 500 hits in
 //   test/perf/search-speed.test.ts). The Markdown parser comes with it, so the command is imported
 //   on its first call (`lazyCommand`, #178).
@@ -40,6 +42,7 @@ import type { CommandContext, CommandOutput } from "../../catalog.js";
 import { defineCommand } from "../../catalog.js";
 import { rowsVerification } from "../../evidence/index.js";
 import type { ElementSearchInput, ElementSearchOutput } from "../../generated/types.js";
+import type { BodyReadResult } from "../../files/index.js";
 import type { ElementRecord } from "../../model/index.js";
 import { identifierField, titleKeyOf } from "../../model/index.js";
 import type {
@@ -59,7 +62,10 @@ import {
   searchIndex,
 } from "../../query/index.js";
 import { searchFieldsOf } from "../../query/search-fields.js";
-import { searchSnippet, titleMarks } from "../../query/search-snippet.js";
+import type { BodyRead } from "../../query/body-pool.js";
+import { readBodies } from "../../query/body-pool.js";
+import { isServer } from "../../query/search-state.js";
+import { searchSnippet, snippetReads, titleMarks } from "../../query/search-snippet.js";
 import type { Workspace } from "../../runtime/workspace.js";
 import { incompleteNote, paged, sentence } from "../answer.js";
 import { listCountElements } from "../list-counts.js";
@@ -68,11 +74,46 @@ type Hit = ElementSearchOutput["hits"][number];
 
 type Group = NonNullable<ElementSearchOutput["groups"]>[number];
 
+/** What reading a file gave, by the record of its hit (`pageBodies`). */
+type Bodies = ReadonlyMap<ElementRecord, BodyReadResult | undefined>;
+
+/**
+ * What reading the files of `hits` gave for their snippets, read before they are described: in a
+ * server in worker threads (`readBodies`), each record once. Undefined anywhere else: then each snippet
+ * reads its file in the turn it is described in.
+ */
+const pageBodies = async (
+  ctx: CommandContext,
+  index: SearchIndex,
+  hits: readonly SearchHit[],
+): Promise<Bodies | undefined> => {
+  if (!isServer(ctx.workspace)) {
+    return undefined;
+  }
+  // A record of a repository the layout does not hold has no file to read (`elementNow`).
+  const folders = new Map(index.layout.repositories.map((r) => [r.name, r.folder]));
+  const records = [
+    ...new Set(
+      hits
+        .filter((hit) => snippetReads(hit) && folders.has(hit.element.repository))
+        .map((hit) => hit.element),
+    ),
+  ];
+  const reads = records.map((record): BodyRead => [
+    String(folders.get(record.repository)),
+    record.file,
+    record.snapshot.sha256,
+  ]);
+  const results = await readBodies(reads, ctx.signal);
+  return new Map(records.map((record, at) => [record, results[at]]));
+};
+
 /** How the hits of a search are described: the output of one hit. */
 const describerOf = (
   selected: Selected,
   index: SearchIndex,
   propertyKeys: readonly string[] | undefined,
+  bodies: Bodies | undefined,
 ): ((hit: SearchHit) => Hit) => {
   // Without the meaning `title` (SR-013 AK3) no key is the title: the title is empty, as in element.get.
   const titleKey = titleKeyOf(selected.metamodel);
@@ -82,7 +123,7 @@ const describerOf = (
     const status = element.data["status"];
     const shown = typeof title === "string" ? title : "";
     const marks = fields.includes("title") ? titleMarks(shown, terms, phrases, parts) : [];
-    const snippet = searchSnippet(index, hit, propertyKeys);
+    const snippet = searchSnippet(index, hit, propertyKeys, bodies);
     return {
       id: element.id,
       repository: element.repository,
@@ -101,16 +142,17 @@ const describerOf = (
 };
 
 /** The grouped hits (see the file comment): the page of their rows, every group and the count of rows. */
-const grouped = (
+const grouped = async (
+  ctx: CommandContext,
   selected: Selected,
   index: SearchIndex,
   ranked: readonly RankedHit[],
   input: { readonly group: string; readonly offset: number; readonly limit: number },
   propertyKeys: readonly string[] | undefined,
-): {
+): Promise<{
   readonly output: Pick<ElementSearchOutput, "hits" | "groups" | "offset" | "rows">;
   readonly records: readonly ElementRecord[];
-} => {
+}> => {
   const { heads, groupsOf } = groupingOf(
     { ...selected, elements: ranked.map((hit) => hit.element) },
     "element.search",
@@ -133,13 +175,19 @@ const grouped = (
       }
     }
   });
-  const describe = describerOf(selected, index, propertyKeys);
-  // A hit in several groups of the page is described once.
-  const described = new Map<RankedHit, Hit>();
   const page = rows.slice(input.offset, input.offset + input.limit);
-  const hits = page.map((row) => {
-    const known = described.get(row) ?? describe(describeHit(row));
-    described.set(row, known);
+  // A hit in several groups of the page is described once.
+  const searchHits = new Map<RankedHit, SearchHit>();
+  const pageHits = page.map((row) => {
+    const known = searchHits.get(row) ?? describeHit(row);
+    searchHits.set(row, known);
+    return known;
+  });
+  const describe = describerOf(selected, index, propertyKeys, await pageBodies(ctx, index, pageHits));
+  const described = new Map<SearchHit, Hit>();
+  const hits = pageHits.map((hit) => {
+    const known = described.get(hit) ?? describe(hit);
+    described.set(hit, known);
     return known;
   });
   return {
@@ -201,7 +249,8 @@ export default defineCommand({
     const { selected, index, options, propertyKeys } = await searchOf(ctx, input);
     if (input.group !== undefined) {
       const ranked = rankedHits(index, input.query, options);
-      const { output, records } = grouped(
+      const { output, records } = await grouped(
+        ctx,
         selected,
         index,
         ranked,
@@ -220,7 +269,7 @@ export default defineCommand({
       offset: input.offset,
       limit: input.limit,
     });
-    const describe = describerOf(selected, index, propertyKeys);
+    const describe = describerOf(selected, index, propertyKeys, await pageBodies(ctx, index, results.hits));
     return {
       hits: results.hits.map(describe),
       ...(await verificationOf(

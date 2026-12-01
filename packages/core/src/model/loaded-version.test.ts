@@ -253,7 +253,7 @@ describe("versions as read and the metamodel (#439)", () => {
     };
     const fromReuse = await loadElements(layout, undefined, {
       versioning: counted,
-      reuse: () => Promise.resolve({ reused, read: [] }),
+      reuse: () => Promise.resolve([{ reused, read: [] }]),
     });
     expect(asked).toBe(0);
     expect(fromReuse.versioning).toBeUndefined();
