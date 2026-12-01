@@ -16,6 +16,7 @@ import { MacRecorder, isEngine, macRecordingMode, onLoopback } from "./record-ma
 import { CONTROL_ADDRESS, WindowsRecorder, holds, inside, recordingMode } from "./record-windows.js";
 import type { Shell } from "./support.js";
 import {
+  CLI,
   FAKE_SERVER,
   FIRST_START_MS,
   OPENER,
@@ -927,7 +928,46 @@ describe.runIf(windows)("SR-252: a window that cannot open (Windows)", () => {
   );
 });
 
-/** The wait for the window in the two cases above: 10 s instead of 120 s. */
+describe.runIf(process.platform === "darwin")("SR-252: a window that cannot open (macOS)", () => {
+  it("[SR-252/AK-ts68] with the window server refused to it the shell ends with 1 after its wait for the window, names the reason in English, and no server runs (macOS)", async () => {
+    // The system's sandbox (sandbox-exec) refuses the shell the window server's service; the shell then gets neither
+    // the window nor an error (#2640). The control runs the same program under a profile that refuses nothing and
+    // shows the page, so the refusal is what stops the window.
+    const folder = await tempFolder("no-window-server");
+    onTestFinished(() => fs.rm(folder, { recursive: true, force: true }));
+    const open = path.join(folder, "open.sb");
+    const refused = path.join(folder, "no-window-server.sb");
+    await fs.writeFile(open, "(version 1)\n(allow default)\n");
+    await fs.writeFile(
+      refused,
+      '(version 1)\n(allow default)\n(deny mach-lookup (global-name "com.apple.windowserver.active"))\n',
+    );
+    const control = await startShell({ wrap: ["/usr/bin/sandbox-exec", "-f", open] });
+    await control.shown();
+    control.send({ close: true });
+    expect((await control.exited).code).toBe(0);
+    // The control's server ends within 5 s (AK4); a server that ran before the refused start does not count.
+    const deadline = Date.now() + 10_000;
+    while ((await servers()).length > 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    const before = new Set(await servers());
+
+    const started = Date.now();
+    const shell = await startShell({ env: WINDOW_WAIT, wrap: ["/usr/bin/sandbox-exec", "-f", refused] });
+    await endsWithoutWindow(shell, started, async () => (await servers()).filter((l) => !before.has(l)));
+    expect(shell.all("window")).toEqual([]);
+    expect(shell.all("server")).toEqual([]);
+  }, 90_000);
+});
+
+/** The servers of the checkout's CLI that run, by process ID and command: `node <CLI> ui --no-open`. */
+async function servers(): Promise<string[]> {
+  const { stdout } = await promisify(execFile)("ps", ["-axww", "-o", "pid=,command="]);
+  return stdout.split("\n").filter((l) => l.includes(`${CLI} ui --no-open`));
+}
+
+/** The wait for the window in the cases above: 10 s instead of 120 s. */
 const WINDOW_WAIT = { REQSEQ_SHELL_E2E_WINDOW_WAIT_MS: "10000" };
 
 /** Runs `program` with `args` and gives its standard output. */
@@ -939,9 +979,17 @@ async function command(program: string, args: readonly string[]): Promise<string
 /**
  * The shell, started at `started` with the 10 s wait for the window, ends after that wait and within 30 s, with exit
  * code 1 and the reason in English (the reason names the program's wait, 120 s), shows no page, and leaves no server:
- * no process whose parent was the shell, other than the engine's, which may stay behind.
+ * what `left` finds, by default the processes whose parent was the shell, other than the engine's, which may stay
+ * behind (Windows).
  */
-async function endsWithoutWindow(shell: Shell, started: number): Promise<void> {
+async function endsWithoutWindow(
+  shell: Shell,
+  started: number,
+  left: () => Promise<string[]> = async () =>
+    (await children(shell.child.pid ?? -1, started)).filter(
+      (p) => !p.toLowerCase().startsWith("msedgewebview2.exe "),
+    ),
+): Promise<void> {
   const ended = await Promise.race([
     shell.exited,
     new Promise<undefined>((resolve) => setTimeout(resolve, 30_000 - (Date.now() - started), undefined)),
@@ -953,8 +1001,7 @@ async function endsWithoutWindow(shell: Shell, started: number): Promise<void> {
   );
   expect(shell.all("shown")).toEqual([]);
   expect(shell.all("page-load")).toEqual([]);
-  const left = await children(shell.child.pid ?? -1, started);
-  expect(left.filter((p) => !p.toLowerCase().startsWith("msedgewebview2.exe "))).toEqual([]);
+  expect(await left()).toEqual([]);
 }
 
 /** Ends the engine processes that use `folder` as their user data folder, so the folder can be removed. */

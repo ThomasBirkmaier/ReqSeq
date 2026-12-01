@@ -67,7 +67,7 @@ export class Shell {
   readonly exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
   private nextId = 1;
 
-  /** Whether a wrapper such as sudo started the shell: the shell is then its child. */
+  /** Whether a wrapper started the shell: sudo, whose child the shell is, or one that runs it in its own process. */
   private readonly wrapped: boolean;
 
   constructor(child: ChildProcessWithoutNullStreams, trace: string | undefined, wrapped = false) {
