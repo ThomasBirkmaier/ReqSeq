@@ -47,6 +47,8 @@ export interface Queue {
   readonly warn?: boolean;
   /** How many rows the overview shows of it. */
   readonly head?: number;
+  /** What its page says when it has no rows, where it differs from "Nothing here right now.". */
+  readonly empty?: () => string | undefined;
   readonly groups: () => readonly QueueGroup[];
 }
 
@@ -57,12 +59,22 @@ export interface QueueData {
   readonly hints: readonly Problem[];
   /** Left out where ReqSeq refuses the coverage: no relation kind has the meaning derivation (#2667). */
   readonly coverage: EvidenceCoverageOutput | undefined;
+  /** ReqSeq's message when it refuses the coverage for that reason (SR-013 AK3). */
+  readonly coverageRefused?: string;
   readonly settledOpen: readonly string[];
 }
 
 let data: QueueData | undefined;
 /** The read that runs, with the load of the store it reads for. */
 let loading: { readonly epoch: number; readonly data: Promise<QueueData> } | undefined;
+
+/** ReqSeq refuses the coverage because no relation kind has the meaning derivation (SR-013 AK3). */
+const derivationMissing = (error: unknown): error is ReqSeqError =>
+  error instanceof ReqSeqError &&
+  error.code === "metamodel.meaning-unassigned" &&
+  typeof error.details === "object" &&
+  error.details !== null &&
+  (error.details as { meaning?: unknown }).meaning === "derivation";
 
 /** The data of the queues for the store as it is loaded now. */
 export async function queueData(): Promise<QueueData> {
@@ -81,12 +93,15 @@ export async function queueData(): Promise<QueueData> {
         (offset) => call("hint.list", { limit: PAGE, offset, ...variant }),
         (page) => page.hints.length,
       ),
-      call("evidence.coverage", { selection }).catch((error: unknown) => {
-        if (error instanceof ReqSeqError && error.code === "metamodel.meaning-unassigned") {
-          return undefined;
-        }
-        throw error;
-      }),
+      call("evidence.coverage", { selection }).then(
+        (coverage) => ({ coverage }),
+        (error: unknown) => {
+          if (derivationMissing(error)) {
+            return { coverage: undefined, coverageRefused: error.message };
+          }
+          throw error;
+        },
+      ),
       settled.length === 0
         ? Promise.resolve([])
         : listAll({
@@ -105,7 +120,7 @@ export async function queueData(): Promise<QueueData> {
       epoch,
       degree,
       hints: hints.flatMap((page) => page.hints),
-      coverage,
+      ...coverage,
       settledOpen: open.flatMap((page) => page.partial ?? []).map((e) => e.id),
     }));
     loading = { epoch, data: read };
@@ -239,6 +254,7 @@ addQueue({
   key: "needs-without",
   title: () => `${cap(needWords(store.mm))} not yet covered`,
   sub: () => `${cap(needWords(store.mm))} that nothing derives from yet.`,
+  empty: () => current().coverageRefused,
   groups: () =>
     single(
       (current().coverage?.levels ?? [])

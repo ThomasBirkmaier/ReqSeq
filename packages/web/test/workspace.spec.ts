@@ -249,6 +249,34 @@ test("a workspace whose metamodel repository is missing opens read only and its 
   }
 });
 
+test("without a relation kind of the meaning derivation the queue of needs not yet covered says why (#2667)", async ({
+  page,
+}) => {
+  const folder = await scratch();
+  const root = path.join(folder.dir, "plain");
+  await runOn(folder.dir)("workspace.init", { path: root, name: "Plain", skill: false });
+  // A readable metamodel without the meaning derivation, and one need.
+  const model = path.join(root, "metamodel", "standard-model.yaml");
+  const text = await fs.readFile(model, "utf8");
+  await fs.writeFile(model, text.replace(/^ *meaning: derivation\r?\n/gm, ""));
+  const run = runOn(root);
+  await run("element.create", { type: "need", title: "Brake softly" });
+  const refused = await run("evidence.coverage").then(
+    () => undefined,
+    (error: unknown) => (error as Error).message,
+  );
+  expect(refused).toContain("derivation");
+  const server = await startUi(root);
+  try {
+    await openUrl(page, server.url, "/q/needs-without");
+    await expect(page.getByRole("heading", { level: 1, name: "Something went wrong" })).toHaveCount(0);
+    await expect(page.locator(".lscroll .empty")).toHaveText(refused ?? "");
+  } finally {
+    await server.close();
+    await folder.done();
+  }
+});
+
 test("the folder field completes the folders of the typed path", async ({ page, open }) => {
   const folder = await scratch();
   try {

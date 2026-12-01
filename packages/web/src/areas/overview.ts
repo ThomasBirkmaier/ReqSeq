@@ -293,7 +293,7 @@ function queueList(queue: Queue): HTMLElement {
     h(
       "div",
       { class: "lscroll" },
-      flat.length === 0 ? empty("Nothing here right now.") : null,
+      flat.length === 0 ? empty(queue.empty?.() ?? "Nothing here right now.") : null,
       groups.map((g) => [
         g.title === null ? null : h("h2", { class: "group" }, g.title, h("b", null, g.rows.length)),
         h(
