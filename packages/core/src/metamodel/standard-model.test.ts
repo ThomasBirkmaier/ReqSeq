@@ -92,7 +92,7 @@ describe("standard model", () => {
       ["replaces", "Replaces"],
       ["excludes", "Excludes"],
     ]);
-    // D-037: "die Properties Title, Status, Rationale, Requirement Type, Acceptance Criteria und
+    // D-037: "die Properties Title, Explanation, Rationale, Requirement Type, Acceptance Criteria und
     // Validity"; D-059: "zusätzlich die Properties Package, Emergent, Verification Method und
     // Statement sowie für die Herkunft Source, Source Identifier, Import Date, Delivery und Import
     // Version"; D-060: "Das Standardmodell enthält zusätzlich zu D-037 die Property Topic (Schlüssel
@@ -101,6 +101,7 @@ describe("standard model", () => {
     // Status is the structural key `status` of every element (D-012), its values are the statuses.
     expect(pairs(metamodel.properties)).toEqual([
       ["title", "Title"],
+      ["explanation", "Explanation"],
       ["rationale", "Rationale"],
       ["requirement-type", "Requirement Type"],
       ["priority", "Priority"],
@@ -153,6 +154,13 @@ describe("standard model", () => {
     for (const type of withTopic) {
       expect(type.required, type.key).not.toContain("topic");
     }
+    // D-037: "Explanation hat nur der Typ System Requirement, in der Liste seiner Properties vor
+    // Rationale und nicht als Pflicht."
+    const withExplanation = metamodel.types.filter((t) => t.properties?.includes("explanation") === true);
+    expect(withExplanation.map((t) => t.key)).toEqual(["system-requirement"]);
+    const requirementProperties = withExplanation[0]?.properties ?? [];
+    expect(requirementProperties.indexOf("explanation")).toBe(requirementProperties.indexOf("rationale") - 1);
+    expect(withExplanation[0]?.required).not.toContain("explanation");
     // D-059: the origin ("für die Herkunft Source, Source Identifier, Import Date, Delivery und Import
     // Version") on every type, Variant and Package included (assumption, #511), and never required.
     const origin = ["source", "source-identifier", "import-date", "delivery", "import-version"];
@@ -181,13 +189,14 @@ describe("standard model", () => {
     );
   });
 
-  it("[SR-127/AK-mdr7] marks the acceptance criteria and the rationale as Markdown, and no other property", async () => {
+  it("[SR-127/AK-mdr7] marks the acceptance criteria, the rationale and the explanation as Markdown, and no other property", async () => {
     const metamodel = await standardModel();
     expect(metamodel.properties.filter((p) => p.markdown === true).map((p) => p.key)).toEqual([
+      "explanation",
       "rationale",
       "acceptance-criteria",
     ]);
-    expect(markdownKeysOf(metamodel)).toEqual(new Set(["rationale", "acceptance-criteria"]));
+    expect(markdownKeysOf(metamodel)).toEqual(new Set(["explanation", "rationale", "acceptance-criteria"]));
   });
 
   it("[SR-014/AK-bxbx] assigns every meaning of D-059 to a key, each type and property meaning to exactly one, except identifier, synonyms and translation", async () => {
@@ -236,10 +245,9 @@ describe("standard model", () => {
       }
     }
     // Flags that D-012 also fixes: the content flag (D-013, D-057; ThomasBirkmaier/ReqSeq-archive#129 option 1) and the invalid status (D-044).
-    // D-057: "Im Standardmodell zählen Acceptance Criteria, Requirement Type und Validity; Title, Status,
-    // Package, Rationale, Emergent und die Herkunft zählen nicht." D-071 leaves it open for its two
-    // properties; assumed (#769): the validation criteria count like the acceptance criteria, the
-    // priority does not.
+    // D-057: "Im Standardmodell zählen Acceptance Criteria, Requirement Type, Validity und Validation
+    // Criteria"; "Title, Package, Rationale, Explanation, Emergent, Verification Method, Statement,
+    // Topic, Priority und die Herkunft zählen nicht".
     expect(metamodel.properties.filter((p) => p.content === true).map((p) => p.key)).toEqual([
       "requirement-type",
       "validation-criteria",
