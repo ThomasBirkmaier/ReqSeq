@@ -503,8 +503,10 @@ describe("connecting a test tool by the guide record-test-results-in-ci and tool
     const { run, output } = await check(ws.root);
     expect(run.code, run.stdout).toBe(0);
     // Its requirements are open until a test run is recorded: one info (SR-230 AK2). Its metamodel, an older
-    // standard model, gives no property the meaning acceptance-criteria: one warning (SR-230 AK5).
+    // standard model, gives no property the meaning acceptance-criteria: one warning (SR-230 AK5). Its workspace
+    // file pins no ReqSeq version: one info (SR-255 AK3).
     expect(output.problems.map((p) => p.code)).toEqual([
+      "workspace.pinned-version-missing",
       "evidence.open-requirements",
       "evidence.no-criteria-property",
     ]);

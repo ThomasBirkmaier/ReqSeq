@@ -24,7 +24,8 @@
     "SR-092",
     "SR-152",
     "SR-171",
-    "SR-205"
+    "SR-205",
+    "SR-255"
   ],
   "arguments": [
     { "field": "changedFiles", "complete": "file" },
@@ -106,7 +107,7 @@
       },
       "next": {
         "title": "Next steps",
-        "description": "The step that lists the requirements the info evidence.open-requirements counts (SR-230 AK2): element.list with their filter, and with limit when they are more than its default page, up to its largest page. Given only while problems shows that info: absent in a restricted check (SR-092) and when severity leaves the info out.",
+        "description": "In this order: \"Pin ReqSeq version\" (workspace.pinVersion) with the warning workspace.pinned-version-mismatch when the running ReqSeq version is newer than the pinned one, or with the info workspace.pinned-version-missing when the running ReqSeq version has the form x.y.z (SR-255 AK2, AK3); the step that lists the requirements the info evidence.open-requirements counts (SR-230 AK2): element.list with their filter, and with limit when they are more than its default page, up to its largest page. Each step is given only while problems shows its finding, so not when severity leaves it out; a restricted check (SR-092) has only the first, with the warning. Left out while write commands are refused: workspace.pinVersion (SR-226 AK5). Absent without a step.",
         "type": "array",
         "items": {
           "$ref": "../common.schema.json#/$defs/nextStep"

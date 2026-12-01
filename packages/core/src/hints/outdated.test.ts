@@ -3,7 +3,7 @@
 // ADR-0004) and references N in its text; requirement B refines A. Every stored version is current.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { createFixtureWorkspace, withoutVerificationGaps } from "@reqseq/testkit";
+import { createFixtureWorkspace, withoutMissingPinOf, withoutVerificationGaps } from "@reqseq/testkit";
 import type { FixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandOutput, Problem } from "../catalog.js";
@@ -77,15 +77,16 @@ const open = (root: string): Workspace => {
 };
 
 /**
- * `workspace.check` without the gaps of verification (SR-230 AK1, AK2, AK5), which most fixtures here have;
- * the answer still counts them: the missing evidence location and the type without acceptance criteria.
+ * `workspace.check` without the gaps of verification (SR-230 AK1, AK2, AK5), which most fixtures here have, and
+ * without the info that no ReqSeq version is pinned (SR-255 AK3); the answer still counts them: the missing evidence
+ * location and the type without acceptance criteria, and that info.
  */
 const check = async (
   workspace: Workspace,
   input: Readonly<Record<string, unknown>> = {},
 ): Promise<Output> => {
   const out = (await invoke("workspace.check", input, { workspace })) as Output;
-  return { ...out, problems: withoutVerificationGaps(out.problems) };
+  return withoutMissingPinOf({ ...out, problems: withoutVerificationGaps(out.problems) });
 };
 
 /** The committer date of HEAD as ADR-0005 writes a version date. */
@@ -215,7 +216,7 @@ describe("outdated relations and references (SR-025)", () => {
     expect(await readFile(path.join(ws.root, A_FILE), "utf8")).toContain(`version: ${N_VERSION}`);
     expect(NORMAL_FORM).toBe("n2");
     expect(await check(open(ws.root))).toEqual({
-      answer: "Checked 4 elements and found 2 warnings.",
+      answer: "Checked 4 elements and found 2 warnings and 1 info.",
       ok: true,
       problems: [],
       checkedElements: 4,
@@ -234,7 +235,7 @@ describe("outdated relations and references (SR-025)", () => {
     const b = await readFile(path.join(FIXTURE_FOLDER, B_FILE), "utf8");
     await ws.write(B_FILE, b.replace(A_VERSION, a.n2));
     expect(await check(open(ws.root))).toEqual({
-      answer: "Checked 4 elements and found 2 warnings.",
+      answer: "Checked 4 elements and found 2 warnings and 1 info.",
       ok: true,
       problems: [],
       checkedElements: 4,
@@ -256,7 +257,7 @@ describe("outdated relations and references (SR-025)", () => {
   it("[SR-025/AK-rvw7] reports nothing without Git either", async () => {
     const ws = await fixture();
     expect(await check(open(ws.root))).toEqual({
-      answer: "Checked 4 elements and found 2 warnings.",
+      answer: "Checked 4 elements and found 2 warnings and 1 info.",
       ok: true,
       problems: [],
       checkedElements: 4,
@@ -698,8 +699,8 @@ describe("outdated relations and references (SR-025)", () => {
     expect(out.ok).toBe(false);
     expect(out.problems).toEqual([]);
     // The three outdated relations, the missing evidence location and the type without acceptance
-    // criteria (SR-230 AK1, AK5).
-    expect(out.hidden).toEqual({ below: "error", warning: 5, info: 0 });
+    // criteria (SR-230 AK1, AK5), and the info that no ReqSeq version is pinned (SR-255 AK3).
+    expect(out.hidden).toEqual({ below: "error", warning: 5, info: 1 });
   });
 
   it("does not report a target whose current version is unknown (its file no longer holds it)", async () => {

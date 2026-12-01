@@ -262,15 +262,21 @@ const hasNextSteps = (output: unknown): boolean => {
   return typeof ref === "string" && ref.endsWith("#/$defs/nextStep");
 };
 
+/** Whether the output schema requires `next`: only an optional `next` is left out when no step is left. */
+const requiresNextSteps = (output: unknown): boolean =>
+  ((output as { required?: unknown }).required as readonly unknown[] | undefined)?.includes("next") === true;
+
 /**
  * `result` with only the next steps of its `next` that can run now (SR-226): a step in the workspace of
  * the call is left out when `refused` names its command and the workspace is read-only; a step in another
- * workspace (the new one of `workspace.init`) is the command's to check.
+ * workspace (the new one of `workspace.init`) is the command's to check. An `optional` `next` with no step
+ * left is left out, as the command leaves it out without a step.
  */
 const withRunnableSteps = async (
   workspace: Workspace,
   result: unknown,
   refused: (command: string) => boolean,
+  optional: boolean,
 ): Promise<unknown> => {
   // `hasNextSteps`: the output may have `next`; an output without it is left as it is.
   const steps = (result as { readonly next?: readonly NextStep[] }).next;
@@ -286,7 +292,12 @@ const withRunnableSteps = async (
   }
   const runnable = new Set(await runnableSteps(workspace, local, refused));
   const left = new Set(local.filter((step) => !runnable.has(step)));
-  return { ...(result as object), next: steps.filter((step) => !left.has(step)) };
+  const kept = steps.filter((step) => !left.has(step));
+  if (kept.length === 0 && optional) {
+    const { next: _dropped, ...rest } = result as { readonly next?: unknown };
+    return rest;
+  }
+  return { ...(result as object), next: kept };
 };
 
 /** `input.invalid` of `command` at `field` of `selection.output`. */
@@ -308,7 +319,8 @@ export function createCommandRuntime(options: CommandRuntimeOptions = {}): Comma
   // Write commands, which the watcher of the workspace waits for (`Workspace.writesSettled`, #432).
   const writers = new Set<string>();
   // Commands whose output names next steps in `next` (SR-226).
-  const stepping = new Set<string>();
+  // The commands whose output has `next`, each with whether it may be left out.
+  const stepping = new Map<string, boolean>();
   // Where the output of each command holds problems, from its output schema (ThomasBirkmaier/ReqSeq-archive#315); built on the
   // first call of the command, since a CLI process runs one (ThomasBirkmaier/ReqSeq-archive#319).
   const locators = new Map<string, () => ProblemLocator | undefined>();
@@ -351,7 +363,7 @@ export function createCommandRuntime(options: CommandRuntimeOptions = {}): Comma
       guarded.add(command.name);
     }
     if (hasNextSteps(entry.output)) {
-      stepping.add(command.name);
+      stepping.set(command.name, !requiresNextSteps(entry.output));
     }
   }
 
@@ -523,7 +535,12 @@ export function createCommandRuntime(options: CommandRuntimeOptions = {}): Comma
             checked as never,
           );
           const result = stepping.has(name)
-            ? await withRunnableSteps(ctx.workspace, ran, (step) => guarded.has(step))
+            ? await withRunnableSteps(
+                ctx.workspace,
+                ran,
+                (step) => guarded.has(step),
+                stepping.get(name) === true,
+              )
             : ran;
           // Every problem that names an element names its short ID too (ThomasBirkmaier/ReqSeq-archive#315),
           // and the output starts with its answer, built in core for every access (SR-224 AK1).

@@ -24,6 +24,7 @@ import {
   thresholdMessage,
   withoutNoParent,
   withoutParent,
+  withoutMissingPin,
   withoutVerificationGaps,
   writeLargeWorkspace,
 } from "@reqseq/testkit";
@@ -816,7 +817,7 @@ describe("open, filter and chain with 50,000 elements and 200,000 relations (SR-
     expect(malformedNoParentHints(checked.problems)).toEqual([]);
     expect(noParentHints(checked.problems)).toHaveLength(withoutParent(tree.files));
     // And the gaps of verification at the workspace file (SR-230 AK1, AK2).
-    const outdated = withoutVerificationGaps(withoutNoParent(checked.problems));
+    const outdated = withoutMissingPin(withoutVerificationGaps(withoutNoParent(checked.problems)));
     expect(outdated.length).toBeGreaterThan(0);
     // Exactly the relations and references to it (17 = 10 + 7 in the generated workspace).
     const index = incomingFor(current, await current.get(elementStoreState), metamodel);

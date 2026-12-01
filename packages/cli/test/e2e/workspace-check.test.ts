@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { FixtureWorkspace } from "@reqseq/testkit";
 import { createFixtureWorkspace, defaultFixturesDir, withoutVerificationGaps } from "@reqseq/testkit";
+import { PRODUCT_VERSION } from "@reqseq/core";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Run } from "../support/reqseq.js";
 import { reqseq as run, requireBuiltCli } from "../support/reqseq.js";
@@ -42,7 +43,8 @@ afterEach(async () => {
 /**
  * The workspace file of fixture `name` (in its root or in `system/`) with an evidence location in its main
  * repository `system`, and that folder: the tests here are about other findings, so the workspace has no
- * `evidence.no-location` warning (SR-230 AK1, `check-gaps.test.ts`), which would change their exit codes.
+ * `evidence.no-location` warning (SR-230 AK1, `check-gaps.test.ts`), which would change their exit codes. It pins
+ * the running ReqSeq version too, so there is no info that none is pinned (SR-255 AK3, `pinned-version.test.ts`).
  */
 const withEvidenceLocation = (name: string): Record<string, string> => {
   const folder = ["", "system/"].find((f) =>
@@ -50,7 +52,7 @@ const withEvidenceLocation = (name: string): Record<string, string> => {
   );
   const file = `${folder ?? ""}reqseq-workspace.yaml`;
   return {
-    [file]: `${readFileSync(path.join(defaultFixturesDir, name, file), "utf8")}evidence:\n  - { repository: system, path: evidence }\n`,
+    [file]: `${readFileSync(path.join(defaultFixturesDir, name, file), "utf8")}evidence:\n  - { repository: system, path: evidence }\nreqseq-version: ${PRODUCT_VERSION}\n`,
     [`${folder ?? ""}evidence/.keep`]: "",
   };
 };
@@ -681,8 +683,12 @@ describe("the gaps of verification in workspace check (SR-230)", () => {
     expect(check.stdout).toContain(
       "info  evidence.open-requirements  2 requirement(s) with the verification method test have the verification status open in the core  reqseq-workspace.yaml\n",
     );
-    // The step is the last part of the output, without --workspace: it runs in the folder checked.
-    const step = /\nnext:\n {2}reqseq (element list) --where '(.*)' {2}List elements\n$/.exec(check.stdout);
+    // The step is the last part of the output, without --workspace: it runs in the folder checked. "Pin ReqSeq
+    // version" comes first, since the fixture pins no ReqSeq version (SR-255 AK3).
+    const step =
+      /\nnext:\n {2}reqseq workspace pin-version +Pin ReqSeq version\n {2}reqseq (element list) --where '(.*)' {2}List elements\n$/.exec(
+        check.stdout,
+      );
     expect(step?.[1]).toBe("element list");
     const listed = await reqseq([...(step?.[1] ?? "").split(" "), "--where", step?.[2] ?? ""], ws.root);
     expect(listed).toEqual({

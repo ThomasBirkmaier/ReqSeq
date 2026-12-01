@@ -112,9 +112,9 @@ scenariosOf("workspace.status", [
   },
   {
     // A faulty workspace file that pins another ReqSeq version: the message names it, to install it, and its
-    // release page, the same in every access (SR-255 AK5).
+    // release page, the same in every access (SR-255 AK5, AK6).
     name: "faulty workspace file that names a pinned ReqSeq version",
-    tag: "[SR-255/AK-fg1s] [SR-008/AK-pm64]",
+    tag: "[SR-255/AK-fg1s] [SR-008/AK-pm64] [SR-255/AK-bsww]",
     fixture: {
       fixture: "SR-004/one-repository",
       files: {
@@ -133,6 +133,72 @@ scenariosOf("workspace.status", [
         /; its pinned ReqSeq version is 0\.1\.0: install that ReqSeq version \(release page: https:\/\/github\.com\/ThomasBirkmaier\/ReqSeq\/releases\/tag\/v0\.1\.0\)$/,
       );
       expect(error.details.pinnedVersion).toBe("0.1.0");
+    },
+  },
+  {
+    // A pinned ReqSeq version older than the running one: the warning and "Pin ReqSeq version", the same in every
+    // access (SR-255 AK2, AK6).
+    name: "a pinned ReqSeq version older than the running one",
+    tag: "[SR-255/AK-dt1j] [SR-255/AK-bsww]",
+    fixture: {
+      fixture: "SR-004/one-repository",
+      files: { "reqseq-workspace.yaml": `${ONE_REPOSITORY}reqseq-version: 0.1.0\n` },
+      git: true,
+    },
+    input: {},
+    expect: "output",
+    check: (results) => {
+      const { output } = results["core"]?.outcome as {
+        output: { problems: { code: string; severity: string; message: string }[]; next?: unknown[] };
+      };
+      expect(output.problems.map((p) => [p.code, p.severity])).toEqual([
+        ["workspace.pinned-version-mismatch", "warning"],
+      ]);
+      expect(output.problems[0]?.message).toContain(
+        "install ReqSeq 0.1.0 (release page: https://github.com/ThomasBirkmaier/ReqSeq/releases/tag/v0.1.0)",
+      );
+      expect(output.next).toEqual([{ command: "workspace.pinVersion", input: {}, open: [] }]);
+    },
+  },
+  {
+    // No pinned ReqSeq version: the info and "Pin ReqSeq version", the same in every access (SR-255 AK3, AK6).
+    name: "no pinned ReqSeq version",
+    tag: "[SR-255/AK-g2kw] [SR-255/AK-bsww]",
+    fixture: { fixture: "SR-004/one-repository", git: true },
+    input: {},
+    expect: "output",
+    check: (results) => {
+      const { output } = results["core"]?.outcome as {
+        output: { problems: { code: string; severity: string }[]; next?: unknown[] };
+      };
+      expect(output.problems.map((p) => [p.code, p.severity])).toEqual([
+        ["workspace.pinned-version-missing", "info"],
+      ]);
+      expect(output.next).toEqual([{ command: "workspace.pinVersion", input: {}, open: [] }]);
+    },
+  },
+  {
+    // Read-only (SR-011 AK3): the info without the step, in every access (SR-255 AK3, SR-226 AK5).
+    name: "no pinned ReqSeq version while the workspace is read-only",
+    tag: "[SR-255/AK-g2kw] [SR-255/AK-bsww]",
+    fixture: {
+      files: {
+        "reqseq-workspace.yaml":
+          "reqseq-workspace: 1\nname: No model\nrepositories:\n" +
+          '  - { name: main, url: "git@example.com:main.git", main: true }\n' +
+          "metamodel: { repository: main, path: model }\n",
+      },
+      git: true,
+    },
+    input: {},
+    expect: "output",
+    check: (results) => {
+      const { output } = results["core"]?.outcome as {
+        output: { readOnly: boolean; problems: { code: string }[]; next?: unknown[] };
+      };
+      expect(output.readOnly).toBe(true);
+      expect(output.problems.map((p) => p.code)).toContain("workspace.pinned-version-missing");
+      expect(output.next).toBeUndefined();
     },
   },
   { name: "unknown input field", input: { extra: 1 }, expect: "error" },

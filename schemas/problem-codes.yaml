@@ -343,6 +343,14 @@ problems:
     title: Skill file missing at a place
     cause: One place of the skill file for AI agents (`.claude/skills/managing-requirements/SKILL.md` or `.agents/skills/managing-requirements/SKILL.md`) holds a skill file ReqSeq wrote, of any version, and the other holds nothing, so the agents that look only there do not find the skill. A place where something else is in the way, such as a link or a file, is not reported. A full workspace check reports it; a check restricted to changed elements does not.
     remedy: Run the call the message gives (`reqseq tool guide --skill --write`), which creates the file there. The message also says when the call would not write the file at the other place.
+  workspace.pinned-version-mismatch:
+    title: Other ReqSeq version than pinned
+    cause: "The workspace file pins a ReqSeq version (`reqseq-version`) that is not the ReqSeq version running. Files this ReqSeq version writes may be reported as faulty by the pinned one. The message names both ReqSeq versions, says whether the running one is older or newer, and gives the release page of the pinned one. A workspace check reports it, also restricted to changed elements, and so does `workspace.status`."
+    remedy: 'Install the pinned ReqSeq version from its release page. When the running ReqSeq version is newer, the output names "Pin ReqSeq version" (`reqseq workspace pin-version`) as next step: run it only once everyone working on the workspace and the pipeline use this ReqSeq version. A person decides the pinned ReqSeq version; an AI agent proposes a change and runs it only on an explicit decision.'
+  workspace.pinned-version-missing:
+    title: No ReqSeq version pinned
+    cause: "The workspace file pins no ReqSeq version (`reqseq-version`), so nothing tells others which ReqSeq version the workspace needs. A full workspace check reports it, and so does `workspace.status`; a check restricted to changed elements does not."
+    remedy: 'Run "Pin ReqSeq version" (`reqseq workspace pin-version`), which the output names as next step, to pin the running ReqSeq version.'
   git.unavailable:
     title: Git cannot read the repository
     cause: Git cannot read a repository, because the `git` program is not on the PATH, the folder is not a Git repository, Git refuses a repository that another user owns (`safe.directory`), or its work tree sees none of the files; for a baseline also when a partial clone does not have the files of its commit, so the elements whose status is invalid now count as superseded since the baseline.

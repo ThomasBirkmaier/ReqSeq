@@ -14,6 +14,7 @@ import {
   createFixtureWorkspace,
   defaultStandardModelFile,
   generateLargeWorkspace,
+  withoutMissingPin,
   withoutVerificationGaps,
   writeLargeWorkspace,
 } from "@reqseq/testkit";
@@ -137,7 +138,9 @@ describe("cold load in worker threads (ADR-0008, ThomasBirkmaier/ReqSeq-archive#
     };
     expect(output).toMatchObject({ ok: true, checkedElements: ELEMENTS });
     // The generated requirements that got no derivation are hints (SR-022 AK6), and the workspace file
-    // names no evidence location (SR-230 AK1); nothing else is reported.
-    expect(withoutVerificationGaps(output.problems).filter((p) => p.code !== "trace.no-parent")).toEqual([]);
+    // names no evidence location (SR-230 AK1) and no pinned ReqSeq version (SR-255 AK3); nothing else is reported.
+    expect(
+      withoutMissingPin(withoutVerificationGaps(output.problems)).filter((p) => p.code !== "trace.no-parent"),
+    ).toEqual([]);
   });
 });

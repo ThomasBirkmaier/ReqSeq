@@ -545,7 +545,11 @@ describe("next steps while the workspace is read-only (SR-226)", () => {
     commands: [
       entry("test.steps", {
         effect: "read",
-        input: { type: "object", properties: { none: { type: "boolean" } }, additionalProperties: false },
+        input: {
+          type: "object",
+          properties: { none: { type: "boolean" }, writeOnly: { type: "boolean" } },
+          additionalProperties: false,
+        },
         output: {
           type: "object",
           properties: { next: { type: "array", items: { $ref: "../common.schema.json#/$defs/nextStep" } } },
@@ -562,9 +566,12 @@ describe("next steps while the workspace is read-only (SR-226)", () => {
   };
   const WRITE = { command: "test.write", input: {}, open: [] };
   const READ = { command: "test.steps", input: {}, open: [] };
-  const steps = defineTestCommand<{ readonly none?: boolean }, unknown>({
+  const steps = defineTestCommand<{ readonly none?: boolean; readonly writeOnly?: boolean }, unknown>({
     name: "test.steps",
-    run: (_ctx, input) => Promise.resolve(input.none === true ? {} : { next: [WRITE, READ] }),
+    run: (_ctx, input) =>
+      Promise.resolve(
+        input.none === true ? {} : { next: input.writeOnly === true ? [WRITE] : [WRITE, READ] },
+      ),
   });
   const write = defineTestCommand<object, unknown>({ name: "test.write", run: () => Promise.resolve({}) });
 
@@ -588,5 +595,7 @@ describe("next steps while the workspace is read-only (SR-226)", () => {
     });
     expect(await rt.invoke("test.steps", {}, { workspace: ws })).toMatchObject({ next: [READ] });
     expect(await rt.invoke("test.steps", { none: true }, { workspace: ws })).not.toHaveProperty("next");
+    // No step left: the optional list goes, as a command leaves it out without a step (#2591).
+    expect(await rt.invoke("test.steps", { writeOnly: true }, { workspace: ws })).not.toHaveProperty("next");
   });
 });
