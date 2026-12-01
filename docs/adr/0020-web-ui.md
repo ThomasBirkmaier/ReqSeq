@@ -50,13 +50,15 @@ The UI server opens the workspace in its own process, as `reqseq serve api` does
 - `ui` is not in `UNCONFINED_ACCESSES`, so SR-142 confines it like API and MCP (SR-248 AK4), with two exceptions held in core (`invoke`, per access and command), not in the server:
   - `workspace.listFolder` and `workspace.init` take a path outside the repositories;
   - the folder that is opened, below.
+
+  The paths of `workspace.forget` are no local paths (plain strings in its schema): it compares them with the list of recent workspaces and reads or writes nothing at them, so SR-142 does not reach them (SR-248 AK4, SR-256 AK1).
 - `AccessName` is today the `access` enum of `activity.schema.json`, the file format of `activity.json`. It is decoupled from that enum: `ui` is an access name, never a value of the file, because it is not followed.
 
 **Running side by side.** A running `reqseq serve api`, or a second `reqseq ui`, for the same workspace is allowed. Each process has its own model, the files are the truth, and each process's watcher keeps its model current (ADR-0008). The UI server writes no `api.json`.
 
 ### Workspaces
 
-- **No workspace open.** Only commands that need no workspace run: `tool.guide`, `workspace.recent`, `workspace.listFolder` and `workspace.init`. Every other command gets core's `workspace.not-found` (class `not-found`, 404).
+- **No workspace open.** Only commands that need no workspace run: `tool.guide`, `workspace.recent`, `workspace.forget`, `workspace.listFolder` and `workspace.init`. Every other command gets core's `workspace.not-found` (class `not-found`, 404).
 - **Opening and switching: `POST /ui/workspace` with `{ "path" }`.**
   1. The server checks the folder as step 2 of the start does.
   2. It aborts running reads, lets running writes finish, closes the old workspace and its watcher, and opens the new one.
