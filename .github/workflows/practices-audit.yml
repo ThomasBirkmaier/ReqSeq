@@ -27,7 +27,7 @@ jobs:
       contents: read
     env:
       # The practices version; raise it together with any change of the configuration it needs.
-      PRACTICES_REF: 65f75e59f0803e03f96b58c2e8d138262f84a66e
+      PRACTICES_REF: 528fe8a632511f5d450e6c7160e26b9b24b6fd81
       # The ReqSeq release the audit reads the rules with, and the SHA-256 of its CLI asset.
       REQSEQ_VERSION: 0.15.0
       REQSEQ_CLI_SHA256: 6ba4c8c6c2524885eaac8752fb5dcc41b3df124ab64277f1238eeed0306cdc59
