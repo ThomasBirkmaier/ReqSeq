@@ -35,14 +35,14 @@ const wrote =
 scenariosOf("workspace.pinVersion", [
   {
     name: "appends the pinned ReqSeq version",
-    tag: "[SR-255/AK-bsww]",
+    tag: "[SR-255/AK-k0qq] [SR-255/AK-bsww]",
     input: {},
     expect: "output",
     check: wrote(),
   },
   {
     name: "replaces an older pinned ReqSeq version",
-    tag: "[SR-255/AK-bsww]",
+    tag: "[SR-255/AK-k0qq] [SR-255/AK-bsww]",
     fixture: { fixture: "SR-004/one-repository", files: { "reqseq-workspace.yaml": FILE }, git: true },
     input: {},
     expect: "output",
@@ -50,7 +50,7 @@ scenariosOf("workspace.pinVersion", [
   },
   {
     name: "already pinned",
-    tag: "[SR-255/AK-bsww]",
+    tag: "[SR-255/AK-k0qq] [SR-255/AK-bsww]",
     fixture: {
       fixture: "SR-004/one-repository",
       files: { "reqseq-workspace.yaml": FILE.replace("0.1.0", PRODUCT_VERSION) },
@@ -62,7 +62,7 @@ scenariosOf("workspace.pinVersion", [
   },
   {
     name: "value on a following line",
-    tag: "[SR-255/AK-bsww]",
+    tag: "[SR-255/AK-k0qq] [SR-255/AK-bsww]",
     fixture: {
       fixture: "SR-004/one-repository",
       files: { "reqseq-workspace.yaml": FILE.replace("reqseq-version: 0.1.0", "reqseq-version:\n  0.1.0") },

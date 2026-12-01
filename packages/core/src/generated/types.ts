@@ -542,7 +542,7 @@ export interface CommandErrorObject {
     | "internal";
   /** What went wrong, for people. */
   readonly message: string;
-  /** Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there (SR-226 AK1). For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version (SR-255 AK5). For `tool.guide` with `write` when a place of the skill file was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`. */
+  /** Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there (SR-226 AK1). For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version (SR-255 AK5); when `workspace.pinVersion` refuses a line of the workspace file instead, `file` and `line` (SR-255 AK4). For `tool.guide` with `write` when a place of the skill file was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`. */
   readonly details?: Readonly<Record<string, unknown>>;
 }
 
@@ -2570,13 +2570,13 @@ export interface WorkspaceConnectAgentOutput {
 }
 
 /**
- * Input of `workspace.pinVersion` as `run` gets it: validated, properties with a `default` filled in. Writes the running ReqSeq version as the pinned ReqSeq version `reqseq-version` into the workspace file, also when it is older than the one pinned; no other line changes.
+ * Input of `workspace.pinVersion` as `run` gets it: validated, properties with a `default` filled in. Writes the running ReqSeq version as the pinned ReqSeq version `reqseq-version` into the workspace file, also when it is older than the one pinned. Only that line changes, and an old last line without a line ending gets one.
  * Schema: `schemas/commands/workspace.pinVersion.json input`.
  */
 export type WorkspacePinVersionInput = Readonly<Record<string, never>>;
 
 /**
- * Output of `workspace.pinVersion`. Writes the running ReqSeq version as the pinned ReqSeq version `reqseq-version` into the workspace file, also when it is older than the one pinned; no other line changes.
+ * Output of `workspace.pinVersion`. Writes the running ReqSeq version as the pinned ReqSeq version `reqseq-version` into the workspace file, also when it is older than the one pinned. Only that line changes, and an old last line without a line ending gets one.
  * Schema: `schemas/commands/workspace.pinVersion.json output`.
  */
 export interface WorkspacePinVersionOutput {

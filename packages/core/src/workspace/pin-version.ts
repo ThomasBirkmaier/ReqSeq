@@ -7,7 +7,8 @@
 //   line goes; every other byte stays, the byte order mark included.
 // - Refused with the line: the top level is a flow mapping (the content in braces), the value does not start and
 //   end on the line of the key (a following line, a block scalar, an explicit key `? reqseq-version`), or the key or
-//   the value is an alias or carries an anchor.
+//   the value is an alias or carries an anchor; and a missing key when the document ends with the marker `...`, after
+//   which an appended line would start a second document.
 // - The result is parsed again and must hold the data before with only `reqseq-version` set, else `internal`.
 import { isDeepStrictEqual } from "node:util";
 import { isAlias, isMap, isScalar } from "yaml";
@@ -15,11 +16,10 @@ import type { Node, Pair } from "yaml";
 import { CommandError } from "../catalog.js";
 import type { ParsedYaml } from "../files/index.js";
 import { parseYamlFileBytes } from "../files/index.js";
+import { BOM } from "../files/yaml-document.js";
 
 /** The key of the pinned ReqSeq version in the workspace file (SR-255 AK1). */
 export const PINNED_VERSION_KEY = "reqseq-version";
-
-const BOM = "﻿";
 
 export type PinnedText =
   /** The file pins `version` already: nothing to write. */
@@ -57,6 +57,12 @@ const replaced = (text: string, key: Ranged, line: string): string => {
   return `${text.slice(0, lineStart(text, key.range[0]))}${indentOf(text, key.range[0])}${line}${text.slice(next)}`;
 };
 
+/** The line of the document-end marker `...` after offset `after` of `yaml`; undefined when there is none. */
+const documentEnd = (yaml: ParsedYaml, after: number): number | undefined => {
+  const marker = /^\.\.\.(?=[ \t]|\r?\n|$)/m.exec(yaml.text.slice(after));
+  return marker === null ? undefined : yaml.lines.linePos(after + marker.index).line;
+};
+
 /** `text` with `line` appended as the new last line, at the indent of the mapping `top`. */
 const appended = (text: string, top: Ranged, line: string, eol: string): string =>
   `${text}${text.endsWith("\n") ? "" : eol}${indentOf(text, top.range[0])}${line}`;
@@ -87,6 +93,14 @@ export const pinnedText = (yaml: ParsedYaml, version: string): PinnedText => {
   const pair = pinnedPair(yaml, contents.items);
   let text: string;
   if (pair === undefined) {
+    const end = documentEnd(yaml, (contents as Ranged).range[2]);
+    if (end !== undefined) {
+      return {
+        kind: "refused",
+        line: end,
+        reason: "the document ends with `...` here, so a line after it would start a second document",
+      };
+    }
     // A block mapping starts at its first key.
     text = appended(yaml.text, contents as Ranged, line, eol);
   } else {

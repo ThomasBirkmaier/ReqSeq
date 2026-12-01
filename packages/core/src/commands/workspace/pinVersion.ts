@@ -32,7 +32,15 @@ export default defineCommand({
       );
     }
     const { root } = ctx.workspace;
-    const yaml = checkedWorkspaceFile(await readYamlFile(root, WORKSPACE_FILE));
+    const read = await readYamlFile(root, WORKSPACE_FILE);
+    if (read.kind === "problem" && read.missing === true) {
+      throw new CommandError(
+        "file.changed-on-disk",
+        `Not written: ${WORKSPACE_FILE} was removed since the workspace was opened; ${TITLE} changes no file`,
+        { file: WORKSPACE_FILE },
+      );
+    }
+    const yaml = checkedWorkspaceFile(read);
     const before = (yaml.data as Readonly<Record<string, unknown>>)[PINNED_VERSION_KEY];
     // A workspace file that is not faulty holds text of the form x.y.z here, or nothing.
     const previous = typeof before === "string" ? before : null;

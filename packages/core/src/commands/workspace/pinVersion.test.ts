@@ -1,6 +1,7 @@
 // workspace.pinVersion (SR-255 AK4) on the fixture SR-004/one-repository: the running ReqSeq version as the pinned
 // ReqSeq version in the workspace file, line by line, and every refusal writing nothing.
 import fs from "node:fs/promises";
+import path from "node:path";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { CommandOutput, InvokedOutput } from "../../catalog.js";
@@ -47,7 +48,7 @@ const open = async (
 ): Promise<{
   readonly workspace: Workspace;
   readonly read: () => Promise<string>;
-  readonly path: string;
+  readonly where: string;
 }> => {
   const fixture = await createFixtureWorkspace({
     fixture: "SR-004/one-repository",
@@ -57,8 +58,8 @@ const open = async (
   onTestFinished(() => fixture.cleanup());
   const workspace = new Workspace(fixture.root);
   onTestFinished(() => workspace.close());
-  const path = fixture.path(WORKSPACE_FILE);
-  return { workspace, path, read: () => fs.readFile(path, "utf8") };
+  const where = fixture.path(WORKSPACE_FILE);
+  return { workspace, where, read: () => fs.readFile(where, "utf8") };
 };
 
 const pin = async (workspace: Workspace): Promise<Pinned> =>
@@ -75,10 +76,24 @@ const failure = async (workspace: Workspace): Promise<CommandError> => {
 
 const V = PRODUCT_VERSION;
 
+/** Every file below `.git` of `root` with its content, to show that nothing there changed (D-036). */
+const gitFiles = async (root: string): Promise<Record<string, string>> => {
+  const folder = path.join(root, ".git");
+  const entries = await fs.readdir(folder, { recursive: true, withFileTypes: true });
+  const files = entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name));
+  return Object.fromEntries(
+    await Promise.all(
+      files.map(async (file) => [path.relative(folder, file), await fs.readFile(file, "base64")] as const),
+    ),
+  );
+};
+
 describe("workspace.pinVersion (SR-255 AK4)", () => {
   it("[SR-255/AK-k0qq] appends the running ReqSeq version as the new last line, keeps every other line, writes nothing in Git and names the file", async () => {
     const { workspace, read } = await open(FILE.replaceAll("\n", "\r\n").replace(/\r\n$/, ""));
-    const git = await fs.readdir(`${workspace.root}/.git`, { recursive: true });
+    const git = await gitFiles(workspace.root);
     expect(await pin(workspace)).toEqual({
       answer: `Pinned ReqSeq version ${V} in reqseq-workspace.yaml.`,
       file: "reqseq-workspace.yaml",
@@ -87,13 +102,13 @@ describe("workspace.pinVersion (SR-255 AK4)", () => {
       written: true,
     });
     expect(await read()).toBe(`${FILE.replaceAll("\n", "\r\n")}reqseq-version: ${V}\r\n`);
-    expect(await fs.readdir(`${workspace.root}/.git`, { recursive: true })).toEqual(git);
+    expect(await gitFiles(workspace.root)).toEqual(git);
     // The next command of the process reads the new pinned ReqSeq version.
     const info = (await invoke("tool.info", {}, { workspace })) as CommandOutput<"tool.info">;
     expect(info.workspace.pinnedVersion).toBe(V);
   });
 
-  it("[SR-255/AK-k0qq] replaces the line of the key, also with an older version, and loses only its comment", async () => {
+  it("[SR-255/AK-k0qq] replaces the line of the key, also with an older ReqSeq version, and loses only its comment", async () => {
     const { workspace, read } = await open(FILE.replace("name:", "reqseq-version: 99999.0.0 # newer\nname:"));
     const pinned = await pin(workspace);
     expect([pinned.answer, pinned.previous]).toEqual([
@@ -105,8 +120,8 @@ describe("workspace.pinVersion (SR-255 AK4)", () => {
 
   it("[SR-255/AK-k0qq] writes nothing and succeeds when the running ReqSeq version is pinned already", async () => {
     const file = `${FILE}reqseq-version: ${V} # pinned\n`;
-    const { workspace, read, path } = await open(file);
-    const before = await fs.stat(path);
+    const { workspace, read, where } = await open(file);
+    const before = await fs.stat(where);
     expect(await pin(workspace)).toEqual({
       answer: `reqseq-workspace.yaml already pins ReqSeq version ${V}; nothing written.`,
       file: "reqseq-workspace.yaml",
@@ -114,7 +129,7 @@ describe("workspace.pinVersion (SR-255 AK4)", () => {
       previous: V,
       written: false,
     });
-    expect([await read(), (await fs.stat(path)).mtimeMs]).toEqual([file, before.mtimeMs]);
+    expect([await read(), (await fs.stat(where)).mtimeMs]).toEqual([file, before.mtimeMs]);
   });
 
   it("[SR-255/AK-k0qq] refuses with file and line a value on a following line, a file in braces and an anchor, and writes nothing", async () => {
@@ -125,6 +140,8 @@ describe("workspace.pinVersion (SR-255 AK4)", () => {
         1,
       ],
       [FILE.replace("name: Weather station", "name: &n Weather station\nreqseq-version: &v 0.1.0"), 3],
+      // A line after the document-end marker would start a second document (#2621).
+      [`${FILE}... # end\n`, 6],
     ] as const) {
       const { workspace, read } = await open(file);
       const refused = await failure(workspace);
@@ -155,8 +172,8 @@ describe("workspace.pinVersion (SR-255 AK4)", () => {
     expect(await readOnly.read()).toBe(FILE);
 
     const locked = await open(FILE);
-    await fs.chmod(locked.path, 0o444);
-    onTestFinished(() => fs.chmod(locked.path, 0o644));
+    await fs.chmod(locked.where, 0o444);
+    onTestFinished(() => fs.chmod(locked.where, 0o644));
     expect((await failure(locked.workspace)).code).toBe("file.read-only");
     expect(await locked.read()).toBe(FILE);
 
@@ -164,9 +181,16 @@ describe("workspace.pinVersion (SR-255 AK4)", () => {
     // The layout is read first, so the hook meets the read of the command.
     await invoke("tool.info", {}, { workspace: changed.workspace });
     const other = `${FILE}# another process\n`;
-    hooks.afterRead = () => fs.writeFile(changed.path, other);
+    hooks.afterRead = () => fs.writeFile(changed.where, other);
     expect((await failure(changed.workspace)).code).toBe("file.changed-on-disk");
     expect(await changed.read()).toBe(other);
+
+    const removed = await open(FILE);
+    await invoke("tool.info", {}, { workspace: removed.workspace });
+    await fs.rm(removed.where);
+    const gone = await failure(removed.workspace);
+    expect([gone.code, gone.details]).toEqual(["file.changed-on-disk", { file: "reqseq-workspace.yaml" }]);
+    await expect(fs.stat(removed.where)).rejects.toThrow();
   });
 
   it("[SR-255/AK-k0qq] runs two calls at once in one process as one after the other (SR-166)", async () => {

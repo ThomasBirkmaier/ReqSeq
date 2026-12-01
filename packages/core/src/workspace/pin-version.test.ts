@@ -1,10 +1,28 @@
 // The new text of the workspace file with a pinned ReqSeq version (SR-255 AK4), on YAML texts directly; the
 // command around it is tested in commands/workspace/pinVersion.test.ts.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CommandError } from "../catalog.js";
+import type * as Files from "../files/index.js";
 import type { ParsedYaml } from "../files/index.js";
 import { parseYamlFileBytes } from "../files/index.js";
+import { BOM } from "../files/yaml-document.js";
 import { pinnedText } from "./pin-version.js";
+
+// When set, the check of the edited text does not parse, as an edit that broke the file would give.
+const hooks = vi.hoisted(() => ({ broken: false }));
+vi.mock("../files/index.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof Files>();
+  return {
+    ...actual,
+    parseYamlFileBytes: (...args: Parameters<typeof actual.parseYamlFileBytes>) =>
+      hooks.broken
+        ? {
+            kind: "problem",
+            problem: { code: "file.invalid-yaml", severity: "error", message: "broken" },
+          }
+        : actual.parseYamlFileBytes(...args),
+  };
+});
 
 const parsed = (text: string): ParsedYaml => {
   const read = parseYamlFileBytes("reqseq-workspace.yaml", new TextEncoder().encode(text));
@@ -32,7 +50,9 @@ describe("pinnedText (SR-255 AK4)", () => {
     // The last line without a line ending gets the one of the first line.
     expect(pinned("a: 1\r\nreqseq-version: 2.0.0")).toBe("a: 1\r\nreqseq-version: 1.2.3\r\n");
     // An indented top level keeps its indent; the byte order mark stays.
-    expect(pinned("﻿  a: 1\n  reqseq-version: 0.1.0\n")).toBe("﻿  a: 1\n  reqseq-version: 1.2.3\n");
+    expect(pinned(`${BOM}  a: 1\n  reqseq-version: 0.1.0\n`)).toBe(`${BOM}  a: 1\n  reqseq-version: 1.2.3\n`);
+    // The document-end marker stays after a replaced line.
+    expect(pinned("reqseq-version: 0.1.0\n...\n")).toBe("reqseq-version: 1.2.3\n...\n");
   });
 
   it("[SR-255/AK-k0qq] appends the line as the new last line, ending the old last line first", () => {
@@ -44,7 +64,7 @@ describe("pinnedText (SR-255 AK4)", () => {
     expect(pinned("a: 1")).toBe("a: 1\nreqseq-version: 1.2.3\n");
   });
 
-  it("[SR-255/AK-k0qq] writes nothing when the version is pinned already, whatever the layout", () => {
+  it("[SR-255/AK-k0qq] writes nothing when the ReqSeq version is pinned already, whatever the layout", () => {
     expect(pinned("a: 1\nreqseq-version: 1.2.3 # same\n")).toBe("same");
     expect(pinned("{ a: 1, reqseq-version: 1.2.3 }\n")).toBe("same");
   });
@@ -65,13 +85,27 @@ describe("pinnedText (SR-255 AK4)", () => {
     expect(pinned("a: &k reqseq-version\n*k : 0.1.0\n")).toEqual(linked);
   });
 
-  it("refuses a text that holds no mapping, or one the new line would break", () => {
+  it("refuses to append after the document-end marker, with its line (#2621)", () => {
+    const ended = {
+      line: 3,
+      reason: "the document ends with `...` here, so a line after it would start a second document",
+    };
+    expect(pinned("a: 1\nb: 2\n...\n")).toEqual(ended);
+    expect(pinned("a: 1\nb: 2\n... # end\n# after\n")).toEqual(ended);
+  });
+
+  it("refuses a text that holds no mapping, or an edit that would change another value", () => {
     expect(() => pinned("- a\n")).toThrow(
       new CommandError("internal", "Not written: the workspace file holds no mapping"),
     );
-    // A line after the end of the document would start a second one.
-    expect(() => pinned("a: 1\n...\n")).toThrow(
-      "Not written: the pinned ReqSeq version would change other values of the workspace file too",
-    );
+    const read = parsed("a: 1\n");
+    hooks.broken = true;
+    try {
+      expect(() => pinnedText(read, "1.2.3")).toThrow(
+        "Not written: the pinned ReqSeq version would change other values of the workspace file too",
+      );
+    } finally {
+      hooks.broken = false;
+    }
   });
 });
