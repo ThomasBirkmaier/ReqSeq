@@ -65,11 +65,13 @@ test("the overview links each group to its whole queue", async ({ page, open }) 
   await open();
   const group = page.locator(".lscroll h2.group a").first();
   const name = (await group.textContent()) ?? "";
+  const href = (await group.getAttribute("href")) ?? "";
   await group.click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  // The rail may show a shorter name for the queue ("Not fully verified"), so it is matched by its link.
   await expect(
     page.getByRole("navigation", { name: "Workspace" }).locator('[aria-current="page"]'),
-  ).toContainText(name);
+  ).toHaveAttribute("href", href);
 });
 
 test("the overview counts the changes since the newest baseline and opens their list", async ({
