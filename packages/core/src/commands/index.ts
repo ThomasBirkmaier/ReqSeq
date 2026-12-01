@@ -78,6 +78,7 @@ import workspaceActivity from "./workspace/activity.js";
 import workspaceAgents from "./workspace/agents.js";
 import workspaceCheck from "./workspace/check.js";
 import workspaceConnectAgent from "./workspace/connectAgent.js";
+import workspaceForget from "./workspace/forget.js";
 import workspaceInit from "./workspace/init.js";
 import workspaceListFolder from "./workspace/listFolder.js";
 import workspaceMarkOpened from "./workspace/markOpened.js";
@@ -161,6 +162,7 @@ export const commands: readonly AnyCommand[] = [
   workspaceAgents,
   workspaceCheck,
   workspaceConnectAgent,
+  workspaceForget,
   workspaceInit,
   workspaceListFolder,
   workspaceMarkOpened,

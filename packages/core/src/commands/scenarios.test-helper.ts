@@ -8,7 +8,8 @@ import { afterAll, beforeAll, vi } from "vitest";
 
 /**
  * Puts the OS cache folder of this test file into a temporary folder (on every OS), so the scenarios
- * of workspace.markOpened never write the list of recent workspaces of the person running the tests.
+ * of workspace.markOpened and workspace.forget never touch the list of recent workspaces of the person
+ * running the tests.
  */
 export const isolateOsCache = (): void => {
   let home = "";
@@ -444,6 +445,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   "tool.info": [{}, { extra: true }],
   "workspace.recent": [{}, { extra: true }],
   "workspace.markOpened": [{}, { extra: true }],
+  "workspace.forget": [{ missing: true }, { roots: [path.resolve("/no-workspace-here")] }, {}],
   "workspace.connectAgent": [{}, { client: "other" }, { client: "claude-code" }, { extra: true }],
   "workspace.listFolder": [{ path: "" }, { path: "needs/", files: true }, { extra: true }],
   "workspace.status": [{}, { extra: true }],

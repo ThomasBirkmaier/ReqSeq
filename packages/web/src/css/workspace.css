@@ -249,6 +249,23 @@
   font-size: 12.5px;
   color: var(--dim);
 }
+.recent .racts {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-shrink: 0;
+}
+/* The head of a card with an action beside its title ("Remove not found"). */
+.wcard-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.wcard-actions:empty {
+  display: none;
+}
 .refs summary {
   cursor: pointer;
   font-size: 13.5px;

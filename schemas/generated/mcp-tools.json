@@ -3983,7 +3983,7 @@
     },
     "recent-workspaces": {
       "title": "Recent workspaces file",
-      "description": "`recent-workspaces.json` in `<OS cache>/reqseq/`: the workspaces opened last, the most recent first, at most 20, one per folder. `workspace.markOpened` records the root of the workspace it runs on, and `workspace.recent` reads the list. It is private (mode 0600, like `api.json`), holds absolute paths of the user's workspaces and nothing else, and lies outside every working tree. Removing it only forgets the list.",
+      "description": "`recent-workspaces.json` in `<OS cache>/reqseq/`: the workspaces opened last, the most recent first, at most 20, one per folder. `workspace.markOpened` records the root of the workspace it runs on, `workspace.forget` takes entries off it, and `workspace.recent` reads the list. It is private (mode 0600, like `api.json`), holds absolute paths of the user's workspaces and nothing else, and lies outside every working tree. Removing it only forgets the list.",
       "type": "object",
       "required": [
         "format",
@@ -5223,7 +5223,7 @@
                 "exists"
               ]
             },
-            "description": "The workspaces opened last, the most recent first, as `<OS cache>/reqseq/recent-workspaces.json` holds them: `workspace.markOpened` marks the workspace it runs on. Empty when none is recorded or the list cannot be read. No other command changes the list."
+            "description": "The workspaces opened last, the most recent first, as `<OS cache>/reqseq/recent-workspaces.json` holds them: `workspace.markOpened` marks the workspace it runs on, and `workspace.forget` takes entries off. Empty when none is recorded or the list cannot be read. No other command changes the list."
           }
         },
         "additionalProperties": false,
@@ -5269,6 +5269,79 @@
           "answer",
           "root",
           "opened"
+        ]
+      }
+    },
+    {
+      "name": "workspace_forget",
+      "title": "Forget recent workspaces",
+      "description": "Takes workspaces off the list of recent workspaces that `workspace.recent` gives: those named by their path, those whose reqseq-workspace.yaml is missing, or both. Their folders and repositories stay as they are.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roots": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "description": "The absolute paths of the workspaces to take off, as `workspace.recent` gives them. A plain text, not a `localPath`: the command line does not make a relative path absolute, and no access limits it to the repositories of the workspace, since nothing is read or written at it."
+          },
+          "missing": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also take off every entry whose reqseq-workspace.yaml is missing, checked when the command runs."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "$ref": "#/$defs/common/$defs/answer"
+          },
+          "removed": {
+            "title": "Taken off",
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/$defs/common/$defs/outputPath"
+            },
+            "description": "The entries taken off the list, each once, by the path the list held, in the order of the list."
+          },
+          "notInList": {
+            "title": "Not in the list",
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/$defs/common/$defs/outputPath"
+            },
+            "description": "The named paths that name no entry, each as the call gave it."
+          },
+          "notChecked": {
+            "title": "Not checked",
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/$defs/common/$defs/outputPath"
+            },
+            "description": "With `missing`: the entries that stay because their check had no answer within 1 s or failed, by the path the list holds."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "answer",
+          "removed",
+          "notInList",
+          "notChecked"
         ]
       }
     },

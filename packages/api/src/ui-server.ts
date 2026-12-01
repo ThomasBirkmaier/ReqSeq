@@ -80,6 +80,7 @@ export const WORKSPACE_HEADER = "x-reqseq-workspace";
 export const NO_WORKSPACE_COMMANDS: readonly string[] = [
   "tool.guide",
   "workspace.recent",
+  "workspace.forget",
   "workspace.listFolder",
   "workspace.init",
 ];

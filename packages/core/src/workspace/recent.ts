@@ -2,8 +2,9 @@
 // (`schemas/recent-workspaces.schema.json`, ADR-0008 cache part), the most recent first, at most 20,
 // one per folder. `workspace.markOpened` marks the root it runs on (`markWorkspace`, SR-250);
 // `rememberWorkspace` is the form that skips instead of refusing, which tests and the command examples
-// use to fill the list. `workspace.recent` reads the list and checks which roots still hold a
-// workspace (`recentWorkspaceStates`).
+// use to fill the list. `workspace.forget` takes entries off it (`forgetWorkspaces`, SR-256).
+// `workspace.recent` reads the list and checks which roots still hold a workspace
+// (`recentWorkspaceStates`).
 //
 // Reading the list never resolves a root again (the canonical `key` is stored), and the existence check
 // is asynchronous and bounded (`createExistenceChecker`).
@@ -414,8 +415,11 @@ export function createExistenceChecker(options: ExistenceOptions = {}): Existenc
   return (roots) => Promise.all(roots.map((root) => run(() => holdsWorkspace(stat, root), timeoutMs)));
 }
 
-/** The existence check of this process for the roots of the list: EXISTS_SLOTS `stat`s at once. */
-const listCheck: ExistenceChecker = createExistenceChecker();
+/** The slots of this process for the `stat`s of the roots of the list: EXISTS_SLOTS at once. */
+const listRun: BoundedRun = createBoundedRunner(EXISTS_SLOTS);
+
+/** The existence check of this process for the roots of the list (`listRun`). */
+const listCheck: ExistenceChecker = createExistenceChecker({ run: listRun });
 
 /** The list with whether each root still holds a workspace (`createExistenceChecker`); never rejects. */
 export async function recentWorkspaceStates(
@@ -424,4 +428,228 @@ export async function recentWorkspaceStates(
   const list = await readRecentWorkspaces(options.environment);
   const exists = await (options.check ?? listCheck)(list.map((entry) => entry.root));
   return list.map((entry, index) => ({ ...entry, exists: exists[index] === true }));
+}
+
+/**
+ * What the check of `forgetWorkspaces` found at a root: `present` (`reqseq-workspace.yaml` is a file),
+ * `missing` (there is no file of that name: the answer of `stat` is ENOENT or ENOTDIR, or something other
+ * than a file is there), or `unchecked` (no answer in time, or any other failure, such as a folder that
+ * cannot be read). Only `missing` takes an entry off (SR-256 AK2).
+ */
+export type PresenceAnswer = "present" | "missing" | "unchecked";
+
+/** Answers, for each root, what is at `<root>/reqseq-workspace.yaml` (in the order of the roots). */
+export type PresenceChecker = (roots: readonly string[]) => Promise<readonly PresenceAnswer[]>;
+
+/** Errors of `stat` that show the file is not there; any other leaves it unknown. */
+const ABSENT: readonly string[] = ["ENOENT", "ENOTDIR"];
+
+const presenceOf = async (
+  stat: NonNullable<ExistenceOptions["stat"]>,
+  root: string,
+): Promise<PresenceAnswer> => {
+  try {
+    return (await stat(path.join(root, WORKSPACE_FILE))).isFile() ? "present" : "missing";
+  } catch (error) {
+    return ABSENT.includes(String((error as NodeJS.ErrnoException).code)) ? "missing" : "unchecked";
+  }
+};
+
+/**
+ * The check of `forgetWorkspaces`, bounded like `createExistenceChecker`: a root without an answer
+ * `timeoutMs` after the call is `unchecked`. By default it takes the slots of this process's list check.
+ */
+export function createPresenceChecker(options: ExistenceOptions = {}): PresenceChecker {
+  // Looked up on each call, so a test of a command can stand in for `fs.stat`.
+  const stat = options.stat ?? ((file: string) => fs.stat(file));
+  const timeoutMs = options.timeoutMs ?? EXISTS_TIMEOUT_MS;
+  const run = options.run ?? (options.slots === undefined ? listRun : createBoundedRunner(options.slots));
+  return async (roots) =>
+    (await Promise.all(roots.map((root) => run(() => presenceOf(stat, root), timeoutMs)))).map((answer) =>
+      answer === "timeout" ? "unchecked" : answer,
+    );
+}
+
+const presenceCheck: PresenceChecker = createPresenceChecker();
+
+/** What `forgetWorkspaces` takes off. */
+export interface ForgetRequest {
+  /** Absolute paths, compared with the list as text (`namedBy`); never looked up on disk. */
+  readonly roots: readonly string[];
+  /** Also every entry whose `reqseq-workspace.yaml` the check finds missing. */
+  readonly missing: boolean;
+}
+
+export interface ForgetResult {
+  /** The roots of the entries taken off, as the list held them, in its order. */
+  readonly removed: readonly string[];
+  /** The named paths that name no entry, as given, each once. */
+  readonly notInList: readonly string[];
+  /** The roots of the entries that stay because their check was `unchecked`. */
+  readonly notChecked: readonly string[];
+}
+
+/**
+ * Why `forgetWorkspaces` changed nothing: as `MarkRefusal`, and `inside-repository` when `writable`
+ * answered false; a list that cannot be read refuses even with nothing to take off.
+ */
+export type ForgetRefusal = "locked" | "unreadable" | "unwritable" | "inside-repository";
+
+export type ForgetOutcome =
+  { readonly forgot: ForgetResult } | { readonly refused: ForgetRefusal; readonly cause?: unknown };
+
+export interface ForgetOptions {
+  readonly environment?: CacheEnvironment;
+  /** The check for `missing`; default `createPresenceChecker()` of this process. */
+  readonly check?: PresenceChecker;
+  /**
+   * Asked only when there is something to take off: false when the list must not be written (it lies
+   * inside a repository of the workspace of the call).
+   */
+  readonly writable?: () => Promise<boolean>;
+}
+
+/** One trailing separator off (`/`, and `\` on Windows), except on a file-system root; any case on Windows. */
+const comparablePath = (text: string, platform: NodeJS.Platform): string => {
+  const trailing = platform === "win32" ? /[\\/]$/ : /\/$/;
+  const trimmed = pathsOf(platform).parse(text).root === text ? text : text.replace(trailing, "");
+  return platform === "win32" ? trimmed.toLowerCase() : trimmed;
+};
+
+/**
+ * The entries `given` names (SR-256 AK1): by the root or by the key the list holds, each with or without
+ * one trailing separator and in any case on Windows. When it names several, only those whose root is
+ * exactly `given`, if any; else all of them.
+ */
+export function namedBy(
+  given: string,
+  entries: readonly RecentWorkspace[],
+  platform: NodeJS.Platform = process.platform,
+): readonly RecentWorkspace[] {
+  const wanted = comparablePath(given, platform);
+  const hits = entries.filter(
+    ({ root, key }) => comparablePath(root, platform) === wanted || comparablePath(key, platform) === wanted,
+  );
+  const exact = hits.filter(({ root }) => root === given);
+  return hits.length > 1 && exact.length > 0 ? exact : hits;
+}
+
+/** A found entry: its key and the time it had when it was checked. */
+const stamp = ({ key, opened }: RecentWorkspace): string => `${opened}\u0000${key}`;
+
+/** What `entries` lose: the named ones and those found missing with the same time (`stamp`). */
+const forgetPlan = (
+  entries: readonly RecentWorkspace[],
+  request: ForgetRequest,
+  missing: ReadonlySet<string>,
+  unchecked: ReadonlySet<string>,
+  platform: NodeJS.Platform,
+): { readonly kept: readonly RecentWorkspace[]; readonly result: ForgetResult } => {
+  const gone = new Set<RecentWorkspace>();
+  const notInList: string[] = [];
+  for (const given of request.roots) {
+    const hits = namedBy(given, entries, platform);
+    hits.forEach((entry) => gone.add(entry));
+    if (hits.length === 0 && !notInList.includes(given)) {
+      notInList.push(given);
+    }
+  }
+  for (const entry of entries) {
+    if (missing.has(stamp(entry))) {
+      gone.add(entry);
+    }
+  }
+  return {
+    kept: entries.filter((entry) => !gone.has(entry)),
+    result: {
+      removed: entries.filter((entry) => gone.has(entry)).map(({ root }) => root),
+      notInList,
+      notChecked: entries
+        .filter((entry) => !gone.has(entry) && unchecked.has(stamp(entry)))
+        .map(({ root }) => root),
+    },
+  };
+};
+
+/** The entries of the list, strictly (`readListStrictly`): none for no list; undefined when it cannot be read. */
+const readEntriesStrictly = async (
+  folder: string,
+  platform: NodeJS.Platform,
+): Promise<{ readonly entries: readonly RecentWorkspace[] } | { readonly cause: unknown }> => {
+  let text: string | undefined;
+  try {
+    text = await readListStrictly(folder);
+  } catch (cause) {
+    return { cause };
+  }
+  const entries = text === undefined ? [] : entriesOf(text, platform);
+  return entries === undefined ? { cause: undefined } : { entries: distinct(entries) };
+};
+
+/**
+ * Takes entries off the list (SR-256): those `request.roots` name (`namedBy`, no file-system call at
+ * them) and, with `request.missing`, those whose `reqseq-workspace.yaml` the check finds missing. The
+ * check runs on the list as read before the lock; under the lock the list is read again, and an entry
+ * found missing goes only while it still has the time it had at its check (one marked again since stays).
+ * With nothing to take off it writes nothing, creates no list and takes no lock; a list that cannot be
+ * read refuses all the same. Any refusal (`ForgetRefusal`) leaves the list as it was. Rejects only with an
+ * error of `options.writable`.
+ */
+export async function forgetWorkspaces(
+  request: ForgetRequest,
+  options: ForgetOptions = {},
+): Promise<ForgetOutcome> {
+  const { environment } = options;
+  const platform = platformOf(environment);
+  const folder = recentWorkspacesFolder(environment);
+  const first = await readEntriesStrictly(folder, platform);
+  if (!("entries" in first)) {
+    return { refused: "unreadable", cause: first.cause };
+  }
+  const missing = new Set<string>();
+  const unchecked = new Set<string>();
+  if (request.missing && first.entries.length > 0) {
+    const answers = await (options.check ?? presenceCheck)(first.entries.map(({ root }) => root));
+    first.entries.forEach((entry, index) => {
+      const answer = answers[index];
+      if (answer === "missing") {
+        missing.add(stamp(entry));
+      } else if (answer !== "present") {
+        unchecked.add(stamp(entry));
+      }
+    });
+  }
+  const planned = forgetPlan(first.entries, request, missing, unchecked, platform);
+  if (planned.result.removed.length === 0) {
+    return { forgot: planned.result };
+  }
+  if (options.writable !== undefined && !(await options.writable())) {
+    return { refused: "inside-repository" };
+  }
+  let lock: PrivateLock | undefined;
+  try {
+    lock = await lockList(folder);
+  } catch (cause) {
+    return { refused: "unwritable", cause };
+  }
+  if (lock === undefined) {
+    return { refused: "locked" };
+  }
+  try {
+    const current = await readEntriesStrictly(folder, platform);
+    if (!("entries" in current)) {
+      return { refused: "unreadable", cause: current.cause };
+    }
+    const { kept, result } = forgetPlan(current.entries, request, missing, unchecked, platform);
+    if (result.removed.length > 0) {
+      try {
+        await writeCacheFile(folder, RECENT_WORKSPACES_FILE, serialize(kept));
+      } catch (cause) {
+        return { refused: "unwritable", cause };
+      }
+    }
+    return { forgot: result };
+  } finally {
+    await lock.release();
+  }
 }

@@ -9,7 +9,7 @@ A workspace is a folder with a `reqseq-workspace.yaml`, often the folder `spec/`
 
 `reqseq ui --workspace <folder>` starts the web UI with that workspace. Without one, it starts on the workspaces page, which **Workspaces** in the rail opens later:
 
-- **Recently opened** lists the workspaces you opened, the most recent first; **Open** opens one.
+- **Recently opened** lists the workspaces you opened, the most recent first; **Open** opens one. **Remove** takes one off the list, except the open one, and **Remove not found** takes off all whose `reqseq-workspace.yaml` is missing; their folders stay as they are.
 - **Open a workspace** takes the full path of the folder that holds `reqseq-workspace.yaml`; `~` stands for your home folder.
 - **Create a workspace** takes the full path of a new folder, or of one without a workspace yet, and a name; **Create and open** creates the folder when it is missing, writes the workspace and opens it.
 
@@ -35,10 +35,11 @@ No problems.
 
 Without a workspace, a command that needs one exits with code 2 and [workspace.not-found](/reference/problem-codes/#error-workspace-not-found); one level above a workspace, the message names it. Otherwise, and after `workspace init`, the lines under `next:` name the next calls; API and MCP return them as `next`.
 
-`workspace recent` lists the recent workspaces, and `workspace mark-opened` puts the workspace it runs on first:
+`workspace recent` lists the recent workspaces, and `workspace mark-opened` puts the workspace it runs on first. `workspace forget` takes workspaces off the list: `--roots` with the path `workspace recent` shows, `--missing` all whose `reqseq-workspace.yaml` is missing:
 
 ```sh
 reqseq workspace recent
+reqseq workspace forget --missing
 ```
 
 ## API
@@ -75,4 +76,4 @@ An MCP client starts `reqseq mcp` with `--workspace` and the absolute path of th
 
 The path works as in the API.
 
-The reference has the details of [workspace.init](/reference/commands/workspace-init/), [workspace.status](/reference/commands/workspace-status/), [workspace.recent](/reference/commands/workspace-recent/) and [workspace.markOpened](/reference/commands/workspace-mark-opened/).
+The reference has the details of [workspace.init](/reference/commands/workspace-init/), [workspace.status](/reference/commands/workspace-status/), [workspace.recent](/reference/commands/workspace-recent/), [workspace.markOpened](/reference/commands/workspace-mark-opened/) and [workspace.forget](/reference/commands/workspace-forget/).

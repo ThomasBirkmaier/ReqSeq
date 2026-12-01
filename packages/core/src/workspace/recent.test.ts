@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { fileSchemaValidator } from "../runtime/contracts.js";
 import type { CacheEnvironment } from "./cache.js";
 import { lockCacheFile } from "./cache.js";
-import type { ExistenceChecker } from "./recent.js";
+import type { ExistenceChecker, PresenceChecker, RecentWorkspace } from "./recent.js";
 import {
   MAX_ROOT_LENGTH,
   RECENT_WORKSPACES_FILE,
@@ -14,7 +14,10 @@ import {
   RECENT_WORKSPACES_MAX_BYTES,
   createBoundedRunner,
   createExistenceChecker,
+  createPresenceChecker,
+  forgetWorkspaces,
   markWorkspace,
+  namedBy,
   parseRecentWorkspaces,
   readRecentWorkspaces,
   recentWorkspaceStates,
@@ -446,5 +449,169 @@ describe("existence of the recent workspaces", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("forgetWorkspaces, the entries workspace.forget takes off (SR-256)", () => {
+  const entry = (root: string, key = root, minute = 0): RecentWorkspace => ({
+    root,
+    key,
+    opened: at(minute).toISOString(),
+  });
+
+  it("names an entry by its root or its key, with one trailing separator, and on Windows in any case", () => {
+    const list = [entry("/w/link", "/w/real"), entry("/w/b")];
+    for (const given of ["/w/link", "/w/link/", "/w/real", "/w/real/"]) {
+      expect(namedBy(given, list, "linux"), given).toEqual([list[0]]);
+    }
+    for (const given of ["/w/link//", "/w/./link", "/w/x/../link", "//w/link", "/W/LINK", "w/link"]) {
+      expect(namedBy(given, list, "linux"), given).toEqual([]);
+    }
+    // A file-system root keeps its only separator.
+    expect(namedBy("/", [entry("/")], "linux")).toEqual([entry("/")]);
+    const windows = [entry("C:\\Work\\Spec", "c:\\work\\spec"), entry("D:\\")];
+    for (const given of ["c:\\WORK\\spec", "C:\\Work\\Spec\\", "C:\\Work\\Spec/"]) {
+      expect(namedBy(given, windows, "win32"), given).toEqual([windows[0]]);
+    }
+    expect(namedBy("C:/Work/Spec", windows, "win32")).toEqual([]);
+    expect(namedBy("d:\\", windows, "win32")).toEqual([windows[1]]);
+  });
+
+  it("of several entries a path names, takes only the one listed with exactly that path, else all", () => {
+    // `/w/t` is the key of the link and the root of another entry.
+    const list = [entry("/w/link", "/w/t"), entry("/w/t", "/w/elsewhere")];
+    expect(namedBy("/w/t", list, "linux")).toEqual([list[1]]);
+    expect(namedBy("/w/t/", list, "linux")).toEqual(list);
+  });
+
+  it("checks a root as present, missing (also a folder in place of the file, a file in place of the folder) or unchecked", async () => {
+    const present = await folder("present");
+    const empty = await folder("empty", false);
+    const folderInPlace = await folder("folder-in-place", false);
+    await fs.mkdir(path.join(folderInPlace, WORKSPACE_FILE));
+    const fileInPlace = path.join(top, "file-in-place");
+    await fs.writeFile(fileInPlace, "");
+    const check = createPresenceChecker();
+    expect(
+      await check([present, empty, path.join(top, "gone"), folderInPlace, path.join(fileInPlace, "below")]),
+    ).toEqual(["present", "missing", "missing", "missing", "missing"]);
+    const failing = createPresenceChecker({
+      stat: (file) =>
+        file.startsWith(present)
+          ? Promise.reject(Object.assign(new Error("EACCES"), { code: "EACCES" }))
+          : new Promise(() => undefined),
+      timeoutMs: 50,
+      slots: 2,
+    });
+    expect(await failing([present, empty])).toEqual(["unchecked", "unchecked"]);
+  });
+
+  it("takes off the named entries and those found missing, keeps the rest with their times in their order", async () => {
+    const a = await folder("a");
+    const gone = path.join(top, "gone");
+    const slow = await folder("slow");
+    const c = await folder("c");
+    for (const [minute, root] of [c, slow, gone, a].entries()) {
+      await rememberWorkspace(root, { environment, now: at(minute) });
+    }
+    const check: PresenceChecker = (list) =>
+      Promise.resolve(
+        list.map((root) => (root === gone ? "missing" : root === slow ? "unchecked" : "present")),
+      );
+    expect(
+      await forgetWorkspaces({ roots: [a, a, "/elsewhere"], missing: true }, { environment, check }),
+    ).toEqual({
+      forgot: { removed: [a, gone], notInList: ["/elsewhere"], notChecked: [slow] },
+    });
+    expect(await readRecentWorkspaces(environment)).toEqual([
+      { root: slow, key: workspaceKey(slow), opened: at(1).toISOString() },
+      { root: c, key: workspaceKey(c), opened: at(0).toISOString() },
+    ]);
+  });
+
+  it("keeps an entry marked again after its check, and refuses a list that changed into one it cannot read", async () => {
+    const gone = path.join(top, "gone");
+    await rememberWorkspace(gone, { environment, now: at(1) });
+    const marking: PresenceChecker = async (list) => {
+      await rememberWorkspace(gone, { environment, now: at(2) });
+      return list.map(() => "missing");
+    };
+    expect(await forgetWorkspaces({ roots: [], missing: true }, { environment, check: marking })).toEqual({
+      forgot: { removed: [], notInList: [], notChecked: [] },
+    });
+    expect((await readRecentWorkspaces(environment))[0]?.opened).toBe(at(2).toISOString());
+    const spoiling: PresenceChecker = async (list) => {
+      await fs.writeFile(listFile(), "not a list");
+      return list.map(() => "missing");
+    };
+    expect(await forgetWorkspaces({ roots: [], missing: true }, { environment, check: spoiling })).toEqual({
+      refused: "unreadable",
+      cause: undefined,
+    });
+    expect(await fs.readFile(listFile(), "utf8")).toBe("not a list");
+  });
+
+  it("with nothing to take off writes nothing and creates no list, but refuses a list it cannot read", async () => {
+    const a = await folder("a");
+    expect(await forgetWorkspaces({ roots: [a], missing: true }, { environment })).toEqual({
+      forgot: { removed: [], notInList: [a], notChecked: [] },
+    });
+    await expect(fs.stat(recentWorkspacesFolder(environment))).rejects.toThrow();
+    await fs.mkdir(path.dirname(listFile()), { recursive: true });
+    await fs.writeFile(listFile(), "not a list");
+    expect(await forgetWorkspaces({ roots: [a], missing: false }, { environment })).toMatchObject({
+      refused: "unreadable",
+    });
+    // A folder in place of the list.
+    await fs.rm(listFile());
+    await fs.mkdir(listFile());
+    expect(await forgetWorkspaces({ roots: [a], missing: false }, { environment })).toMatchObject({
+      refused: "unreadable",
+      cause: expect.anything() as unknown,
+    });
+  });
+
+  it("refuses, changing nothing, when the list must not or cannot be written, or another process writes it", async () => {
+    const a = await folder("a");
+    await rememberWorkspace(a, { environment, now: at(1) });
+    const text = await fs.readFile(listFile(), "utf8");
+    const request = { roots: [a], missing: false };
+    expect(await forgetWorkspaces(request, { environment, writable: () => Promise.resolve(false) })).toEqual({
+      refused: "inside-repository",
+    });
+    const lock = await lockCacheFile(recentWorkspacesFolder(environment), RECENT_WORKSPACES_FILE);
+    expect(await forgetWorkspaces(request, { environment })).toEqual({ refused: "locked" });
+    await lock?.release();
+    const open = fs.open.bind(fs);
+    const spy = vi
+      .spyOn(fs, "open")
+      .mockImplementation(async (...args: Parameters<typeof fs.open>) =>
+        String(args[0]).endsWith(".reqseq-tmp")
+          ? Promise.reject(Object.assign(new Error("EACCES"), { code: "EACCES" }))
+          : open(...args),
+      );
+    onTestFinished(() => {
+      spy.mockRestore();
+    });
+    expect(
+      await forgetWorkspaces(request, { environment, writable: () => Promise.resolve(true) }),
+    ).toMatchObject({
+      refused: "unwritable",
+      cause: expect.anything() as unknown,
+    });
+    spy.mockRestore();
+    expect(await fs.readFile(listFile(), "utf8")).toBe(text);
+    // The folder of the list replaced by a file after the check: the lock cannot be written.
+    const replacing: PresenceChecker = async (list) => {
+      await fs.rm(recentWorkspacesFolder(environment), { recursive: true });
+      await fs.writeFile(recentWorkspacesFolder(environment), "");
+      return list.map(() => "missing");
+    };
+    expect(
+      await forgetWorkspaces({ roots: [], missing: true }, { environment, check: replacing }),
+    ).toMatchObject({
+      refused: "unwritable",
+      cause: expect.anything() as unknown,
+    });
   });
 });
