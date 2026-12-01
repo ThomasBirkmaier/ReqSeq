@@ -39,7 +39,7 @@ describe("placeholderOf", () => {
 
 describe("moreLine", () => {
   it("says how many more there are, and nothing when the list shows them all", () => {
-    expect(moreLine(214)).toBe("214 more — type to narrow");
+    expect(moreLine(214)).toBe("214 more — search to narrow");
     expect(moreLine(0)).toBe("");
   });
 });

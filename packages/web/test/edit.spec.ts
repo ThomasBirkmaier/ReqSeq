@@ -452,7 +452,7 @@ test("an empty relation search lists the possible targets on focus, and typing n
   await search.focus();
   await expect.poll(() => optionIds(field)).toEqual(ids);
   await expect(field.locator(".pick-more")).toHaveText(
-    more > 0 ? `${String(more)} more — type to narrow` : "",
+    more > 0 ? `${String(more)} more — search to narrow` : "",
   );
   // The arrow keys move through the list, and a redraw of the form keeps it open with its active target.
   await search.press("ArrowDown");
@@ -478,7 +478,13 @@ test("an empty relation search lists the possible targets on focus, and typing n
     await expect(typed).toBeVisible({ timeout: 2000 });
   }).toPass();
   await expect(field.locator(".pick-more")).toBeHidden();
-  await search.fill("");
+  // Emptying the field hides the typed hits at once, so Enter cannot pick one before the possible targets come.
+  const expanded = await search.evaluate((x: HTMLInputElement) => {
+    x.value = "";
+    x.dispatchEvent(new Event("input", { bubbles: true }));
+    return x.getAttribute("aria-expanded");
+  });
+  expect(expanded).toBe("false");
   await expect(field.locator(`[role=option][data-id="${ids[0] ?? ""}"]`)).toBeVisible();
   // Enter picks the active one.
   await search.press("Enter");

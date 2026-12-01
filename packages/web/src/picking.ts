@@ -21,7 +21,7 @@ export function placeholderOf(mm: Metamodel, types: readonly string[] | undefine
 }
 
 /** The line below the possible targets when the list does not show them all. */
-export const moreLine = (more: number): string => (more > 0 ? `${String(more)} more — type to narrow` : "");
+export const moreLine = (more: number): string => (more > 0 ? `${String(more)} more — search to narrow` : "");
 
 /**
  * The first `limit` of the possible targets in `page` (the first elements of the selection, in its order) that are

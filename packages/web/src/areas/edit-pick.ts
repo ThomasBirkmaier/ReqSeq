@@ -50,7 +50,7 @@ async function possible(types: readonly string[] | undefined, taken: readonly st
     limit: Math.min(5000, HITS + taken.length),
     offset: 0,
     sort: [{ by: "identifier", order: "asc" }],
-    fields: ["identifier", "title", "type", "status"],
+    fields: ["identifier", "title"],
     ...(types === undefined ? {} : { selection: { where: { type: [...types] } } }),
   });
   const page = partial.map((e) =>
@@ -262,7 +262,8 @@ export function picker(options: PickerOptions): Picker {
     pop.hidden = list.hidden;
     moreText.textContent = hits.length === 0 ? "" : moreLine(more);
     owner.setAttribute("aria-expanded", String(hits.length > 0));
-    status.textContent = hits.length === 0 ? "Nothing found." : "";
+    // The possible targets say nothing when there are none: a status there would be read out on every focus.
+    status.textContent = hits.length === 0 && query.trim() !== "" ? "Nothing found." : "";
     mark();
   };
   /** Searches for `typed`; `quietly` keeps the hits shown and the active one until the answer replaces them. */
@@ -270,8 +271,9 @@ export function picker(options: PickerOptions): Picker {
     clearTimeout(timer);
     const mine = ++asked;
     const empty = typed.trim() === "";
-    // The possible targets are no hits of a query: Enter does not pick one of them once something is typed.
-    if (!empty && query.trim() === "" && !quietly) {
+    // Hits shown for a query, or the possible targets, belong to no other query: Enter does not pick one of them once
+    // something is typed into an empty field, or the field is emptied.
+    if (!quietly && empty !== (query.trim() === "")) {
       hide();
     }
     query = typed;
@@ -301,7 +303,7 @@ export function picker(options: PickerOptions): Picker {
               hits = [];
               more = 0;
               show();
-              status.textContent = "The search did not answer. Try again.";
+              status.textContent = empty ? "" : "The search did not answer. Try again.";
             }
           });
       },
