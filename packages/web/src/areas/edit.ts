@@ -22,7 +22,7 @@ import type { Route } from "../router.js";
 import { HOME, addRoute, hashOf, isCurrent, parseHash } from "../router.js";
 import { load, refOf, store } from "../store.js";
 import type { Target } from "./edit-pick.js";
-import { picker, reopenPick, takeOpenPick, targetOf } from "./edit-pick.js";
+import { focusQuietly, picker, reopenPick, takeOpenPick, targetOf } from "./edit-pick.js";
 
 type Kind = RelationOptionsOutput["kinds"][number];
 type Property = Metamodel["properties"][number];
@@ -1588,7 +1588,8 @@ function redraw({ focus }: { focus?: string } = {}): void {
     return;
   }
   const next = host.querySelector<HTMLElement>(`#${CSS.escape(kept.id)}`);
-  next?.focus({ preventScroll: true });
+  // Taking the focus back opens no list; an open one is handed over below.
+  focusQuietly(next, { preventScroll: true });
   // The picker first: it puts the query back into its field, then the caret goes where it was.
   if (open !== undefined) {
     reopenPick(next, open);

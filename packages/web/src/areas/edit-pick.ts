@@ -1,9 +1,11 @@
 // Choosing an element while writing: a search field whose hits are an ARIA listbox. ReqSeq finds the hits
 // (`element.search`, limited to the target types); a typed identifier or short ID that names an element of those
-// types comes first. Used for relation targets and for the links typed into a text.
+// types comes first. A search field of its own lists the possible targets (`element.list`) while it is empty and
+// has the focus. Used for relation targets and for the links typed into a text.
 import { call } from "../api.js";
 import { h } from "../dom.js";
 import { isInvalid, statusName, typeName } from "../meaning.js";
+import { moreLine, placeholderOf, possibleTargets } from "../picking.js";
 import { el, refOf, store } from "../store.js";
 
 /** An element as a form holds it: its UUID and what the page shows of it. */
@@ -36,11 +38,40 @@ export function targetOf(
 /** The most hits a picker shows. */
 const HITS = 8;
 
-/** The elements of `types` that `query` finds, best first. */
-async function find(query: string, types: readonly string[] | undefined): Promise<Target[]> {
+/** What a search shows: its hits, and how many more possible targets there are than the list shows. */
+interface Found {
+  readonly hits: Target[];
+  readonly more: number;
+}
+
+/** The first possible targets of `types` by ID, without the `taken` ones: one page of `element.list`. */
+async function possible(types: readonly string[] | undefined, taken: readonly string[]): Promise<Found> {
+  const { partial = [], total } = await call("element.list", {
+    limit: Math.min(5000, HITS + taken.length),
+    offset: 0,
+    sort: [{ by: "identifier", order: "asc" }],
+    fields: ["identifier", "title"],
+    ...(types === undefined ? {} : { selection: { where: { type: [...types] } } }),
+  });
+  const page = partial.map((e) =>
+    targetOf(e.id, {
+      title: e.title,
+      ...(e.identifier === undefined ? {} : { identifier: e.identifier }),
+    }),
+  );
+  const { targets, more } = possibleTargets(page, total, taken, (id) => el(id)?.type, types, HITS);
+  return { hits: targets, more };
+}
+
+/** The elements of `types` that `query` finds, best first; with no query, the possible targets. */
+async function find(
+  query: string,
+  types: readonly string[] | undefined,
+  taken: readonly string[],
+): Promise<Found> {
   const words = query.trim();
   if (words === "") {
-    return [];
+    return possible(types, taken);
   }
   const allowed = (type: string | undefined): boolean =>
     types === undefined || (type !== undefined && types.includes(type));
@@ -60,7 +91,23 @@ async function find(query: string, types: readonly string[] | undefined): Promis
       }),
     ),
   ];
-  return found.filter((t, at) => found.findIndex((x) => x.id === t.id) === at).slice(0, HITS);
+  return {
+    hits: found.filter((t, at) => found.findIndex((x) => x.id === t.id) === at).slice(0, HITS),
+    more: 0,
+  };
+}
+
+/** While set, focusing a search field does not open its list: the form is drawn again and takes its focus back. */
+let quiet = false;
+
+/** Focuses `field` without opening the list of possible targets; a redraw hands an open list over itself. */
+export function focusQuietly(field: HTMLElement | null, options?: FocusOptions): void {
+  quiet = true;
+  try {
+    field?.focus(options);
+  } finally {
+    quiet = false;
+  }
 }
 
 let pickers = 0;
@@ -75,6 +122,8 @@ export interface OpenPick {
   readonly activeId: string | undefined;
   /** The status line ("Nothing found." and the like). */
   readonly status: string;
+  /** How many more possible targets there are than the hits. */
+  readonly more: number;
 }
 
 /** Each picker by the field it belongs to: hand over its open list and close it. */
@@ -98,7 +147,7 @@ export function reopenPick(field: Element | null, open: OpenPick): void {
 export interface Picker {
   readonly root: HTMLElement;
   readonly input: HTMLInputElement;
-  /** Searches for `query` and shows the hits. */
+  /** Searches for `query` and shows the hits; with no query, the possible targets in a field of its own. */
   search(query: string): void;
   close(): void;
 }
@@ -119,6 +168,8 @@ export interface PickerOptions {
 export function picker(options: PickerOptions): Picker {
   const id = `pick-${String(++pickers)}`;
   const list = h("ul", { class: "pick-list", role: "listbox", id: `${id}-list`, hidden: true });
+  const moreText = h("p", { class: "pick-more" });
+  const pop = h("div", { class: "pick-pop", hidden: true }, list, moreText);
   const status = h("p", { class: "pick-status", "aria-live": "polite" });
   const input =
     options.field === undefined
@@ -130,11 +181,12 @@ export function picker(options: PickerOptions): Picker {
           "aria-expanded": "false",
           "aria-controls": `${id}-list`,
           "aria-label": options.label,
-          placeholder: "Search by ID or words",
+          placeholder: placeholderOf(store.mm, options.types),
           autocomplete: "off",
         })
       : null;
   let hits: Target[] = [];
+  let more = 0;
   let active = -1;
   let asked = 0;
   let query = "";
@@ -144,18 +196,25 @@ export function picker(options: PickerOptions): Picker {
   // One of the two is given: the field of its own, or the text it searches in.
   const owner: HTMLElement = input ?? options.field ?? h("textarea");
 
+  /** Hides the hits. */
+  const hide = (): void => {
+    hits = [];
+    more = 0;
+    active = -1;
+    list.hidden = true;
+    pop.hidden = true;
+    list.replaceChildren();
+    moreText.textContent = "";
+    owner.setAttribute("aria-expanded", "false");
+    owner.removeAttribute("aria-activedescendant");
+  };
   const close = (): void => {
     clearTimeout(timer);
     asked += 1;
     pending = false;
     query = "";
-    hits = [];
-    active = -1;
-    list.hidden = true;
-    list.replaceChildren();
     status.textContent = "";
-    owner.setAttribute("aria-expanded", "false");
-    owner.removeAttribute("aria-activedescendant");
+    hide();
   };
   const mark = (): void => {
     list.querySelectorAll("[role=option]").forEach((x, at) => {
@@ -200,41 +259,64 @@ export function picker(options: PickerOptions): Picker {
       });
     }
     list.hidden = hits.length === 0;
+    pop.hidden = list.hidden;
+    moreText.textContent = hits.length === 0 ? "" : moreLine(more);
     owner.setAttribute("aria-expanded", String(hits.length > 0));
-    status.textContent = hits.length === 0 ? "Nothing found." : "";
+    // The possible targets say nothing when there are none: a status there would be read out on every focus.
+    status.textContent = hits.length === 0 && query.trim() !== "" ? "Nothing found." : "";
     mark();
   };
   /** Searches for `typed`; `quietly` keeps the hits shown and the active one until the answer replaces them. */
   const search = (typed: string, quietly = false): void => {
     clearTimeout(timer);
     const mine = ++asked;
+    const empty = typed.trim() === "";
+    // Hits shown for a query, or the possible targets, belong to no other query: Enter does not pick one of them once
+    // something is typed into an empty field, or the field is emptied.
+    if (!quietly && empty !== (query.trim() === "")) {
+      hide();
+    }
     query = typed;
-    if (typed.trim() === "") {
+    // A link typed into a text lists nothing before its query.
+    if (empty && input === null) {
       close();
       return;
     }
     pending = true;
-    timer = setTimeout(() => {
-      void find(typed, options.types)
-        .then((found) => {
-          if (mine === asked) {
-            pending = false;
-            const keepId = quietly ? hits[active]?.id : undefined;
-            hits = found;
-            show(keepId);
-          }
-        })
-        .catch(() => {
-          if (mine === asked && quietly) {
-            pending = false;
-          } else if (mine === asked) {
-            pending = false;
-            hits = [];
-            show();
-            status.textContent = "The search did not answer. Try again.";
-          }
-        });
-    }, 150);
+    timer = setTimeout(
+      () => {
+        void find(typed, options.types, options.taken?.() ?? [])
+          .then((found) => {
+            if (mine === asked) {
+              pending = false;
+              const keepId = quietly ? hits[active]?.id : undefined;
+              hits = found.hits;
+              more = found.more;
+              show(keepId);
+            }
+          })
+          .catch(() => {
+            if (mine === asked && quietly) {
+              pending = false;
+            } else if (mine === asked) {
+              pending = false;
+              hits = [];
+              more = 0;
+              show();
+              status.textContent = empty ? "" : "The search did not answer. Try again.";
+            }
+          });
+      },
+      // The possible targets come at once; a typed query waits for the next key.
+      empty ? 0 : 150,
+    );
+  };
+
+  /** Opens the list of possible targets of an empty field of its own, unless a list is open. */
+  const offer = (): void => {
+    if (input !== null && input.value === "" && list.hidden === true && !pending) {
+      search("");
+    }
   };
 
   owner.addEventListener("keydown", (event) => {
@@ -244,6 +326,9 @@ export function picker(options: PickerOptions): Picker {
       return;
     }
     if (list.hidden === true) {
+      if (event.key === "ArrowDown") {
+        offer();
+      }
       return;
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -269,7 +354,18 @@ export function picker(options: PickerOptions): Picker {
     input.addEventListener("input", () => {
       search(input.value);
     });
+    input.addEventListener("focus", () => {
+      if (!quiet) {
+        offer();
+      }
+    });
+    // A click into the focused field opens the list again after Escape.
+    input.addEventListener("click", offer);
   }
+  // A click on the line below the hits keeps the focus in the field.
+  moreText.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+  });
   opened.set(owner, () => {
     const typed = input?.value ?? query;
     const shown = list.hidden !== true;
@@ -281,6 +377,7 @@ export function picker(options: PickerOptions): Picker {
             hits: shown ? [...hits] : pending ? undefined : [],
             activeId: hits[active]?.id,
             status: status.textContent,
+            more,
           };
     close();
     return open;
@@ -294,6 +391,7 @@ export function picker(options: PickerOptions): Picker {
       search(open.query);
     } else if (open.hits.length > 0) {
       hits = [...open.hits];
+      more = open.more;
       show(open.activeId);
       search(open.query, true);
     } else {
@@ -301,7 +399,7 @@ export function picker(options: PickerOptions): Picker {
     }
   });
   return {
-    root: h("div", { class: "pick" }, input, list, status),
+    root: h("div", { class: "pick" }, input, pop, status),
     input: input ?? h("input"),
     search,
     close,
