@@ -5148,7 +5148,7 @@ export interface EvidenceEnrichJunitOutput {
 }
 
 /**
- * Input of `evidence.status` as `run` gets it: validated, properties with a `default` filled in. Verification status of a selection per view, from the evidence records and, without own record, from the children; validation status from the validation records.
+ * Input of `evidence.status` as `run` gets it: validated, properties with a `default` filled in. Verification status of a selection per view (without one: the requirements and needs), from the evidence records and, without own record, from the children; validation status from the validation records.
  * Schema: `schemas/commands/evidence.status.json input`.
  */
 export interface EvidenceStatusInput {
@@ -5161,7 +5161,7 @@ export interface EvidenceStatusInput {
 }
 
 /**
- * Output of `evidence.status`. Verification status of a selection per view, from the evidence records and, without own record, from the children; validation status from the validation records.
+ * Output of `evidence.status`. Verification status of a selection per view (without one: the requirements and needs), from the evidence records and, without own record, from the children; validation status from the validation records.
  * Schema: `schemas/commands/evidence.status.json output`.
  */
 export interface EvidenceStatusOutput {

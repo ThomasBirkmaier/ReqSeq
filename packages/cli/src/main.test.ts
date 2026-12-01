@@ -358,6 +358,40 @@ describe("reqseq help and version", () => {
     );
   });
 
+  it("names the form of the call for a missing argument, and that --workspace gives no path (#2574)", async () => {
+    const ws = await fixture();
+    const init = await run(["workspace", "init", "--workspace", ws.root], { processRuntime: true });
+    expect([init.code, init.stdout, init.stderr]).toEqual([
+      EXIT.usage,
+      "",
+      "error input.invalid: Invalid input for workspace.init: <path> is required; <name> is required; " +
+        "the form is reqseq workspace init <path> <name> [options]; --workspace does not give <path> (reqseq workspace init --help)\n",
+    ]);
+    // Without --workspace, or with only a field missing that is no path, the form alone.
+    const name = await run(["workspace", "init", ws.root, "--workspace", ws.root], { processRuntime: true });
+    expect(name.stderr).toBe(
+      "error input.invalid: Invalid input for workspace.init: <name> is required; " +
+        "the form is reqseq workspace init <path> <name> [options] (reqseq workspace init --help)\n",
+    );
+    // A violation that misses no argument gets no form; --json keeps core's error object.
+    const flag = await run(["test", "echo", ref, "n", "--count", "-1"]);
+    expect(flag.stderr).toBe(
+      "error input.invalid: Invalid input for test.echo: --count must be >= 0, not -1\n",
+    );
+    const json = await run(["workspace", "init", "--json"], { processRuntime: true });
+    expect(JSON.parse(json.stderr)).toMatchObject({
+      message: "Invalid input for workspace.init: path is required; name is required",
+    });
+  });
+
+  it("names in the short help of evidence status what it lists without a selection (#2574)", async () => {
+    const help = await run(["evidence", "status", "--help"], { processRuntime: true });
+    expect(help.code).toBe(EXIT.ok);
+    expect(help.stdout.replaceAll(/\s+/g, " ")).toContain(
+      "Verification status of a selection per view (without one: the requirements and needs),",
+    );
+  });
+
   it("takes program options only before the command", async () => {
     expect((await run(["--json", "test", "root"])).code).toBe(EXIT.usage);
   });
@@ -681,7 +715,9 @@ describe("reqseq <group> <action>", () => {
     const missing = await run(["test", "echo", ref]);
     expect(missing.code).toBe(EXIT.usage);
     expect(missing.stdout).toBe("");
-    expect(missing.stderr).toBe("error input.invalid: Invalid input for test.echo: <name> is required\n");
+    expect(missing.stderr).toBe(
+      "error input.invalid: Invalid input for test.echo: <name> is required; the form is reqseq test echo <ref> <name> [options] (reqseq test echo --help)\n",
+    );
     const json = await run(["test", "echo", " not a ref", "n", "--count", "x", "--json"]);
     expect(json.code).toBe(EXIT.usage);
     const error = JSON.parse(json.stderr) as { code: string; details: { errors: { path: string }[] } };
@@ -703,7 +739,8 @@ describe("reqseq <group> <action>", () => {
       "error input.invalid: Invalid input for test.echo: " +
         "<name> is required; " +
         '<ref> " SR-036" is not a reference to an element (a UUID, a short ID such as SR-3c90b0 or an identifier such as SR-036; at most 256 characters, without control characters or spaces at either end); ' +
-        '--count must be >= 0, not -1; --level "mid" is not one of: low, high\n',
+        '--count must be >= 0, not -1; --level "mid" is not one of: low, high; ' +
+        "the form is reqseq test echo <ref> <name> [options] (reqseq test echo --help)\n",
     );
     expect(human.stderr).not.toMatch(/\(root\)|\^\[/);
     // A field only --input carries keeps its input name; a field of a list item keeps its index.

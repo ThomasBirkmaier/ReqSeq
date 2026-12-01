@@ -31895,7 +31895,7 @@
       {
         "name": "evidence.status",
         "title": "Show verification status",
-        "summary": "Verification status of a selection per view, from the evidence records and, without own record, from the children; validation status from the validation records.",
+        "summary": "Verification status of a selection per view (without one: the requirements and needs), from the evidence records and, without own record, from the children; validation status from the validation records.",
         "details": "The verification status comes from the evidence records and, without own record, from the children, with the children that are missing; the validation status from the validation records. Without a selection, or with one that names only a view, the requirements and needs are listed, whatever their status: in a variant without the requirements its view leaves out; while the metamodel is not valid, every element. A selection that names anything else, also an empty list of IDs or a condition `all: []`, lists every element of it.",
         "effect": "read",
         "stage": 4,

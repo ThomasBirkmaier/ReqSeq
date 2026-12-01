@@ -314,6 +314,40 @@ const usageOf = (invocation: Invocation, command: string): string => {
   ].join(" ");
 };
 
+/** The command as it is typed: `workspace.init` -> `workspace init`. */
+const commandOf = (name: string): string =>
+  `${name.slice(0, name.indexOf("."))} ${kebab(name.slice(name.indexOf(".") + 1))}`;
+
+/**
+ * The end of the message of an `input.invalid` that misses a positional field: the form of the call, as
+ * an unexpected argument names it (#449), and, when `--workspace` was given and a missing field is a
+ * local path, that `--workspace` does not give it (#2574). `""` for any other error.
+ */
+export const formNote = (invocation: Invocation, error: CommandError): string => {
+  const violations = error.details?.["errors"];
+  if (error.code !== "input.invalid" || !Array.isArray(violations)) {
+    return "";
+  }
+  const missing = new Set(
+    (violations as unknown[]).flatMap((v) =>
+      typeof v === "object" && v !== null && (v as Record<string, unknown>)["keyword"] === "required"
+        ? [(v as Record<string, unknown>)["field"]]
+        : [],
+    ),
+  );
+  const fields = invocation.positionals.map((p) => p.field).filter((f) => missing.has(f.name));
+  if (fields.length === 0) {
+    return "";
+  }
+  const command = commandOf(invocation.entry.name);
+  const paths = fields.filter((f) => f.localPath).map((f) => `<${f.flag}>`);
+  const workspace =
+    invocation.workspace !== undefined && paths.length > 0
+      ? `; --workspace does not give ${paths.join(" or ")}`
+      : "";
+  return `; the form is ${usageOf(invocation, command)}${workspace} (reqseq ${command} --help)`;
+};
+
 /**
  * `input.invalid` for an argument that no positional field takes, with the form of the call. It does not
  * guess which value belongs to which field: the order the user had in mind is not known (#449).
@@ -323,8 +357,7 @@ const unexpectedArgument = (
   given: ReadonlySet<string>,
   value: string,
 ): CommandError => {
-  const name = invocation.entry.name;
-  const command = `${name.slice(0, name.indexOf("."))} ${kebab(name.slice(name.indexOf(".") + 1))}`;
+  const command = commandOf(invocation.entry.name);
   const taken = invocation.positionals.map((p) => p.field).filter((f) => given.has(f.name));
   const takes = invocation.positionals.map((p) => `<${p.field.flag}>`).join(" ");
   const reason =
