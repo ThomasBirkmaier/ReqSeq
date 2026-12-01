@@ -343,7 +343,7 @@ export const updateShortIds = (
     metamodel: index.metamodel,
     identifiers: updateIdentifierIndex(index.identifiers, byId, changedIds, recordsBefore),
     tails: new Map(),
-    // Only the tails found on `old` itself, not those it took over: no chain of indexes is kept.
+    // `old`'s own tail map (with the tails it took over itself), not its `before`: no chain of indexes is kept.
     before: { tails: index.tails, changed: new Set(changed.keys()) },
   });
 };
