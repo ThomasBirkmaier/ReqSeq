@@ -540,6 +540,7 @@ describe("updateShortIds (ThomasBirkmaier/ReqSeq-archive#184)", () => {
           step.ids.includes(r.id) ? r : (byId.get(r.id)?.find((o) => o.file === r.file) ?? r),
         ),
       );
+      // Every tail is asked before the update, so the update takes over those of unchanged groups (#2671).
       const before = seen(shortIds, byId);
       const updated = updateShortIds(shortIds, next, step.ids);
       expect(seen(updated, next)).toEqual(seen(buildShortIds(next, metamodel), next));
