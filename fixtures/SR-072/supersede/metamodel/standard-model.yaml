@@ -39,6 +39,7 @@ types:
     properties:
       [
         title,
+        explanation,
         rationale,
         requirement-type,
         acceptance-criteria,
@@ -82,6 +83,11 @@ properties:
     description: "Short name of the element, shown with its short ID."
     kind: text
     meaning: title
+  - key: explanation
+    name: Explanation
+    description: "In everyday words, who is in which situation, what the system then does for them and what they gain. Not binding; why the requirement is as it is belongs in the rationale."
+    kind: text
+    markdown: true
   - key: rationale
     name: Rationale
     description: "Why the element exists or is as it is."

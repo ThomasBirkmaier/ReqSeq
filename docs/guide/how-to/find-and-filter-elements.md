@@ -80,7 +80,7 @@ reqseq element search-fields
 ```
 
 ```text title="Output"
-A search can be restricted to 18 fields.
+A search can be restricted to 19 fields.
 fields:
   - key: title
     name: Title

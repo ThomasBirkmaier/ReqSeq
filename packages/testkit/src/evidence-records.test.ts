@@ -219,9 +219,9 @@ describe("withEvidenceRecords", () => {
     // Pinned: a change of the generator shifts every perf baseline, so it shows here (the standard
     // model it copies got the meaning acceptance-criteria in #960, packages on every type in #1293, other
     // descriptions in #1540, every acceptance criterion got its criterion key in #1565, and its header
-    // names the meanings without a key in #1808).
+    // names the meanings without a key in #1808, and system requirements got the explanation in #2659).
     expect(evidence.workspace.digest).toBe(
-      "def8bedbdab3585bf30de592821b72a1bae7160edb11dc0c1242cd5efba49602",
+      "ea4375d7d6d9488e9a86dd1801dc8c798e067fb988068ed5f636ff06e3fa4277",
     );
   });
 
