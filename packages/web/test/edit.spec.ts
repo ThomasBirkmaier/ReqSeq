@@ -303,7 +303,7 @@ async function byParts(run: Run) {
     relations: { [kind.key]: [first.id] },
   });
   const second = (await run("element.create", { type: type.key, title: "Second target" })).element;
-  return { made, choice, plain, kind, second };
+  return { made, choice, plain, kind, first, second };
 }
 
 test("editing sends only a changed choice and a swapped relation, and keeps line breaks of a plain text", async ({
@@ -390,6 +390,126 @@ test("an open search keeps its hits when the workspace changes while it is open"
   await page.unroute("**/api/element.search");
   await text.press("Enter");
   await expect(text).toHaveValue(new RegExp(`^Also \\[.+\\]\\(reqseq:${refOf(second)}\\)$`));
+});
+
+/** The ids of the options the list of `field` shows. */
+const optionIds = (field: Locator): Promise<(string | null)[]> =>
+  field.locator("[role=option]").evaluateAll((xs) => xs.map((x) => x.getAttribute("data-id")));
+
+/** The possible targets of a relation kind as the picker lists them before anything is typed, and how many more. */
+async function possibleTargets(
+  run: Run,
+  mm: Metamodel,
+  kind: string,
+  taken: readonly string[],
+): Promise<{ ids: string[]; more: number; types: string[] }> {
+  const types = allowed(mm, mm.relations.find((r) => r.key === kind)?.["target-types"]);
+  const { partial = [], total } = await run("element.list", {
+    limit: 100,
+    sort: [{ by: "identifier", order: "asc" }],
+    fields: ["type"],
+    selection: { where: { type: types } },
+  });
+  const ids = partial
+    .filter((e) => !taken.includes(e.id))
+    .slice(0, 8)
+    .map((e) => e.id);
+  let inSelection = 0;
+  for (const ref of taken) {
+    const { element } = await run("element.get", { ref });
+    inSelection += types.includes(element.type) ? 1 : 0;
+  }
+  return { ids, more: Math.max(0, total - inSelection - ids.length), types };
+}
+
+/** The placeholder names the target types by name, up to three. */
+async function expectPlaceholder(search: Locator, mm: Metamodel, types: readonly string[]): Promise<void> {
+  const placeholder = (await search.getAttribute("placeholder")) ?? "";
+  if (types.length > 3) {
+    expect(placeholder).toBe("Search by ID or words");
+    return;
+  }
+  expect(placeholder).toMatch(/^Search .+ by ID or words$/);
+  for (const t of types) {
+    expect(placeholder.toLowerCase()).toContain((mm.types.find((x) => x.key === t)?.name ?? t).toLowerCase());
+  }
+}
+
+test("an empty relation search lists the possible targets on focus, and typing narrows them", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { made, kind, first, second } = await byParts(ui.run);
+  const { mm, type } = await requirementType(ui.run);
+  await open(`/edit/${refOf(made.element)}`);
+  const field = page.locator(`.ed-field[data-kind="${kind.key}"]`);
+  const search = field.locator(".pick-input");
+  // The element itself and its chosen target are not offered.
+  const { ids, more, types } = await possibleTargets(ui.run, mm, kind.key, [made.element.id, first.id]);
+  expect(ids.length).toBeGreaterThan(1);
+  await expectPlaceholder(search, mm, types);
+  await search.focus();
+  await expect.poll(() => optionIds(field)).toEqual(ids);
+  await expect(field.locator(".pick-more")).toHaveText(
+    more > 0 ? `${String(more)} more — type to narrow` : "",
+  );
+  // The arrow keys move through the list, and a redraw of the form keeps it open with its active target.
+  await search.press("ArrowDown");
+  const option = field.locator(`[role=option][data-id="${ids[1] ?? ""}"]`);
+  await expect(option).toHaveAttribute("aria-selected", "true");
+  await search.evaluate((x: HTMLElement) => {
+    x.dataset["before"] = "yes";
+  });
+  await ui.run("element.create", { type: type.key, title: "Made while the list is open" });
+  await expect.poll(() => search.evaluate((x: HTMLElement) => x.dataset["before"] ?? "")).toBe("");
+  await expect(search).toBeFocused();
+  await expect(option).toHaveAttribute("aria-selected", "true");
+  // Escape closes the list; a click opens it again.
+  await search.press("Escape");
+  await expect(field.locator("[role=listbox]")).toBeHidden();
+  await search.click();
+  await expect(field.locator("[role=listbox]")).toBeVisible();
+  // Typing searches as before; clearing the field shows the possible targets again.
+  const typed = field.locator(`[role=option][data-id="${second.id}"]`);
+  await expect(async () => {
+    await search.fill("");
+    await search.fill(refOf(second));
+    await expect(typed).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await expect(field.locator(".pick-more")).toBeHidden();
+  await search.fill("");
+  await expect(field.locator(`[role=option][data-id="${ids[0] ?? ""}"]`)).toBeVisible();
+  // Enter picks the active one.
+  await search.press("Enter");
+  await expect(field.locator(`.ed-chip[data-id="${ids[0] ?? ""}"]`)).toBeVisible();
+  // A link typed into a text still lists nothing before its query.
+  const text = page.locator("#f-text");
+  await text.focus();
+  await text.press("End");
+  await text.pressSequentially(" [[");
+  await page.waitForTimeout(300);
+  await expect(page.locator(`#${(await text.getAttribute("aria-controls")) ?? ""}`)).toBeHidden();
+  await expect(text).toHaveAttribute("aria-expanded", "false");
+});
+
+test("the relation search of a new element lists the possible targets on focus", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { mm, type } = await requirementType(ui.run);
+  await open(`/new?type=${type.key}`);
+  const field = page.locator(".ed-group .ed-field").first();
+  const kind = (await field.getAttribute("data-kind")) ?? "";
+  const { ids, types } = await possibleTargets(ui.run, mm, kind, []);
+  test.skip(ids.length === 0, "No element can be a target of the first relation kind");
+  const search = field.locator(".pick-input");
+  await expectPlaceholder(search, mm, types);
+  await search.focus();
+  await expect.poll(() => optionIds(field)).toEqual(ids);
+  await search.press("Enter");
+  await expect(field.locator(`.ed-chip[data-id="${ids[0] ?? ""}"]`)).toBeVisible();
 });
 
 test("typed text stays when the workspace changes, and a change of the same file elsewhere stops the save", async ({
