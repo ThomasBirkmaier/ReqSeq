@@ -334,7 +334,9 @@ describe("workspace.forget", () => {
       details: { reason: "inside-repository" },
     });
     expect(await contents(fixture.root)).toEqual(listed);
-    await fs.rm(recentWorkspacesFolder(), { recursive: true });
+    // The first folder of the cache path below the root: `reqseq` on Linux and Windows, `Library` on macOS.
+    const [top = ""] = path.relative(fixture.root, recentWorkspacesFolder()).split(path.sep);
+    await fs.rm(path.join(fixture.root, top), { recursive: true });
     expect(await contents(fixture.root)).toEqual(before);
   });
 
