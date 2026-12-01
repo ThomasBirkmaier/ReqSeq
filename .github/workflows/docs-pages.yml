@@ -77,6 +77,8 @@ jobs:
             echo "::error::main has version $version, the latest release is $latest: deploy the release tag instead"
             exit 1
           fi
+          # LOOK_ONLY is a list of pathspecs: split into words on purpose.
+          # shellcheck disable=SC2086
           changed="$(git diff --name-only "$latest" HEAD -- . $LOOK_ONLY)"
           if [ -n "$changed" ]; then
             echo "::error::more than the look changed since $latest, so main is deployed only with the next release:"

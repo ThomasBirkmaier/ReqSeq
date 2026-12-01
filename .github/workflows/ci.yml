@@ -113,6 +113,33 @@ jobs:
       - name: Trace report
         if: always()
         run: cat trace-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      # Workflow lint (#2608): actionlint (with shellcheck on every `run:` script) and zizmor check the workflows and
+      # actions in .github/. A finding is fixed, or suppressed in place with a written reason (.github/actionlint.yaml,
+      # .github/zizmor.yml, `# zizmor: ignore[...]`). Pinned: the actionlint tarball by its SHA-256 from the release's
+      # checksums file, zizmor and shellcheck by the hashes in .github/workflow-lint.requirements.txt. zizmor runs
+      # offline, so the step needs no token. It needs no pnpm install, so it runs unless the run was cancelled.
+      - name: Workflow lint
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        shell: bash
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          dir="$RUNNER_TEMP/workflow-lint"
+          file="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          mkdir -p "$dir/bin"
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 -o "$dir/$file" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$file"
+          echo "${ACTIONLINT_SHA256}  $dir/$file" | sha256sum --check
+          tar -xzf "$dir/$file" -C "$dir/bin" actionlint
+          python3 -m venv "$dir/venv"
+          "$dir/venv/bin/pip" install --quiet --disable-pip-version-check --require-hashes --only-binary :all: --no-deps \
+            -r .github/workflow-lint.requirements.txt
+          status=0
+          "$dir/bin/actionlint" -shellcheck "$dir/venv/bin/shellcheck" || status=1
+          "$dir/venv/bin/zizmor" --offline .github || status=1
+          exit "$status"
 
   # Whether the steps of the desktop shell run in `checks` (ADR-0021, Lean CI): `.github/scripts/tests-needed.sh shell`,
   # the base branch's copy, on a pull request. A job of its own, because the time bounds of `checks` grow only when
@@ -160,6 +187,10 @@ jobs:
     # empty output then runs the shell steps.
     if: ${{ !cancelled() && github.event.action != 'closed' }}
     runs-on: ubuntu-24.04
+    # The system in the names of the evidence artifacts (evidence.yml): the steps are shared with `checks-platform`,
+    # which sets it from its matrix, and this job has no matrix.
+    env:
+      SYSTEM: ubuntu-24.04
     steps: &checks-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -332,9 +363,11 @@ jobs:
         shell: bash
         run: |
           packages="libwebkit2gtk-4.1-dev xvfb xauth strace dbus"
-          echo "packages=$packages" >> "$GITHUB_OUTPUT"
-          echo "prefix=apt-debs-v1-shell-$ImageOS-" >> "$GITHUB_OUTPUT"
-          echo "key=apt-debs-v1-shell-$ImageOS-$(date -u +%F)-$ImageVersion-$(echo "$packages" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          {
+            echo "packages=$packages"
+            echo "prefix=apt-debs-v1-shell-$ImageOS-"
+            echo "key=apt-debs-v1-shell-$ImageOS-$(date -u +%F)-$ImageVersion-$(echo "$packages" | sha256sum | cut -c1-12)"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: shell-debs
         if: ${{ !cancelled() && steps.shell-debs-key.outcome == 'success' }}
@@ -572,7 +605,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: junit-${{ matrix.os || 'ubuntu-24.04' }}
+          name: junit-${{ env.SYSTEM }}
           path: |
             test-results/
             !test-results/junit-e2e.xml
@@ -582,14 +615,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: junit-e2e-${{ matrix.os || 'ubuntu-24.04' }}
+          name: junit-e2e-${{ env.SYSTEM }}
           path: test-results/junit-e2e.xml
           if-no-files-found: ignore
       - name: Upload JUnit results of the shell's e2e suite (evidence)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: junit-shell-${{ matrix.os || 'ubuntu-24.04' }}
+          name: junit-shell-${{ env.SYSTEM }}
           path: test-results/junit-shell.xml
           if-no-files-found: ignore
 
@@ -619,6 +652,8 @@ jobs:
       matrix:
         os: [macos-26, windows-2025]
     runs-on: ${{ matrix.os }}
+    env:
+      SYSTEM: ${{ matrix.os }}
     steps: *checks-steps
 
   # The UI tests of the web UI (ADR-0020, Tests): Playwright drives Chromium against the UI server, which the tests
@@ -685,9 +720,13 @@ jobs:
         id: browser-debs-key
         if: steps.changes.outputs.tests != 'false'
         shell: bash
+        env:
+          PLAYWRIGHT_VERSION: ${{ steps.playwright.outputs.version }}
         run: |
-          echo "prefix=apt-debs-v1-browsers-$ImageOS-" >> "$GITHUB_OUTPUT"
-          echo "key=apt-debs-v1-browsers-$ImageOS-$(date -u +%F)-$ImageVersion-${{ steps.playwright.outputs.version }}" >> "$GITHUB_OUTPUT"
+          {
+            echo "prefix=apt-debs-v1-browsers-$ImageOS-"
+            echo "key=apt-debs-v1-browsers-$ImageOS-$(date -u +%F)-$ImageVersion-$PLAYWRIGHT_VERSION"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: browser-debs
         if: steps.changes.outputs.tests != 'false'

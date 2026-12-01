@@ -23,5 +23,6 @@ runs:
       with:
         path: ${{ runner.temp }}/reqif-xsd
         key: ${{ steps.restore.outputs.cache-primary-key }}
+    # zizmor github-env: the value is a fixed path under $RUNNER_TEMP, no input from outside the workflow.
     - shell: bash
-      run: echo "REQSEQ_REQIF_XSD_DIR=$RUNNER_TEMP/reqif-xsd" >> "$GITHUB_ENV"
+      run: echo "REQSEQ_REQIF_XSD_DIR=$RUNNER_TEMP/reqif-xsd" >> "$GITHUB_ENV" # zizmor: ignore[github-env]
