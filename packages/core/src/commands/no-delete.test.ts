@@ -292,6 +292,7 @@ const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   "workspace.markOpened": [{}, { extra: true }],
   // Takes entries off the list of recent workspaces in the OS cache folder, never a file of the workspace.
   "workspace.forget": [{ missing: true }, { roots: [path.resolve("/no-workspace-here")] }, {}],
+  "workspace.pinVersion": [{}, {}, { extra: true }],
 };
 
 /** Every file below `root` (relative, with `/`), except Git's own. */

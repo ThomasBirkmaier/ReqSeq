@@ -20,7 +20,10 @@
 name: Evidence
 
 on:
-  workflow_run:
+  # workflow_run (zizmor dangerous-triggers): `enrich` takes only runs of this repository on main or a release tag
+  # (never a pull request's run), builds that commit with a read-only token, and `publish`, the job with the App key,
+  # runs no code of the repository.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [CI, Performance, Release]
     types: [completed]
     # A release tag runs Release with the tag as its branch.
@@ -304,6 +307,8 @@ jobs:
             code=$?
             set -e
             [ "$code" -eq 0 ] || status=1
+            # A JavaScript program in single quotes: the shell must not expand its template literals.
+            # shellcheck disable=SC2016
             node -e '
               const r = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
               const unknown = (r.unknown ?? []).length;
@@ -326,6 +331,7 @@ jobs:
           done >> "$RUNNER_TEMP/summary.md"
           # A view whose degree cannot be read on either side is left out: no comparison, no alarm.
           # An incomplete degree (a repository not read) is no comparison either. A view left out is named as a warning.
+          # shellcheck disable=SC2016 # a JavaScript program in single quotes, as above
           degrees="$(node -e '
             const fs = require("node:fs");
             const share = (file) => { try { const r = JSON.parse(fs.readFileSync(file, "utf8")); const s = r.degree?.share; return typeof s === "number" && !r.incomplete ? s : null; } catch { return null; } };
@@ -456,10 +462,12 @@ jobs:
           permission-pull-requests: write
           permission-issues: write
 
+      # The job writes only through the API (`gh api` with GH_TOKEN), so the checkout keeps no credentials.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           token: ${{ steps.token.outputs.token }}
+          persist-credentials: false
 
       - name: Enriched files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -544,7 +552,7 @@ jobs:
           gh pr merge "$number" --repo "$repo" --auto --squash
           # Older evidence pull requests of the same source (a kind; for perf a kind and system, #2469) edit the same
           # files; this one replaces them, once it exists. Those of another source edit other files and stay.
-          bot="$APP_SLUG[bot]"
+          bot="${APP_SLUG}[bot]"
           for n in $(gh api "repos/$repo/pulls?state=open&per_page=100" --jq ".[] | select(.head.repo.full_name == \"$repo\" and .user.login == \"$bot\" and (.head.ref | startswith(\"evidence/$ORIGIN-run-\")) and .number != $number) | .number"); do
             gh api -X PATCH "repos/$repo/pulls/$n" -f state=closed > /dev/null
             gh api -X POST "repos/$repo/issues/$n/comments" -f body="Replaced by the evidence of $WORKFLOW run $RUN." > /dev/null

@@ -323,6 +323,7 @@ describe("recording the last API or MCP access (SR-117)", () => {
       "workspace.recent": "none",
       "workspace.markOpened": "written element",
       "workspace.forget": "written element",
+      "workspace.pinVersion": "written element",
       "workspace.listFolder": "none",
       "workspace.connectAgent": "none",
       "tool.info": "none",

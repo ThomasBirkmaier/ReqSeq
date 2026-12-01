@@ -1,0 +1,6 @@
+# actionlint (#2608): runs in the job `static` of ci.yml, with shellcheck for the `run:` scripts.
+paths:
+  .github/workflows/scorecard.yml:
+    ignore:
+      # A workflow key GitHub accepts, newer than the pinned actionlint.
+      - 'unexpected key "cache-mode" for "workflow" section'

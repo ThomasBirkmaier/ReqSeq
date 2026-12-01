@@ -119,5 +119,48 @@ scenariosOf("workspace.init", [
       }
     },
   },
+  {
+    name: ".mcp.json on request",
+    // The entry of workspace.connectAgent for this system, listed among the files, with the entry for the other
+    // system in the output, the same in every access (SR-227 AK8, SR-014 AK1).
+    tag: "[SR-227/AK-c8jg] [SR-014/AK-yh7s]",
+    fixture: { files: { "new/.keep": "" } },
+    input: { path: "new", name: "New", skill: false, mcpJson: true },
+    expect: "output",
+    check: (results) => {
+      const system = process.platform === "win32" ? "windows" : "macos-linux";
+      for (const [access, { outcome, changed, files }] of Object.entries(results)) {
+        const output =
+          "output" in outcome
+            ? (outcome.output as { files: string[]; mcpJson?: { written?: string; entries: unknown[] } })
+            : { files: [] };
+        const written = Object.entries(files).find(([name]) => name.endsWith("new/.mcp.json"))?.[1] ?? "";
+        if (
+          !output.files.includes(".mcp.json") ||
+          !changed.some((name) => name.endsWith("new/.mcp.json")) ||
+          output.mcpJson?.written !== system ||
+          output.mcpJson.entries.length !== 1 ||
+          !written.endsWith("}\n") ||
+          !written.includes('"reqseq"')
+        ) {
+          throw new Error(`${access}: no .mcp.json for ${system}: ${output.files.join(", ")}`);
+        }
+      }
+    },
+  },
+  {
+    name: "no .mcp.json without the option",
+    tag: "[SR-227/AK-c8jg]",
+    fixture: { files: { "new/.keep": "" } },
+    input: { path: "new", name: "New", skill: false },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { changed }] of Object.entries(results)) {
+        if (changed.some((name) => name.endsWith(".mcp.json"))) {
+          throw new Error(`${access}: .mcp.json written without the option`);
+        }
+      }
+    },
+  },
   { name: "existing workspace", input: { path: ".", name: "Again" }, expect: "error" },
 ]);

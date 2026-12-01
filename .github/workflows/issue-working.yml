@@ -10,7 +10,9 @@ name: Issue working
 # `project-sync` run, so the job starts `project-sync` itself after a change.
 
 on:
-  pull_request_target:
+  # pull_request_target (zizmor dangerous-triggers): the job checks out nothing and runs no code of the pull request;
+  # its body reaches the script only through an environment variable, as data for grep.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
     types: [opened, reopened, edited, closed]
 
 permissions: {}
@@ -48,11 +50,17 @@ jobs:
             [ "$is_pr" = "false" ] || continue
             if [ "$ACTION" = "closed" ]; then
               [ "$labelled" = "true" ] || continue
-              gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$n/labels/agent:working" --silent \
-                && changed=1 || { echo "::error::could not remove agent:working from #$n"; failed=1; }
+              if gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$n/labels/agent:working" --silent; then
+                changed=1
+              else
+                echo "::error::could not remove agent:working from #$n"; failed=1
+              fi
             elif [ "$state" = "open" ] && [ "$labelled" = "false" ]; then
-              gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$n/labels" -f "labels[]=agent:working" --silent \
-                && changed=1 || { echo "::error::could not label #$n"; failed=1; }
+              if gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$n/labels" -f "labels[]=agent:working" --silent; then
+                changed=1
+              else
+                echo "::error::could not label #$n"; failed=1
+              fi
             fi
           done
           if [ "$changed" = 1 ]; then

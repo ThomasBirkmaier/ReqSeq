@@ -11,7 +11,6 @@ import type {
 } from "@reqseq/core";
 import type { CriteriaCopy, ProblemGroupDisplay } from "@reqseq/core/displays";
 import {
-  boundNote,
   criteriaCopy,
   criterionStatuses,
   elementPageDisplay,
@@ -37,7 +36,6 @@ import {
   propDef,
   propKey,
   propOfType,
-  relKind,
   sentence,
   statusName,
   typeName,
@@ -50,31 +48,31 @@ import { el, refOf, shownId, store, verificationOf, viewSelection } from "../sto
 import { backOf, elementTabs } from "../element-tabs.js";
 import { decisions, flashBox } from "./changes.js";
 
-type Neighbourhood = Pick<TraceNeighbourhoodOutput, "nodes" | "edges" | "total">;
-
-/** The most elements the right column reads of what points to the element; more are named as left out. */
-const INCOMING = 500;
+type Incoming = NonNullable<TraceNeighbourhoodOutput["incoming"]>;
 
 /**
  * What points to the element, one step down, in the chosen view: every relation kind, every relation property but
- * the packages (a package page has its own list) and the inline references, filtered by the server.
+ * the packages (a package page has its own list) and the inline references, grouped and ordered by the server
+ * (SR-107 AK5, AK6).
  */
-const incomingOf = (id: string): Promise<Neighbourhood> => {
+const incomingOf = async (id: string): Promise<Incoming> => {
   const packages = propKey(store.mm, "packages");
   const kinds = [
     ...store.mm.relations.map((k) => k.key),
     ...store.mm.properties.filter((p) => p.kind === "relation" && p.key !== packages).map((p) => p.key),
   ];
-  return call("trace.neighbourhood", {
+  const answer = await call("trace.neighbourhood", {
     ref: id,
     direction: "down",
     maxDepth: 1,
     kinds,
     meanings: ["reference"],
-    limit: INCOMING + 1,
+    // The groups are not paged; the nodes are not read.
+    limit: 1,
     offset: 0,
     ...viewSelection(),
   });
+  return answer.incoming ?? [];
 };
 
 /** The kind label of an element: its type, then the values of the choices its type requires. */
@@ -223,68 +221,53 @@ function leftColumn(got: ElementGetOutput): HTMLElement {
   );
 }
 
-/** The right column: what points to the element, derivations first, one group per kind. */
-function rightColumn(element: DataExportElement, nb: Neighbourhood | undefined): HTMLElement | null {
-  const nodes = new Map((nb?.nodes ?? []).map((n) => [n.id, n]));
-  const packages = propKey(store.mm, "packages");
-  const incoming = (nb?.edges ?? []).filter(
-    (x) =>
-      x.target === element.id && x.source !== element.id && !(x.property === true && x.kind === packages),
+/** The right column: what points to the element, derivations first, one group per kind, in the server's order. */
+function rightColumn(element: DataExportElement, incoming: Incoming): HTMLElement | null {
+  const ordered = [...incoming].sort(
+    (a, b) => Number(b.meaning === "derivation") - Number(a.meaning === "derivation"),
   );
-  const groups = new Map<string, { label: string; derivation: boolean; ids: string[] }>();
-  for (const x of incoming) {
-    const key = `${x.link}:${x.kind ?? ""}`;
-    const group = groups.get(key) ?? {
-      label: relationGroupLabel(
-        { kind: x.link === "reference" ? undefined : x.kind, property: x.property === true, direction: "in" },
-        store.mm,
-      ),
-      derivation: relKind(store.mm, x.kind ?? "")?.meaning === "derivation",
-      ids: [],
-    };
-    if (!group.ids.includes(x.source)) {
-      group.ids.push(x.source);
-    }
-    groups.set(key, group);
-  }
-  const ordered = [...groups.values()].sort((a, b) => Number(b.derivation) - Number(a.derivation));
   if (ordered.length === 0) {
     return null;
   }
-  // The answer names the element itself as its first node; `total` counts every element the walk reached.
-  const cut = nb !== undefined && nb.total > nb.nodes.length;
   return h(
     "div",
     { class: "col-right" },
-    cut ? h("p", { class: "none cut" }, boundNote(nb.nodes.length - 1)) : null,
-    ordered.map((g) => [
-      h("h2", { class: "col-h" }, g.label, " ", h("b", null, g.ids.length)),
-      h(
-        "div",
-        { class: "nodes" },
-        g.ids.map((id) => {
-          const n = nodes.get(id) ?? el(id);
-          const label = n === undefined ? id : refOf(n);
-          return h(
-            "a",
-            {
-              class: "node",
-              href: via(hashOf("e", label), element),
-              "data-link": id,
-              "data-id": id,
-              "data-right": true,
-            },
+    ordered.map((g) => {
+      const derivation = g.meaning === "derivation";
+      const label = relationGroupLabel(
+        { kind: g.link === "reference" ? undefined : g.kind, property: g.property === true, direction: "in" },
+        store.mm,
+      );
+      return [
+        h("h2", { class: "col-h" }, label, " ", h("b", null, g.count)),
+        h(
+          "div",
+          { class: "nodes" },
+          g.elements.map((n) =>
             h(
-              "span",
-              { class: "nk" },
-              `${shownId(n)} ${typeName(store.mm, n?.type)}`.trim(),
-              g.derivation ? verificationMark(verificationOf(id)?.status) : null,
+              "a",
+              {
+                class: "node",
+                href: via(hashOf("e", refOf(n)), element),
+                "data-link": n.id,
+                "data-id": n.id,
+                "data-right": true,
+              },
+              h(
+                "span",
+                { class: "nk" },
+                `${shownId(n)} ${typeName(store.mm, n.type)}`.trim(),
+                derivation ? verificationMark(verificationOf(n.id)?.status) : null,
+              ),
+              n.title,
             ),
-            n?.title ?? id,
-          );
-        }),
-      ),
-    ]),
+          ),
+        ),
+        g.count > g.elements.length
+          ? h("p", { class: "none cut" }, `Only the first ${String(g.elements.length)} are shown.`)
+          : null,
+      ];
+    }),
   );
 }
 
@@ -638,10 +621,10 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
       tabs,
     );
   let got: ElementGetOutput;
-  let nb: Neighbourhood | undefined;
+  let incoming: Incoming;
   try {
     got = await call("element.get", { ref });
-    nb = await incomingOf(got.element.id).catch(() => undefined);
+    incoming = await incomingOf(got.element.id).catch((): Incoming => []);
   } catch (error) {
     if (isCurrent(route)) {
       root.replaceChildren(
@@ -668,7 +651,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   const packagesKey = propKey(store.mm, "packages");
   const firstPackage = e.relations.find((r) => r.kind === packagesKey && r.direction === "out");
   const left = leftColumn(got);
-  const right = rightColumn(e, nb);
+  const right = rightColumn(e, incoming);
   const svg = s("svg", { class: "links", "aria-hidden": "true" });
   const trace = h(
     "div",

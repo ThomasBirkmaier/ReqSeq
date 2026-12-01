@@ -82,6 +82,55 @@ test("following a relation opens the related element, which lists the first one 
   ).toBeVisible();
 });
 
+test("what points to the element stands in the groups ReqSeq gives, each by identifier", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const mm = await ui.run("metamodel.get", {});
+  const packages = mm.properties.find((p) => p.meaning === "packages")?.key;
+  const { partial = [] } = await ui.run("element.list", { limit: 100, fields: ["identifier"] });
+  const neighbourhood = (id: string) =>
+    ui.run("trace.neighbourhood", {
+      ref: id,
+      direction: "down",
+      maxDepth: 1,
+      kinds: [
+        ...mm.relations.map((k) => k.key),
+        ...mm.properties.filter((p) => p.kind === "relation" && p.key !== packages).map((p) => p.key),
+      ],
+      meanings: ["reference"],
+      limit: 1,
+      ...(mm.properties.some((p) => p.meaning === "validity") ? { view: "core" } : {}),
+    });
+  // The element with the largest group of what points to it, so that the order shows.
+  const answers = await Promise.all(
+    partial.map(async (e) => ({ e, incoming: (await neighbourhood(e.id)).incoming ?? [] })),
+  );
+  const size = (a: (typeof answers)[number]): number =>
+    Math.max(0, ...a.incoming.map((g) => g.elements.length));
+  const best = [...answers].sort((a, b) => size(b) - size(a))[0];
+  expect(best === undefined ? 0 : size(best)).toBeGreaterThan(1);
+  const groups = [...(best?.incoming ?? [])].sort(
+    (a, b) => Number(b.meaning === "derivation") - Number(a.meaning === "derivation"),
+  );
+  // Each group rises by identifier in natural order (SR-107 AK5); the elements without one follow by short ID.
+  for (const g of groups) {
+    const named = g.elements.flatMap((e) => (e.identifier === undefined ? [] : [e.identifier]));
+    const unnamed = g.elements.flatMap((e) => (e.identifier === undefined ? [e.shortId] : []));
+    expect(g.elements.map((e) => e.identifier ?? e.shortId)).toEqual([
+      ...[...named].sort((a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" })),
+      ...[...unnamed].sort(),
+    ]);
+  }
+  const ids = groups.flatMap((g) => g.elements.map((e) => e.id));
+  await open(`/e/${refOf(best?.e ?? { shortId: "" })}`);
+  await expect(page.locator(".col-right a.node")).toHaveCount(ids.length);
+  expect(
+    await page.locator(".col-right a.node").evaluateAll((a) => a.map((x) => x.getAttribute("data-id"))),
+  ).toEqual(ids);
+});
+
 test("an unknown element says so in plain words", async ({ page, open }) => {
   await open("/e/NO-SUCH-ELEMENT");
   await expect(page.getByRole("alert")).toContainText("There is no element with that ID.");

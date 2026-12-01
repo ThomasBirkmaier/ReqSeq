@@ -33,6 +33,8 @@ name: Weather station
 No problems.
 ```
 
+With `--mcp-json`, `workspace init` also writes `.mcp.json`, the entry that starts the MCP server in Claude Code ([Connect an AI agent](/how-to/connect-an-ai-agent/)), for the operating system it runs on and only when nothing is at its path; the output gives the entry for the other operating systems and says when no folder of the PATH holds `reqseq`. Where it writes no file, a warning says why.
+
 Without a workspace, a command that needs one exits with code 2 and [workspace.not-found](/reference/problem-codes/#error-workspace-not-found); one level above a workspace, the message names it. Otherwise, and after `workspace init`, the lines under `next:` name the next calls; API and MCP return them as `next`.
 
 `workspace recent` lists the recent workspaces, and `workspace mark-opened` puts the workspace it runs on first. `workspace forget` takes workspaces off the list: `--roots` with the path `workspace recent` shows, `--missing` all whose `reqseq-workspace.yaml` is missing:

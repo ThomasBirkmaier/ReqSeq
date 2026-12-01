@@ -384,6 +384,16 @@ describe("reqseq help and version", () => {
     });
   });
 
+  it("[SR-227/AK-c8jg] exits with 0 when workspace init keeps an existing .mcp.json with a warning", async () => {
+    const ws = await fixture({ ".mcp.json": "{}\n" });
+    const result = await run(["workspace", "init", ws.root, "W", "--mcp-json", "--no-skill"], {
+      processRuntime: true,
+    });
+    expect(result.code).toBe(EXIT.ok);
+    expect(result.stdout).toContain("warning  workspace.mcp-json-not-written  Not written: .mcp.json:");
+    expect(await fs.readFile(ws.path(".mcp.json"), "utf8")).toBe("{}\n");
+  });
+
   it("names in the short help of evidence status what it lists without a selection (#2574)", async () => {
     const help = await run(["evidence", "status", "--help"], { processRuntime: true });
     expect(help.code).toBe(EXIT.ok);
