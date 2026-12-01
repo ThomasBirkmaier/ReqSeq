@@ -1,4 +1,4 @@
-// workspace.init with a version of ReqSeq that does not have the form x.y.z (SR-255 AK1), as a build of a pre-release
+// workspace.init with a ReqSeq version that does not have the form x.y.z (SR-255 AK1), as a build of a pre-release
 // would have: the product module is replaced for this file only.
 import fs from "node:fs/promises";
 import { createFixtureWorkspace } from "@reqseq/testkit";
@@ -14,7 +14,7 @@ vi.mock("../../product.js", async (importOriginal) => ({
   PRODUCT_VERSION: "0.16.0-rc.1",
 }));
 
-describe("workspace.init with a version of ReqSeq of another form", () => {
+describe("workspace.init with a ReqSeq version of another form", () => {
   it("[SR-255/AK-q6f0] writes no pinned ReqSeq version and says so in the output", async () => {
     const ws = await createFixtureWorkspace();
     onTestFinished(() => ws.cleanup());
@@ -26,7 +26,7 @@ describe("workspace.init with a version of ReqSeq of another form", () => {
       { workspace },
     )) as InvokedOutput<"workspace.init">;
     expect(out.answer).toBe(
-      "Created workspace W; wrote no pinned ReqSeq version, as ReqSeq 0.16.0-rc.1 does not have the form x.y.z; 4 files written.",
+      "Created workspace W; wrote no pinned ReqSeq version, as the ReqSeq version 0.16.0-rc.1 does not have the form x.y.z; 4 files written.",
     );
     // Not a problem of the call: the workspace is created as without it.
     expect(out.problems).toEqual([]);

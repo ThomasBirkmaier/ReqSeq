@@ -701,14 +701,14 @@ describe("loadWorkspaceLayout", () => {
     const error = await failure(loadWorkspaceLayout(ws.path("main")));
     expect(error.code).toBe("file.faulty");
     expect(error.message).toMatch(
-      /^reqseq-workspace\.yaml is faulty: Invalid reqseq-workspace\.yaml: .*; its pinned ReqSeq version is 0\.1\.0: install that version \(release page: https:\/\/github\.com\/ThomasBirkmaier\/ReqSeq\/releases\/tag\/v0\.1\.0\)$/,
+      /^reqseq-workspace\.yaml is faulty: Invalid reqseq-workspace\.yaml: .*; its pinned ReqSeq version is 0\.1\.0: install that ReqSeq version \(release page: https:\/\/github\.com\/ThomasBirkmaier\/ReqSeq\/releases\/tag\/v0\.1\.0\)$/,
     );
     expect(error.details?.["pinnedVersion"]).toBe("0.1.0");
   });
 
   it("[SR-255/AK-fg1s] keeps the message of a faulty workspace file in every other case", async () => {
     for (const text of [
-      // The version of this ReqSeq.
+      // The running ReqSeq version.
       `reqseq-workspace: 2\nname: W\nreqseq-version: ${PRODUCT_VERSION}\n`,
       // Not of the form x.y.z.
       "reqseq-workspace: 2\nname: W\nreqseq-version: 0.1\n",

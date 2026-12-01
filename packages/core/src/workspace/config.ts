@@ -121,7 +121,7 @@ const workspaceFileProblems = (data: unknown): readonly Problem[] => {
 /**
  * The pinned ReqSeq version a faulty workspace file still names (SR-255 AK5, SR-008 AK4): its YAML parsed (a key
  * given twice does not), its top level is a mapping, and `reqseq-version` is text of the form x.y.z that is not the
- * version of ReqSeq; else undefined. Nothing else of the file is used.
+ * running ReqSeq version; else undefined. Nothing else of the file is used.
  */
 const pinnedOfFaulty = (data: unknown): string | undefined => {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
@@ -133,7 +133,7 @@ const pinnedOfFaulty = (data: unknown): string | undefined => {
 
 /** What the message of a faulty workspace file adds for its pinned ReqSeq version (SR-255 AK5). */
 const installNote = (version: string): string =>
-  `; its pinned ReqSeq version is ${version}: install that version (release page: ${releasePage(version)})`;
+  `; its pinned ReqSeq version is ${version}: install that ReqSeq version (release page: ${releasePage(version)})`;
 
 /**
  * Reads and checks `reqseq-workspace.yaml` in `root`. Throws `workspace.not-found` when there is

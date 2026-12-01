@@ -24,5 +24,5 @@ export const PINNED_VERSION_PATTERN = /^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})
 export const isPinnableVersion = (value: unknown): value is string =>
   typeof value === "string" && PINNED_VERSION_PATTERN.test(value);
 
-/** The address of the release page of `version`, as text only (SR-255 AK2, AK5): the releases, `/tag/v` and the version. */
+/** The address of the release page of `version`, as text only (SR-255 AK2, AK5): the releases, `/tag/v` and the ReqSeq version. */
 export const releasePage = (version: string): string => `${RELEASES}/tag/v${version}`;

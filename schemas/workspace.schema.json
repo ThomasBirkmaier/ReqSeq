@@ -10,7 +10,7 @@
     "name": { "description": "Name of the workspace.", "type": "string", "minLength": 1 },
     "reqseq-version": {
       "$ref": "#/$defs/pinnedVersion",
-      "description": "The pinned ReqSeq version: the version of ReqSeq that everyone who works on the workspace and the pipeline should use (D-085). `workspace.init` writes the version of ReqSeq here when it has the form `x.y.z` (SR-255 AK1). A key without a value, an empty value or a value of another form makes the file faulty (`file.faulty`), and no element is read (SR-004 AK5, SR-255 AK1). A ReqSeq version that does not know this key reports the file as faulty (D-076). When a faulty workspace file still names a pinned ReqSeq version other than the running one, the message names it, says to install it and gives the address of its release page (SR-255 AK5)."
+      "description": "The pinned ReqSeq version: the ReqSeq version that everyone who works on the workspace and the pipeline should use (D-085). `workspace.init` writes the ReqSeq version here when it has the form `x.y.z` (SR-255 AK1). A key without a value, an empty value or a value of another form makes the file faulty (`file.faulty`), and no element is read (SR-004 AK5, SR-255 AK1). A ReqSeq version that does not know this key reports the file as faulty (D-076). When a faulty workspace file is valid YAML with keys and values at the top level and this key once, with an `x.y.z` value other than the running ReqSeq version, the message also names that version, says to install it and gives the address of its release page; in every other case the message is unchanged (SR-255 AK5)."
     },
     "repositories": {
       "type": "array",

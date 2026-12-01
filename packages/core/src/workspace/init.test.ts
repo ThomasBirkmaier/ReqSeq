@@ -124,7 +124,7 @@ describe("createWorkspace when the evidence folder cannot be created", () => {
   });
 });
 
-describe("createWorkspace with the version of ReqSeq (SR-255 AK1)", () => {
+describe("createWorkspace with the ReqSeq version (SR-255 AK1)", () => {
   const model = { name: "standard-model.yaml", text: "reqseq-metamodel: 1\n" };
 
   const created = async (

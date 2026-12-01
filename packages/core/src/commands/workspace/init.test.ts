@@ -90,7 +90,7 @@ describe("workspace.init", () => {
       [
         "reqseq-workspace: 1",
         "name: Weather station",
-        // The version of ReqSeq, unquoted (SR-255 AK1).
+        // The ReqSeq version, unquoted (SR-255 AK1).
         `reqseq-version: ${PRODUCT_VERSION}`,
         "repositories:",
         `  - name: ${name}`,

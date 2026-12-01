@@ -46,7 +46,7 @@ export interface NewWorkspace {
    */
   readonly existingMetamodelFiles?: ((folder: string) => Promise<number>) | undefined;
   /**
-   * The version of ReqSeq, written as the pinned ReqSeq version `reqseq-version` when it has the form x.y.z (SR-255
+   * The ReqSeq version, written as the pinned ReqSeq version `reqseq-version` when it has the form x.y.z (SR-255
    * AK1); otherwise no such line. Without it, none is written.
    */
   readonly reqseqVersion?: string | undefined;

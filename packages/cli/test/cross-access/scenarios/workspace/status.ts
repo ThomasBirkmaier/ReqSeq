@@ -130,7 +130,7 @@ scenariosOf("workspace.status", [
       };
       expect(error.code).toBe("file.faulty");
       expect(error.message).toMatch(
-        /; its pinned ReqSeq version is 0\.1\.0: install that version \(release page: https:\/\/github\.com\/ThomasBirkmaier\/ReqSeq\/releases\/tag\/v0\.1\.0\)$/,
+        /; its pinned ReqSeq version is 0\.1\.0: install that ReqSeq version \(release page: https:\/\/github\.com\/ThomasBirkmaier\/ReqSeq\/releases\/tag\/v0\.1\.0\)$/,
       );
       expect(error.details.pinnedVersion).toBe("0.1.0");
     },

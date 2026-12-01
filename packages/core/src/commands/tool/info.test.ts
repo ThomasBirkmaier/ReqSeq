@@ -48,7 +48,7 @@ describe("tool.info", () => {
   it("[SR-161/AK-hbxy] shows the pinned ReqSeq version of the workspace file", async () => {
     const ws = await fixture();
     const file = await fs.readFile(ws.path(WORKSPACE_FILE), "utf8");
-    // Another version than the one running: About ReqSeq shows the pinned one as it is.
+    // Another ReqSeq version than the one running: About ReqSeq shows the pinned one as it is.
     await fs.writeFile(ws.path(WORKSPACE_FILE), `${file}reqseq-version: 0.1.0\n`);
     const output = await info(ws.root);
     expect(output.versions.cli).toBe(PRODUCT_VERSION);

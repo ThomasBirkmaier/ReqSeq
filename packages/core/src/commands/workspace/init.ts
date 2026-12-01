@@ -78,13 +78,13 @@ const existingNote = (existing: CommandOutput<"workspace.init">["existingMetamod
       }`;
 
 /**
- * The note that the new workspace file names no pinned ReqSeq version, as the version of ReqSeq does not have the form
+ * The note that the new workspace file names no pinned ReqSeq version, as the ReqSeq version does not have the form
  * x.y.z (SR-255 AK1, `createWorkspace` writes it otherwise); "" when it does or nothing was created.
  */
 const unpinnedNote = (created: boolean): string =>
   !created || PINNED_VERSION_PATTERN.test(PRODUCT_VERSION)
     ? ""
-    : `wrote no pinned ReqSeq version, as ReqSeq ${PRODUCT_VERSION} does not have the form x.y.z`;
+    : `wrote no pinned ReqSeq version, as the ReqSeq version ${PRODUCT_VERSION} does not have the form x.y.z`;
 
 /** The path with links resolved, so two spellings of one folder compare equal; the path itself when it does not exist. */
 const realPath = async (folder: string): Promise<string> => fs.realpath(folder).catch(() => folder);
