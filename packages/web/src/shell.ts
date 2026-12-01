@@ -3,7 +3,8 @@
 // field whose completion comes from `workspace.listFolder`; in the window of the desktop shell (`isTauri()`) the
 // address goes to the shell's `open_address`, which hands it to the program the operating system names (SR-252
 // AK3), and a path field also offers the operating system's dialog, whose path goes into the field like a typed one
-// (SR-253). The pages reach the shell only through this module.
+// (SR-253). In the shell on macOS it marks the root so that base.css draws a hairline under the title bar. The pages
+// reach the shell only through this module.
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { ReqSeqError, call } from "./api.js";
 import { h } from "./dom.js";
@@ -13,7 +14,7 @@ export const inShell = (): boolean => isTauri();
 
 /**
  * Marks the root element with `data-frame="mac"` in the window of the desktop shell on macOS, whose title bar has
- * the colour of the page and no line of its own: base.css then draws the hairline of the rail under it. Windows and
+ * the colour of the page and no line of its own: base.css then draws the line between the rail and the list (`--line`) under it. Windows and
  * Linux draw their own frame, and a browser has its own toolbar.
  */
 export function markFrame(): void {

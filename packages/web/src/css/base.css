@@ -165,7 +165,8 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-/* The hairline under the title bar of the desktop shell on macOS (shell.ts, markFrame), the same line as the rail's.
+/* The hairline under the title bar of the desktop shell on macOS (shell.ts, markFrame), the line between
+   the rail and the list (--line).
    It lies over the top pixel of the page, so the frame keeps its size. */
 :root[data-frame="mac"]::before {
   content: "";
