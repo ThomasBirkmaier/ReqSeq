@@ -27,6 +27,7 @@ import {
   readTrace,
   requireBuilt,
   startShell,
+  startedSince,
   stopsAnswering,
   tempFolder,
   warmUp,
@@ -867,6 +868,7 @@ describe.runIf(windows)("SR-252: a window that cannot open (Windows)", () => {
     // and the window cannot open.
     const empty = await tempFolder("no-runtime");
     onTestFinished(() => fs.rm(empty, { recursive: true, force: true }));
+    const started = Date.now();
     const shell = await startShell({ env: { WEBVIEW2_BROWSER_EXECUTABLE_FOLDER: empty } });
     const ended = await Promise.race([
       shell.exited,
@@ -879,7 +881,7 @@ describe.runIf(windows)("SR-252: a window that cannot open (Windows)", () => {
     expect(shell.stderr).not.toMatch(/^ReqSeq: the window could not open\.\s*$/m);
     expect(shell.all("shown")).toEqual([]);
     expect(shell.all("page-load")).toEqual([]);
-    expect(await children(shell.child.pid ?? -1)).toEqual([]);
+    expect(await children(shell.child.pid ?? -1, started)).toEqual([]);
   }, 60_000);
 
   it("[SR-252/AK-ts68] with a WebView2 user data folder that refuses writes the shell ends with 1 after its wait for the window, names the reason in English, and no server runs", async () => {
@@ -951,7 +953,7 @@ async function endsWithoutWindow(shell: Shell, started: number): Promise<void> {
   );
   expect(shell.all("shown")).toEqual([]);
   expect(shell.all("page-load")).toEqual([]);
-  const left = await children(shell.child.pid ?? -1);
+  const left = await children(shell.child.pid ?? -1, started);
   expect(left.filter((p) => !p.toLowerCase().startsWith("msedgewebview2.exe "))).toEqual([]);
 }
 
@@ -962,16 +964,21 @@ async function endEngines(folder: string): Promise<void> {
   await command("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script]);
 }
 
-/** The processes still running whose parent was `pid`, with their programs and command lines. */
-async function children(pid: number): Promise<string[]> {
-  const script = `$ErrorActionPreference = 'Stop'; Get-CimInstance Win32_Process -Filter "ParentProcessId = ${String(pid)}" | ForEach-Object { $_.Name + ' ' + $_.CommandLine }`;
+/**
+ * The processes still running whose parent was `pid` and that were created at most 1 s before `since`, a time before
+ * the shell started, with their programs and command lines. An older process names `pid` as its parent only because
+ * Windows reused the ID (#2597). The second of margin covers Windows stamping a process's creation at its last timer
+ * tick, which can lie before `since`; a process without a creation time counts.
+ */
+async function children(pid: number, since: number): Promise<string[]> {
+  const script = `$ErrorActionPreference = 'Stop'; Get-CimInstance Win32_Process -Filter "ParentProcessId = ${String(pid)}" | ForEach-Object { $at = if ($null -eq $_.CreationDate) { '-' } else { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }; [string]$at + ' ' + $_.Name + ' ' + $_.CommandLine }`;
   const { stdout } = await promisify(execFile)("powershell.exe", [
     "-NoProfile",
     "-NonInteractive",
     "-Command",
     script,
   ]);
-  return stdout.split(/\r?\n/).filter((l) => l.trim() !== "");
+  return startedSince(stdout, since - 1_000);
 }
 
 /** A page script that calls the shell's `command` with `args` and keeps the answer in `window.__call[key]`. */
