@@ -238,6 +238,13 @@ const SEVERITIES: readonly { readonly key: Problem["severity"]; readonly title: 
 /** Rows a group shows at most; the rest is counted. */
 const SHOWN = 500;
 
+/** The findings on the pinned ReqSeq version (SR-255 AK2, AK3), which the settings show next to it and
+ * the page Problems links to the settings, where they are pinned. */
+const PIN_FINDINGS: readonly string[] = [
+  "workspace.pinned-version-mismatch",
+  "workspace.pinned-version-missing",
+];
+
 const where = (p: Problem): string =>
   [
     p.repository,
@@ -247,6 +254,8 @@ const where = (p: Problem): string =>
     .join(" · ");
 
 function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
+  // "Pin ReqSeq version" as the next step of a finding on the pinned ReqSeq version (SR-255 AK2, AK3).
+  const pinStep = (out.next ?? []).some((step) => step.command === "workspace.pinVersion");
   const groups = SEVERITIES.map((s) => ({
     ...s,
     rows: out.problems.filter((p) => p.severity === s.key),
@@ -280,6 +289,14 @@ function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
                       "problems",
                     ),
                   ),
+              pinStep && PIN_FINDINGS.includes(p.code)
+                ? h(
+                    "span",
+                    { class: "pe" },
+                    "Next: ",
+                    h("a", { href: hashOf(AREA, "settings") }, "Pin ReqSeq version"),
+                  )
+                : null,
               where(p) === "" ? null : h("span", { class: "pw" }, where(p)),
             ),
           ),
@@ -298,8 +315,11 @@ function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
 // ---------------------------------------------------------------------------------------------------------------
 // Workspaces: open, switch and create
 
-/** Opens the workspace at `root`, reads it and lets the page draw its overview. */
-async function openAt(root: string): Promise<null> {
+/**
+ * Opens the workspace at `root`, reads it and lets the page draw its overview; with `stay`, the page of the current
+ * address is drawn again instead, in the frame of the opened workspace. Resolves with the root the server opened.
+ */
+async function openAt(root: string, stay = false): Promise<string> {
   let opened;
   try {
     opened = await openWorkspace(root);
@@ -315,8 +335,134 @@ async function openAt(root: string): Promise<null> {
   }
   showNotMarked(opened.notMarked, opened.generation);
   await load();
-  window.dispatchEvent(new Event(WORKSPACE_OPENED));
-  return null;
+  window.dispatchEvent(new CustomEvent(WORKSPACE_OPENED, { detail: { stay } }));
+  return opened.root;
+}
+
+/** The output of `workspace.init` this page created and opened last, shown on the page drawn after the opening. */
+let created: { readonly root: string; readonly output: OutputOf<"workspace.init"> } | undefined;
+window.addEventListener("hashchange", () => {
+  // Shown once on this page: another page forgets it.
+  if (!location.hash.startsWith(`#${WORKSPACES}`)) {
+    created = undefined;
+  }
+});
+
+/** A problem with its place: the message, then repository, file and line where the problem names them. */
+const placedProblems = (problems: readonly Problem[]): Child =>
+  problems.length === 0
+    ? null
+    : h(
+        "ul",
+        { class: "wproblems" },
+        problems.map((p) =>
+          h(
+            "li",
+            { class: `sev-${p.severity}` },
+            h("span", { class: "sev" }, p.severity),
+            p.message,
+            where(p) === "" ? null : [" ", h("span", { class: "pw" }, where(p))],
+          ),
+        ),
+      );
+
+/**
+ * The form of a ReqSeq version that a new workspace pins (SR-255 AK1), as core's `PINNED_VERSION_PATTERN`: three
+ * numbers, each `0` or up to five digits without a leading `0`. The page imports nothing of core but its types.
+ */
+const PINNABLE = /^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$/;
+
+/** The pages of the next steps after `workspace.init` (SR-226 AK2), by command, with the command's title. */
+const NEXT_STEPS: Readonly<Record<string, { readonly title: string; readonly href: string }>> = {
+  "metamodel.get": { title: "Show metamodel", href: hashOf(AREA, "settings") },
+  "workspace.connectAgent": { title: "Connect AI agent", href: hashOf(AREA, "settings") },
+  "element.create": { title: "Create element", href: "#/new" },
+};
+
+/** Where the file `.mcp.json` holds, by the systems ReqSeq names (SR-227 AK8). */
+const SYSTEMS: Readonly<Record<string, string>> = {
+  "macos-linux": "macOS and Linux",
+  windows: "Windows",
+};
+
+/**
+ * What `.mcp.json` became (SR-227 AK8): the file written and the operating systems it holds for, or the warning
+ * with its place and reason; then the entries for the other operating systems to copy, why one for Windows is
+ * missing, and that the server of the file does not start for the PATH of this computer.
+ */
+function mcpJsonResult(
+  mcp: NonNullable<OutputOf<"workspace.init">["mcpJson"]>,
+  refusals: readonly Problem[],
+): HTMLElement {
+  return h(
+    "div",
+    { class: "wmcp", "data-mcp-json": true },
+    h("h3", null, ".mcp.json for Claude Code"),
+    mcp.written === undefined
+      ? [h("p", null, "Not written."), placedProblems(refusals)]
+      : h("p", null, `Written for ${SYSTEMS[mcp.written] ?? mcp.written}: `, path(mcp.path)),
+    mcp.entries.length === 0
+      ? null
+      : [
+          h(
+            "p",
+            null,
+            mcp.written === undefined
+              ? "The entry to put into .mcp.json yourself:"
+              : "The entry for the other operating systems:",
+          ),
+          mcp.entries.map((entry) =>
+            h(
+              "div",
+              { "data-systems": entry.systems },
+              h("p", null, `For ${entry.title}:`),
+              h("pre", { class: "wpre" }, entry.text),
+              copyButton(`Copy for ${entry.title}`, entry.text),
+            ),
+          ),
+        ],
+    mcp.windowsMissing === undefined ? null : h("p", { class: "note" }, mcp.windowsMissing),
+    mcp.pathNote === undefined ? null : h("p", { class: "notice wwarn" }, mcp.pathNote),
+  );
+}
+
+/**
+ * What `workspace.init` answered (SR-014 AK1, SR-227 AK8, SR-226 AK2): its sentence, the files written, the problems
+ * of a metamodel taken as it is, the other problems with their place, `.mcp.json`, and the next steps.
+ */
+function createdResult(output: OutputOf<"workspace.init">): HTMLElement {
+  const refusals = (output.problems ?? []).filter((p) => p.code === "workspace.mcp-json-not-written");
+  const others = (output.problems ?? []).filter((p) => p.code !== "workspace.mcp-json-not-written");
+  const steps = output.next.flatMap((step) => {
+    const shown = NEXT_STEPS[step.command];
+    return shown === undefined ? [] : [shown];
+  });
+  return result(
+    output.answer,
+    output.files.length === 0
+      ? null
+      : h(
+          "ul",
+          { class: "wfiles", "aria-label": "Files written" },
+          output.files.map((f) => h("li", null, path(f))),
+        ),
+    output.existingMetamodel === undefined || output.existingMetamodel.problems.length === 0
+      ? null
+      : [
+          h("p", null, "Problems of the metamodel it takes:"),
+          placedProblems(output.existingMetamodel.problems),
+        ],
+    placedProblems(others),
+    output.mcpJson === undefined ? placedProblems(refusals) : mcpJsonResult(output.mcpJson, refusals),
+    steps.length === 0
+      ? null
+      : h(
+          "p",
+          { class: "wnext" },
+          "Next: ",
+          steps.map((s, at) => [at === 0 ? null : " · ", h("a", { href: s.href }, s.title)]),
+        ),
+  );
 }
 
 /** What the page says after `workspace.forget`: its answer, then the paths it took off and those it kept. */
@@ -398,7 +544,10 @@ function recentWorkspaces(
               const now = current === w.root;
               const open = button(now ? "Open now" : "Open", false);
               open.disabled = !w.exists || now;
-              onPress(open, out, () => openAt(w.root));
+              onPress(open, out, async () => {
+                await openAt(w.root);
+                return null;
+              });
               const remove = now ? null : button("Remove", false);
               if (remove !== null) {
                 remove.classList.add("sm");
@@ -452,7 +601,10 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
     help: "The full path of the folder that holds reqseq-workspace.yaml. ~ stands for your home folder.",
   });
   const openButton = button("Open");
-  onPress(openButton, out, async () => openAt(await absoluteFolder(openField.input.value)));
+  onPress(openButton, out, async () => {
+    await openAt(await absoluteFolder(openField.input.value));
+    return null;
+  });
 
   const newField = pathField({
     label: "Folder",
@@ -462,17 +614,56 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
     help: "The full path of a new folder, or of one without a workspace yet. It is created when it is missing.",
   });
   const nameField = textField("Name", "init-name");
+  const metamodelField = textField(
+    "Metamodel folder",
+    "init-metamodel",
+    "metamodel",
+    "Relative to its repository. When it holds a metamodel already, the workspace takes it as it is; otherwise ReqSeq writes the standard model there.",
+  );
+  const repositoryField = textField(
+    "Metamodel repository",
+    "init-metamodel-repository",
+    "",
+    "The workspace name of the repository of the metamodel. Empty: the main repository, the folder of the workspace. ReqSeq writes nothing into another repository.",
+  );
+  const running = info?.versions.cli;
   const skill = h("input", { type: "checkbox", id: "init-skill", checked: true });
+  const mcp = h("input", { type: "checkbox", id: "init-mcp", "aria-describedby": "init-mcp-help" });
   const createButton = button("Create and open");
-  onPress(createButton, out, async () => {
+  const createOut = h("div", { "aria-live": "polite" });
+  // The result of the last creation, on the page drawn in the frame of the workspace it opened.
+  const shown = created !== undefined && created.root === info?.workspace.path ? created.output : undefined;
+  if (shown !== undefined) {
+    createOut.append(createdResult(shown));
+  }
+  onPress(createButton, createOut, async () => {
     const folder = await absoluteFolder(newField.input.value);
-    const created = await call("workspace.init", {
+    const metamodel = metamodelField.input.value.trim();
+    const repository = repositoryField.input.value.trim();
+    const output = await call("workspace.init", {
       path: folder,
       name: nameField.input.value.trim(),
+      ...(metamodel === "" && repository === ""
+        ? {}
+        : {
+            metamodel: {
+              ...(repository === "" ? {} : { repository }),
+              ...(metamodel === "" ? {} : { path: metamodel }),
+            },
+          }),
       skill: skill.checked,
+      mcpJson: mcp.checked,
     });
-    announce(created.answer);
-    await openAt(folder);
+    announce(output.answer);
+    try {
+      // The page is drawn again in the frame of the new workspace, with this result: set before the opening, which
+      // draws it, and again with the root the server opened.
+      created = { root: folder, output };
+      created = { root: await openAt(folder, true), output };
+    } catch (error) {
+      created = undefined;
+      return h("div", null, createdResult(output), errorBox(error));
+    }
     return null;
   });
 
@@ -490,13 +681,40 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
       "Create a workspace",
       newField.box,
       nameField.box,
+      repositoryField.box,
+      metamodelField.box,
+      running === undefined
+        ? h("p", { class: "fhelp" }, "The workspace pins the ReqSeq version that runs now.")
+        : PINNABLE.test(running)
+          ? h(
+              "p",
+              { class: "fhelp" },
+              "The workspace pins ReqSeq ",
+              h("b", null, running),
+              ", the ReqSeq version that runs now.",
+            )
+          : null,
       h(
         "div",
         { class: "fld check" },
         skill,
         h("label", { for: "init-skill" }, "Write the skill file for AI agents"),
       ),
+      h(
+        "div",
+        { class: "fld check" },
+        mcp,
+        h("label", { for: "init-mcp" }, "Write .mcp.json for Claude Code"),
+      ),
+      h(
+        "p",
+        { class: "fhelp", id: "init-mcp-help" },
+        "In the root of the Git repository of the folder, or in the folder without Git, for the operating system ReqSeq runs on; Claude Code starts ",
+        h("code", null, "reqseq"),
+        " from the PATH. An existing .mcp.json stays as it is. Here ReqSeq writes only inside the new workspace: in a subfolder of a Git repository it writes no file and shows the entry to put in yourself.",
+      ),
       createButton,
+      createOut,
     ),
   );
 }
@@ -1154,13 +1372,85 @@ function themeCard(): HTMLElement {
   );
 }
 
-function versionCard(info: OutputOf<"tool.info">): HTMLElement {
+/** The pinned ReqSeq version of the workspace file as the settings show it. */
+const pinnedText = (pinned: string | null): string => pinned ?? "None";
+
+/**
+ * The pinned ReqSeq version in the settings (SR-255): what the workspace file pins next to the running ReqSeq version,
+ * the finding of `workspace.status` on it, and, when its output names "Pin ReqSeq version" as the next step,
+ * the button that pins the running ReqSeq version after a confirmation. `shownAlso` are the other places of the page
+ * that show the pinned ReqSeq version; they are updated after the pin.
+ */
+function pinRows(
+  status: OutputOf<"workspace.status">,
+  info: OutputOf<"tool.info">,
+  shownAlso: readonly HTMLElement[],
+): { readonly row: Child; readonly box: HTMLElement } {
+  const running = info.versions.cli;
+  const value = h("span", null, pinnedText(info.workspace.pinnedVersion));
+  const row = [
+    h("dt", null, "Pinned ReqSeq version"),
+    h(
+      "dd",
+      { "data-pinned": true },
+      value,
+      h("span", { class: "fhelp inl" }, ` · this is ReqSeq ${running}`),
+    ),
+  ];
+  const box = h("div", { class: "wpin" });
+  const out = h("div", { "aria-live": "polite" });
+  const findings = (status.problems ?? []).filter((p) => PIN_FINDINGS.includes(p.code));
+  const canPin = (status.next ?? []).some((step) => step.command === "workspace.pinVersion");
+
+  const pinButton = button(`Pin ReqSeq ${running}`, false);
+  const confirm = h(
+    "div",
+    { class: "notice", role: "group", "aria-label": "Pin ReqSeq version" },
+    h(
+      "p",
+      null,
+      `Everyone who works on this workspace, and its pipeline, then needs ReqSeq ${running}. Decide this with them; an AI agent only proposes it.`,
+    ),
+  );
+  const ok = button(`Pin ReqSeq ${running}`);
+  const cancel = button("Cancel", false);
+  confirm.append(h("div", { class: "pinrow" }, ok, cancel));
+  const ask = h("div", { class: "pinrow" }, pinButton);
+
+  pinButton.addEventListener("click", () => {
+    ask.replaceWith(confirm);
+    ok.focus();
+  });
+  cancel.addEventListener("click", () => {
+    confirm.replaceWith(ask);
+    pinButton.focus();
+  });
+  onPress(ok, out, async () => {
+    const pinned = await call("workspace.pinVersion");
+    for (const shown of [value, ...shownAlso]) {
+      shown.textContent = pinnedText(pinned.pinnedVersion);
+    }
+    box.replaceChildren(out);
+    return result(pinned.answer, h("p", null, path(pinned.file)));
+  });
+
+  box.append(
+    ...findings.map((p) =>
+      h("div", { class: p.severity === "warning" ? "notice wwarn" : "notice" }, h("p", null, p.message)),
+    ),
+    ...(canPin ? [ask] : []),
+    out,
+  );
+  return { row, box };
+}
+
+function versionCard(info: OutputOf<"tool.info">, pinned: HTMLElement): HTMLElement {
   const delivered = info.build.development !== true && info.build.commit !== undefined;
   const build = !delivered
     ? "Built from a checkout"
     : `Commit ${shortCommits(info.build.commit)}${info.build.date === undefined ? "" : `, ${new Date(info.build.date).toLocaleDateString()}`}`;
   return card(
-    "Version",
+    "ReqSeq version",
     h(
       "dl",
       { class: "facts-list" },
@@ -1168,9 +1458,11 @@ function versionCard(info: OutputOf<"tool.info">): HTMLElement {
       h("dd", null, info.versions.cli),
       h("dt", null, "MCP server"),
       h("dd", null, info.versions.mcp),
+      h("dt", null, "Pinned ReqSeq version"),
+      pinned,
       h("dt", null, "Build"),
       h("dd", delivered ? fullOnHover(info.build.commit ?? "") : null, build),
-      h("dt", null, "System"),
+      h("dt", null, "Operating system"),
       h("dd", null, `${info.build.platform} ${info.build.arch}, Node ${info.runtime.node}`),
       h("dt", null, "Documentation"),
       h("dd", null, path(info.documentation.online)),
@@ -1196,10 +1488,12 @@ async function settingsPage(route: Route): Promise<HTMLElement | undefined> {
   if (!isCurrent(route)) {
     return undefined;
   }
+  const pinnedInVersion = h("dd", { "data-pinned": true }, pinnedText(info.workspace.pinnedVersion));
+  const pin = pinRows(status, info, [pinnedInVersion]);
   return page(
     "w-settings",
     "Settings",
-    "The workspace, its metamodel, AI agents, the appearance and the version of ReqSeq.",
+    "The workspace, its metamodel, AI agents, the appearance and the ReqSeq version.",
     card(
       "Workspace",
       h(
@@ -1219,7 +1513,9 @@ async function settingsPage(route: Route): Promise<HTMLElement | undefined> {
         ),
         h("dt", null, "Elements"),
         h("dd", { class: "num" }, String(info.workspace.elements)),
+        pin.row,
       ),
+      pin.box,
       status.readOnly
         ? h(
             "p",
@@ -1249,12 +1545,12 @@ async function settingsPage(route: Route): Promise<HTMLElement | undefined> {
               ]),
             ),
           ],
-      problemList(status.problems),
+      problemList((status.problems ?? []).filter((p) => !PIN_FINDINGS.includes(p.code))),
     ),
     metamodelCard(mermaid),
     agentsCard(agents, clients),
     themeCard(),
-    versionCard(info),
+    versionCard(info, pinnedInVersion),
   );
 }
 

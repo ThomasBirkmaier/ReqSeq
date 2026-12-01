@@ -11,7 +11,7 @@ A workspace is a folder with a `reqseq-workspace.yaml`, often the folder `spec/`
 
 - **Recently opened** lists the workspaces you opened, the most recent first; **Open** opens one. **Remove** takes one off the list, except the open one, and **Remove not found** takes off all whose `reqseq-workspace.yaml` is missing; their folders stay as they are.
 - **Open a workspace** takes the full path of the folder that holds `reqseq-workspace.yaml`; `~` stands for your home folder.
-- **Create a workspace** takes the full path of a new folder, or of one without a workspace yet, and a name; **Create and open** creates the folder when it is missing, writes the workspace and opens it.
+- **Create a workspace** takes the full path of a new folder, or of one without a workspace yet, a name, and the repository and folder of the metamodel, whose metamodel it takes if there is one; **Create and open** creates the folder when it is missing, writes the workspace and opens it, then shows what it wrote. **Write .mcp.json for Claude Code** works as `--mcp-json` (below), but only inside the new workspace: in a subfolder of a Git repository the page shows why it wrote none, and the entry.
 
 The chosen workspace replaces the open one in every tab.
 
