@@ -528,6 +528,7 @@ describe("archives and the Node runtime (ADR-0020)", () => {
     const plist = infoPlist(shellNames, "0.3.0");
     expect(plist).toContain("<key>CFBundleExecutable</key>\n\t<string>Tool</string>");
     expect(plist).toContain("<key>CFBundleIdentifier</key>\n\t<string>org.example.tool</string>");
+    expect(plist).toContain("<key>CFBundleIconName</key>\n\t<string>AppIcon</string>");
     expect(plist).toContain("<key>CFBundleShortVersionString</key>\n\t<string>0.3.0</string>");
     expect(plist.endsWith("</plist>\n")).toBe(true);
   });

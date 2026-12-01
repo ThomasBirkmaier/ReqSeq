@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
-import { ICNS_TYPES, fullBleed, icnsFile, icoFile, pngSize } from "./lib.mjs";
+import { ICNS_TYPES, darkModeFavicon, fullBleed, icnsFile, icoFile, pngSize } from "./lib.mjs";
 
 /** The first 24 bytes of a PNG of the given size: signature, IHDR length and type, width and height. */
 const png = (size) => {
@@ -44,5 +44,14 @@ describe("app icon containers", () => {
   it("crops the macOS margin off the master drawing", () => {
     expect(fullBleed('<svg viewBox="0 0 1024 1024"/>')).toBe('<svg viewBox="100 100 824 824"/>');
     expect(() => fullBleed("<svg/>")).toThrow("no 1024 px viewBox");
+  });
+});
+
+describe("darkModeFavicon", () => {
+  it("adds the dark tile and R for the dark colour scheme after the opening tag", () => {
+    expect(darkModeFavicon('<svg viewBox="0 0 8 8"><rect/><path/></svg>')).toBe(
+      '<svg viewBox="0 0 8 8"><style>@media (prefers-color-scheme:dark){rect{fill:#cdd1d5}path{stroke:#1a1d21}}</style><rect/><path/></svg>',
+    );
+    expect(() => darkModeFavicon("<rect/>")).toThrow("does not start with <svg>");
   });
 });
