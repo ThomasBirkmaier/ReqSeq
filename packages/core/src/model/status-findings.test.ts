@@ -1,5 +1,5 @@
 import fs from "node:fs/promises";
-import { createFixtureWorkspace, withoutVerificationGaps } from "@reqseq/testkit";
+import { createFixtureWorkspace, withoutMissingPinOf, withoutVerificationGaps } from "@reqseq/testkit";
 import type { FixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandOutput, Problem } from "../catalog.js";
@@ -74,7 +74,7 @@ const check = async (opened: Opened): Promise<CommandOutput<"workspace.check">> 
     {},
     { workspace: opened.workspace },
   )) as CommandOutput<"workspace.check">;
-  return { ...out, problems: withoutVerificationGaps(out.problems) };
+  return withoutMissingPinOf({ ...out, problems: withoutVerificationGaps(out.problems) });
 };
 
 const statusHints = async (opened: Opened): Promise<readonly Problem[]> =>

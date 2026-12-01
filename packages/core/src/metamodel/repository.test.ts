@@ -4,13 +4,14 @@
 // and the files block that every write goes through.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { createFixtureWorkspace } from "@reqseq/testkit";
+import { createFixtureWorkspace, withoutMissingPinOf } from "@reqseq/testkit";
 import type { FixtureOptions, FixtureWorkspace } from "@reqseq/testkit";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AnyCommand, CommandContext, CommandOutput } from "../catalog.js";
 import { defineTestCommand } from "../catalog.js";
 import { readYamlFile, writeFileAtomic } from "../files/index.js";
 import type { YamlFile } from "../files/index.js";
+import { PRODUCT_VERSION } from "../product.js";
 import { loadContracts } from "../runtime/contracts.js";
 import { createCommandRuntime, invoke } from "../runtime/invoke.js";
 import { Workspace } from "../runtime/workspace.js";
@@ -74,8 +75,11 @@ const open = (root: string): Workspace => {
   return workspace;
 };
 
+/** workspace.status without the info that no ReqSeq version is pinned and its step (SR-255 AK3), which this file does not test. */
 const status = async (workspace: Workspace): Promise<CommandOutput<"workspace.status">> =>
-  (await invoke("workspace.status", {}, { workspace })) as CommandOutput<"workspace.status">;
+  withoutMissingPinOf(
+    (await invoke("workspace.status", {}, { workspace })) as CommandOutput<"workspace.status">,
+  );
 
 /** Lets `fs.access` fail with `code` for `folder` only: a read-only metamodel repository. */
 const denyWriteAccess = (folder: string, code: string): void => {
@@ -111,6 +115,8 @@ afterEach(() => {
 describe("metamodel in its own repository (SR-018)", () => {
   it("[SR-018/AK-k72f] reads the metamodel from the repository the workspace file names", async () => {
     const ws = await ownRepository();
+    // Pins the running ReqSeq version, so the answer counts no info about it (SR-255 AK3).
+    await fs.appendFile(ws.path("system/reqseq-workspace.yaml"), `reqseq-version: ${PRODUCT_VERSION}\n`);
     const workspace = open(ws.path("system"));
     expect(await status(workspace)).toEqual({
       answer: "Workspace Weather station has 2 repositories, 2 available.",

@@ -490,6 +490,8 @@ export type ProblemCode =
   | "workspace.mcp-json-not-written"
   | "workspace.skill-older-version"
   | "workspace.skill-missing"
+  | "workspace.pinned-version-mismatch"
+  | "workspace.pinned-version-missing"
   | "git.unavailable"
   | "git.revision-missing"
   | "reqif.replaces-local"
@@ -2306,13 +2308,13 @@ export interface WorkspaceInitOutput {
 }
 
 /**
- * Input of `workspace.status` as `run` gets it: validated, properties with a `default` filled in. Repositories of the workspace, which are available and which are variant-independent, where the metamodel comes from, the evidence locations and which are read, read-only state.
+ * Input of `workspace.status` as `run` gets it: validated, properties with a `default` filled in. Repositories of the workspace, which are available and which are variant-independent, where the metamodel comes from, the evidence locations and which are read, read-only state, and whether the pinned ReqSeq version is missing or not the running one.
  * Schema: `schemas/commands/workspace.status.json input`.
  */
 export type WorkspaceStatusInput = Readonly<Record<string, never>>;
 
 /**
- * Output of `workspace.status`. Repositories of the workspace, which are available and which are variant-independent, where the metamodel comes from, the evidence locations and which are read, read-only state.
+ * Output of `workspace.status`. Repositories of the workspace, which are available and which are variant-independent, where the metamodel comes from, the evidence locations and which are read, read-only state, and whether the pinned ReqSeq version is missing or not the running one.
  * Schema: `schemas/commands/workspace.status.json output`.
  */
 export interface WorkspaceStatusOutput {
@@ -2357,6 +2359,8 @@ export interface WorkspaceStatusOutput {
   /** The workspace opens read-only because its metamodel is missing or faulty: nothing can be written. */
   readonly readOnly: boolean;
   readonly problems?: readonly Problem[];
+  /** "Pin ReqSeq version" (workspace.pinVersion), with the warning workspace.pinned-version-mismatch when the running ReqSeq version is newer than the pinned one, or with the info workspace.pinned-version-missing when the running ReqSeq version has the form x.y.z (SR-255 AK2, AK3). Left out while write commands are refused (SR-226 AK5). Absent without a step. */
+  readonly next?: readonly NextStep[];
 }
 
 /**
@@ -2392,7 +2396,7 @@ export interface WorkspaceCheckOutput {
     /** Info problems left out. */
     readonly info: number;
   };
-  /** The step that lists the requirements the info evidence.open-requirements counts (SR-230 AK2): element.list with their filter, and with limit when they are more than its default page, up to its largest page. Given only while problems shows that info: absent in a restricted check (SR-092) and when severity leaves the info out. */
+  /** In this order: "Pin ReqSeq version" (workspace.pinVersion) with the warning workspace.pinned-version-mismatch when the running ReqSeq version is newer than the pinned one, or with the info workspace.pinned-version-missing when the running ReqSeq version has the form x.y.z (SR-255 AK2, AK3); the step that lists the requirements the info evidence.open-requirements counts (SR-230 AK2): element.list with their filter, and with limit when they are more than its default page, up to its largest page. Each step is given only while problems shows its finding, so not when severity leaves it out; a restricted check (SR-092) has only the first, with the warning. Left out while write commands are refused: workspace.pinVersion (SR-226 AK5). Absent without a step. */
   readonly next?: readonly NextStep[];
   /** Number of elements checked: all of the workspace, or in a restricted check the changed elements and their targets (SR-092). */
   readonly checkedElements?: number;
@@ -4647,7 +4651,7 @@ export interface HintListOutput {
 export interface HintConfirmInput {
   /** IDs of hints to confirm (`hintId` of hint.list). */
   readonly hintIds?: readonly string[];
-  /** Confirm the open confirmable hints about this element: the outdated relations and inline references (in the text and in properties marked `markdown`) its file stores, and its `replaces` items onto a changed core requirement. A variant with open `variant.core-changed-since-baseline` or `variant.core-new-since-baseline` hints, without `kind`, gives `hint.not-confirmable` for them, since a new baseline of the variant settles them (SR-103 AK5). */
+  /** Confirm the open confirmable hints about this element: the outdated relations and inline references its file stores, and its `replaces` items onto a changed core requirement. A variant with open `variant.core-changed-since-baseline` or `variant.core-new-since-baseline` hints, without `kind`, gives `hint.not-confirmable` for them, since a new baseline of the variant settles them (SR-103 AK5). */
   readonly ref?: ElementRef;
   /** Confirm the open confirmable hints on relations and inline references that point at this element. */
   readonly target?: ElementRef;

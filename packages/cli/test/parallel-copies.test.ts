@@ -242,9 +242,10 @@ describe("separate working copies used at the same time (SR-081)", { timeout: 12
       const other = await post(own.server, own.token, "element.get", { ref: next.element.shortId });
       expect(other.body).toMatchObject({ code: "ref.unknown" });
       const status = (await post(own.server, own.token, "workspace.status", {})).body as {
-        problems: unknown[];
+        problems: { code: string }[];
       };
-      expect(status.problems).toEqual([]);
+      // Only the info that the fixture pins no ReqSeq version (SR-255 AK3).
+      expect(status.problems.map((p) => p.code)).toEqual(["workspace.pinned-version-missing"]);
       // Nothing of ReqSeq lies in the working tree: only the new element files are untracked.
       const changes = (await copy.git(["status", "--porcelain", "--untracked-files=all"])).trim().split("\n");
       expect(changes).toHaveLength(3 * PER_ACCESS);

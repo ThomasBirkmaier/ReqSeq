@@ -60,6 +60,8 @@ export {
 } from "./layout.js";
 export type { LocatedFolder, MetamodelLocation, RepositoryLocation, WorkspaceLayout } from "./layout.js";
 export { isWritableFolder } from "./writable.js";
+export { PIN_VERSION_STEP, pinnedVersionFinding } from "./pinned-version.js";
+export type { PinnedVersionFinding } from "./pinned-version.js";
 export { gitRootOf } from "./git-root.js";
 export type { GitPlace } from "./git-folder.js";
 export { GIT_PLACE, gitPlaceOf, refuseGit, refuseGitAt, refuseGitPlace } from "./git-folder.js";

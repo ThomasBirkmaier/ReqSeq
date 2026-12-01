@@ -1,9 +1,10 @@
 import fs from "node:fs";
-import { createFixtureWorkspace, withoutVerificationGaps } from "@reqseq/testkit";
+import { createFixtureWorkspace, withoutMissingPinOf, withoutVerificationGaps } from "@reqseq/testkit";
 import type { FixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandOutput } from "../../catalog.js";
 import { metamodelState } from "../../metamodel/index.js";
+import { PRODUCT_VERSION } from "../../product.js";
 import { elementStoreState } from "../../model/index.js";
 import { loadContracts } from "../../runtime/contracts.js";
 import { invoke } from "../../runtime/invoke.js";
@@ -32,7 +33,7 @@ const check = async (
   input: Readonly<Record<string, unknown>> = {},
 ): Promise<Output> => {
   const out = (await invoke("workspace.check", input, { workspace })) as Output;
-  return { ...out, problems: withoutVerificationGaps(out.problems) };
+  return withoutMissingPinOf({ ...out, problems: withoutVerificationGaps(out.problems) });
 };
 
 /** Kind, file and element of each problem, as SR-019 AK2 asks. */
@@ -105,6 +106,8 @@ const FINDINGS = [
 describe("workspace.check", () => {
   it("[SR-019/AK-v7nq] is ok and lists no problem for a workspace without findings", async () => {
     const ws = await fixture(CLEAN);
+    // Pins the running ReqSeq version, so no info says that none is pinned (SR-255 AK3).
+    fs.appendFileSync(ws.path("reqseq-workspace.yaml"), `reqseq-version: ${PRODUCT_VERSION}\n`);
     const out = await check(open(ws.root));
     expect(out).toEqual({
       answer: "Checked 5 elements and found no problem.",
@@ -187,31 +190,38 @@ describe("workspace.check", () => {
     const workspace = open(ws.root);
     const errors = await check(workspace, { severity: "error" });
     // Five errors shown; the six warnings of FINDINGS, the missing evidence location and the type without
-    // acceptance criteria (SR-230 AK1, AK5) left out and counted.
+    // acceptance criteria (SR-230 AK1, AK5) left out and counted, and the info that no ReqSeq version is pinned
+    // (SR-255 AK3).
     expect(errors.problems.every((p) => p.severity === "error")).toBe(true);
-    expect(errors.hidden).toEqual({ below: "error", warning: 8, info: 0 });
-    // Nothing left out: no hidden.
+    expect(errors.hidden).toEqual({ below: "error", warning: 8, info: 1 });
+    // Nothing left out: no hidden; at warning, only the info that no ReqSeq version is pinned.
     expect((await check(workspace)).hidden).toBeUndefined();
-    expect((await check(workspace, { severity: "warning" })).hidden).toBeUndefined();
+    expect((await check(workspace, { severity: "warning" })).hidden).toEqual({
+      below: "warning",
+      warning: 0,
+      info: 1,
+    });
     const missing = await fixture({ fixture: "SR-089/missing-targets" });
     const info = open(missing.path("system"));
-    // Only info, all left out: ok unless failOn info, whatever severity shows.
+    // Only info (with the one that no ReqSeq version is pinned), all left out: ok unless failOn info, whatever
+    // severity shows.
     expect(await check(info, { severity: "warning" })).toEqual({
-      answer: "Checked 4 elements and found 2 info.",
+      answer: "Checked 4 elements and found 3 info.",
       ok: true,
       problems: [],
-      hidden: { below: "warning", warning: 0, info: 2 },
+      hidden: { below: "warning", warning: 0, info: 3 },
       checkedElements: 4,
     });
     expect(await check(info, { severity: "error", failOn: "info" })).toEqual({
-      answer: "Checked 4 elements and found 2 info.",
+      answer: "Checked 4 elements and found 3 info.",
       ok: false,
       problems: [],
-      hidden: { below: "error", warning: 0, info: 2 },
+      hidden: { below: "error", warning: 0, info: 3 },
       checkedElements: 4,
     });
     // A clean workspace hides nothing.
     const clean = await fixture(CLEAN);
+    fs.appendFileSync(clean.path("reqseq-workspace.yaml"), `reqseq-version: ${PRODUCT_VERSION}\n`);
     expect(await check(open(clean.root), { severity: "error" })).toEqual({
       answer: "Checked 5 elements and found no problem.",
       ok: true,
@@ -236,12 +246,12 @@ describe("workspace.check", () => {
     const values = await fixture({ fixture: "SR-085/value-kinds" });
     // Only warnings, none shown: with failOn warning still not ok, since the workspace has findings
     // (exit code 1); they are counted as hidden, with the missing evidence location and the type without
-    // acceptance criteria (SR-230 AK1, AK5).
+    // acceptance criteria (SR-230 AK1, AK5), and the info that no ReqSeq version is pinned (SR-255 AK3).
     expect(await check(open(values.path("system")), { severity: "error", failOn: "warning" })).toEqual({
-      answer: "Checked 4 elements and found 7 warnings.",
+      answer: "Checked 4 elements and found 7 warnings and 1 info.",
       ok: false,
       problems: [],
-      hidden: { below: "error", warning: 7, info: 0 },
+      hidden: { below: "error", warning: 7, info: 1 },
       checkedElements: 4,
     });
     const missing = await fixture({ fixture: "SR-089/missing-targets" });
@@ -289,8 +299,9 @@ describe("workspace.check", () => {
     const refines = (await check(workspace, failOn)).problems.map((p) => p.hintId);
     expect(refines).toHaveLength(1);
     await invoke("hint.confirm", { hintIds: refines }, { workspace });
+    // The info of the open requirements (SR-230 AK2) and that no ReqSeq version is pinned (SR-255 AK3).
     expect(await check(workspace, failOn)).toEqual({
-      answer: "Checked 4 elements and found 1 info.",
+      answer: "Checked 4 elements and found 2 info.",
       ok: true,
       problems: [],
       checkedElements: 4,

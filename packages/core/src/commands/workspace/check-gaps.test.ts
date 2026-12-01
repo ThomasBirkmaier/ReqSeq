@@ -8,7 +8,7 @@
 // packages/cli/test/cross-access/scenarios/workspace/check.ts.
 import fs from "node:fs";
 import type { FixtureOptions } from "@reqseq/testkit";
-import { createFixtureWorkspace, defaultFixturesDir } from "@reqseq/testkit";
+import { createFixtureWorkspace, defaultFixturesDir, withoutMissingPinOf } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import path from "node:path";
 import type { CommandOutput, Problem } from "../../catalog.js";
@@ -28,8 +28,9 @@ const open = async (options: FixtureOptions): Promise<Workspace> => {
   return workspace;
 };
 
+/** `workspace.check` without the info that no ReqSeq version is pinned and its step (SR-255 AK3). */
 const check = async (workspace: Workspace, input: Readonly<Record<string, unknown>> = {}): Promise<Output> =>
-  (await invoke("workspace.check", input, { workspace })) as Output;
+  withoutMissingPinOf((await invoke("workspace.check", input, { workspace })) as Output);
 
 /** The gaps of verification among the problems of a check. */
 const gaps = (out: Output): Problem[] => out.problems.filter((p) => GAPS.has(p.code));

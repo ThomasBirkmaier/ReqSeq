@@ -3,7 +3,7 @@
 // (SR-041 AK6). Both store K's current version, so the fixture has no hint until a test changes K.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { createFixtureWorkspace, withoutVerificationGaps } from "@reqseq/testkit";
+import { createFixtureWorkspace, withoutMissingPin, withoutVerificationGaps } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandOutput, Problem } from "../catalog.js";
 import { invoke } from "../runtime/invoke.js";
@@ -33,10 +33,15 @@ const open = async (
   return { workspace, root: fixture.root };
 };
 
-/** The findings of workspace.check but the fixture's requirements without a parent (SR-022 AK6), which this file does not test. */
+/**
+ * The findings of workspace.check but the fixture's requirements without a parent (SR-022 AK6) and the info that no
+ * ReqSeq version is pinned (SR-255 AK3), which this file does not test.
+ */
 const check = async (workspace: Workspace): Promise<readonly Problem[]> =>
-  withoutVerificationGaps(
-    ((await invoke("workspace.check", {}, { workspace })) as CommandOutput<"workspace.check">).problems,
+  withoutMissingPin(
+    withoutVerificationGaps(
+      ((await invoke("workspace.check", {}, { workspace })) as CommandOutput<"workspace.check">).problems,
+    ),
   ).filter((p) => p.code !== "trace.no-parent");
 
 const listed = async (workspace: Workspace, input: Record<string, unknown>): Promise<readonly Problem[]> =>

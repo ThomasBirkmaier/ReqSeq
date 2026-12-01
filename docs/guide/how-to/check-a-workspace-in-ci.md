@@ -123,11 +123,12 @@ reqseq workspace check
 ```
 
 ```text title="Output"
-Checked 2 elements and found 3 warnings and 1 info.
+Checked 2 elements and found 3 warnings and 2 info.
 ok: true
 ...
 info  evidence.open-requirements  1 requirement(s) with the verification method test have the verification status open in the core  reqseq-workspace.yaml
 next:
+  reqseq workspace pin-version  ...  Pin ReqSeq version
   reqseq element list --where '{"all":[{"not":{"invalid":true}},{"verification":["open"]},{"any":[{"property":"verification-method","op":"eq","value":"test"},{"property":"verification-method","op":"missing"}]}]}'  List elements
 ```
 

@@ -173,17 +173,18 @@ describe("spec migration (Logseq export -> ReqSeq workspace, ThomasBirkmaier/Req
     // Every relation got its version from ReqSeq and nothing is outdated. The warning is the relation
     // to the superseded D-001: SR-001 is based on it; D-002's own supersedes relation gets none
     // (SR-072 AK2, #170). The converted workspace names no evidence location yet (SR-230 AK1), and its
-    // metamodel gives no property the meaning acceptance-criteria (SR-230 AK5).
+    // metamodel gives no property the meaning acceptance-criteria (SR-230 AK5); it pins no ReqSeq version (SR-255 AK3).
     expect(result.confirmed).toBe(0);
     expect(result.versionsAdded).toBe(plan.relations.length);
     expect(result.check.ok).toBe(true);
     expect(result.check.problems.map((p) => p.code)).toEqual([
       "metamodel.optional-status",
+      "workspace.pinned-version-missing",
       "relation.target-superseded",
       "evidence.no-location",
       "evidence.no-criteria-property",
     ]);
-    expect(result.check.problems[1]?.message).toMatch(/^Relation Based on \(based-on\) from /);
+    expect(result.check.problems[2]?.message).toMatch(/^Relation Based on \(based-on\) from /);
   });
 
   it("never writes into a folder that is not empty", () => {

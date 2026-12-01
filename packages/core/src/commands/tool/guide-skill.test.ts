@@ -3,6 +3,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { withoutMissingPin } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { CommandOutput } from "../../catalog.js";
 import { CommandError } from "../../catalog.js";
@@ -406,13 +407,14 @@ describe("tool.guide with write", () => {
       { path: CLAUDE, action: "unchanged" },
       { path: AGENTS, action: "replaced", previousVersion: "0.0.1" },
     ]);
-    // The written files are no elements, and the workspace check stays clean (SR-003 AK2).
+    // The written files are no elements, and the workspace check stays clean (SR-003 AK2), but for the info that no
+    // ReqSeq version is pinned (SR-255 AK3).
     const check = (await invoke(
       "workspace.check",
       {},
       { workspace: open(root) },
     )) as CommandOutput<"workspace.check">;
-    expect(check.problems).toEqual([]);
+    expect(withoutMissingPin(check.problems)).toEqual([]);
   });
 
   it("[SR-229/AK-v09f] writes the other place over a file ReqSeq did not write or that was changed, fails naming each place, and replaces it only with replace", async () => {

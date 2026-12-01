@@ -41,6 +41,28 @@ const NO_CRITERIA_PROPERTY: FixtureOptions = {
   },
 };
 
+/** The workspace file of SR-019/findings with `extra` appended: a pinned ReqSeq version (SR-255). */
+const findingsPinning = (extra: string): FixtureOptions => ({
+  fixture: "SR-019/findings",
+  git: true,
+  files: {
+    "reqseq-workspace.yaml": `${readFileSync(path.join(defaultFixturesDir, "SR-019/findings/reqseq-workspace.yaml"), "utf8")}${extra}`,
+  },
+});
+
+/** The findings about the pinned ReqSeq version and the commands of the next steps, the same in every access. */
+const pinnedOf = (results: Record<string, Result>): unknown => {
+  const { output } = results["core"]?.outcome as {
+    output: { problems: Record<string, unknown>[]; next?: { command: string }[] };
+  };
+  return {
+    problems: output.problems
+      .filter((p) => String(p["code"]).startsWith("workspace.pinned-version-"))
+      .map((p) => [p["code"], p["severity"], p["file"]]),
+    next: (output.next ?? []).map((step) => step.command),
+  };
+};
+
 /** Statuses per type (#306): a status outside the type, one on a type without statuses, a missing one. */
 const STATUSES: FixtureOptions = { fixture: "enabler-306/statuses-per-type", git: true };
 /** STATUSES with a glossary term type whose only status is invalid, and a term without status (SR-017 AK3). */
@@ -187,7 +209,9 @@ scenariosOf("workspace.check", [
           "2 requirement(s) with the verification method test have the verification status open in the core",
         ],
       ]);
+      // "Pin ReqSeq version" of the info that the fixture pins none comes first (SR-255 AK3).
       expect(next).toEqual([
+        { command: "workspace.pinVersion", input: {}, open: [] },
         {
           command: "element.list",
           // `openRequirementsWhere("verification-method")` of core's `evidence/gaps.ts`.
@@ -221,7 +245,8 @@ scenariosOf("workspace.check", [
     check: (results) => {
       const output = (results["core"]?.outcome as { output: Record<string, unknown> }).output;
       expect(output["next"]).toBeUndefined();
-      expect(output["hidden"]).toMatchObject({ below: "warning", info: 1 });
+      // With the info that no ReqSeq version is pinned, whose step goes too (SR-255 AK3).
+      expect(output["hidden"]).toMatchObject({ below: "warning", info: 2 });
     },
   },
   {
@@ -584,6 +609,64 @@ scenariosOf("workspace.check", [
     fixture: SECOND_COMMIT,
     input: { changedSince: "HEAD~1" },
     expect: "output",
+  },
+  {
+    // A pinned ReqSeq version older than the running one: a warning and "Pin ReqSeq version" first among the next
+    // steps, the same in every access (SR-255 AK2, AK6).
+    name: "a pinned ReqSeq version older than the running one",
+    tag: "[SR-255/AK-dt1j] [SR-255/AK-bsww]",
+    fixture: findingsPinning("reqseq-version: 0.1.0\n"),
+    input: {},
+    expect: "output",
+    check: (results) => {
+      expect(pinnedOf(results)).toEqual({
+        problems: [["workspace.pinned-version-mismatch", "warning", "reqseq-workspace.yaml"]],
+        next: ["workspace.pinVersion"],
+      });
+    },
+  },
+  {
+    // A pinned ReqSeq version newer than the running one: the warning without a step.
+    name: "a pinned ReqSeq version newer than the running one",
+    tag: "[SR-255/AK-dt1j] [SR-255/AK-bsww]",
+    fixture: findingsPinning("reqseq-version: 99999.0.0\n"),
+    input: {},
+    expect: "output",
+    check: (results) => {
+      expect(pinnedOf(results)).toEqual({
+        problems: [["workspace.pinned-version-mismatch", "warning", "reqseq-workspace.yaml"]],
+        next: [],
+      });
+    },
+  },
+  {
+    // The restricted check reports the warning about the pinned ReqSeq version too (SR-092 AK1, SR-255 AK2).
+    name: "restricted to changed files with a pinned ReqSeq version older than the running one",
+    tag: "[SR-092/AK-jzpz] [SR-255/AK-dt1j] [SR-255/AK-bsww]",
+    fixture: findingsPinning("reqseq-version: 0.1.0\n"),
+    input: { changedFiles: ["requirements/SR-b00000000002.md"] },
+    expect: "output",
+    check: (results) => {
+      expect(pinnedOf(results)).toEqual({
+        problems: [["workspace.pinned-version-mismatch", "warning", "reqseq-workspace.yaml"]],
+        next: ["workspace.pinVersion"],
+      });
+    },
+  },
+  {
+    // No pinned ReqSeq version: an info with "Pin ReqSeq version" in a full check, the same in every access
+    // (SR-255 AK3, AK6).
+    name: "no pinned ReqSeq version",
+    tag: "[SR-255/AK-g2kw] [SR-255/AK-bsww]",
+    fixture: findingsPinning(""),
+    input: {},
+    expect: "output",
+    check: (results) => {
+      expect(pinnedOf(results)).toEqual({
+        problems: [["workspace.pinned-version-missing", "info", "reqseq-workspace.yaml"]],
+        next: ["workspace.pinVersion"],
+      });
+    },
   },
   {
     name: "a commit that is not here (SR-092 AK2)",

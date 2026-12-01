@@ -1,5 +1,5 @@
 // workspace.check (SR-019; aggregates SR-008, SR-015, SR-016, SR-022 AK6, SR-028, SR-040, SR-072,
-// SR-085, SR-086, SR-088, SR-089, SR-090 and SR-230 AK1, AK2, AK5): every finding of the whole workspace against the metamodel, as
+// SR-085, SR-086, SR-088, SR-089, SR-090, SR-230 AK1, AK2, AK5 and SR-255 AK2, AK3): every finding of the whole workspace against the metamodel, as
 // `problems`, and `ok`, from which the CLI takes its exit code (ADR-0009). Each finding comes from
 // the whole-workspace state of its block, which is kept until the element store or the metamodel is
 // reset, so a second check of an unchanged workspace reads no file again, except the workspace file
@@ -54,11 +54,17 @@
 // - The skill file (SR-229 AK10, `tool/guide/skill-check.ts`), per place of D-079: ReqSeq's own skill file with an
 //   older version and other content than this version writes (one info per place), and a place where nothing lies
 //   while another holds ReqSeq's own file (one info per such place); read per call after the gaps, only in a full check.
+// - The pinned ReqSeq version (SR-255 AK2, AK3, `workspace/pinned-version.ts`), after the problems of the layout and
+//   the metamodel: a pinned ReqSeq version that is not the running one is a warning, kept in a restricted check too
+//   (SR-092 AK1); no pinned ReqSeq version is an info of a full check only. Its step "Pin ReqSeq version" goes into
+//   `next`, before the step of SR-230 AK2, only while `problems` shows its finding.
 // - `durationMs` is left out: it differs between calls, and the same call gives the same output in
 //   every access (SR-080 AK2).
 import type { CommandContext, CommandInput, CommandOutput, Problem } from "../../catalog.js";
+import type { NextStep } from "../../generated/types.js";
 import { defineCommand } from "../../catalog.js";
 import { evidenceProblemsState, olderCriterionProblems, verificationGaps } from "../../evidence/index.js";
+import type { VerificationGaps } from "../../evidence/index.js";
 import { metamodelState, repositoryMetamodelProblems } from "../../metamodel/index.js";
 import {
   changedFiles,
@@ -96,7 +102,9 @@ import {
   supersededValidityProblemsState,
   targetNotCoreProblemsState,
 } from "../../variants/index.js";
-import { workspaceLayoutState } from "../../workspace/index.js";
+import { PRODUCT_VERSION } from "../../product.js";
+import { pinnedVersionFinding, workspaceLayoutState } from "../../workspace/index.js";
+import type { PinnedVersionFinding } from "../../workspace/index.js";
 import { counted, listed, sentence } from "../answer.js";
 import { skillProblems } from "../tool/guide/skill-check.js";
 
@@ -156,6 +164,23 @@ const shownOf = (findings: readonly Problem[], severity: Severity): Pick<Output,
     : { problems, hidden: { below: severity, warning: left.warning, info: left.info } };
 };
 
+/**
+ * The next steps in this order, each only while `problems` shows its finding (`severity`, SR-019 AK5): "Pin ReqSeq
+ * version" of the finding about the pinned ReqSeq version (SR-255 AK2, AK3), then the list of the open requirements
+ * of their info (SR-230 AK2).
+ */
+const stepsOf = (
+  pinned: PinnedVersionFinding | undefined,
+  gaps: VerificationGaps,
+  severity: Severity,
+): NextStep[] => {
+  const shows = (of: Severity): boolean => RANK[of] >= RANK[severity];
+  return [
+    ...(pinned?.next !== undefined && shows(pinned.problem.severity) ? [pinned.next] : []),
+    ...(gaps.next !== undefined && shows("info") ? [gaps.next] : []),
+  ];
+};
+
 /** SR-103: computed per call (a new baseline file changes them), not a state; none against an invalid metamodel. */
 const sinceBaselineOf = async (
   workspace: Workspace,
@@ -201,9 +226,16 @@ export default defineCommand({
   run: async (ctx, input): Promise<Output> => {
     const { layout, metamodel, store, changed, restriction } = await checkedOf(ctx, input);
     const keeps = (problem: Problem): boolean => restriction?.keeps(problem) ?? true;
+    // SR-255 AK2, AK3: kept like the layout's problems; the info of AK3 only in a full check.
+    const pinned = pinnedVersionFinding(
+      layout.file["reqseq-version"],
+      PRODUCT_VERSION,
+      changed !== undefined,
+    );
     const findings: Problem[] = [
       ...layout.problems,
       ...metamodel.problems,
+      ...(pinned === undefined ? [] : [pinned.problem]),
       ...(await repositoryMetamodelProblems(layout, metamodel)),
       ...(changed?.problems ?? []),
     ];
@@ -246,14 +278,12 @@ export default defineCommand({
       findings.push(problem);
     }
     const shownProblems = shownOf(findings, input.severity);
-    // SR-230 AK2: the step that lists the open requirements, only while their info is shown.
-    // The info is the only finding with a step, and an info is shown only when `severity` is info.
-    const next = RANK.info >= RANK[input.severity] ? gaps.next : undefined;
+    const next = stepsOf(pinned, gaps, input.severity);
     return {
       ok: !findings.some((p) => RANK[p.severity] >= RANK[input.failOn]),
       ...shownProblems,
       checkedElements: restriction?.selected.length ?? store.elements.length,
-      ...(next === undefined ? {} : { next: [next] }),
+      ...(next.length === 0 ? {} : { next }),
     };
   },
   // The elements `checkedElements` counts (SR-224 AK4): those the restriction keeps, else every element.

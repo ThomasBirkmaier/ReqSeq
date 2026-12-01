@@ -4,7 +4,7 @@
 // (SR-025 AK4), which names the requirement, the JUnit file and the line of the test case.
 // Run after `pnpm build` with `pnpm test:e2e`.
 import type { FixtureWorkspace } from "@reqseq/testkit";
-import { createFixtureWorkspace, withoutVerificationGaps } from "@reqseq/testkit";
+import { createFixtureWorkspace, withoutMissingPin, withoutVerificationGaps } from "@reqseq/testkit";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { reqseq, requireBuiltCli } from "../support/reqseq.js";
 
@@ -77,9 +77,11 @@ describe("reqseq reads JUnit XML as records (SR-093)", () => {
       '<testcase classname="test_sample" name="test_skipped" time="0.000"><skipped/></testcase>' +
       "</testsuite></testsuites>";
     const { code, output } = await check({ "evidence/ci/pytest.xml": pytest });
-    // Besides the hints of the fixture's requirements, which have no parent (SR-022 AK6), and the gaps of
-    // verification (SR-230).
-    const problems = withoutVerificationGaps(output.problems).filter((p) => p.code !== "trace.no-parent");
+    // Besides the hints of the fixture's requirements, which have no parent (SR-022 AK6), the gaps of
+    // verification (SR-230) and the info that no ReqSeq version is pinned (SR-255 AK3).
+    const problems = withoutMissingPin(withoutVerificationGaps(output.problems)).filter(
+      (p) => p.code !== "trace.no-parent",
+    );
     expect(problems.map((p) => p.code)).toEqual(["evidence.outdated", "evidence.outdated"]);
     expect(problems.every((p) => p.file === RESULTS)).toBe(true);
     expect(code).toBe(0);
