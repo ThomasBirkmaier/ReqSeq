@@ -308,7 +308,7 @@ function graphControls(
   route: Route,
   options: GraphOptions,
   e: Pick<Node, "identifier" | "shortId">,
-  mermaid: string,
+  mermaid: string | undefined,
 ): HTMLElement {
   const go = (next: GraphOptions): void => {
     location.hash = tabHref(GRAPH, e, route.params.get("from"), paramsOf(next));
@@ -345,7 +345,9 @@ function graphControls(
       go({ ...options, evidence });
     }),
     // The graph as set above, as Mermaid text from `trace.mermaid` (without the evidence boxes, SR-151).
-    copyButton("Copy as Mermaid", "Copy graph as Mermaid", mermaid, "Graph copied as Mermaid."),
+    mermaid === undefined
+      ? null
+      : copyButton("Copy as Mermaid", "Copy graph as Mermaid", mermaid, "Graph copied as Mermaid."),
   );
 }
 
@@ -419,7 +421,8 @@ async function renderGraph(root: HTMLElement, route: Route): Promise<void> {
     GRAPH,
     async (ref) => {
       // The same graph twice: drawn from `trace.graph`, and as the Mermaid text the copy button takes. Read up
-      // front, so that the copy writes in the click itself, where WebKit still allows it.
+      // front, so that the copy awaits no request after the click, which WebKit would no longer count as one.
+      // Without the text the graph still stands, only the button is missing.
       const input = {
         ref,
         ...(options.depth === "all" ? { allLevels: true } : { maxDepth: Number(options.depth) }),
@@ -429,9 +432,9 @@ async function renderGraph(root: HTMLElement, route: Route): Promise<void> {
       };
       const [graph, text] = await Promise.all([
         call("trace.graph", { ...input, ...(options.evidence ? { withEvidence: true } : {}) }),
-        call("trace.mermaid", input),
+        call("trace.mermaid", input).catch(() => undefined),
       ]);
-      return { graph, mermaid: text.mermaid };
+      return { graph, mermaid: text?.mermaid };
     },
     ({ graph, mermaid }) => {
       const first = graph.nodes[0];

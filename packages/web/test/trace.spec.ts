@@ -78,19 +78,34 @@ test("the copy button puts the graph as set on the clipboard, as the Mermaid tex
   await expect(page.locator("#live")).toHaveText("Graph copied as Mermaid.");
   await expect(copy).toHaveText("Copied");
   expect(await clipboard()).toBe(near.mermaid);
-  // The depth and the filter that are set.
-  await page.getByLabel("Depth").selectOption("2");
-  await page.getByLabel("Derivations only").check();
+  // The depth, the filter and the evidence that are set. Each change reads the graph again; the next step waits
+  // for that answer, so that it does not act on the controls of the page before.
+  const redrawn = async (change: () => Promise<void>): Promise<void> => {
+    const answered = page.waitForResponse((r) => r.url().endsWith("/api/trace.mermaid"));
+    await change();
+    await answered;
+  };
+  const copied = async (text: string): Promise<void> => {
+    await expect(async () => {
+      await page.getByRole("button", { name: "Copy graph as Mermaid" }).press("Enter");
+      expect(await clipboard()).toBe(text);
+    }).toPass();
+  };
+  await redrawn(() =>
+    page
+      .getByLabel("Depth")
+      .selectOption("2")
+      .then(() => undefined),
+  );
+  await redrawn(() => page.getByLabel("Derivations only").check());
   await expect(page).toHaveURL(/depth=2/);
-  const chain = await ui.run("trace.mermaid", {
-    ref,
-    maxDepth: 2,
-    meanings: ["derivation"],
-    limit: 300,
-    ...view,
-  });
-  await page.getByRole("button", { name: "Copy graph as Mermaid" }).press("Enter");
-  await expect.poll(clipboard).toBe(chain.mermaid);
+  await expect(page).toHaveURL(/chain=1/);
+  const input = { ref, maxDepth: 2, meanings: ["derivation" as const], limit: 300, ...view };
+  await copied((await ui.run("trace.mermaid", input)).mermaid);
+  // Without the evidence boxes: the same text with the evidence shown.
+  await redrawn(() => page.getByLabel("Show evidence").check());
+  await expect(page).toHaveURL(/evidence=1/);
+  await copied((await ui.run("trace.mermaid", input)).mermaid);
 });
 
 test("the impact page lists what a change can affect, nearest first", async ({ page, open, ui }) => {
