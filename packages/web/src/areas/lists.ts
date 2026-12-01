@@ -412,6 +412,17 @@ const valueLabel = (v: {
   // A package or another target by its title: its identifier is often only a short form of it.
   v.name ?? v.title ?? v.identifier ?? String(v.value);
 
+/** The values of a property facet with their counts, and "No value" when some of the elements have none. */
+function propertyOptions(source: Facets["properties"][number] | undefined): Option[] {
+  if (source === undefined) {
+    return [];
+  }
+  const values = (source.values ?? []).map((v) => ({ value: v.value, label: valueLabel(v), count: v.count }));
+  const none =
+    source.missing > 0 && source.count > 0 ? [{ value: null, label: "No value", count: source.missing }] : [];
+  return [...values, ...none];
+}
+
 /** The options of each facet: of a facet with picks, the counts without its own picks, so others can be added. */
 function facetsOf(main: Facets, own: ReadonlyMap<FacetKey, Facets>, state: ListState): Facet[] {
   const of = (key: FacetKey): Facets => own.get(key) ?? main;
@@ -439,31 +450,24 @@ function facetsOf(main: Facets, own: ReadonlyMap<FacetKey, Facets>, state: ListS
   );
   out.push({ key: "status", name: "Status", options: statuses });
   const skip = new Set([propKey(store.mm, "title"), propKey(store.mm, "identifier")]);
-  // A picked property that no selected type has (as "No value" can leave it) still gets its facet, so its pick
-  // shows by name and can be taken away; it comes from the counts without its own pick, in metamodel order.
-  const picked = [...state.picks.keys()]
-    .filter((key): key is `p.${string}` => key.startsWith("p."))
-    .map((key) => key.slice(2))
-    .filter((key) => !main.properties.some((p) => p.key === key))
-    .flatMap((key) => of(`p.${key}`).properties.filter((p) => p.key === key));
+  // A picked property keeps its facet even when the selection or the counts without its pick list it no more (as
+  // "No value" or a type without the property can leave it), so its pick shows by name and can be taken away.
+  const picked = new Set(
+    [...state.picks.keys()].filter((key) => key.startsWith("p.")).map((key) => key.slice(2)),
+  );
   const order = (key: string): number => store.mm.properties.findIndex((p) => p.key === key);
-  const properties = [...main.properties, ...picked].sort((a, b) => order(a.key) - order(b.key));
-  for (const p of properties) {
-    if (skip.has(p.key) || p.values === undefined) {
+  const keys = [...new Set([...main.properties.map((p) => p.key), ...picked])].sort(
+    (a, b) => order(a) - order(b),
+  );
+  for (const k of keys) {
+    const p = main.properties.find((x) => x.key === k);
+    if (skip.has(k) || (p?.values === undefined && !picked.has(k))) {
       continue;
     }
-    const key: FacetKey = `p.${p.key}`;
-    const source = of(key).properties.find((x) => x.key === p.key) ?? p;
-    const values = (source.values ?? []).map((v) => ({
-      value: v.value,
-      label: valueLabel(v),
-      count: v.count,
-    }));
-    const none =
-      source.missing > 0 && source.count > 0
-        ? [{ value: null, label: "No value", count: source.missing }]
-        : [];
-    out.push({ key, name: sentence(p.name), options: keep(key, [...values, ...none]) });
+    const key: FacetKey = `p.${k}`;
+    const source = of(key).properties.find((x) => x.key === k) ?? p;
+    const name = p?.name ?? source?.name ?? propDef(store.mm, k)?.name ?? k;
+    out.push({ key, name: sentence(name), options: keep(key, propertyOptions(source)) });
   }
   // A facet with a single choice that no one picked narrows nothing.
   return out.filter((f) => f.options.length > 1 || state.picks.has(f.key));
@@ -739,7 +743,8 @@ function chips(route: Route, state: ListState, facets: readonly Facet[]): Child 
   for (const [key, values] of state.picks) {
     const facet = facets.find((f) => f.key === key);
     for (const value of values) {
-      const label = facet?.options.find((o) => o.value === value)?.label ?? String(value);
+      const label =
+        facet?.options.find((o) => o.value === value)?.label ?? (value === null ? "No value" : String(value));
       const name = facet?.name ?? key;
       const b = h(
         "button",
