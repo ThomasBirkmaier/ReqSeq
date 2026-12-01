@@ -24,11 +24,15 @@ const [CLAUDE, AGENTS] = SKILL_FILES;
 const WORKSPACE_FILE =
   "reqseq-workspace: 1\nname: Station\nrepositories:\n  - { name: main, url: '', main: true }\nmetamodel: { repository: main, path: metamodel }\n";
 
-/** A workspace without Git, so the skill files lie in its folder, with `skill` at `.claude/…` and `other` at `.agents/…` when given. */
-const workspaceWith = async (skill?: string, other?: string): Promise<Workspace> => {
+/**
+ * A workspace without Git, so the skill files lie in its folder, with `skill` at `.claude/…` and `other` at `.agents/…`
+ * when given, and `pinned` as its pinned ReqSeq version when given.
+ */
+const workspaceWith = async (skill?: string, other?: string, pinned?: string): Promise<Workspace> => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-skill-check-")));
   onTestFinished(() => fs.rm(root, { recursive: true, force: true }));
-  await fs.writeFile(path.join(root, "reqseq-workspace.yaml"), WORKSPACE_FILE);
+  const pin = pinned === undefined ? "" : `reqseq-version: ${pinned}\n`;
+  await fs.writeFile(path.join(root, "reqseq-workspace.yaml"), `${WORKSPACE_FILE}${pin}`);
   await fs.mkdir(path.join(root, "metamodel"));
   await fs.writeFile(path.join(root, "metamodel", "standard-model.yaml"), STANDARD_MODEL_TEXT);
   for (const [file, text] of [
@@ -78,6 +82,19 @@ describe("workspace.check: the skill file of an older ReqSeq version", () => {
     expect(await findings(await workspaceWith(otherSkill("999.0.0")))).toEqual([]);
     expect(await findings(await workspaceWith(skillFile(ENTRIES, "0.0.1")))).toEqual([]);
     expect(await findings(await workspaceWith(skillFile(ENTRIES)))).toEqual([]);
+  });
+
+  it("[SR-229/AK-gmk1] reports neither finding while the workspace file pins another ReqSeq version, and both when it pins this one", async () => {
+    const codes = async (workspace: Workspace): Promise<string[]> =>
+      ((await invoke("workspace.check", {}, { workspace })) as CommandOutput<"workspace.check">).problems
+        .map((p) => p.code)
+        .filter((code) => code.startsWith("workspace.skill-"));
+    const both = ["workspace.skill-older-version", "workspace.skill-missing"];
+    for (const other of ["0.0.1", "99999.0.0"]) {
+      expect(await codes(await workspaceWith(otherSkill("0.0.1"), undefined, other))).toEqual([]);
+    }
+    expect(await codes(await workspaceWith(otherSkill("0.0.1"), undefined, PRODUCT_VERSION))).toEqual(both);
+    expect(await codes(await workspaceWith(otherSkill("0.0.1")))).toEqual(both);
   });
 
   it("names the call with replace for a file changed since ReqSeq wrote it", async () => {
