@@ -473,6 +473,14 @@ describe("forgetWorkspaces, the entries workspace.forget takes off (SR-256)", ()
     for (const given of ["c:\\WORK\\spec", "C:\\Work\\Spec\\", "C:\\Work\\Spec/"]) {
       expect(namedBy(given, windows, "win32"), given).toEqual([windows[0]]);
     }
+    // A share root with and without its trailing separator (`path.win32.resolve` gives it with one).
+    const share = [entry("\\\\srv\\share")];
+    for (const given of ["\\\\srv\\share", "\\\\SRV\\share\\", path.win32.resolve("\\\\srv\\share")]) {
+      expect(namedBy(given, share, "win32"), given).toEqual(share);
+    }
+    expect(namedBy("\\\\srv\\share\\\\", share, "win32")).toEqual([]);
+    expect(namedBy("\\\\srv\\share\\", [entry("\\\\srv\\share\\")], "win32")).toHaveLength(1);
+    expect(namedBy("\\\\srv\\share", [entry("\\\\srv\\share\\")], "win32")).toHaveLength(1);
     expect(namedBy("C:/Work/Spec", windows, "win32")).toEqual([]);
     expect(namedBy("d:\\", windows, "win32")).toEqual([windows[1]]);
   });

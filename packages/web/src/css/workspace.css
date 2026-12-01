@@ -53,7 +53,8 @@
 }
 /* In a card the grid gap spaces the parts. An output that shows nothing yet takes no grid track, and stays in
    the accessibility tree so its live region announces what fills it. */
-.wcard > .note {
+.wcard > .note,
+.recent-body > .note {
   margin-top: 0;
 }
 .wcard > div[aria-live]:empty {

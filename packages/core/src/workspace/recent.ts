@@ -509,10 +509,14 @@ export interface ForgetOptions {
   readonly writable?: () => Promise<boolean>;
 }
 
-/** One trailing separator off (`/`, and `\` on Windows), except on a file-system root; any case on Windows. */
+/**
+ * One trailing separator off (`/`, and `\` on Windows), also of a share root (`\\srv\share\`), but not of `/`
+ * or a drive root (`C:\`), which need it; any case on Windows.
+ */
 const comparablePath = (text: string, platform: NodeJS.Platform): string => {
   const trailing = platform === "win32" ? /[\\/]$/ : /\/$/;
-  const trimmed = pathsOf(platform).parse(text).root === text ? text : text.replace(trailing, "");
+  const cut = text.replace(trailing, "");
+  const trimmed = cut === "" || (platform === "win32" && /^[a-z]:$/i.test(cut)) ? text : cut;
   return platform === "win32" ? trimmed.toLowerCase() : trimmed;
 };
 

@@ -166,7 +166,18 @@ describe("workspace.forget", () => {
     // The link points elsewhere now: its path still names its own entry only, as the list holds it.
     await fs.rm(link);
     await fs.symlink(other, link, "junction");
+    // No file-system call at the given path: neither looked at nor resolved.
+    const touched: string[] = [];
+    for (const name of ["stat", "lstat", "realpath", "access", "readdir", "opendir"] as const) {
+      const original = fs[name].bind(fs) as (...args: unknown[]) => Promise<unknown>;
+      vi.spyOn(fs, name).mockImplementation(((...args: unknown[]) => {
+        touched.push(String(args[0]));
+        return original(...args);
+      }) as never);
+    }
     expect((await forget({ roots: [`${link}${path.sep}`] })).removed).toEqual([link]);
+    expect(touched.filter((file) => file.startsWith(link))).toEqual([]);
+    vi.restoreAllMocks();
     expect((await recent()).map(({ root }) => root)).toEqual([other]);
 
     // The path with links resolved, as the list stored it for the link, also once the link is gone.

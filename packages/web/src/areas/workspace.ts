@@ -361,9 +361,17 @@ function recentWorkspaces(
   const forget = async (input: InputOf<"workspace.forget">): Promise<HTMLElement> => {
     const output = await call("workspace.forget", input);
     removedAny ||= output.removed.length > 0;
-    draw(await call("workspace.recent").catch(() => undefined));
+    // The list as it stands now; if it cannot be read, the card keeps what it showed and says so.
+    const again = await call("workspace.recent").catch(() => undefined);
+    if (again !== undefined) {
+      draw(again);
+    }
     heading.focus();
-    return forgotten(output);
+    const shown = forgotten(output);
+    if (again === undefined) {
+      shown.append(h("p", null, "The list could not be read again; reload the page to see it."));
+    }
+    return shown;
   };
 
   const draw = (recent: OutputOf<"workspace.recent"> | undefined): void => {

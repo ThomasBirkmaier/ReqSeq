@@ -86,7 +86,7 @@ export async function markOpenedWorkspace(
  * Takes entries off the list of recent workspaces (`forgetWorkspaces`, SR-256): resolves what was taken
  * off, or rejects with a `CommandError` and leaves the list as it was. It refuses to write the list inside
  * a repository of `workspace` (`file.read-only`, D-036); a call without a workspace (no
- * `reqseq-workspace.yaml` at its root) has no repository to keep out of.
+ * `reqseq-workspace.yaml` at its root, or one that cannot be read) has no repository to keep out of.
  */
 export async function forgetRecentWorkspaces(
   workspace: Workspace,
@@ -95,16 +95,9 @@ export async function forgetRecentWorkspaces(
 ): Promise<ForgetResult> {
   const outcome = await forgetWorkspaces(request, {
     ...options,
-    writable: async () => {
-      try {
-        return await listWritableFor(workspace, options);
-      } catch (error) {
-        if (error instanceof CommandError && error.code === "workspace.not-found") {
-          return true;
-        }
-        throw error;
-      }
-    },
+    // No workspace file, or one that cannot be read: no repository is known to keep the list out of, and the
+    // command runs without a workspace (SR-256 AK1).
+    writable: () => listWritableFor(workspace, options).catch(() => true),
   });
   if ("forgot" in outcome) {
     return outcome.forgot;
