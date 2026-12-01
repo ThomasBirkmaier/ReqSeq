@@ -82,6 +82,50 @@ test("following a relation opens the related element, which lists the first one 
   ).toBeVisible();
 });
 
+test("what points to the element stands in the groups and the order ReqSeq gives, by identifier", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const mm = await ui.run("metamodel.get", {});
+  const packages = mm.properties.find((p) => p.meaning === "packages")?.key;
+  const { partial = [] } = await ui.run("element.list", { limit: 500, fields: ["identifier", "relations"] });
+  const incoming = (e: (typeof partial)[number]): number =>
+    (e.relations ?? []).filter((r) => r.direction === "in" && r.kind !== packages).length;
+  const neighbourhood = (id: string) =>
+    ui.run("trace.neighbourhood", {
+      ref: id,
+      direction: "down",
+      maxDepth: 1,
+      kinds: [
+        ...mm.relations.map((k) => k.key),
+        ...mm.properties.filter((p) => p.kind === "relation" && p.key !== packages).map((p) => p.key),
+      ],
+      meanings: ["reference"],
+      limit: 1,
+      ...(mm.properties.some((p) => p.meaning === "validity") ? { view: "core" } : {}),
+    });
+  // The first of the elements most pointed at with at least two in its groups, so that there is an order.
+  let target: (typeof partial)[number] | undefined;
+  let ids: string[] = [];
+  for (const candidate of [...partial].sort((a, b) => incoming(b) - incoming(a)).slice(0, 20)) {
+    const groups = [...((await neighbourhood(candidate.id)).incoming ?? [])].sort(
+      (a, b) => Number(b.meaning === "derivation") - Number(a.meaning === "derivation"),
+    );
+    ids = groups.flatMap((g) => g.elements.map((e) => e.id));
+    if (ids.length > 1) {
+      target = candidate;
+      break;
+    }
+  }
+  expect(target).toBeDefined();
+  await open(`/e/${refOf(target ?? { shortId: "" })}`);
+  await expect(page.locator(".col-right a.node")).toHaveCount(ids.length);
+  expect(
+    await page.locator(".col-right a.node").evaluateAll((a) => a.map((x) => x.getAttribute("data-id"))),
+  ).toEqual(ids);
+});
+
 test("an unknown element says so in plain words", async ({ page, open }) => {
   await open("/e/NO-SUCH-ELEMENT");
   await expect(page.getByRole("alert")).toContainText("There is no element with that ID.");
