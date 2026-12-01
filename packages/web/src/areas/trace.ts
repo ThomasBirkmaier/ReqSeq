@@ -347,7 +347,7 @@ function graphControls(
     // The graph as set above, as Mermaid text from `trace.mermaid` (without the evidence boxes, SR-151).
     mermaid === undefined
       ? null
-      : copyButton("Copy as Mermaid", "Copy graph as Mermaid", mermaid, "Graph copied as Mermaid."),
+      : copyButton("Copy as Mermaid", "Copy as Mermaid", mermaid, "Graph copied as Mermaid."),
   );
 }
 

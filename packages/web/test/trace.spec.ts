@@ -71,7 +71,7 @@ test("the copy button puts the graph as set on the clipboard, as the Mermaid tex
   const view = await coreView(ui.run);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const clipboard = (): Promise<string> => page.evaluate(() => navigator.clipboard.readText());
-  const copy = page.getByRole("button", { name: "Copy graph as Mermaid" });
+  const copy = page.getByRole("button", { name: "Copy as Mermaid" });
   await open(`/graph/${ref}`);
   const near = await ui.run("trace.mermaid", { ref, maxDepth: 1, limit: 300, ...view });
   await copy.click();
@@ -87,7 +87,7 @@ test("the copy button puts the graph as set on the clipboard, as the Mermaid tex
   };
   const copied = async (text: string): Promise<void> => {
     await expect(async () => {
-      await page.getByRole("button", { name: "Copy graph as Mermaid" }).press("Enter");
+      await page.getByRole("button", { name: "Copy as Mermaid" }).press("Enter");
       expect(await clipboard()).toBe(text);
     }).toPass();
   };
