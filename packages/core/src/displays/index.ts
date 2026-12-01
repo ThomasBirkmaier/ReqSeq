@@ -9,6 +9,7 @@ export * from "./hint-list.js";
 export * from "./labels.js";
 export * from "./list.js";
 export * from "./neighbourhood.js";
+export * from "./notes.js";
 export * from "./open-hints.js";
 export * from "./overview.js";
 export * from "./package.js";

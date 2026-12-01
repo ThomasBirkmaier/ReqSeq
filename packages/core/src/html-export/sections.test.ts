@@ -115,11 +115,12 @@ describe("element page sections (SR-232 AK1, AK2)", () => {
           },
         }),
       }),
+      [],
     );
     expect(html).toBe(
       '<section class="rq-properties"><h2 id="properties">Properties</h2><dl><dt>Notes</dt><dd><ul><li><p>A mapping.</p></li><li><p>3</p></li><li><p>true</p></li><li><p>{&quot;other&quot;:1}</p></li></ul></dd><dt>Rationale</dt><dd><ul><li><p>md:Item.</p></li></ul></dd></dl></section>',
     );
-    expect(await propertiesSection(context(), page({ element: element() }))).toBe("");
+    expect(await propertiesSection(context(), page({ element: element() }), [])).toBe("");
   });
 
   it("[SR-232/AK-zr5v] shows a criterion without status when the requirement is in no view", async () => {

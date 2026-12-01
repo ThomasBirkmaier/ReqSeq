@@ -5,6 +5,8 @@
 // - fields (`section-fields.ts`, AK1): type, identifier, short ID, status, packages, verification or validation status;
 // - open hints (`section-hints.ts`, AK4): as `hint.list` gives them, above the text;
 // - text: the element's text, formatted (SR-231 AK5);
+// - notes (`section-notes.ts`, AK10): the filled Markdown properties of its type with one value and no built-in
+//   meaning, under their names, in the type's order;
 // - the elements of a package on its page, below its text (`section-package.ts`, SR-233 AK4);
 // - acceptance criteria (`section-criteria.ts`, AK2), each with the evidence records that bear its status (AK3);
 // - evidence records of a requirement without criteria (`section-evidence.ts`, AK3);
@@ -26,6 +28,7 @@ import { CRITERIA_CSS, criteriaSection } from "./section-criteria.js";
 import { EVIDENCE_CSS, evidenceSection } from "./section-evidence.js";
 import { FIELDS_CSS, fieldsSection } from "./section-fields.js";
 import { hintsSection } from "./section-hints.js";
+import { notesOf, notesSection } from "./section-notes.js";
 import type { NeighbourhoodSource } from "./section-neighbourhood.js";
 import { NEIGHBOURHOOD_CSS, neighbourhoodSection } from "./section-neighbourhood.js";
 import { propertiesSection } from "./section-properties.js";
@@ -79,14 +82,16 @@ export const elementPageBody = async (context: ElementPageContext, page: Element
     { element: page.data.element, hints: page.data.hints ?? [], metamodel: context.metamodel },
     { relations: "outgoing" },
   );
+  const notes = notesOf(context, page);
   return [
     fieldsSection(context, page, display),
     hintsSection(display),
     `<section class="rq-text">${await page.markdown(page.text, "Text")}</section>`,
+    await notesSection(page, notes),
     packageSection(context, page),
     await criteriaSection(context, page),
     evidenceSection(context, page),
-    await propertiesSection(context, page),
+    await propertiesSection(context, page, notes),
     relationsSection(context, display),
     await neighbourhoodSection(context, page),
     variantSection(context, page),

@@ -441,6 +441,26 @@ scenariosOf("html.export", [
     },
   },
   {
+    tag: "[SR-232/AK-tjqc]",
+    name: "an element's rationale stands with its name directly under the text, before the acceptance criteria",
+    fixture: withFront(
+      "rationale: Pilots **ask** for it.\nacceptance-criteria:\n  - Given wind, then it shows.\n",
+      "Text.",
+    ),
+    input: { output: "site" },
+    expect: "output",
+    masks: DATE,
+    check: (results) => {
+      for (const { files } of Object.values(results)) {
+        const page = contentOf(String(files[PAGE]));
+        expect(page).toContain(
+          '<section class="rq-text"><p>Text.</p></section><section class="rq-note"><h2 id="note-rationale">Rationale</h2><p>Pilots <strong>ask</strong> for it.</p></section><section class="rq-criteria">',
+        );
+        expect(page).not.toContain("<dt>Rationale</dt>");
+      }
+    },
+  },
+  {
     tag: "[SR-231/AK-q4mj]",
     name: "an element that had a page and became invalid gets a short page with its successor",
     fixture: withFront(

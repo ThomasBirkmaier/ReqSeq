@@ -164,9 +164,10 @@ describe("html.export shows every field of an element (SR-232 AK1)", () => {
     expect(wind).toContain(
       '</aside><section class="rq-text"><p>The station shows the wind speed.</p></section>',
     );
-    // Every other filled property as in the file; a relation property as links.
+    // Every other filled property as in the file; a relation property as links; the rationale stands under the text
+    // (SR-232 AK10).
     expect(wind).toContain(
-      `<section class="rq-properties"><h2 id="properties">Properties</h2><dl><dt>Requirement Type</dt><dd><p>functional</p></dd><dt>Rationale</dt><dd><p>Pilots ask for <a href="../elements/${GUSTS}.html">gusts</a> and SR-1a2b3c (UNKNOWN-1a2b3c, repository vault, not accessible).</p></dd><dt>Validity</dt><dd><ul><li><a href="../elements/${COAST}.html">VAR-1 Coast</a></li></ul></dd></dl></section>`,
+      `<section class="rq-properties"><h2 id="properties">Properties</h2><dl><dt>Requirement Type</dt><dd><p>functional</p></dd><dt>Validity</dt><dd><ul><li><a href="../elements/${COAST}.html">VAR-1 Coast</a></li></ul></dd></dl></section>`,
     );
     // The outgoing relations by relation kind, each target a link to its page where it has one.
     expect(wind).toContain(
@@ -297,7 +298,7 @@ describe("html.export links references in acceptance criteria and properties (SR
       `<p>Given calm, then  (UNKNOWN-1a2b3c, repository vault, not accessible), elsewhere and <a href="../elements/${OLD}.html">rain</a> show.</p>`,
     );
     expect(wind).toContain(
-      `<dt>Rationale</dt><dd><p>Pilots ask for <a href="../elements/${GUSTS}.html">gusts</a> and SR-1a2b3c (UNKNOWN-1a2b3c, repository vault, not accessible).</p></dd>`,
+      `<h2 id="note-rationale">Rationale</h2><p>Pilots ask for <a href="../elements/${GUSTS}.html">gusts</a> and SR-1a2b3c (UNKNOWN-1a2b3c, repository vault, not accessible).</p></section>`,
     );
   });
 });
