@@ -4,7 +4,10 @@
 // 64-bit file ID on Windows keeps every bit). A start lists the files, `lstat`s each one that
 // has an entry and reuses the entry when size, modification time, inode and change time still match,
 // so only new and changed files are read. Nothing in it is trusted as a whole except its header:
-// every entry is checked against its file before it is used.
+// every entry is checked against its file before it is used. The cache is read while the
+// repositories are listed; from `STAT_POOL_MINIMUM` listed files on, and when its header fits this
+// code and root, worker threads `lstat` the files while this thread parses it (`stat-pool.ts`,
+// #2581): on Windows the `lstat`s of 50,000 files cost several times what they cost on Linux.
 import { createHash } from "node:crypto";
 import type { BigIntStats } from "node:fs";
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
@@ -23,6 +26,8 @@ import type { Contribution } from "./contribution.js";
 import type { LoadedVersion } from "./loaded-version.js";
 import type { ElementRecord } from "./elements.js";
 import type { ElementStore, LoadedStore } from "./store.js";
+import type { StatRequest } from "./stat-pool.js";
+import { STAT_FILE, STAT_NONE, STAT_POOL_MINIMUM, STAT_SLOTS, statInWorkers } from "./stat-pool.js";
 import { isUuid } from "./uuid.js";
 
 /** A contribution the cache can hold: one of a file that parsed, so it has the snapshot of its bytes. */
@@ -75,11 +80,23 @@ export const STALE_SHARE = 0.01;
 /** Files `lstat`ed between two turns of the event loop, so that a server stays responsive. */
 const STAT_CHUNK = 2_000;
 
-/** What a load may take from the cache: the entries of one repository that still match their files. */
-export type Reuse = (
-  repository: RepositoryLocation,
-  files: readonly string[],
-) => Promise<{ readonly reused: ReadonlyMap<string, Contribution>; readonly read: readonly string[] }>;
+/** The files listed in one repository. */
+export interface Listing {
+  readonly repository: RepositoryLocation;
+  readonly files: readonly string[];
+}
+
+/** Which listed files of one repository a load takes from the cache, and which it reads. */
+export interface Split {
+  readonly reused: ReadonlyMap<string, Contribution>;
+  readonly read: readonly string[];
+}
+
+/**
+ * What a load may take from the cache: per listing, in their order, the entries that still match their
+ * files. Asked once with the listings of every repository, so their files can be `lstat`ed together.
+ */
+export type Reuse = (listings: readonly Listing[]) => Promise<readonly Split[]>;
 
 /** One repository of a model cache. */
 export interface CachedRepository {
@@ -601,40 +618,128 @@ export const serializeModelCache = (
   return `{${header},"repositories":[${repositories.join(",")}]}\n`;
 };
 
-/** Whether `entry` (from a cache written by a load that started at `startedAt`) still matches its file. */
+/** What `stillMatches` compares of an `lstat` with `bigint`; undefined when there is no file or no `lstat`. */
+interface FileStat {
+  readonly file: boolean;
+  readonly size: bigint;
+  readonly mtimeNs: bigint;
+  readonly ino: bigint;
+  readonly ctimeNs: bigint;
+}
+
+/** The `lstat` of the file at `at` of an answer of the stat workers (`stat-pool.ts`). */
+const statAt = (stats: BigInt64Array, at: number): FileStat | undefined => {
+  // Five numbers per file, each always there (`statFiles`): the defaults only satisfy the type.
+  const [kind = STAT_NONE, size = 0n, mtimeNs = 0n, ino = 0n, ctimeNs = 0n] = stats.subarray(
+    at * STAT_SLOTS,
+    (at + 1) * STAT_SLOTS,
+  );
+  return kind === STAT_NONE ? undefined : { file: kind === STAT_FILE, size, mtimeNs, ino, ctimeNs };
+};
+
+/** The `lstat` of `file` in `folder` in this thread. */
+const statHere = (folder: string, file: string): FileStat | undefined => {
+  // Blocking: 50,000 calls take about 0.2 s, through the libuv thread pool about 1.5 s (N-036).
+  const stat = lstatQuietly(path.join(folder, file));
+  return stat === undefined
+    ? undefined
+    : { file: stat.isFile(), size: stat.size, mtimeNs: stat.mtimeNs, ino: stat.ino, ctimeNs: stat.ctimeNs };
+};
+
+/** Whether `entry` (from a cache written by a load that started at `startedAt`) still matches `stat` of its file. */
 const stillMatches = (
-  folder: string,
-  file: string,
+  stat: () => FileStat | undefined,
   { contribution: { snapshot }, ino, ctimeNs }: CacheEntry,
   startedAt: number,
 ): boolean => {
   if (snapshot.mtimeMs >= startedAt - RACY_MS) {
     return false;
   }
-  // Blocking: 50,000 calls take about 0.2 s, through the libuv thread pool about 1.5 s (N-036).
-  const stat = lstatQuietly(path.join(folder, file));
+  const now = stat();
   return (
-    stat?.isFile() === true &&
-    Number(stat.size) === snapshot.size &&
-    msOf(stat.mtimeNs) === snapshot.mtimeMs &&
-    inoKey(stat.ino) === ino &&
-    String(stat.ctimeNs) === ctimeNs
+    now?.file === true &&
+    Number(now.size) === snapshot.size &&
+    msOf(now.mtimeNs) === snapshot.mtimeMs &&
+    inoKey(now.ino) === ino &&
+    String(now.ctimeNs) === ctimeNs
   );
+};
+
+/**
+ * Whether `text` begins as a cache of this format, written by `code` for `root` would
+ * (`serializeModelCache`): only then are the files `lstat`ed in workers while it is parsed.
+ */
+const cacheHeaderMatches = (text: string, root: string, code: string): boolean =>
+  text.startsWith(
+    `{"format":${String(MODEL_CACHE_FORMAT)},"code":${JSON.stringify(code)},"root":${JSON.stringify(root)},`,
+  );
+
+/** How a start through the cache `lstat`s the listed files: in worker threads from `minimum` files on. */
+export interface StatReading {
+  readonly stat: (requests: readonly StatRequest[]) => Promise<BigInt64Array[]>;
+  readonly minimum: number;
+}
+
+/** The stat workers of `stat-pool.ts` from `STAT_POOL_MINIMUM` files on. */
+export const workerStatReading: StatReading = {
+  stat: (requests) => statInWorkers(requests),
+  minimum: STAT_POOL_MINIMUM,
 };
 
 /** The use of one model cache by one load: which entries it reused, and whether the cache is out of date. */
 class CacheUse {
-  readonly #cache: ModelCache | undefined;
+  readonly #text: Promise<string | undefined>;
+  readonly #root: string;
+  readonly #code: string;
+  readonly #stats: StatReading;
+  /** Set by `split`, from `#text`. */
+  #cache: ModelCache | undefined;
   readonly #reused = new WeakSet<Contribution>();
   #count = 0;
   /** Files read again although they had an entry: their new state replaces the entry. */
   #replaced = 0;
 
-  constructor(cache: ModelCache | undefined) {
-    this.#cache = cache;
+  /** `text`: the read of `model.json` (undefined: none), started with the load. */
+  constructor(text: Promise<string | undefined>, root: string, code: string, stats: StatReading) {
+    this.#text = text;
+    this.#root = root;
+    this.#code = code;
+    this.#stats = stats;
   }
 
-  readonly split: Reuse = async (repository, files) => {
+  /**
+   * Waits for the text of the cache; with a header this code can use and `#stats.minimum` files or
+   * more, starts the stat workers on every listed file, parses the cache meanwhile, then splits each
+   * listing. Without workers, or when they fail, the files are `lstat`ed here.
+   */
+  readonly split: Reuse = async (listings) => {
+    const text = await this.#text;
+    const count = listings.reduce((sum, { files }) => sum + files.length, 0);
+    const stats =
+      text !== undefined && count >= this.#stats.minimum && cacheHeaderMatches(text, this.#root, this.#code)
+        ? this.#stats
+            .stat(listings.map(({ repository, files }) => ({ folder: repository.folder, files })))
+            .catch(() => undefined)
+        : undefined;
+    this.#cache = text === undefined ? undefined : parseModelCache(text, this.#root, this.#code);
+    const stated = await stats;
+    const splits: Split[] = [];
+    for (const [at, { repository, files }] of listings.entries()) {
+      const these = stated?.[at];
+      splits.push(
+        await this.#splitOne(repository, files, (file, index) =>
+          these === undefined ? statHere(repository.folder, file) : statAt(these, index),
+        ),
+      );
+    }
+    return splits;
+  };
+
+  async #splitOne(
+    repository: RepositoryLocation,
+    files: readonly string[],
+    stat: (file: string, index: number) => FileStat | undefined,
+  ): Promise<Split> {
     const cache = this.#cache;
     const cached = cache?.repositories.get(repository.name);
     const reused = new Map<string, Contribution>();
@@ -647,7 +752,7 @@ class CacheUse {
         await nextTurn();
       }
       const entry = cached.files.get(file);
-      if (entry !== undefined && stillMatches(repository.folder, file, entry, cache.startedAt)) {
+      if (entry !== undefined && stillMatches(() => stat(file, index), entry, cache.startedAt)) {
         reused.set(file, entry.contribution);
         this.#reused.add(entry.contribution);
         this.#count += 1;
@@ -657,7 +762,7 @@ class CacheUse {
       }
     }
     return { reused, read };
-  };
+  }
 
   /**
    * Whether the cache should be written again for `store`: there is none, or `STALE_FILES` or more
@@ -778,13 +883,16 @@ export const loadThroughCache = async (
   layout: WorkspaceLayout,
   load: (reuse: Reuse | undefined) => Promise<LoadedStore>,
   now: () => number = Date.now,
+  stats: StatReading = workerStatReading,
 ): Promise<LoadedStore> => {
   if (insideRepository(folder, layout)) {
     return load(undefined);
   }
   const startedAt = now();
   const root = canonicalRoot(workspace.root);
-  const use = new CacheUse(await readModelCache(folder, root));
+  // Read while the load lists the files; parsed once they are listed, while workers `lstat` them.
+  const text = readCacheFile(folder, MODEL_CACHE_FILE).catch(() => undefined);
+  const use = new CacheUse(text, root, codeFingerprint(), stats);
   const store = await load(use.split);
   origins.set(store, { folder, root, startedAt, store });
   if (use.outOfDate(store)) {

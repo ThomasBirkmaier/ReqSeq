@@ -137,8 +137,9 @@ export interface ReadOptions {
   /** A read of at least this many files runs in worker threads, a smaller one in this thread. Default 1,000. */
   readonly workerThreshold?: number;
   /**
-   * Which listed files of a repository to take from the model cache instead of reading them
-   * (`loadThroughCache`, SR-082). Default: read every file.
+   * Which listed files of each repository to take from the model cache instead of reading them
+   * (`loadThroughCache`, SR-082), asked once with the listings of every repository. Default: read
+   * every file.
    */
   readonly reuse?: Reuse;
   /**
@@ -430,7 +431,7 @@ export const ignoredBy = (layout: WorkspaceLayout): ((relativePath: string) => b
  * SR-004 AK3). One folder walk per repository, then the files are read, each classified as soon as
  * it is read: with bounded parallelism in this thread, or, from `workerThreshold` files of all
  * repositories together, in one pool of worker threads (ADR-0008); no call of the version control
- * program (N-036). With `options.reuse`, files whose model cache entry still matches are taken from
+ * program (N-036). The repositories are listed at once. With `options.reuse`, files whose model cache entry still matches are taken from
  * it instead of being read (SR-082).
  */
 export const loadElements = async (
@@ -445,12 +446,18 @@ export const loadElements = async (
     readonly reused: ReadonlyMap<string, Contribution>;
     readonly files: readonly string[];
   }[] = [];
-  for (const repository of availableRepositories(layout)) {
-    const listed = await listMarkdownFiles(repository, ignored);
-    const { reused, read } = (await options.reuse?.(repository, listed.files)) ?? {
-      reused: new Map<string, Contribution>(),
-      read: listed.files,
-    };
+  // Every repository is listed at once; the model cache is checked for all of them in one step.
+  const listings = await Promise.all(
+    availableRepositories(layout).map(async (repository) => ({
+      repository,
+      listed: await listMarkdownFiles(repository, ignored),
+    })),
+  );
+  const splits = await options.reuse?.(
+    listings.map(({ repository, listed }) => ({ repository, files: listed.files })),
+  );
+  for (const [at, { repository, listed }] of listings.entries()) {
+    const { reused, read } = splits?.[at] ?? { reused: new Map<string, Contribution>(), read: listed.files };
     walks.push({ repository, listed, reused, files: read });
   }
   // Only when a file is read: a start that takes every file from the model cache loads no metamodel.

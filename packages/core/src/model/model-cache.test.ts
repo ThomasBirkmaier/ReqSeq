@@ -24,6 +24,7 @@ import {
   inoKey,
   loadThroughCache,
   parseModelCache,
+  workerStatReading,
   readModelCache,
   serializeModelCache,
   statKeys,
@@ -136,10 +137,10 @@ const loadOnce = async (
         const observed: Reuse | undefined =
           reuse === undefined
             ? undefined
-            : async (repository, files) => {
-                const split = await reuse(repository, files);
-                read.push(...split.read);
-                return split;
+            : async (listings) => {
+                const splits = await reuse(listings);
+                read.push(...splits.flatMap((split) => split.read));
+                return splits;
               };
         return loadElements(layout, undefined, observed === undefined ? {} : { reuse: observed });
       },
@@ -391,6 +392,7 @@ describe("model cache of the element store (ADR-0008, SR-082)", () => {
     await fs.rm(cacheFile(cache));
     await fs.mkdir(cacheFile(cache));
     expect(await readModelCache(cache, canonicalRoot(ws.root))).toBeUndefined();
+    expect(await readModelCache(await tempFolder(), canonicalRoot(ws.root))).toBeUndefined();
     expect((await loadOnce(ws.root, cache)).store).toStrictEqual(await fullRead(ws.root));
   });
 
@@ -438,62 +440,85 @@ describe("model cache of the element store (ADR-0008, SR-082)", () => {
     await expect(fs.readdir(cache)).resolves.toEqual([]);
   });
 
-  it("takes a cache entry only for a regular file with the same size, times and inode", async () => {
-    const ws = await fixture({
-      ...FILES,
-      "x.md": "# a file where a folder was\n",
-      "folder.md/inside.md": "# a folder where a file was\n",
-    });
-    await age(ws);
-    const cache = await tempFolder();
-    const { store } = await loadOnce(ws.root, cache);
-    const workspace = new Workspace(ws.root, { cacheFolder: cache });
-    onTestFinished(() => workspace.close());
-    const layout = await workspace.get(workspaceLayoutState);
-    const [repository] = layout.repositories;
-    if (repository?.available !== true) {
-      throw new Error("the repository is not available");
-    }
-    // Hand-made entries for paths the walk does not list: gone, below a file, a folder, a name
-    // `lstat` refuses on every OS; and one with another inode.
-    const cached = JSON.parse(await cacheText(cache)) as { repositories: { files: unknown[][] }[] };
-    const files = cached.repositories[0]?.files ?? [];
-    const plain = files.find(([file]) => file === "notes/plain.md") ?? [];
-    for (const file of ["gone.md", "x.md/below.md", "folder.md", "nul\u0000.md"]) {
-      const copy = JSON.parse(JSON.stringify(plain[1])) as {
-        file: string;
-        snapshot: Record<string, unknown>;
-      };
-      copy.file = file;
-      copy.snapshot["path"] = file;
-      files.push([file, copy, plain[2], plain[3]]);
-    }
-    // Another inode, as the decimal string the cache keeps (a 64-bit file ID on Windows keeps its
-    // low bits): one more than the real one.
-    expect(plain[2]).toMatch(/^\d+$/);
-    plain[2] = String(BigInt(String(plain[2])) + 1n);
-    await fs.writeFile(cacheFile(cache), JSON.stringify(cached));
-    const result = await loadThroughCache(workspace, cache, layout, async (reuse) => {
-      const split = await reuse?.(repository, [
-        "requirements/a.md",
-        "notes/plain.md",
-        "gone.md",
-        "x.md/below.md",
-        "folder.md",
-        "nul\u0000.md",
-      ]);
-      expect([...(split?.reused.keys() ?? [])]).toEqual(["requirements/a.md"]);
-      expect(split?.read).toEqual([
-        "notes/plain.md",
-        "gone.md",
-        "x.md/below.md",
-        "folder.md",
-        "nul\u0000.md",
-      ]);
-      return store;
-    });
-    expect(result).toBe(store);
-  });
+  it.each([
+    ["in this thread", { stat: () => Promise.reject(new Error("no workers")), minimum: Infinity }],
+    ["in stat workers", { ...workerStatReading, minimum: 0 }],
+    [
+      "in this thread when the stat workers fail",
+      { stat: () => Promise.reject(new Error("no workers")), minimum: 0 },
+    ],
+  ] as const)(
+    "takes a cache entry only for a regular file with the same size, times and inode (%s)",
+    async (_, stats) => {
+      const ws = await fixture({
+        ...FILES,
+        "x.md": "# a file where a folder was\n",
+        "folder.md/inside.md": "# a folder where a file was\n",
+      });
+      await age(ws);
+      const cache = await tempFolder();
+      const { store } = await loadOnce(ws.root, cache);
+      const workspace = new Workspace(ws.root, { cacheFolder: cache });
+      onTestFinished(() => workspace.close());
+      const layout = await workspace.get(workspaceLayoutState);
+      const [repository] = layout.repositories;
+      if (repository?.available !== true) {
+        throw new Error("the repository is not available");
+      }
+      // Hand-made entries for paths the walk does not list: gone, below a file, a folder, a name
+      // `lstat` refuses on every OS; and one with another inode.
+      const cached = JSON.parse(await cacheText(cache)) as { repositories: { files: unknown[][] }[] };
+      const files = cached.repositories[0]?.files ?? [];
+      const plain = files.find(([file]) => file === "notes/plain.md") ?? [];
+      for (const file of ["gone.md", "x.md/below.md", "folder.md", "nul\u0000.md"]) {
+        const copy = JSON.parse(JSON.stringify(plain[1])) as {
+          file: string;
+          snapshot: Record<string, unknown>;
+        };
+        copy.file = file;
+        copy.snapshot["path"] = file;
+        files.push([file, copy, plain[2], plain[3]]);
+      }
+      // Another inode, as the decimal string the cache keeps (a 64-bit file ID on Windows keeps its
+      // low bits): one more than the real one.
+      expect(plain[2]).toMatch(/^\d+$/);
+      plain[2] = String(BigInt(String(plain[2])) + 1n);
+      await fs.writeFile(cacheFile(cache), JSON.stringify(cached));
+      const result = await loadThroughCache(
+        workspace,
+        cache,
+        layout,
+        async (reuse) => {
+          const [split] =
+            (await reuse?.([
+              {
+                repository,
+                files: [
+                  "requirements/a.md",
+                  "notes/plain.md",
+                  "gone.md",
+                  "x.md/below.md",
+                  "folder.md",
+                  "nul\u0000.md",
+                ],
+              },
+            ])) ?? [];
+          expect([...(split?.reused.keys() ?? [])]).toEqual(["requirements/a.md"]);
+          expect(split?.read).toEqual([
+            "notes/plain.md",
+            "gone.md",
+            "x.md/below.md",
+            "folder.md",
+            "nul\u0000.md",
+          ]);
+          return store;
+        },
+        settled,
+        stats,
+      );
+      expect(result).toBe(store);
+    },
+  );
 
   it("checks the files of a large repository in chunks", async () => {
     const files: Record<string, string> = { "reqseq-workspace.yaml": WORKSPACE };

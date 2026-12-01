@@ -51,7 +51,9 @@ const insideReal = (realRoot: string, realFolder: string): boolean => {
  * cold load) resolves the same root and the same few folders for every file, and on Windows each
  * resolution opens and closes a handle (#2516). Kept no longer than the turn, so a folder replaced
  * by a link is seen in the next turn: the race between the check and the read that was there per
- * file, widened to the turn. It holds the folders one synchronous run reads, no more.
+ * file, widened to the turn. It holds the folders one synchronous run reads, no more. Each thread
+ * has its own: a worker that reads a batch of a page of search hits (`query/body-pool.ts`) reads it
+ * in one turn, so it resolves them once per batch.
  */
 let realFolders: Map<string, string> | undefined;
 
