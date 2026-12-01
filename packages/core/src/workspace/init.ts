@@ -200,12 +200,8 @@ export const createWorkspace = async (root: string, input: NewWorkspace): Promis
   // `.` or "" is the root of the repository, as the layout reads it (path.resolve).
   const folder = path.posix.join(file.metamodel.path, ".");
   // Judged before anything is written: a metamodel already there is taken as it is (SR-014 AK1).
-  const { existing, metamodelFile } = await metamodelPlan(
-    root,
-    folder,
-    file.metamodel.repository === main,
-    input,
-  );
+  const inMain = file.metamodel.repository === main;
+  const { existing, metamodelFile } = await metamodelPlan(root, folder, inMain, input);
   for (const target of [WORKSPACE_FILE, ...(metamodelFile === undefined ? [] : [metamodelFile])]) {
     if (await exists(path.join(root, target))) {
       throw new CommandError(
@@ -217,10 +213,11 @@ export const createWorkspace = async (root: string, input: NewWorkspace): Promis
   }
   // Judged before anything is written, so a metamodel folder at that path is no folder that was there.
   const evidenceTaken = !create && (await exists(path.join(root, DEFAULT_EVIDENCE_FOLDER)));
-  // D-036: neither file goes into a `.git` folder, also through a link (#1449).
+  // D-036: neither file goes into a `.git` folder, also through a link (#1449); nor does the workspace take a
+  // metamodel folder there that holds a metamodel already (SR-083 AK4).
   await refuseGitAt(root, path.join(root, WORKSPACE_FILE));
-  if (metamodelFile !== undefined) {
-    await refuseGitAt(path.join(root, folder), path.join(root, metamodelFile));
+  if (inMain) {
+    await refuseGitAt(path.join(root, folder), path.join(root, metamodelFile ?? folder));
   }
   if (create) {
     await createFolder(path.dirname(root), path.basename(root));

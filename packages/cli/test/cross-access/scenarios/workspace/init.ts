@@ -15,8 +15,8 @@ const KEEP = "evidence/.gitkeep";
 scenariosOf("workspace.init", [
   {
     name: "new folder",
-    // The next steps name the new workspace, the same in every access (SR-226 AK4).
-    tag: "[SR-226/AK-whxq]",
+    // The next steps name the new workspace, the same in every access (SR-226 AK2, AK4).
+    tag: "[SR-226/AK-sz63] [SR-226/AK-whxq]",
     fixture: { files: { "new/.keep": "" } },
     input: { path: "new", name: "New" },
     expect: "output",
