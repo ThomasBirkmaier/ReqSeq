@@ -68,6 +68,34 @@ export function announce(text: string): void {
   }, 30);
 }
 
+/**
+ * A button that puts `text` on the clipboard and says so: on the button for a moment, and to assistive technology
+ * through the live region of the page.
+ */
+export const copyButton = (label: string, name: string, text: string, done: string): HTMLButtonElement => {
+  const button = h("button", { type: "button", class: "btn sm copy", "aria-label": name }, label);
+  let reset: ReturnType<typeof setTimeout> | undefined;
+  button.addEventListener("click", () => {
+    // A page without the Clipboard API (no secure context) fails in the same way as a refusal.
+    void Promise.resolve()
+      .then(() => navigator.clipboard.writeText(text))
+      .then(
+        () => {
+          button.textContent = "Copied";
+          clearTimeout(reset);
+          reset = setTimeout(() => {
+            button.textContent = label;
+          }, 1500);
+          announce(done);
+        },
+        () => {
+          announce("The browser did not allow copying. Select the text and copy it.");
+        },
+      );
+  });
+  return button;
+};
+
 /** The icons the pages use, drawn with `s`. */
 export const icon = {
   back: (): SVGElement =>

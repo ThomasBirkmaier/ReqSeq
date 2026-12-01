@@ -1,4 +1,4 @@
-import { createFixtureWorkspace, withoutVerificationGaps } from "@reqseq/testkit";
+import { createFixtureWorkspace, withoutMissingPinOf, withoutVerificationGaps } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandOutput, Problem } from "../catalog.js";
 import { STANDARD_MODEL_TEXT } from "../metamodel/standard-model.js";
@@ -105,7 +105,7 @@ const check = async (
 ): Promise<CommandOutput<"workspace.check">> => {
   // Without the gaps of verification (SR-230 AK1, AK2).
   const out = (await invoke("workspace.check", input, { workspace })) as CommandOutput<"workspace.check">;
-  return { ...out, problems: withoutVerificationGaps(out.problems) };
+  return withoutMissingPinOf({ ...out, problems: withoutVerificationGaps(out.problems) });
 };
 
 describe("cycles in the derivations (SR-090)", () => {

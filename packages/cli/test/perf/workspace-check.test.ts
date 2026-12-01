@@ -32,6 +32,8 @@ import {
   withEvidenceRecords,
   withoutNoParent,
   withoutParent,
+  withoutMissingPin,
+  withoutMissingPinOf,
   withoutVerificationGaps,
   writeLargeWorkspace,
 } from "@reqseq/testkit";
@@ -147,7 +149,10 @@ describe("reqseq workspace check with 50,000 elements and 200,000 relations (SR-
     expect(malformedNoParentHints(clean.problems)).toEqual([]);
     expect(noParentHints(clean.problems)).toHaveLength(orphans);
     expect(clean.problems.filter((p) => p.code === "evidence.no-location")).toHaveLength(1);
-    expect({ ...clean, problems: withoutVerificationGaps(withoutNoParent(clean.problems)) }).toEqual({
+    // And the info that it pins no ReqSeq version, with its step (SR-255 AK3).
+    expect(
+      withoutMissingPinOf({ ...clean, problems: withoutVerificationGaps(withoutNoParent(clean.problems)) }),
+    ).toEqual({
       ok: true,
       problems: [],
       checkedElements: ELEMENTS,
@@ -178,7 +183,7 @@ describe("reqseq workspace check with 50,000 elements and 200,000 relations (SR-
       // Besides the generated requirements that got no derivation (SR-022 AK6).
       expect(malformedNoParentHints(out.problems)).toEqual([]);
       expect(noParentHints(out.problems)).toHaveLength(withoutParent(tree.files));
-      const outdatedProblems = withoutVerificationGaps(withoutNoParent(out.problems));
+      const outdatedProblems = withoutMissingPin(withoutVerificationGaps(withoutNoParent(out.problems)));
       expect(outdatedProblems).toHaveLength(storedVersions(tree.files));
       expect(outdatedProblems.filter((p) => p.code !== "relation.outdated" || p.line === undefined)).toEqual(
         [],

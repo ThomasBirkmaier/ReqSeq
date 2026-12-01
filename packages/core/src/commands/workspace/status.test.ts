@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { createFixtureWorkspace } from "@reqseq/testkit";
+import { createFixtureWorkspace, withoutMissingPinOf } from "@reqseq/testkit";
 import type { FixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type * as Reader from "../../git/reader.js";
@@ -9,6 +9,7 @@ import { invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
 import { metamodelState, workspaceAccess } from "../../metamodel/index.js";
 import { elementStoreState } from "../../model/index.js";
+import { PRODUCT_VERSION } from "../../product.js";
 import { availableRepositories, workspaceLayoutState } from "../../workspace/index.js";
 import type { CommandOutput } from "../../catalog.js";
 
@@ -30,8 +31,18 @@ const open = (root: string): Workspace => {
   return workspace;
 };
 
+/**
+ * workspace.status without the info that no ReqSeq version is pinned and its step (SR-255 AK3, `pinned-version.test.ts`),
+ * which the fixtures here have; the answer still counts the info.
+ */
 const status = async (workspace: Workspace): Promise<CommandOutput<"workspace.status">> =>
-  (await invoke("workspace.status", {}, { workspace })) as CommandOutput<"workspace.status">;
+  withoutMissingPinOf(
+    (await invoke("workspace.status", {}, { workspace })) as CommandOutput<"workspace.status">,
+  );
+
+/** Pins the running ReqSeq version in the workspace file `file`, so the answer counts no info about it. */
+const pinRunning = (file: string): Promise<void> =>
+  fs.appendFile(file, `reqseq-version: ${PRODUCT_VERSION}\n`);
 
 /**
  * `readOnly: false` of a writable repository folder. Left out on Windows, where the operating
@@ -61,6 +72,7 @@ describe("workspace.status", () => {
 
   it("[SR-004/AK-rws1] reports all three repositories as available with their commits", async () => {
     const ws = await threeRepositories();
+    await pinRunning(ws.path("system/reqseq-workspace.yaml"));
     const out = await status(open(ws.path("system")));
     expect(out).toEqual({
       answer: "Workspace Weather station has 3 repositories, 3 available.",
@@ -100,6 +112,7 @@ describe("workspace.status", () => {
 
   it("[SR-004/AK-w3xm] opens a single-repository workspace the same way", async () => {
     const ws = await fixture({ fixture: "SR-004/one-repository", git: true });
+    await pinRunning(ws.path("reqseq-workspace.yaml"));
     const workspace = open(ws.root);
     const out = await status(workspace);
     expect(out).toEqual({
@@ -384,6 +397,7 @@ describe("workspace.status with the metamodel (SR-011)", () => {
 
   it("[SR-011/AK-vtcr] opens with the metamodel of the folder named in the workspace file", async () => {
     const ws = await splitFolder({ git: true });
+    await pinRunning(ws.path("reqseq-workspace.yaml"));
     const out = await status(open(ws.root));
     expect(out).toEqual({
       answer: "Workspace Weather station has 1 repository, 1 available; 1 problem.",

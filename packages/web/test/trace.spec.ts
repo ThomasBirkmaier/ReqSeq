@@ -62,6 +62,52 @@ test("the trace graph shows the nodes ReqSeq gives, and a node centres the graph
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(other?.title ?? "");
 });
 
+test("the copy button puts the graph as set on the clipboard, as the Mermaid text ReqSeq gives", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const ref = await busiest(ui.run, "need");
+  const view = await coreView(ui.run);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const clipboard = (): Promise<string> => page.evaluate(() => navigator.clipboard.readText());
+  const copy = page.getByRole("button", { name: "Copy as Mermaid" });
+  await open(`/graph/${ref}`);
+  const near = await ui.run("trace.mermaid", { ref, maxDepth: 1, limit: 300, ...view });
+  await copy.click();
+  await expect(page.locator("#live")).toHaveText("Graph copied as Mermaid.");
+  await expect(copy).toHaveText("Copied");
+  expect(await clipboard()).toBe(near.mermaid);
+  // The depth, the filter and the evidence that are set. Each change reads the graph again; the next step waits
+  // for that answer, so that it does not act on the controls of the page before.
+  const redrawn = async (change: () => Promise<void>): Promise<void> => {
+    const answered = page.waitForResponse((r) => r.url().endsWith("/api/trace.mermaid"));
+    await change();
+    await answered;
+  };
+  const copied = async (text: string): Promise<void> => {
+    await expect(async () => {
+      await page.getByRole("button", { name: "Copy as Mermaid" }).press("Enter");
+      expect(await clipboard()).toBe(text);
+    }).toPass();
+  };
+  await redrawn(() =>
+    page
+      .getByLabel("Depth")
+      .selectOption("2")
+      .then(() => undefined),
+  );
+  await redrawn(() => page.getByLabel("Derivations only").check());
+  await expect(page).toHaveURL(/depth=2/);
+  await expect(page).toHaveURL(/chain=1/);
+  const input = { ref, maxDepth: 2, meanings: ["derivation" as const], limit: 300, ...view };
+  await copied((await ui.run("trace.mermaid", input)).mermaid);
+  // Without the evidence boxes: the same text with the evidence shown.
+  await redrawn(() => page.getByLabel("Show evidence").check());
+  await expect(page).toHaveURL(/evidence=1/);
+  await copied((await ui.run("trace.mermaid", input)).mermaid);
+});
+
 test("the impact page lists what a change can affect, nearest first", async ({ page, open, ui }) => {
   const ref = await busiest(ui.run, "need");
   const affected = await ui.run("trace.affected", { ref, limit: 200 });
@@ -92,6 +138,8 @@ test("the trace matrix has a row per element and a column per relation, as ReqSe
   );
   const rail = page.getByRole("navigation", { name: "Workspace" });
   await expect(rail.locator('[aria-current="page"]')).toHaveText("Trace matrix");
+  // The wide page is set off from the rail by its hairline as well.
+  await expect(rail).toHaveCSS("border-right-width", "1px");
   // Another type as rows.
   const needs = await typesWith(ui.run, "need");
   if (needs[0] !== undefined) {

@@ -29,7 +29,7 @@
       },
       "ref": {
         "$ref": "../common.schema.json#/$defs/elementRef",
-        "description": "Confirm the open confirmable hints about this element: the outdated relations and inline references (in the text and in properties marked `markdown`) its file stores, and its `replaces` items onto a changed core requirement. A variant with open `variant.core-changed-since-baseline` or `variant.core-new-since-baseline` hints, without `kind`, gives `hint.not-confirmable` for them, since a new baseline of the variant settles them (SR-103 AK5)."
+        "description": "Confirm the open confirmable hints about this element: the outdated relations and inline references its file stores, and its `replaces` items onto a changed core requirement. A variant with open `variant.core-changed-since-baseline` or `variant.core-new-since-baseline` hints, without `kind`, gives `hint.not-confirmable` for them, since a new baseline of the variant settles them (SR-103 AK5)."
       },
       "target": {
         "$ref": "../common.schema.json#/$defs/elementRef",

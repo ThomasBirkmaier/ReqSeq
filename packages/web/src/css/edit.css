@@ -114,8 +114,10 @@
   background: var(--pane);
 }
 .ed-group > legend {
+  /* Floated, the legend is no longer drawn into the border: it is the group's first row, inside the box. */
+  float: left;
   font-weight: 600;
-  padding: 0 6px;
+  padding: 0;
 }
 .ed-choices {
   gap: 4px;

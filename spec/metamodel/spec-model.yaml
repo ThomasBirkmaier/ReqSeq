@@ -15,7 +15,7 @@
 # - validation-criteria on needs as in the standard model (D-071), for the benchmark of N-055.
 # - decisions can be obsolete: withdrawn without successor, e.g. the development-process decisions
 #   (decisions record only what holds for the system ReqSeq).
-# rationale and acceptance-criteria carry markdown: true as in the standard model (SR-127, ThomasBirkmaier/ReqSeq-archive#444).
+# rationale, explanation and acceptance-criteria carry markdown: true as in the standard model (SR-127, ThomasBirkmaier/ReqSeq-archive#444).
 # - packages on every type: a package is a set of any elements (glossary „Paket“, D-040, #1293).
 # - verification-method counts to the version (`content: true`), unlike the standard model (D-057, #378).
 # This file is changed in a pull request.
@@ -43,6 +43,7 @@ types:
       [
         title,
         spec-id,
+        explanation,
         rationale,
         requirement-type,
         acceptance-criteria,
@@ -183,6 +184,10 @@ properties:
     kind: text
     meaning: translation
     description: "Das englische Wort oder die feste Wendung für den Begriff in Oberfläche, Befehlen, Meldungen und Dokumentation; kein anderer Begriff trägt denselben Wert. Eine Kurzform ist das letzte Wort der Wendung und nur erlaubt, wenn dieses Wort nicht der Wert eines anderen Begriffs ist."
+  - key: explanation
+    name: Explanation
+    kind: text
+    markdown: true
 
 relations:
   - key: refines

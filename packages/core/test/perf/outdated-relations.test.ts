@@ -24,6 +24,7 @@ import {
   scaledCount,
   withoutNoParent,
   withoutParent,
+  withoutMissingPin,
   withoutVerificationGaps,
   writeLargeWorkspace,
 } from "@reqseq/testkit";
@@ -111,7 +112,7 @@ describe("outdated relations in workspace.check with 50,000 elements and 200,000
     expect(malformedNoParentHints(out.problems)).toEqual([]);
     expect(noParentHints(out.problems)).toHaveLength(orphans);
     // And the gaps of verification at the workspace file (SR-230 AK1, AK2).
-    const outdated = withoutVerificationGaps(withoutNoParent(out.problems));
+    const outdated = withoutMissingPin(withoutVerificationGaps(withoutNoParent(out.problems)));
     expect(outdated.filter((p) => p.code !== "relation.outdated")).toEqual([]);
     expect(outdated).toHaveLength(expected);
     expect(outdated.every((p) => p.targetId !== undefined && changed.has(p.targetId))).toBe(true);
@@ -135,7 +136,7 @@ describe("outdated relations in workspace.check with 50,000 elements and 200,000
       { basis: "SR-026, SR-020 (60 s)", thresholdMs: 60_000 },
     );
     // A hint names an element: the gaps of verification at the workspace file are none (SR-230 AK1, AK2).
-    const hints = withoutVerificationGaps(check.problems);
+    const hints = withoutMissingPin(withoutVerificationGaps(check.problems));
     expect(all.total).toBe(hints.length);
     // hint.list adds the titles of the element and of the target (elementTitle, targetTitle, #1592); the
     // rest is as workspace.check gives it.

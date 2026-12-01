@@ -533,6 +533,8 @@
         "workspace.mcp-json-not-written",
         "workspace.skill-older-version",
         "workspace.skill-missing",
+        "workspace.pinned-version-mismatch",
+        "workspace.pinned-version-missing",
         "git.unavailable",
         "git.revision-missing",
         "reqif.replaces-local",

@@ -10,6 +10,7 @@ import type { FixtureWorkspace, LargeFixtureWorkspace } from "@reqseq/testkit";
 import {
   createFixtureWorkspace,
   generateLargeWorkspace,
+  withoutMissingPin,
   withoutVerificationGaps,
   writeLargeWorkspace,
 } from "@reqseq/testkit";
@@ -138,8 +139,11 @@ describe("workspace.check restricted to changed elements (SR-092)", () => {
       problems: [],
       checkedElements: 1,
     });
-    // The full check reports the same relations, and the missing evidence location (SR-230 AK1).
-    expect(brief(withoutVerificationGaps((await check(workspace)).problems))).toEqual(brief(viaB.problems));
+    // The full check reports the same relations, the missing evidence location (SR-230 AK1) and that no ReqSeq
+    // version is pinned (SR-255 AK3).
+    expect(brief(withoutMissingPin(withoutVerificationGaps((await check(workspace)).problems)))).toEqual(
+      brief(viaB.problems),
+    );
   });
 
   it("counts changed embedded images, untracked files, and both inputs together", async () => {
@@ -736,8 +740,11 @@ describe("SR-092 AK1 on a generated workspace", () => {
       p.elementId === undefined
         ? true
         : selectedIds.has(p.elementId) || (p.targetId !== undefined && changed.includes(p.targetId));
-    // The gaps of verification are left out of a restricted check (SR-230 AK1, AK2).
-    expect(brief(restricted.problems)).toEqual(brief(withoutVerificationGaps(full.problems).filter(belongs)));
+    // The gaps of verification and the info that no ReqSeq version is pinned are left out of a restricted check
+    // (SR-230 AK1, AK2, SR-255 AK3).
+    expect(brief(restricted.problems)).toEqual(
+      brief(withoutMissingPin(withoutVerificationGaps(full.problems)).filter(belongs)),
+    );
     expect(restricted.checkedElements).toBe(selectedIds.size);
     expect(restricted.ok).toBe(false);
     const has = (problems: readonly Problem[], code: string, element: string, target?: string): boolean =>
