@@ -20,7 +20,11 @@ export const isPathText = (value: unknown): value is string =>
 
 /** A name Windows does not open as written: trailing dots and spaces dropped, a stream, a device. */
 export const unsafeOnWindows = (name: string): boolean => {
-  const trimmed = name.replace(/[. ]+$/u, "");
+  let end = name.length;
+  while (end > 0 && (name[end - 1] === "." || name[end - 1] === " ")) {
+    end--;
+  }
+  const trimmed = name.slice(0, end);
   return trimmed === "" || name.includes(":") || DEVICE_NAME.test(trimmed);
 };
 

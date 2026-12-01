@@ -119,6 +119,17 @@ const sidebar = (up: string, path: string, navigation: Navigation): string => {
   return `<ul class="top-level ${scope}">${link({ path: "index.html", label: "Start page" }, true)}${groups.join("")}</ul>`;
 };
 
+/** The HTML with its tags removed, again until none is left, so that removing one cannot form another. */
+const withoutTags = (html: string): string => {
+  let text = html;
+  let before: string;
+  do {
+    before = text;
+    text = text.replaceAll(/<[^>]*>/gu, "");
+  } while (text !== before);
+  return text;
+};
+
 /**
  * The sections of `body` for the table of contents: each `<h2>` with an `id` and no other attribute, as the export's
  * sections write them (a heading of an element's text has no `id`, a footnote heading also a class), its text the label.
@@ -126,7 +137,7 @@ const sidebar = (up: string, path: string, navigation: Navigation): string => {
 const sectionsOf = (body: string): { readonly id: string; readonly label: string }[] =>
   [...body.matchAll(/<h2 id="([^"]+)">([^]*?)<\/h2>/gu)].map((m) => ({
     id: String(m[1]),
-    label: String(m[2]).replaceAll(/<[^>]*>/gu, ""),
+    label: withoutTags(String(m[2])),
   }));
 
 /**
