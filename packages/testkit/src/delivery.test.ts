@@ -74,8 +74,11 @@ const writeDelivery = async (root: string, system: DeliverySystem): Promise<void
   if (layout.infoPlist !== undefined) {
     await write(
       layout.infoPlist,
-      "<dict>\n\t<key>CFBundleExecutable</key>\n\t<string>Tool</string>\n\t<key>CFBundleIdentifier</key>\n\t<string>org.example.tool</string>\n</dict>\n",
+      "<dict>\n\t<key>CFBundleExecutable</key>\n\t<string>Tool</string>\n\t<key>CFBundleIdentifier</key>\n\t<string>org.example.tool</string>\n\t<key>CFBundleIconName</key>\n\t<string>AppIcon</string>\n</dict>\n",
     );
+  }
+  if (layout.iconAssets !== undefined) {
+    await write(layout.iconAssets, "car");
   }
 };
 
@@ -108,6 +111,7 @@ describe("names", () => {
       shellStart: bundled,
       shellBinary: bundled,
       infoPlist: path.join("Tool.app", "Contents", "Info.plist"),
+      iconAssets: path.join(resources, "Assets.car"),
       launcher: path.join(resources, "bin", "tool"),
       runtime: path.join(resources, "runtime", "node"),
       ...parts(resources),
@@ -193,6 +197,7 @@ describe("inspectDelivery", () => {
       `the shell holds the e2e driver: ${layout.shellBinary}`,
       `${String(layout.infoPlist)} does not give CFBundleExecutable Tool`,
       `${String(layout.infoPlist)} does not give CFBundleIdentifier org.example.tool`,
+      `${String(layout.infoPlist)} does not give CFBundleIconName AppIcon`,
     ]);
     expect(plistString("<key>A</key>\n  <string>b</string>", "A")).toBe("b");
     expect(plistString("<key>A</key>", "A")).toBeUndefined();
@@ -204,9 +209,11 @@ describe("inspectDelivery", () => {
     const layout = deliveryLayout(NAMES, "mac");
     await fs.rm(path.join(root, layout.shellBinary));
     await fs.rm(path.join(root, String(layout.infoPlist)));
+    await fs.rm(path.join(root, String(layout.iconAssets)));
     expect(await inspectDelivery(root, NAMES, "mac", NOTICES)).toEqual([
       `missing: ${layout.shellBinary}`,
       `missing: ${String(layout.infoPlist)}`,
+      `missing: ${String(layout.iconAssets)}`,
     ]);
   });
 

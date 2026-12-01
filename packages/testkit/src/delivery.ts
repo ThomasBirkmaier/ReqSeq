@@ -80,6 +80,8 @@ export interface DeliveryLayout {
   readonly shellBinary: string;
   /** The bundle's `Info.plist` on macOS. */
   readonly infoPlist?: string;
+  /** The compiled light and dark icon of the bundle on macOS (`Assets.car`, named by `CFBundleIconName`). */
+  readonly iconAssets?: string;
   /** The folder of `bin/`, `runtime/` and `lib/`: `<product>.app/Contents/Resources` on macOS, else the unpacked folder. */
   readonly root: string;
   /** The launcher `bin/<launcher>` (`.cmd` on Windows). */
@@ -113,7 +115,12 @@ export function deliveryLayout(names: DeliveryNames, system: DeliverySystem): De
     shell,
     shellStart,
     shellBinary,
-    ...(system === "mac" ? { infoPlist: path.join(app, "Contents", "Info.plist") } : {}),
+    ...(system === "mac"
+      ? {
+          infoPlist: path.join(app, "Contents", "Info.plist"),
+          iconAssets: path.join(app, "Contents", "Resources", "Assets.car"),
+        }
+      : {}),
     root,
     launcher,
     runtime,
@@ -228,6 +235,7 @@ async function fileFindings(
     layout.shellStart,
     layout.shellBinary,
     ...(layout.infoPlist === undefined ? [] : [layout.infoPlist]),
+    ...(layout.iconAssets === undefined ? [] : [layout.iconAssets]),
   ];
   const findings: string[] = [];
   // On macOS and Windows the shell's binary is the program that starts it.
@@ -264,7 +272,7 @@ export const plistString = (plist: string, key: string): string | undefined =>
 
 /**
  * The shell is the release build (SR-249 AK3, ADR-0021): its binary carries the release mark and not the e2e
- * driver, and on macOS the bundle's `Info.plist` names its executable and the app id.
+ * driver, and on macOS the bundle's `Info.plist` names its executable, the app id and the icon in `Assets.car`.
  */
 async function shellFindings(root: string, names: DeliveryNames, layout: DeliveryLayout): Promise<string[]> {
   const findings: string[] = [];
@@ -285,6 +293,7 @@ async function shellFindings(root: string, names: DeliveryNames, layout: Deliver
     const expected = {
       CFBundleExecutable: path.basename(layout.shellStart),
       CFBundleIdentifier: names.appId,
+      CFBundleIconName: "AppIcon",
     };
     for (const [key, value] of Object.entries(expected)) {
       if (plistString(plist, key) !== value) {
