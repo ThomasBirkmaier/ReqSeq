@@ -305,7 +305,8 @@ describe("reqseq binary", () => {
       const init = await reqseq(["workspace", "init", "--workspace", ws.root], { cwd: ws.root });
       expect([init.code, init.stderr]).toEqual([
         2,
-        "error input.invalid: Invalid input for workspace.init: <path> is required; <name> is required\n",
+        "error input.invalid: Invalid input for workspace.init: <path> is required; <name> is required; " +
+          "the form is reqseq workspace init <path> <name> [options]; --workspace does not give <path> (reqseq workspace init --help)\n",
       ]);
       const choice = await run(
         "element",

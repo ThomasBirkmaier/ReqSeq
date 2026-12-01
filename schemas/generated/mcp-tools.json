@@ -13901,7 +13901,7 @@
     {
       "name": "evidence_status",
       "title": "Show verification status",
-      "description": "Verification status of a selection per view, from the evidence records and, without own record, from the children; validation status from the validation records.",
+      "description": "Verification status of a selection per view (without one: the requirements and needs), from the evidence records and, without own record, from the children; validation status from the validation records.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,

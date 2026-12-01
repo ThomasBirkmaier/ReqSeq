@@ -18,7 +18,7 @@ import {
 } from "@reqseq/core";
 import { CommanderError } from "commander";
 import type { InputStream } from "./input.js";
-import { buildInput } from "./input.js";
+import { buildInput, formNote } from "./input.js";
 import { openAddress } from "./open-address.js";
 import type { Invocation, ServeRequest } from "./program.js";
 import { buildProgram } from "./program.js";
@@ -261,7 +261,7 @@ async function execute(
       renderError(
         error,
         invocation.json || invocation.jsonl,
-        spelledMessage(error, invocation.entry, given),
+        spelledMessage(error, invocation.entry, given) + formNote(invocation, error),
         site,
       ),
     );

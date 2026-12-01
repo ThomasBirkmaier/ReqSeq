@@ -17249,7 +17249,7 @@
     "/v1/commands/evidence.status": {
       "post": {
         "operationId": "evidence_status",
-        "summary": "Verification status of a selection per view, from the evidence records and, without own record, from the children; validation status from the validation records.",
+        "summary": "Verification status of a selection per view (without one: the requirements and needs), from the evidence records and, without own record, from the children; validation status from the validation records.",
         "tags": [
           "evidence"
         ],
