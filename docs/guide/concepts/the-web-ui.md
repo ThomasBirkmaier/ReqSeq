@@ -39,7 +39,7 @@ A list narrows by the values on its right, sorts and groups. **Save as filter** 
 
 ## An element
 
-An element's page shows its text, properties and acceptance criteria (**Copy** and **Copy all** copy them with any test name reference), its verification status, and the elements it relates to, in both directions. Its tabs show its **Evidence** per acceptance criterion, its **Trace graph** over one or more levels, and its **Impact**: the elements a change of it can affect. **Edit** opens its form.
+An element's page shows its text, properties and acceptance criteria (**Copy** and **Copy all** copy them with any test name reference), its verification status, and the elements it relates to, in both directions. Its tabs show its **Evidence** per acceptance criterion, its **Trace graph** over one or more levels (**Copy as Mermaid** copies it as text), and its **Impact**: the elements a change of it can affect. **Edit** opens its form.
 
 ## Write
 

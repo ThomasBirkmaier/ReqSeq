@@ -8,7 +8,7 @@ import type { TraceAffectedOutput, TraceGraphOutput } from "@reqseq/core";
 import { boundNote, degreePercent } from "@reqseq/core/displays";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
-import { h, s } from "../dom.js";
+import { copyButton, h, s } from "../dom.js";
 import { addElementTab, elementPage, tabHref } from "../element-tabs.js";
 import { dateText } from "./evidence.js";
 import { errorBox } from "../layout.js";
@@ -308,6 +308,7 @@ function graphControls(
   route: Route,
   options: GraphOptions,
   e: Pick<Node, "identifier" | "shortId">,
+  mermaid: string,
 ): HTMLElement {
   const go = (next: GraphOptions): void => {
     location.hash = tabHref(GRAPH, e, route.params.get("from"), paramsOf(next));
@@ -343,6 +344,8 @@ function graphControls(
     check("Show evidence", options.evidence, (evidence) => {
       go({ ...options, evidence });
     }),
+    // The graph as set above, as Mermaid text from `trace.mermaid` (without the evidence boxes, SR-151).
+    copyButton("Copy as Mermaid", "Copy graph as Mermaid", mermaid, "Graph copied as Mermaid."),
   );
 }
 
@@ -414,16 +417,23 @@ async function renderGraph(root: HTMLElement, route: Route): Promise<void> {
     root,
     route,
     GRAPH,
-    (ref) =>
-      call("trace.graph", {
+    async (ref) => {
+      // The same graph twice: drawn from `trace.graph`, and as the Mermaid text the copy button takes. Read up
+      // front, so that the copy writes in the click itself, where WebKit still allows it.
+      const input = {
         ref,
         ...(options.depth === "all" ? { allLevels: true } : { maxDepth: Number(options.depth) }),
-        ...(options.chain ? { meanings: ["derivation"] } : {}),
-        ...(options.evidence ? { withEvidence: true } : {}),
+        ...(options.chain ? { meanings: ["derivation" as const] } : {}),
         limit: GRAPH_LIMIT,
         ...viewSelection(),
-      }),
-    (graph) => {
+      };
+      const [graph, text] = await Promise.all([
+        call("trace.graph", { ...input, ...(options.evidence ? { withEvidence: true } : {}) }),
+        call("trace.mermaid", input),
+      ]);
+      return { graph, mermaid: text.mermaid };
+    },
+    ({ graph, mermaid }) => {
       const first = graph.nodes[0];
       const element: Head = first ?? { shortId: route.parts[1] ?? "" };
       return {
@@ -431,7 +441,7 @@ async function renderGraph(root: HTMLElement, route: Route): Promise<void> {
         title: "Trace graph",
         body: [
           subHead(element, "Trace graph"),
-          graphControls(route, options, element),
+          graphControls(route, options, element, mermaid),
           graph.truncated ? h("p", { class: "note" }, boundNote(graph.nodes.length)) : null,
           graph.nodes.length <= 1
             ? h("div", { class: "empty" }, h("strong", null, "Nothing is linked to it yet."))

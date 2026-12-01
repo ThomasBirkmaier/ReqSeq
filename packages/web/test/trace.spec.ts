@@ -62,6 +62,37 @@ test("the trace graph shows the nodes ReqSeq gives, and a node centres the graph
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(other?.title ?? "");
 });
 
+test("the copy button puts the graph as set on the clipboard, as the Mermaid text ReqSeq gives", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const ref = await busiest(ui.run, "need");
+  const view = await coreView(ui.run);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const clipboard = (): Promise<string> => page.evaluate(() => navigator.clipboard.readText());
+  const copy = page.getByRole("button", { name: "Copy graph as Mermaid" });
+  await open(`/graph/${ref}`);
+  const near = await ui.run("trace.mermaid", { ref, maxDepth: 1, limit: 300, ...view });
+  await copy.click();
+  await expect(page.locator("#live")).toHaveText("Graph copied as Mermaid.");
+  await expect(copy).toHaveText("Copied");
+  expect(await clipboard()).toBe(near.mermaid);
+  // The depth and the filter that are set.
+  await page.getByLabel("Depth").selectOption("2");
+  await page.getByLabel("Derivations only").check();
+  await expect(page).toHaveURL(/depth=2/);
+  const chain = await ui.run("trace.mermaid", {
+    ref,
+    maxDepth: 2,
+    meanings: ["derivation"],
+    limit: 300,
+    ...view,
+  });
+  await page.getByRole("button", { name: "Copy graph as Mermaid" }).press("Enter");
+  await expect.poll(clipboard).toBe(chain.mermaid);
+});
+
 test("the impact page lists what a change can affect, nearest first", async ({ page, open, ui }) => {
   const ref = await busiest(ui.run, "need");
   const affected = await ui.run("trace.affected", { ref, limit: 200 });
