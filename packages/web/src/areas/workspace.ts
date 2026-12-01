@@ -366,6 +366,12 @@ const placedProblems = (problems: readonly Problem[]): Child =>
         ),
       );
 
+/**
+ * The form of a ReqSeq version that a new workspace pins (SR-255 AK1), as core's `PINNED_VERSION_PATTERN`: three
+ * numbers, each `0` or up to five digits without a leading `0`. The page imports nothing of core but its types.
+ */
+const PINNABLE = /^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$/;
+
 /** The pages of the next steps after `workspace.init` (SR-226 AK2), by command, with the command's title. */
 const NEXT_STEPS: Readonly<Record<string, { readonly title: string; readonly href: string }>> = {
   "metamodel.get": { title: "Show metamodel", href: hashOf(AREA, "settings") },
@@ -393,7 +399,7 @@ function mcpJsonResult(
     { class: "wmcp", "data-mcp-json": true },
     h("h3", null, ".mcp.json for Claude Code"),
     mcp.written === undefined
-      ? [h("p", null, "Not written: ", path(mcp.path)), placedProblems(refusals)]
+      ? [h("p", null, "Not written."), placedProblems(refusals)]
       : h("p", null, `Written for ${SYSTEMS[mcp.written] ?? mcp.written}: `, path(mcp.path)),
     mcp.entries.length === 0
       ? null
@@ -612,7 +618,13 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
     "Metamodel folder",
     "init-metamodel",
     "metamodel",
-    "Relative to the folder. When it holds a metamodel already, the workspace takes it as it is; otherwise ReqSeq writes the standard model there.",
+    "Relative to its repository. When it holds a metamodel already, the workspace takes it as it is; otherwise ReqSeq writes the standard model there.",
+  );
+  const repositoryField = textField(
+    "Metamodel repository",
+    "init-metamodel-repository",
+    "",
+    "The workspace name of the repository of the metamodel. Empty: the main repository, the folder of the workspace. ReqSeq writes nothing into another repository.",
   );
   const running = info?.versions.cli;
   const skill = h("input", { type: "checkbox", id: "init-skill", checked: true });
@@ -627,10 +639,18 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
   onPress(createButton, createOut, async () => {
     const folder = await absoluteFolder(newField.input.value);
     const metamodel = metamodelField.input.value.trim();
+    const repository = repositoryField.input.value.trim();
     const output = await call("workspace.init", {
       path: folder,
       name: nameField.input.value.trim(),
-      ...(metamodel === "" ? {} : { metamodel: { path: metamodel } }),
+      ...(metamodel === "" && repository === ""
+        ? {}
+        : {
+            metamodel: {
+              ...(repository === "" ? {} : { repository }),
+              ...(metamodel === "" ? {} : { path: metamodel }),
+            },
+          }),
       skill: skill.checked,
       mcpJson: mcp.checked,
     });
@@ -661,14 +681,19 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
       "Create a workspace",
       newField.box,
       nameField.box,
+      repositoryField.box,
       metamodelField.box,
-      h(
-        "p",
-        { class: "fhelp" },
-        running === undefined
-          ? "The workspace pins the ReqSeq version that runs now."
-          : ["The workspace pins ReqSeq ", h("b", null, running), ", the ReqSeq version that runs now."],
-      ),
+      running === undefined
+        ? h("p", { class: "fhelp" }, "The workspace pins the ReqSeq version that runs now.")
+        : PINNABLE.test(running)
+          ? h(
+              "p",
+              { class: "fhelp" },
+              "The workspace pins ReqSeq ",
+              h("b", null, running),
+              ", the ReqSeq version that runs now.",
+            )
+          : null,
       h(
         "div",
         { class: "fld check" },

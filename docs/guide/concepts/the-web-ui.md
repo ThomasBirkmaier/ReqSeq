@@ -51,4 +51,4 @@ Only people set a status. An element's page has **Approve**, **Set status** and 
 
 ## Settings
 
-**Settings** shows the workspace, its pinned ReqSeq version and metamodel, the AI agent setup, the colours and the ReqSeq version. **Pin ReqSeq** asks, then pins the running one.
+**Settings** shows workspace, metamodel, agent setup, colours and ReqSeq version; with none or an older one pinned, **Pin ReqSeq** asks, then pins the running one (SR-255 AK2, AK3).

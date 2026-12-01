@@ -28,7 +28,7 @@ async function gitRoot(dir: string): Promise<void> {
 async function initAsUi(input: {
   readonly path: string;
   readonly name: string;
-  readonly metamodel?: { readonly path: string };
+  readonly metamodel?: { readonly repository?: string; readonly path?: string };
   readonly skill?: boolean;
   readonly mcpJson?: boolean;
 }): Promise<CommandTypes["workspace.init"]["output"]> {
@@ -57,12 +57,16 @@ async function create(
     readonly folder: string;
     readonly name: string;
     readonly metamodel?: string;
+    readonly repository?: string;
     readonly mcpJson?: boolean;
   },
 ): Promise<void> {
   const card = page.getByRole("region", { name: "Create a workspace" });
   await card.getByLabel("Folder", { exact: true }).fill(fields.folder);
   await card.getByLabel("Name", { exact: true }).fill(fields.name);
+  if (fields.repository !== undefined) {
+    await card.getByLabel("Metamodel repository").fill(fields.repository);
+  }
   if (fields.metamodel !== undefined) {
     await card.getByLabel("Metamodel folder").fill(fields.metamodel);
   }
@@ -131,6 +135,60 @@ test("[SR-014/AK-yh7s] [SR-226/AK-sz63] a new workspace takes the metamodel in t
   }
 });
 
+test("[SR-014/AK-yh7s] a metamodel in a repository of its own is named in the new workspace, and nothing is written there", async ({
+  page,
+}) => {
+  const folder = await scratch();
+  const server = await startUi();
+  try {
+    // The repository `models` next to the workspace folder, its default place, with a metamodel in `mm`.
+    const models = async (base: string): Promise<string> => {
+      const file = path.join(base, "models", "mm", "spec-model.yaml");
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.copyFile(
+        path.join(import.meta.dirname, "..", "..", "..", "spec", "metamodel", "spec-model.yaml"),
+        file,
+      );
+      return file;
+    };
+    const metamodel = { repository: "models", path: "mm" };
+    await models(path.join(folder.dir, "a"));
+    const expected = await initAsUi({
+      path: path.join(folder.dir, "a", "own"),
+      name: "Own",
+      metamodel,
+      skill: false,
+    });
+
+    const base = path.join(folder.dir, "b");
+    const file = await models(base);
+    const before = await fs.readdir(path.join(base, "models"), { recursive: true });
+    const root = path.join(base, "own");
+    await page.goto(server.url);
+    await drawn(page, "/w/open");
+    await create(page, { folder: root, name: "Own", repository: "models", metamodel: "mm" });
+
+    await expect(workspaceName(page)).toHaveText("Own");
+    const out = page.getByRole("region", { name: "Create a workspace" }).getByRole("status");
+    await expect(out.locator("> p").first()).toHaveText(expected.answer);
+    await expect(out.getByRole("list", { name: "Files written" }).getByRole("listitem")).toHaveText(
+      expected.files,
+    );
+    await expect(out.locator("> .wproblems li")).toHaveCount(expected.problems?.length ?? 0);
+    expect(await fs.readdir(path.join(base, "models"), { recursive: true })).toEqual(before);
+    expect(await fs.readFile(file, "utf8")).toBe(
+      await fs.readFile(
+        path.join(import.meta.dirname, "..", "..", "..", "spec", "metamodel", "spec-model.yaml"),
+        "utf8",
+      ),
+    );
+    expect((await runOn(root)("workspace.status")).metamodel).toEqual({ ...metamodel, valid: true });
+  } finally {
+    await server.close();
+    await folder.done();
+  }
+});
+
 test("[SR-227/AK-c8jg] .mcp.json in a subfolder of a Git repository is not written, and the page says why and shows the entries", async ({
   page,
 }) => {
@@ -157,7 +215,8 @@ test("[SR-227/AK-c8jg] .mcp.json in a subfolder of a Git repository is not writt
 
     await expect(workspaceName(page)).toHaveText("Spec");
     const mcp = page.getByRole("region", { name: "Create a workspace" }).locator("[data-mcp-json]");
-    await expect(mcp).toContainText(`Not written: ${expected.mcpJson?.path ?? ""}`);
+    await expect(mcp.locator("> p").first()).toHaveText("Not written.");
+    expect(refusal?.message).toContain(expected.mcpJson?.path ?? "-");
     // The warning with its place and reason.
     const shown = mcp.locator(".wproblems li");
     await expect(shown).toHaveCount(1);
