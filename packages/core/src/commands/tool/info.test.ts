@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { FixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -5,6 +6,7 @@ import type { InvokedOutput } from "../../catalog.js";
 import { PRODUCT_LICENSE, PRODUCT_VERSION } from "../../product.js";
 import { invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
+import { WORKSPACE_FILE } from "../../workspace/index.js";
 import { ONLINE_DOCUMENTATION, RELEASES, toolFacts } from "./info.js";
 
 const BUILD = { commit: "0123456789abcdef0123456789abcdef01234567", date: "2026-11-06T09:00:00.000Z" };
@@ -37,8 +39,20 @@ describe("tool.info", () => {
       name: "Weather station",
       repositories: ["system"],
       elements: 1,
+      // The workspace file pins no ReqSeq version (SR-255).
+      pinnedVersion: null,
     });
     expect(await ws.git(["status", "--porcelain", "--untracked-files=all"])).toBe("");
+  });
+
+  it("[SR-161/AK-hbxy] shows the pinned ReqSeq version of the workspace file", async () => {
+    const ws = await fixture();
+    const file = await fs.readFile(ws.path(WORKSPACE_FILE), "utf8");
+    // Another ReqSeq version than the one running: About ReqSeq shows the pinned one as it is.
+    await fs.writeFile(ws.path(WORKSPACE_FILE), `${file}reqseq-version: 0.1.0\n`);
+    const output = await info(ws.root);
+    expect(output.versions.cli).toBe(PRODUCT_VERSION);
+    expect(output.workspace.pinnedVersion).toBe("0.1.0");
   });
 
   it("[SR-161/AK-hbxy] gives the commit and date of a delivery and the Node it runs on", () => {

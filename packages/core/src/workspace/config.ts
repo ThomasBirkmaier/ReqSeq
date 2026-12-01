@@ -9,6 +9,7 @@ import type { WorkspaceFile, WorkspaceLocalFile, WorkspaceRepository } from "../
 import { contractsBundle, fileSchemaErrors, fileSchemaValidator } from "../runtime/contracts.js";
 import { fileMessage, inputViolations } from "../runtime/input-errors.js";
 import { createWorkspaceStep } from "../next-steps.js";
+import { PRODUCT_VERSION, isPinnableVersion, releasePage } from "../product.js";
 import { WORKSPACE_FILE } from "./workspace-file.js";
 
 export { WORKSPACE_FILE };
@@ -118,9 +119,27 @@ const workspaceFileProblems = (data: unknown): readonly Problem[] => {
 };
 
 /**
+ * The pinned ReqSeq version a faulty workspace file still names (SR-255 AK5, SR-008 AK4): its YAML parsed (a key
+ * given twice does not), its top level is a mapping, and `reqseq-version` is text of the form x.y.z that is not the
+ * running ReqSeq version; else undefined. Nothing else of the file is used.
+ */
+const pinnedOfFaulty = (data: unknown): string | undefined => {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    return undefined;
+  }
+  const value = (data as Record<string, unknown>)["reqseq-version"];
+  return isPinnableVersion(value) && value !== PRODUCT_VERSION ? value : undefined;
+};
+
+/** What the message of a faulty workspace file adds for its pinned ReqSeq version (SR-255 AK5). */
+const installNote = (version: string): string =>
+  `; its pinned ReqSeq version is ${version}: install that ReqSeq version (release page: ${releasePage(version)})`;
+
+/**
  * Reads and checks `reqseq-workspace.yaml` in `root`. Throws `workspace.not-found` when there is
  * none (naming workspaces one level below, `details.below`) and `file.faulty` (with `details.problems`) when it is not valid YAML, does not match
- * `workspace.schema.json` or names a repository twice: a faulty workspace file is never used in part.
+ * `workspace.schema.json` or names a repository twice: a faulty workspace file is never used in part, except that the
+ * message names its pinned ReqSeq version (`details.pinnedVersion`, SR-255 AK5).
  */
 export const readWorkspaceFile = async (root: string): Promise<Read<CheckedWorkspaceFile>> => {
   if (!(await exists(path.join(root, WORKSPACE_FILE)))) {
@@ -129,10 +148,11 @@ export const readWorkspaceFile = async (root: string): Promise<Read<CheckedWorks
   const read = await readYamlFile(root, WORKSPACE_FILE);
   const problems = read.kind === "problem" ? [read.problem] : workspaceFileProblems(read.file.data);
   if (read.kind === "problem" || problems.length > 0) {
+    const pinned = read.kind === "problem" ? undefined : pinnedOfFaulty(read.file.data);
     throw new CommandError(
       "file.faulty",
-      `${WORKSPACE_FILE} is faulty: ${problems.map((p) => p.message).join("; ")}`,
-      { file: WORKSPACE_FILE, problems },
+      `${WORKSPACE_FILE} is faulty: ${problems.map((p) => p.message).join("; ")}${pinned === undefined ? "" : installNote(pinned)}`,
+      { file: WORKSPACE_FILE, problems, ...(pinned === undefined ? {} : { pinnedVersion: pinned }) },
     );
   }
   return { data: read.file.data as CheckedWorkspaceFile, problems: read.file.warnings };

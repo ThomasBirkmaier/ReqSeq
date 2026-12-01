@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { CommandOutput } from "../../catalog.js";
 import type { CommandCatalog } from "../../generated/types.js";
 import { STANDARD_MODEL_TEXT } from "../../metamodel/index.js";
+import { PRODUCT_VERSION } from "../../product.js";
 import { contractsBundle } from "../../runtime/contracts.js";
 import { invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
@@ -63,7 +64,7 @@ describe("workspace.init", () => {
     expect(other.next).toEqual(nextIn(path.join(ws.root, "sub")));
   });
 
-  it("[SR-014/AK-yh7s] [SR-229/AK-x7d8] creates the standard model as metamodel files in an empty folder, with the skill file", async () => {
+  it("[SR-014/AK-yh7s] [SR-229/AK-x7d8] [SR-255/AK-q6f0] creates the standard model as metamodel files in an empty folder, with the skill file and the pinned ReqSeq version", async () => {
     const ws = await emptyFolder();
     const out = await init(open(ws.root), { path: ws.root, name: "Weather station" });
     expect(out).toEqual({
@@ -89,6 +90,8 @@ describe("workspace.init", () => {
       [
         "reqseq-workspace: 1",
         "name: Weather station",
+        // The ReqSeq version, unquoted (SR-255 AK1).
+        `reqseq-version: ${PRODUCT_VERSION}`,
         "repositories:",
         `  - name: ${name}`,
         '    url: ""',

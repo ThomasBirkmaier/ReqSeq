@@ -542,7 +542,7 @@ export interface CommandErrorObject {
     | "internal";
   /** What went wrong, for people. */
   readonly message: string;
-  /** Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there (SR-226 AK1). For `tool.guide` with `write` when a place of the skill file was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`. */
+  /** Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there (SR-226 AK1). For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version (SR-255 AK5). For `tool.guide` with `write` when a place of the skill file was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`. */
   readonly details?: Readonly<Record<string, unknown>>;
 }
 
@@ -2063,6 +2063,8 @@ export interface WorkspaceFile {
   readonly "reqseq-workspace": 1;
   /** Name of the workspace. */
   readonly name: string;
+  /** The pinned ReqSeq version: the ReqSeq version that everyone who works on the workspace and the pipeline should use (D-085). `workspace.init` writes the ReqSeq version here when it has the form `x.y.z` (SR-255 AK1). A key without a value, an empty value or a value of another form makes the file faulty (`file.faulty`), and no element is read (SR-004 AK5, SR-255 AK1). A ReqSeq version that does not know this key reports the file as faulty (D-076). When a faulty workspace file is valid YAML with keys and values at the top level and this key once, with an `x.y.z` value other than the running ReqSeq version, the message also names that version, says to install it and gives the address of its release page; in every other case the message is unchanged (SR-255 AK5). */
+  readonly "reqseq-version"?: WorkspacePinnedVersion;
   /** The entry with `main: true` is the repository that holds this file. With two or more repositories exactly one has `main: true`; a single repository is the main one even without it. Names are unique (checked by ReqSeq; JSON Schema cannot express it). */
   readonly repositories: readonly WorkspaceRepository[];
   /** Where the metamodel lies: a folder in one of the repositories, the main one or its own (D-021, SR-011, SR-018). */
@@ -2080,6 +2082,12 @@ export interface WorkspaceFile {
   /** Glob patterns of paths that are never read as elements, relative to each repository and anchored at its root, with `/` as separator (no `\`, no `//`). `*` matches any characters within one name, `?` one character, `**` as a whole name any number of names, including none; every other character is literal (no `[...]`, no `{a,b}`). Case-sensitive on every OS; wildcards match names starting with `.`. A leading `/` or `./` and a trailing `/` are dropped; `x/**` matches folder `x` itself, so it is skipped as a whole. Example: `website/**`, `**\/*.draft.md`. `.git` and `node_modules` are always ignored. */
   readonly ignore?: readonly string[];
 }
+
+/**
+ * Exactly `x.y.z`: three numbers separated by dots and nothing else, each `0` or up to five digits not starting with `0` (SR-255 AK1).
+ * Schema: `schemas/workspace.schema.json#/$defs/pinnedVersion`.
+ */
+export type WorkspacePinnedVersion = string;
 
 /** Schema: `schemas/workspace.schema.json#/$defs/repository`. */
 export interface WorkspaceRepository {
@@ -2608,6 +2616,8 @@ export interface ToolInfoOutput {
     readonly repositories: readonly string[];
     /** The number of elements in the available repositories, in no view. */
     readonly elements: number;
+    /** The pinned ReqSeq version of the workspace file (`reqseq-version`, D-085); null when it pins none. */
+    readonly pinnedVersion: string | null;
   };
   /** The licence notice of ReqSeq and where its third-party licences are. */
   readonly license: {
