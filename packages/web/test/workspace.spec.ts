@@ -5,9 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import type { MetamodelGetOutput } from "@reqseq/core";
+import type { CommandRunner } from "@reqseq/api";
+import type { InvokeContext, MetamodelGetOutput } from "@reqseq/core";
+import { getCommandRuntime, rememberWorkspace } from "@reqseq/core";
 import { drawn, expect, open as openUrl, test } from "./fixtures.js";
-import { createWorkspace, runOn, startUi } from "./start-ui.js";
+import { createWorkspace, runOn, startUi, withOsCache } from "./start-ui.js";
 
 const AREA = ["/w/open", "/w/problems", "/w/export", "/w/import", "/w/settings"];
 
@@ -46,6 +48,95 @@ test("without a workspace only the page to open one is shown, and opening one sh
     await expect(workspaceName(page)).toHaveText(status.name);
   } finally {
     await server.close();
+    await workspace.cleanup();
+  }
+});
+
+test("[SR-256/AK-mh43] [SR-256/AK-t34c] recent workspaces are removed one by one or all not found, without the open one", async ({
+  page,
+}) => {
+  const workspace = await createWorkspace("no-identifier");
+  const folder = await scratch();
+  try {
+    await withOsCache(async () => {
+      // The product's runtime, its calls of workspace.forget recorded.
+      const runtime = getCommandRuntime();
+      const forgets: unknown[] = [];
+      const recording: CommandRunner = {
+        contracts: runtime.contracts,
+        invoke: (name: string, input: unknown, ctx: InvokeContext) => {
+          if (name === "workspace.forget") {
+            forgets.push(input);
+          }
+          return runtime.invoke(name, input, ctx);
+        },
+      };
+      const other = path.join(folder.dir, "other");
+      await fs.mkdir(other);
+      await fs.writeFile(path.join(other, "reqseq-workspace.yaml"), "reqseq-workspace: 1\n");
+      const moved = path.join(folder.dir, "moved");
+      const deleted = path.join(folder.dir, "deleted");
+      for (const [hour, root] of [deleted, moved, other].entries()) {
+        await rememberWorkspace(root, { now: new Date(Date.UTC(2026, 10, 1, hour)) });
+      }
+      // The server marks the workspace it opens first.
+      const server = await startUi(workspace.root, recording);
+      try {
+        await page.goto(server.url);
+        await page.evaluate(() => {
+          location.hash = "/w/open";
+        });
+        await drawn(page, "/w/open");
+        const card = page.getByRole("region", { name: "Recently opened" });
+        const rows = card.getByRole("listitem");
+        const status = page.getByRole("status");
+        await expect(rows).toHaveCount(4);
+        // With its buttons the card meets WCAG 2.1 AA and fits a phone.
+        const axe = await new AxeBuilder({ page })
+          .include(".wcard")
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+          .analyze();
+        expect(axe.violations.map((v) => v.id)).toEqual([]);
+        await page.setViewportSize({ width: 390, height: 800 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        // The open workspace has no Remove.
+        await expect(
+          card.getByRole("button", { name: `Remove ${workspace.root} from the list` }),
+        ).toHaveCount(0);
+        await expect(card.getByRole("button", { name: /^Remove .* from the list$/ })).toHaveCount(3);
+
+        await card.getByRole("button", { name: `Remove ${other} from the list` }).click();
+        await expect(status).toContainText("Removed from the list:");
+        await expect(status).toContainText(other);
+        await expect(rows).toHaveCount(3);
+        await expect(card.getByText(other)).toHaveCount(0);
+
+        await card.getByRole("button", { name: "Remove not found (2)" }).click();
+        await expect(status).toContainText(`${moved} ${deleted}`);
+        await expect(rows).toHaveCount(1);
+        await expect(card.getByRole("button", { name: /Remove not found/ })).toHaveCount(0);
+        // The bulk action asks for those the command finds missing, not for the paths the page showed.
+        expect(forgets).toEqual([{ roots: [other] }, { missing: true }]);
+      } finally {
+        await server.close();
+      }
+
+      // Without an open workspace, every entry can be removed; an empty list then says so in its own words.
+      const none = await startUi(undefined, recording);
+      try {
+        await page.goto(none.url);
+        await drawn(page, "/w/open");
+        const card = page.getByRole("region", { name: "Recently opened" });
+        await card.getByRole("button", { name: `Remove ${workspace.root} from the list` }).click();
+        await expect(card.getByText("The list is empty. Workspaces you open are added to it.")).toBeVisible();
+        await expect(card.getByText("No workspace was opened yet.")).toHaveCount(0);
+      } finally {
+        await none.close();
+      }
+    });
+  } finally {
+    await folder.done();
     await workspace.cleanup();
   }
 });

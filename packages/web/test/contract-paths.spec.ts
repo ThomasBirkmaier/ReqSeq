@@ -1,15 +1,24 @@
 // SR-248 AK4: a request to the UI server that gives a command a local path outside the repositories of the open
 // workspace is refused as over the API (SR-142 AK1): the same error as core gives the access `api` for the same
 // input, and nothing is written outside. Opening or creating a workspace outside, and listing folders for it
-// (`workspace.listFolder`), work. The requests come from the page, with its token.
+// (`workspace.listFolder`), work; a path that only names an entry of the list of recent workspaces
+// (`workspace.forget`, SR-256) is no path to read or write and is not limited. The requests come from the page,
+// with its token.
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { CommandError, Workspace, invoke } from "@reqseq/core";
+import {
+  CommandError,
+  Workspace,
+  getCommandRuntime,
+  invoke,
+  readRecentWorkspaces,
+  rememberWorkspace,
+} from "@reqseq/core";
 import type { Ui } from "./fixtures.js";
 import { expect, test as base } from "./fixtures.js";
 import { scratch } from "./contract.js";
-import { createWorkspace, runOn, startUi } from "./start-ui.js";
+import { createWorkspace, runOn, startUi, withOsCache } from "./start-ui.js";
 
 const test = base.extend<object, { ui: Ui }>({
   ui: [
@@ -139,5 +148,32 @@ test("[SR-248/AK-nyy5] a local path outside the repositories is refused as over 
     expect(status.body["name"]).toBe("Outside");
   } finally {
     await outside.done();
+  }
+});
+
+test("[SR-248/AK-nyy5] a path outside the repositories that names an entry of the recent workspaces is taken off the list", async ({
+  page,
+}) => {
+  const workspace = await createWorkspace("no-identifier");
+  const outside = await scratch();
+  try {
+    await withOsCache(async () => {
+      const gone = path.join(outside.dir, "gone");
+      await rememberWorkspace(gone, { now: new Date(Date.UTC(2026, 10, 1)) });
+      // The product's runtime, workspace.forget and workspace.markOpened included.
+      const server = await startUi(workspace.root, getCommandRuntime());
+      try {
+        const ui: Ui = { server, root: workspace.root, run: runOn(workspace.root) };
+        await page.goto(server.url);
+        const answer = await post(page, ui, "api/workspace.forget", { roots: [gone] }, 1);
+        expect([answer.status, answer.body["removed"]]).toEqual([200, [gone]]);
+        expect((await readRecentWorkspaces()).map((entry) => entry.root)).toEqual([workspace.root]);
+      } finally {
+        await server.close();
+      }
+    });
+  } finally {
+    await outside.done();
+    await workspace.cleanup();
   }
 });

@@ -3,7 +3,7 @@
 // (`#/w/import`) and the settings (`#/w/settings`). Every result is what a catalog command answers; the page writes
 // no file and reads none itself.
 import "../css/workspace.css";
-import type { OutputOf } from "../api.js";
+import type { InputOf, OutputOf } from "../api.js";
 import { ReqSeqError, call, openWorkspace } from "../api.js";
 import { fullOnHover, shortCommits } from "../commits.js";
 import type { Child } from "../dom.js";
@@ -319,6 +319,121 @@ async function openAt(root: string): Promise<null> {
   return null;
 }
 
+/** What the page says after `workspace.forget`: its answer, then the paths it took off and those it kept. */
+function forgotten(output: OutputOf<"workspace.forget">): HTMLElement {
+  const paths = (label: string, roots: readonly string[]): Child =>
+    roots.length === 0
+      ? null
+      : h(
+          "p",
+          null,
+          label,
+          " ",
+          roots.map((root) => [path(root), " "]),
+        );
+  return result(
+    output.answer,
+    paths("Removed from the list:", output.removed),
+    output.removed.length === 0 ? null : h("p", null, "The folders stay as they are."),
+    paths("Not in the list:", output.notInList),
+    paths("Kept, because they could not be checked:", output.notChecked),
+  );
+}
+
+/**
+ * The card "Recently opened" (SR-131, SR-256): each workspace with "Open" and, except the one open now,
+ * "Remove"; "Remove not found (n)" in its head while n ≥ 1, which asks `workspace.forget` for all whose
+ * workspace file is missing, as the command checks them, not for the paths shown. No confirmation: opening a
+ * workspace again adds it back. After a removal the card reads the list again.
+ */
+function recentWorkspaces(
+  first: OutputOf<"workspace.recent"> | undefined,
+  current: string | undefined,
+  out: HTMLElement,
+): HTMLElement {
+  cards += 1;
+  const id = `wc-${String(cards)}`;
+  const heading = h("h2", { id, tabindex: "-1" }, "Recently opened");
+  const actions = h("div", { class: "wcard-actions" });
+  const body = h("div", { class: "recent-body" });
+  let removedAny = false;
+
+  const forget = async (input: InputOf<"workspace.forget">): Promise<HTMLElement> => {
+    const output = await call("workspace.forget", input);
+    removedAny ||= output.removed.length > 0;
+    // The list as it stands now; if it cannot be read, the card keeps what it showed and says so.
+    const again = await call("workspace.recent").catch(() => undefined);
+    if (again !== undefined) {
+      draw(again);
+    }
+    heading.focus();
+    const shown = forgotten(output);
+    if (again === undefined) {
+      shown.append(h("p", null, "The list could not be read again; reload the page to see it."));
+    }
+    return shown;
+  };
+
+  const draw = (recent: OutputOf<"workspace.recent"> | undefined): void => {
+    const missing = recent?.workspaces.filter((w) => !w.exists).length ?? 0;
+    const bulk = missing === 0 ? null : button(`Remove not found (${String(missing)})`, false);
+    if (bulk !== null) {
+      bulk.classList.add("sm");
+      onPress(bulk, out, () => forget({ missing: true }));
+    }
+    actions.replaceChildren(...(bulk === null ? [] : [bulk]));
+    body.replaceChildren(
+      recent === undefined || recent.workspaces.length === 0
+        ? h(
+            "p",
+            { class: "note" },
+            removedAny
+              ? "The list is empty. Workspaces you open are added to it."
+              : "No workspace was opened yet.",
+          )
+        : h(
+            "ul",
+            { class: "recent" },
+            recent.workspaces.map((w) => {
+              const now = current === w.root;
+              const open = button(now ? "Open now" : "Open", false);
+              open.disabled = !w.exists || now;
+              onPress(open, out, () => openAt(w.root));
+              const remove = now ? null : button("Remove", false);
+              if (remove !== null) {
+                remove.classList.add("sm");
+                remove.setAttribute("aria-label", `Remove ${w.root} from the list`);
+                onPress(remove, out, () => forget({ roots: [w.root] }));
+              }
+              return h(
+                "li",
+                null,
+                h(
+                  "span",
+                  { class: "rw" },
+                  path(w.root),
+                  h(
+                    "span",
+                    { class: "rd" },
+                    w.exists ? `Opened ${new Date(w.opened).toLocaleString()}` : "Not found at this place",
+                  ),
+                ),
+                h("span", { class: "racts" }, remove, open),
+              );
+            }),
+          ),
+    );
+  };
+
+  draw(first);
+  return h(
+    "section",
+    { class: "wcard", "aria-labelledby": id },
+    h("div", { class: "wcard-head" }, heading, actions),
+    body,
+  );
+}
+
 async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
   const [recent, info] = await Promise.all([
     call("workspace.recent").catch(() => undefined),
@@ -328,35 +443,7 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
     return undefined;
   }
   const out = h("div", { "aria-live": "polite" });
-  const recentList =
-    recent === undefined || recent.workspaces.length === 0
-      ? h("p", { class: "note" }, "No workspace was opened yet.")
-      : h(
-          "ul",
-          { class: "recent" },
-          recent.workspaces.map((w) => {
-            const current = info?.workspace.path === w.root;
-            const open = button(current ? "Open now" : "Open", false);
-            open.disabled = !w.exists || current;
-            const row = h(
-              "li",
-              null,
-              h(
-                "span",
-                { class: "rw" },
-                path(w.root),
-                h(
-                  "span",
-                  { class: "rd" },
-                  w.exists ? `Opened ${new Date(w.opened).toLocaleString()}` : "Not found at this place",
-                ),
-              ),
-              open,
-            );
-            onPress(open, out, () => openAt(w.root));
-            return row;
-          }),
-        );
+  const recentCard = recentWorkspaces(recent, info?.workspace.path, out);
   const openField = pathField({
     label: "Folder of the workspace",
     name: "open-path",
@@ -397,7 +484,7 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
       : "No workspace is open. Open or create one.",
     isOpen() && info !== undefined ? h("p", null, path(info.workspace.path)) : null,
     out,
-    card("Recently opened", recentList),
+    recentCard,
     card("Open a workspace", h("div", { class: "frow" }, openField.box, openButton)),
     card(
       "Create a workspace",

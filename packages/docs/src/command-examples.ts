@@ -251,6 +251,11 @@ const PREPARE: Readonly<Record<string, (root: string) => Promise<void>>> = {
   "workspace.recent": async (root) => {
     await rememberWorkspace(root, { now: new Date(SHOWN_TIME) });
   },
+  // A folder that held a workspace and was moved away, next to the workspace that is still there.
+  "workspace.forget": async (root) => {
+    await rememberWorkspace(join(root, "moved-away"), { now: new Date(BASELINE_TIME) });
+    await rememberWorkspace(root, { now: new Date(SHOWN_TIME) });
+  },
   // Every type of the standard model is named by a relation kind or a property, so none can be removed
   // (SR-237 AK5): the example removes a type of a second metamodel file that nothing uses or names.
   "metamodel.removeType": async (root) => {

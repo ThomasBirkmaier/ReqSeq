@@ -21,7 +21,7 @@ const item = (label: string): string => `<TabItem label="${label}">`;
 const printLabel = (label: string): string => `<p class="${ACCESS_LABEL_CLASS}">${label}</p>`;
 const ITEM = /^<TabItem label="(.+)">$/;
 const LABEL = new RegExp(`^<p class="${ACCESS_LABEL_CLASS}">.+</p>$`);
-const HTML_COMMENT = /^(\s*)<!--(.*)-->(\s*)$/;
+const HTML_COMMENT = /^(\s*)<!--([^]*)-->(\s*)$/;
 const MDX_COMMENT = /^(\s*)\{\/\*(.*)\*\/\}(\s*)$/;
 const FRONT_MATTER = /^---\r?\n[^]*?\r?\n---\r?\n/;
 

@@ -253,8 +253,11 @@ beforeAll(async () => {
   await rememberWorkspace(path.join(cacheHome, "opened-before"), { now: new Date(Date.UTC(2026, 9, 27, 9)) });
 });
 
-/** The only command that changes the list of recent workspaces (SR-250 AK4). */
+/** The command that marks a workspace in the list of recent workspaces (SR-250). */
 const MARK_OPENED = "workspace.markOpened";
+
+/** The only commands that change the list of recent workspaces (SR-250 AK4): marking and forgetting (SR-256). */
+const LIST_WRITERS: ReadonlySet<string> = new Set([MARK_OPENED, "workspace.forget"]);
 
 /** The text of the list of recent workspaces of this process, undefined when there is none. */
 const listText = async (): Promise<string | undefined> =>
@@ -505,7 +508,7 @@ const runAll = async (
     const start = Date.now();
     const called = await via(access, root, entry, input);
     const end = Date.now();
-    if (entry.name !== MARK_OPENED) {
+    if (!LIST_WRITERS.has(entry.name)) {
       expect([access, entry.name, await listText()]).toEqual([access, entry.name, list]);
     }
     await scenario.after?.(made, access);
@@ -612,9 +615,9 @@ describe("cross-access: same result through core, CLI, API and MCP", { timeout: 
   for (const entry of runtime.contracts.commands) {
     const explicit = SCENARIOS.get(entry.name as CommandName) ?? [];
     for (const scenario of [DEFAULT, ...explicit]) {
-      // Every call but those of workspace.markOpened also shows that the list of recent workspaces stays
-      // as it is (`runAccess`, SR-250 AK4).
-      it(`${scenario.tag ?? "[SR-080/AK-bb1t]"}${entry.name === MARK_OPENED ? "" : " [SR-250/AK-vp6h]"} ${entry.name}, ${scenario.name}`, async () => {
+      // Every call but those of workspace.markOpened and workspace.forget also shows that the list of recent
+      // workspaces stays as it is (`runAccess`, SR-250 AK4).
+      it(`${scenario.tag ?? "[SR-080/AK-bb1t]"}${LIST_WRITERS.has(entry.name) ? "" : " [SR-250/AK-vp6h]"} ${entry.name}, ${scenario.name}`, async () => {
         const results = await runAll(entry, scenario, ACCESSES);
         const core = results["core"];
         if (scenario !== DEFAULT) {

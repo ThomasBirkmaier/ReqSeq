@@ -1788,7 +1788,7 @@ export interface PerspectiveFile {
 export type PerspectiveName = string;
 
 /**
- * `recent-workspaces.json` in `<OS cache>/reqseq/` (ADR-0008): the workspaces opened last (SR-131), the most recent first, at most 20, one per folder. `workspace.markOpened` records the root of the workspace it runs on (SR-250), and `workspace.recent` reads the list. It is private (mode 0600, like `api.json`), holds absolute paths of the user's workspaces and nothing else, and lies outside every working tree. Removing it only forgets the list.
+ * `recent-workspaces.json` in `<OS cache>/reqseq/` (ADR-0008): the workspaces opened last (SR-131), the most recent first, at most 20, one per folder. `workspace.markOpened` records the root of the workspace it runs on (SR-250), `workspace.forget` takes entries off it (SR-256), and `workspace.recent` reads the list. It is private (mode 0600, like `api.json`), holds absolute paths of the user's workspaces and nothing else, and lies outside every working tree. Removing it only forgets the list.
  * Schema: `schemas/recent-workspaces.schema.json#`.
  */
 export interface RecentWorkspacesFile {
@@ -2458,7 +2458,7 @@ export type WorkspaceRecentInput = Readonly<Record<string, never>>;
  */
 export interface WorkspaceRecentOutput {
   readonly answer: Answer;
-  /** The workspaces opened last, the most recent first, as `<OS cache>/reqseq/recent-workspaces.json` holds them (ADR-0008): `workspace.markOpened` marks the workspace it runs on (SR-250). Empty when none is recorded or the list cannot be read. No other command changes the list. */
+  /** The workspaces opened last, the most recent first, as `<OS cache>/reqseq/recent-workspaces.json` holds them (ADR-0008): `workspace.markOpened` marks the workspace it runs on (SR-250), and `workspace.forget` takes entries off (SR-256). Empty when none is recorded or the list cannot be read. No other command changes the list. */
   readonly workspaces: readonly {
     /** The absolute path of the workspace root as it was opened last (the folder that holds reqseq-workspace.yaml). */
     readonly root: OutputPath;
@@ -2485,6 +2485,31 @@ export interface WorkspaceMarkOpenedOutput {
   readonly root: OutputPath;
   /** When it was marked, as `workspace.recent` gives it. */
   readonly opened: IsoDateTime;
+}
+
+/**
+ * Input of `workspace.forget` as `run` gets it: validated, properties with a `default` filled in. Takes workspaces off the list of recent workspaces that `workspace.recent` gives: those named by their path, those whose reqseq-workspace.yaml is missing, or both. Their folders and repositories stay as they are.
+ * Schema: `schemas/commands/workspace.forget.json input`.
+ */
+export interface WorkspaceForgetInput {
+  /** The absolute paths of the workspaces to take off, as `workspace.recent` gives them. A plain text, not a `localPath`: the command line does not make a relative path absolute, and no access limits it to the repositories of the workspace, since nothing is read or written at it. */
+  readonly roots?: readonly string[];
+  /** Also take off every entry whose reqseq-workspace.yaml is missing, checked when the command runs. */
+  readonly missing: boolean;
+}
+
+/**
+ * Output of `workspace.forget`. Takes workspaces off the list of recent workspaces that `workspace.recent` gives: those named by their path, those whose reqseq-workspace.yaml is missing, or both. Their folders and repositories stay as they are.
+ * Schema: `schemas/commands/workspace.forget.json output`.
+ */
+export interface WorkspaceForgetOutput {
+  readonly answer: Answer;
+  /** The entries taken off the list, each once, by the path the list held, in the order of the list. */
+  readonly removed: readonly OutputPath[];
+  /** The named paths that name no entry, each as the call gave it. */
+  readonly notInList: readonly OutputPath[];
+  /** With `missing`: the entries that stay because their check had no answer within 1 s or failed, by the path the list holds. */
+  readonly notChecked: readonly OutputPath[];
 }
 
 /**
@@ -5960,6 +5985,7 @@ export interface CommandTypes {
   readonly "workspace.agents": { readonly input: WorkspaceAgentsInput; readonly output: WorkspaceAgentsOutput };
   readonly "workspace.recent": { readonly input: WorkspaceRecentInput; readonly output: WorkspaceRecentOutput };
   readonly "workspace.markOpened": { readonly input: WorkspaceMarkOpenedInput; readonly output: WorkspaceMarkOpenedOutput };
+  readonly "workspace.forget": { readonly input: WorkspaceForgetInput; readonly output: WorkspaceForgetOutput };
   readonly "workspace.listFolder": { readonly input: WorkspaceListFolderInput; readonly output: WorkspaceListFolderOutput };
   readonly "workspace.connectAgent": { readonly input: WorkspaceConnectAgentInput; readonly output: WorkspaceConnectAgentOutput };
   readonly "workspace.pinVersion": { readonly input: WorkspacePinVersionInput; readonly output: WorkspacePinVersionOutput };
