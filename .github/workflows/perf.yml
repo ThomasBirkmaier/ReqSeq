@@ -61,6 +61,7 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'perf') && github.event.action != 'closed' &&
       (github.event.action != 'labeled' || github.event.label.name == 'perf')
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       tests: ${{ steps.changes.outputs.tests }}
     steps:
@@ -152,6 +153,7 @@ jobs:
     needs: perf
     if: always() && needs.perf.result != 'skipped' && github.event_name != 'pull_request' && needs.perf.outputs.exceeded != ''
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write # the nightly run commits verification/performance.md to the branch perf-record
       issues: write # an exceeded threshold opens or updates an issue
