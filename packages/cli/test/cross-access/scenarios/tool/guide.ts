@@ -1,5 +1,6 @@
 // Cross-access scenarios of tool.guide (SR-229), in addition to the default one (cross-access.test.ts): the
-// same input gives the same guide in every access, for both `names` and without a workspace, the same skill
+// same input gives the same guide in every access, for both `names` and without a workspace, with the running and
+// the pinned ReqSeq version (AK18), the same skill file with set up the workspace as its first workflow (AK17), the same skill
 // file, which says before its first workflow that project rules go first (AK7), and the same write of it at both
 // places in a workspace folder at the root of its Git repository (AK8), and the same failure when one place holds a
 // file ReqSeq did not write: the other place is written, and the error names both (AK8). That the API and the MCP server refuse a place
@@ -8,7 +9,7 @@
 // MCP server sends them as its instructions is server.test.ts in packages/mcp.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { ONE_REPOSITORY } from "../../fixtures.js";
+import { ONE_REPOSITORY, pinOther } from "../../fixtures.js";
 import type { Result } from "../../scenario.js";
 import { scenariosOf } from "../../scenario.js";
 
@@ -29,6 +30,25 @@ const instructionsCheck = (results: Readonly<Record<string, Result>>): void => {
 };
 
 scenariosOf("tool.guide", [
+  {
+    name: "the guide names the running and the pinned ReqSeq version, and that the AI agent reports the difference",
+    tag: "[SR-229/AK-rjb1]",
+    input: { names: "mcp" },
+    expect: "output",
+    prepare: (copy) => pinOther(copy.root),
+    check: (results) => {
+      for (const [access, { outcome }] of Object.entries(results)) {
+        const guide = "output" in outcome ? (outcome.output as { guide: string }).guide : "";
+        if (
+          !/\n- ReqSeq version: [^\n]+\.\n- Pinned ReqSeq version: 0\.0\.1\. It is not the ReqSeq version above; the AI agent reports that to a person/.test(
+            guide,
+          )
+        ) {
+          throw new Error(`${access} did not name both ReqSeq versions: ${guide.slice(0, 600)}`);
+        }
+      }
+    },
+  },
   {
     name: "the guide with command-line calls",
     tag: "[SR-229/AK-p4y6]",
@@ -91,6 +111,23 @@ scenariosOf("tool.guide", [
         const precedence = text.indexOf(PRECEDENCE);
         if (precedence === -1 || precedence > text.indexOf("\n## ")) {
           throw new Error(`no precedence of project rules before the first workflow: ${text.slice(0, 600)}`);
+        }
+      }
+    },
+  },
+  {
+    name: "the skill file has set up the workspace as its first workflow",
+    tag: "[SR-229/AK-whh6]",
+    input: { skill: true },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { outcome }] of Object.entries(results)) {
+        const text = "output" in outcome ? (outcome.output as { guide: string }).guide : "";
+        const headings = [...text.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+        if (headings[0] !== "First" || headings[1] !== "Set up the workspace") {
+          throw new Error(
+            `${access}: set up the workspace is not the first workflow: ${headings.join(", ")}`,
+          );
         }
       }
     },

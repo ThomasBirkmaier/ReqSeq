@@ -3,13 +3,15 @@ title: Extend the metamodel
 description: Add an element type, a relation kind and a readable identifier of your own next to the standard model.
 ---
 
-The metamodel says which element types, properties, relation kinds and statuses a workspace has. `workspace init` writes the standard model to `metamodel/standard-model.yaml`. If a `*.yaml` file lies directly in that folder already, not hidden, it keeps that metamodel instead: the output counts its files and lists its problems under `existingMetamodel`, without changing the exit code. ReqSeq reads every `*.yaml` file directly in that folder, in name order, and merges them; subfolders and hidden files are not read, and a `*.yml` file only gives a warning. So you extend the model with a file of your own next to it, and keep the standard model as it is. `reqseq metamodel get` lists under `files` the files it read, in that order. The fields are on the [metamodel format](/reference/formats/metamodel/) page. [Decide which changes make a new version](/how-to/choose-what-counts-to-the-version/) and [Set how many relations and list entries an element must or may have](/how-to/limit-relations-and-list-entries/) cover two more parts of a metamodel file.
+The metamodel says which element types, properties, relation kinds and statuses a workspace has. `workspace init` writes the standard model to `metamodel/standard-model.yaml`. If a `*.yaml` file lies directly in that folder already, not hidden, it keeps that metamodel instead: the output counts its files and lists its problems under `existingMetamodel`, without changing the exit code. ReqSeq reads every `*.yaml` file directly in that folder, in name order, and merges them; subfolders and hidden files are not read, and a `*.yml` file only gives a warning. So you extend the model with a file of your own next to it, and keep the standard model as it is. `reqseq metamodel get` lists the files it read. The fields are on the [metamodel format](/reference/formats/metamodel/) page. [Decide which changes make a new version](/how-to/choose-what-counts-to-the-version/) and [Set how many relations and list entries an element must or may have](/how-to/limit-relations-and-list-entries/) cover two more parts of a metamodel file.
 
-This page adds the type `component`, a property `component-id` with the meaning `identifier`, so a component can be named by a readable ID such as `C-ANEMO`, and the relation kind `allocated-to` from a system requirement to a component. A key must be new: a key used twice, also between a property and a relation kind, is an error, and the workspace is then read-only until it is fixed. The one change your own file cannot make is a new property on a type of the standard model: for that, add the key to that type's `properties` in `standard-model.yaml`.
+The `reqseq metamodel` commands change only the files holding the definitions they change; a new one goes into the first file by name with its list (`standard-model.yaml` with the standard model alone).
+
+This page adds the type `component`, a property `component-id` with the meaning `identifier`, so a component can be named by a readable ID such as `C-ANEMO`, and the relation kind `allocated-to` from a system requirement to a component. A key must be new: a key used twice, also by a property and a relation kind, makes the workspace read-only until it is fixed. Your own file cannot give a type of the standard model a new property: add the key to that type's `properties` in `standard-model.yaml`.
 
 ## Web UI
 
-Not possible in the web UI: the metamodel is a file you edit in a text editor. The web UI reads the change when you save it: **Settings** shows the types, properties, relation kinds and statuses, and **Problems** lists what does not fit the new model. Then create a component with **New element** and relate it in its form.
+Not possible in the web UI: the metamodel is a file you edit in a text editor. The web UI reads the change when you save it: **Settings** shows the metamodel, and **Problems** lists what does not fit the new model. Then create a component with **New element** and relate it in its form.
 
 ## CLI
 
@@ -105,7 +107,7 @@ Dry run: would create Component C-3; 1 file to write; no file written.
 ...
 ```
 
-ReqSeq sees only the elements on this machine: an identifier in a branch or another copy can come out twice, and `workspace check` then warns.
+ReqSeq sees only the elements on this machine: an identifier in a branch or another copy can come out twice, and `workspace check` warns.
 
 ### Decisions as parents
 

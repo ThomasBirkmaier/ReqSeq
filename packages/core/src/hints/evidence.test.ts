@@ -2,7 +2,7 @@
 // evidence records (SR-028, ThomasBirkmaier/ReqSeq-archive#40); here they are given through `evidenceRecordsState`, and
 // `workspace.check` reports the evidence of an element whose newest record is for an older version.
 // The CLI test follows with the records in stage 4.
-import { createFixtureWorkspace, withoutVerificationGaps } from "@reqseq/testkit";
+import { createFixtureWorkspace, withoutMissingPinOf, withoutVerificationGaps } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { forms } from "../model/version-forms.test-helper.js";
 import type { CommandOutput, Problem } from "../catalog.js";
@@ -61,17 +61,18 @@ const withRecords = async (
 
 /**
  * `workspace.check` without `evidence.counts-in-no-view`: A applies in Pro only, so its records without
- * variant count in no view (SR-047 AK5, tested in `commands/evidence/per-variant.test.ts`).
+ * variant count in no view (SR-047 AK5, tested in `commands/evidence/per-variant.test.ts`), and without the info that
+ * no ReqSeq version is pinned and its step (SR-255 AK3); the answer still counts that info.
  */
 const check = async (
   workspace: Workspace,
   input: Readonly<Record<string, unknown>> = {},
 ): Promise<Output> => {
   const out = (await invoke("workspace.check", input, { workspace })) as Output;
-  return {
+  return withoutMissingPinOf({
     ...out,
     problems: withoutVerificationGaps(out.problems).filter((p) => p.code !== "evidence.counts-in-no-view"),
-  };
+  });
 };
 
 /** The current version of `id` in the form the tool writes. */
@@ -134,7 +135,7 @@ describe("outdated evidence (SR-025 AK4)", () => {
       record(A, OLD, "2026-01-02T10:00:00Z"),
     ]);
     expect(await check(workspace)).toEqual({
-      answer: "Checked 4 elements and found 3 warnings.",
+      answer: "Checked 4 elements and found 3 warnings and 1 info.",
       ok: true,
       problems: [],
       checkedElements: 4,
@@ -147,7 +148,7 @@ describe("outdated evidence (SR-025 AK4)", () => {
       record(A, A_VERSION, "2026-01-02T10:00:00+02:00"),
     ]);
     expect(await check(workspace)).toEqual({
-      answer: "Checked 4 elements and found 3 warnings.",
+      answer: "Checked 4 elements and found 3 warnings and 1 info.",
       ok: true,
       problems: [],
       checkedElements: 4,

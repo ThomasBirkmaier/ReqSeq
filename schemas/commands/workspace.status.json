@@ -1,11 +1,11 @@
 {
   "name": "workspace.status",
   "title": "Show workspace",
-  "summary": "Repositories of the workspace, which are available and which are variant-independent, where the metamodel comes from, the evidence locations and which are read, read-only state.",
+  "summary": "Repositories of the workspace, which are available and which are variant-independent, where the metamodel comes from, the evidence locations and which are read, read-only state, and whether the pinned ReqSeq version is missing or not the running one.",
   "effect": "read",
   "loadUpfront": true,
   "stage": 1,
-  "implements": ["SR-004", "SR-006", "SR-011", "SR-018", "SR-173"],
+  "implements": ["SR-004", "SR-006", "SR-011", "SR-018", "SR-173", "SR-255"],
   "arguments": [],
   "input": {
     "type": "object",
@@ -139,6 +139,12 @@
           "$ref": "../common.schema.json#/$defs/problem"
         },
         "x-normal": []
+      },
+      "next": {
+        "title": "Next steps",
+        "description": "\"Pin ReqSeq version\" (workspace.pinVersion), with the warning workspace.pinned-version-mismatch when the running ReqSeq version is newer than the pinned one, or with the info workspace.pinned-version-missing when the running ReqSeq version has the form x.y.z (SR-255 AK2, AK3). Left out while write commands are refused (SR-226 AK5). Absent without a step.",
+        "type": "array",
+        "items": { "$ref": "../common.schema.json#/$defs/nextStep" }
       }
     },
     "additionalProperties": false,

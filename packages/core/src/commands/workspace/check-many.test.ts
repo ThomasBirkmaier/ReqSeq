@@ -37,9 +37,10 @@ describe("workspace.check with many findings", () => {
     )) as CommandOutput<"workspace.check">;
     expect(out.ok).toBe(false);
     // Besides them, the fixture's one requirement without a parent (SR-022 AK6), its three
-    // requirements without criterion keys (SR-204) and its missing evidence location (SR-230 AK1).
+    // requirements without criterion keys (SR-204), its missing evidence location (SR-230 AK1) and the info that it
+    // pins no ReqSeq version (SR-255 AK3).
     const many = out.problems.filter((p) => p.code === "variant.superseded-in-validity");
-    expect(out.problems.length - many.length).toBe(5);
+    expect(out.problems.length - many.length).toBe(6);
     expect(many).toHaveLength(MANY);
     expect(many.at(-1)?.message).toBe(`finding ${String(MANY - 1)}`);
   });

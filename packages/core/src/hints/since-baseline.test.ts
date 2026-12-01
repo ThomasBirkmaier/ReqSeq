@@ -4,7 +4,7 @@
 // versions of the fixture, except in AK2, which creates them with baseline.create.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { createFixtureWorkspace, withoutVerificationGaps } from "@reqseq/testkit";
+import { createFixtureWorkspace, withoutMissingPin, withoutVerificationGaps } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { CommandOutput, Problem } from "../catalog.js";
 import { baselineHeadersState, HEADER_BYTES } from "../baselines/index.js";
@@ -87,10 +87,15 @@ const reopened = (fixture: { readonly root: string }): Workspace => {
   return workspace;
 };
 
-/** The findings of workspace.check but the fixture's requirements without a parent (SR-022 AK6), which this file does not test. */
+/**
+ * The findings of workspace.check but the fixture's requirements without a parent (SR-022 AK6) and the info that no
+ * ReqSeq version is pinned (SR-255 AK3), which this file does not test.
+ */
 const check = async (workspace: Workspace): Promise<readonly Problem[]> =>
-  withoutVerificationGaps(
-    ((await invoke("workspace.check", {}, { workspace })) as CommandOutput<"workspace.check">).problems,
+  withoutMissingPin(
+    withoutVerificationGaps(
+      ((await invoke("workspace.check", {}, { workspace })) as CommandOutput<"workspace.check">).problems,
+    ),
   ).filter((p) => p.code !== "trace.no-parent");
 
 const listed = async (

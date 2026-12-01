@@ -3,7 +3,7 @@
 // CLI test of SR-025 AK4 (outdated evidence), which waited for real record files (ThomasBirkmaier/ReqSeq-archive#127 option 1).
 // Run after `pnpm build` with `pnpm test:e2e`.
 import type { FixtureWorkspace } from "@reqseq/testkit";
-import { createFixtureWorkspace } from "@reqseq/testkit";
+import { createFixtureWorkspace, withoutMissingPin } from "@reqseq/testkit";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Run } from "../support/reqseq.js";
 import { reqseq as run, requireBuiltCli } from "../support/reqseq.js";
@@ -66,7 +66,9 @@ beforeAll(() => {
 
 /** The problems without the hints these tests are not about: no parent (SR-022 AK6), criteria without key (SR-204). */
 const withoutNoParent = <P extends { readonly code: string }>(problems: readonly P[]): P[] =>
-  problems.filter((p) => p.code !== "trace.no-parent" && p.code !== "element.criterion-key-missing");
+  withoutMissingPin(problems).filter(
+    (p) => p.code !== "trace.no-parent" && p.code !== "element.criterion-key-missing",
+  );
 
 describe("reqseq workspace check with evidence records (SR-028)", () => {
   it("[SR-028/AK-t64g] reqseq workspace check reads a record from a repository of another tool", async () => {

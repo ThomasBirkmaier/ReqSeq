@@ -28,6 +28,7 @@ import {
   thresholdMessage,
   withoutNoParent,
   withoutParent,
+  withoutMissingPin,
   withoutVerificationGaps,
   writeLargeWorkspace,
 } from "@reqseq/testkit";
@@ -235,7 +236,7 @@ describe("start with 50,000 elements and 200,000 relations (SR-082, N-036)", () 
     expect(ok).toBe(true);
     expect(malformedNoParentHints(problems)).toEqual([]);
     expect(noParentHints(problems)).toHaveLength(orphans);
-    expect(withoutVerificationGaps(withoutNoParent(problems))).toEqual([]);
+    expect(withoutMissingPin(withoutVerificationGaps(withoutNoParent(problems)))).toEqual([]);
   };
 
   /** The answer of a start is the first page of all elements with the number of all elements. */
@@ -255,7 +256,11 @@ describe("start with 50,000 elements and 200,000 relations (SR-082, N-036)", () 
     expectFirstPage(started);
     const status = await post(started.endpoint.urls[0] ?? "", started.endpoint.token, "workspace.status");
     expect(status.status).toBe(200);
-    expect(status.body).toMatchObject({ readOnly: false, problems: [] });
+    // The generated workspace pins no ReqSeq version: one info (SR-255 AK3).
+    expect(status.body).toMatchObject({
+      readOnly: false,
+      problems: [{ code: "workspace.pinned-version-missing" }],
+    });
     modelCache = path.join(path.dirname(started.endpointFile), MODEL_CACHE_FILE);
     const check = await post(started.endpoint.urls[0] ?? "", started.endpoint.token, "workspace.check");
     expectComplete(check.body);

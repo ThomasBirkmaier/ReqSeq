@@ -545,3 +545,35 @@ test("criteria without a key get their keys from the form", async ({ page, open,
     /^[a-z][a-z0-9]{3,15}$/,
   );
 });
+
+test("the heading of the relations sits inside their box, and a text drawn small keeps one line", async ({
+  page,
+  open,
+  ui,
+}) => {
+  await withRequirement(ui.run, async (ref) => {
+    await open(`/edit/${ref}`);
+    const group = page.locator("fieldset.ed-group");
+    const box = await group.boundingBox();
+    const heading = await group.locator("> legend").boundingBox();
+    expect(box).not.toBeNull();
+    expect(heading).not.toBeNull();
+    // Inside the box and below its top border, not drawn into it.
+    const border = await group.evaluate((e) => parseFloat(getComputedStyle(e).borderTopWidth));
+    expect(heading?.y ?? 0).toBeGreaterThanOrEqual((box?.y ?? 0) + border);
+    const text = page.locator("textarea.ed-text").first();
+    await text.evaluate((e) => {
+      e.style.height = "4px";
+    });
+    const drawn = await text.evaluate((e) => {
+      const s = getComputedStyle(e);
+      const line = parseFloat(s.lineHeight);
+      const frame = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"] as const;
+      return {
+        height: e.getBoundingClientRect().height,
+        needed: line + frame.reduce((n, k) => n + parseFloat(s[k]), 0),
+      };
+    });
+    expect(drawn.height).toBeGreaterThanOrEqual(drawn.needed);
+  });
+});

@@ -195,6 +195,12 @@ select {
   font: inherit;
   color: inherit;
 }
+/* A text area drawn smaller by its handle keeps one whole line in view: the line plus the padding of the most
+   padded text area (8px on each side) and its border. The em value is for engines without the lh unit. */
+textarea {
+  min-height: calc(1.5em + 18px);
+  min-height: calc(1lh + 18px);
+}
 code {
   font: 400 0.9em var(--mono);
   background: var(--sunk);
@@ -263,7 +269,9 @@ main:focus {
 .mainarea {
   display: contents;
 }
+/* The rail carries the hairline to the main area, so every page has it, also the wide ones (trace, matrix). */
 .rail {
+  border-right: 1px solid var(--line);
   padding: 18px 12px 0;
   display: flex;
   flex-direction: column;
@@ -362,7 +370,6 @@ main:focus {
 
 .list {
   background: var(--pane);
-  border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -636,6 +643,7 @@ main:focus {
   }
   .rail {
     display: none;
+    border-right: 0;
   }
   .rail-scroll {
     overflow: visible;

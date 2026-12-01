@@ -2,7 +2,7 @@
 // will use it after the migration) names elements besides UUID and short ID, outputs show it next
 // to the short ID, and a duplicate within a type is a finding.
 import { readFile, rm, writeFile } from "node:fs/promises";
-import { createFixtureWorkspace, withoutVerificationGaps } from "@reqseq/testkit";
+import { createFixtureWorkspace, withoutMissingPin, withoutVerificationGaps } from "@reqseq/testkit";
 import type { FixtureOptions, FixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandName, Problem } from "../catalog.js";
@@ -63,9 +63,12 @@ const elementOf = async (opened: Opened, ref: string): Promise<Record<string, un
 const decision = (id: string, specId: string): string =>
   `---\nid: ${id}\ntype: decision\nstatus: draft\ntitle: Another decision\nspec-id: ${specId}\n---\n`;
 
+/** The problems of workspace.check without the gaps of verification and the info that no ReqSeq version is pinned. */
 const problemsOf = async (opened: Opened): Promise<readonly Problem[]> =>
-  withoutVerificationGaps(
-    ((await run(opened, "workspace.check", {})) as { problems: readonly Problem[] }).problems,
+  withoutMissingPin(
+    withoutVerificationGaps(
+      ((await run(opened, "workspace.check", {})) as { problems: readonly Problem[] }).problems,
+    ),
   );
 
 describe("identifiers as element references (ThomasBirkmaier/ReqSeq-archive#305)", () => {
@@ -496,7 +499,7 @@ describe("the meaning identifier in the metamodel (ThomasBirkmaier/ReqSeq-archiv
         problems: Problem[];
       };
       expect(status.readOnly, property).toBe(true);
-      expect(status.problems, property).toEqual([
+      expect(withoutMissingPin(status.problems), property).toEqual([
         {
           code: "metamodel.invalid",
           severity: "error",

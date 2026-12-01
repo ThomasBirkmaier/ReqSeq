@@ -7,6 +7,7 @@ For spec-driven development, your agent works through ReqSeq's CLI or MCP server
 The CLI, API and MCP run the same commands with the same result, and the web UI in your browser runs them too, so you can also work by hand; only people approve, and ReqSeq never writes to Git or opens a network connection.
 
 [![CI](https://github.com/ThomasBirkmaier/ReqSeq/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThomasBirkmaier/ReqSeq/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ThomasBirkmaier/ReqSeq/badge)](https://scorecard.dev/viewer/?uri=github.com/ThomasBirkmaier/ReqSeq)
 [![Latest release](https://img.shields.io/github/v/release/ThomasBirkmaier/ReqSeq)](https://github.com/ThomasBirkmaier/ReqSeq/releases/latest)
 [![License: free to try](https://img.shields.io/badge/license-free%20to%20try-lightgrey)](#license)
 [![Documentation](https://img.shields.io/badge/docs-thomasbirkmaier.github.io%2FReqSeq-blue)](https://thomasbirkmaier.github.io/ReqSeq/)

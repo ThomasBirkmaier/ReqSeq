@@ -991,6 +991,8 @@
             "workspace.mcp-json-not-written",
             "workspace.skill-older-version",
             "workspace.skill-missing",
+            "workspace.pinned-version-mismatch",
+            "workspace.pinned-version-missing",
             "git.unavailable",
             "git.revision-missing",
             "reqif.replaces-local",
@@ -4835,7 +4837,7 @@
     {
       "name": "workspace_status",
       "title": "Show workspace",
-      "description": "Repositories of the workspace, which are available and which are variant-independent, where the metamodel comes from, the evidence locations and which are read, read-only state.",
+      "description": "Repositories of the workspace, which are available and which are variant-independent, where the metamodel comes from, the evidence locations and which are read, read-only state, and whether the pinned ReqSeq version is missing or not the running one.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -4986,6 +4988,14 @@
               "$ref": "#/$defs/common/$defs/problem"
             },
             "x-normal": []
+          },
+          "next": {
+            "title": "Next steps",
+            "description": "\"Pin ReqSeq version\" (workspace.pinVersion), with the warning workspace.pinned-version-mismatch when the running ReqSeq version is newer than the pinned one, or with the info workspace.pinned-version-missing when the running ReqSeq version has the form x.y.z. Left out while write commands are refused. Absent without a step.",
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/common/$defs/nextStep"
+            }
           }
         },
         "additionalProperties": false,
@@ -5099,7 +5109,7 @@
           },
           "next": {
             "title": "Next steps",
-            "description": "The step that lists the requirements the info evidence.open-requirements counts: element.list with their filter, and with limit when they are more than its default page, up to its largest page. Given only while problems shows that info: absent in a restricted check and when severity leaves the info out.",
+            "description": "In this order: \"Pin ReqSeq version\" (workspace.pinVersion) with the warning workspace.pinned-version-mismatch when the running ReqSeq version is newer than the pinned one, or with the info workspace.pinned-version-missing when the running ReqSeq version has the form x.y.z; the step that lists the requirements the info evidence.open-requirements counts: element.list with their filter, and with limit when they are more than its default page, up to its largest page. Each step is given only while problems shows its finding, so not when severity leaves it out; a restricted check has only the first, with the warning. Left out while write commands are refused: workspace.pinVersion. Absent without a step.",
             "type": "array",
             "items": {
               "$ref": "#/$defs/common/$defs/nextStep"
@@ -6043,7 +6053,7 @@
     {
       "name": "tool_guide",
       "title": "Agent guide",
-      "description": "The guide for an AI agent that works with ReqSeq: the steps from need to verification degree with the command of each step, the rules, and the types, statuses and evidence locations of this workspace. On request it gives the skill file or the MCP server instructions instead.",
+      "description": "The guide for an AI agent that works with ReqSeq: the steps from need to verification degree with their commands, the rules, the running and the pinned ReqSeq version, and the types, statuses and evidence locations of this workspace. On request, the skill file or the MCP server instructions instead.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -12414,7 +12424,7 @@
           },
           "ref": {
             "$ref": "#/$defs/common/$defs/elementRef",
-            "description": "Confirm the open confirmable hints about this element: the outdated relations and inline references (in the text and in properties marked `markdown`) its file stores, and its `replaces` items onto a changed core requirement. A variant with open `variant.core-changed-since-baseline` or `variant.core-new-since-baseline` hints, without `kind`, gives `hint.not-confirmable` for them, since a new baseline of the variant settles them."
+            "description": "Confirm the open confirmable hints about this element: the outdated relations and inline references its file stores, and its `replaces` items onto a changed core requirement. A variant with open `variant.core-changed-since-baseline` or `variant.core-new-since-baseline` hints, without `kind`, gives `hint.not-confirmable` for them, since a new baseline of the variant settles them."
           },
           "target": {
             "$ref": "#/$defs/common/$defs/elementRef",

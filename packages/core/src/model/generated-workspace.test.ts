@@ -2,7 +2,12 @@
 // workspace of the standard model, and every relation stores the version core computes for its
 // target. The perf suite (`pnpm test:perf`) uses the same generator at 50,000 elements.
 import type { GeneratedWorkspace, VersionFunction } from "@reqseq/testkit";
-import { createFixtureWorkspace, generateLargeWorkspace, writeLargeWorkspace } from "@reqseq/testkit";
+import {
+  createFixtureWorkspace,
+  generateLargeWorkspace,
+  withoutMissingPinOf,
+  writeLargeWorkspace,
+} from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { invoke } from "../runtime/invoke.js";
 import type { Metamodel } from "../metamodel/index.js";
@@ -90,11 +95,14 @@ describe("generated large workspace (ThomasBirkmaier/ReqSeq-archive#126)", () =>
     "is a valid workspace of the standard model in four repositories, without any problem",
     async () => {
       const { workspace } = await generated();
-      const status = (await invoke("workspace.status", {}, { workspace })) as {
-        readonly repositories: readonly { readonly name: string; readonly available: boolean }[];
-        readonly problems: readonly unknown[];
-        readonly readOnly: boolean;
-      };
+      // But for the info that no ReqSeq version is pinned (SR-255 AK3).
+      const status = withoutMissingPinOf(
+        (await invoke("workspace.status", {}, { workspace })) as {
+          readonly repositories: readonly { readonly name: string; readonly available: boolean }[];
+          readonly problems: readonly { readonly code: string }[];
+          readonly readOnly: boolean;
+        },
+      );
       expect(status.repositories.map((r) => [r.name, r.available])).toEqual([
         ["system", true],
         ["product", true],

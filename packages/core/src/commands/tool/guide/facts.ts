@@ -3,7 +3,8 @@
 // with the initial one (SR-064) and the invalid ones, the relation kinds with the meaning derivation,
 // the properties with the meanings acceptance criteria and verification method, and the evidence
 // locations of the workspace file. Without a workspace, or with a workspace file or metamodel that cannot
-// be read, there are no facts but the reason.
+// be read, there are no facts but the reason. The pinned ReqSeq version comes with either, once the workspace file
+// could be read (AK18).
 import { CommandError } from "../../../catalog.js";
 import { evidenceFolder } from "../../../evidence/index.js";
 import type { EffectiveType, Metamodel } from "../../../metamodel/index.js";
@@ -61,9 +62,13 @@ export interface GuideWorkspace {
   readonly evidence: readonly string[];
 }
 
-/** The facts, or why there are none (SR-229 AK2). */
-export type GuideFacts =
-  { readonly workspace: GuideWorkspace } | { readonly reason: string; readonly noWorkspace: boolean };
+/**
+ * The facts, or why there are none (SR-229 AK2), with the pinned ReqSeq version of a workspace file that could be read
+ * (AK18): `null` when it pins none, left out when there is no such file.
+ */
+export type GuideFacts = (
+  { readonly workspace: GuideWorkspace } | { readonly reason: string; readonly noWorkspace: boolean }
+) & { readonly pinned?: string | null };
 
 const named = ({ key, name }: GuideNamed): GuideNamed => ({ key, name });
 
@@ -142,13 +147,16 @@ const metamodelReason = async (workspace: Workspace): Promise<GuideFacts> => {
  * message as the reason, any other error its text, and a metamodel that is not valid its first error.
  */
 export const readGuideFacts = async (workspace: Workspace): Promise<GuideFacts> => {
+  let pinned: { readonly pinned?: string | null } = {};
   try {
     const layout = await workspace.get(workspaceLayoutState);
+    // Before the metamodel, so the guide names it also when the metamodel cannot be read (AK18).
+    pinned = { pinned: layout.file["reqseq-version"] ?? null };
     const metamodel = await workspace.get(metamodelState);
     return metamodel.valid
-      ? { workspace: workspaceFacts(layout, metamodel) }
-      : await metamodelReason(workspace);
+      ? { workspace: workspaceFacts(layout, metamodel), ...pinned }
+      : { ...(await metamodelReason(workspace)), ...pinned };
   } catch (error) {
-    return reasonOf(error);
+    return { ...reasonOf(error), ...pinned };
   }
 };

@@ -119,6 +119,7 @@ evidence:
 ```
 
 ```sh
+reqseq workspace pin-version
 reqseq workspace check
 ```
 
