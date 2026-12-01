@@ -11,7 +11,6 @@ import type {
 } from "@reqseq/core";
 import type { CriteriaCopy, ProblemGroupDisplay } from "@reqseq/core/displays";
 import {
-  boundNote,
   criteriaCopy,
   criterionStatuses,
   elementPageDisplay,
@@ -264,7 +263,9 @@ function rightColumn(element: DataExportElement, incoming: Incoming): HTMLElemen
             ),
           ),
         ),
-        g.count > g.elements.length ? h("p", { class: "none cut" }, boundNote(g.elements.length)) : null,
+        g.count > g.elements.length
+          ? h("p", { class: "none cut" }, `Only the first ${String(g.elements.length)} are shown.`)
+          : null,
       ];
     }),
   );

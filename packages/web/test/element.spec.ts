@@ -82,16 +82,14 @@ test("following a relation opens the related element, which lists the first one 
   ).toBeVisible();
 });
 
-test("what points to the element stands in the groups and the order ReqSeq gives, by identifier", async ({
+test("what points to the element stands in the groups ReqSeq gives, each by identifier", async ({
   page,
   open,
   ui,
 }) => {
   const mm = await ui.run("metamodel.get", {});
   const packages = mm.properties.find((p) => p.meaning === "packages")?.key;
-  const { partial = [] } = await ui.run("element.list", { limit: 500, fields: ["identifier", "relations"] });
-  const incoming = (e: (typeof partial)[number]): number =>
-    (e.relations ?? []).filter((r) => r.direction === "in" && r.kind !== packages).length;
+  const { partial = [] } = await ui.run("element.list", { limit: 100, fields: ["identifier"] });
   const neighbourhood = (id: string) =>
     ui.run("trace.neighbourhood", {
       ref: id,
@@ -105,21 +103,28 @@ test("what points to the element stands in the groups and the order ReqSeq gives
       limit: 1,
       ...(mm.properties.some((p) => p.meaning === "validity") ? { view: "core" } : {}),
     });
-  // The first of the elements most pointed at with at least two in its groups, so that there is an order.
-  let target: (typeof partial)[number] | undefined;
-  let ids: string[] = [];
-  for (const candidate of [...partial].sort((a, b) => incoming(b) - incoming(a)).slice(0, 20)) {
-    const groups = [...((await neighbourhood(candidate.id)).incoming ?? [])].sort(
-      (a, b) => Number(b.meaning === "derivation") - Number(a.meaning === "derivation"),
-    );
-    ids = groups.flatMap((g) => g.elements.map((e) => e.id));
-    if (ids.length > 1) {
-      target = candidate;
-      break;
-    }
+  // The element with the largest group of what points to it, so that the order shows.
+  const answers = await Promise.all(
+    partial.map(async (e) => ({ e, incoming: (await neighbourhood(e.id)).incoming ?? [] })),
+  );
+  const size = (a: (typeof answers)[number]): number =>
+    Math.max(0, ...a.incoming.map((g) => g.elements.length));
+  const best = [...answers].sort((a, b) => size(b) - size(a))[0];
+  expect(best === undefined ? 0 : size(best)).toBeGreaterThan(1);
+  const groups = [...(best?.incoming ?? [])].sort(
+    (a, b) => Number(b.meaning === "derivation") - Number(a.meaning === "derivation"),
+  );
+  // Each group rises by identifier in natural order (SR-107 AK5); the elements without one follow by short ID.
+  for (const g of groups) {
+    const named = g.elements.flatMap((e) => (e.identifier === undefined ? [] : [e.identifier]));
+    const unnamed = g.elements.flatMap((e) => (e.identifier === undefined ? [e.shortId] : []));
+    expect(g.elements.map((e) => e.identifier ?? e.shortId)).toEqual([
+      ...[...named].sort((a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" })),
+      ...[...unnamed].sort(),
+    ]);
   }
-  expect(target).toBeDefined();
-  await open(`/e/${refOf(target ?? { shortId: "" })}`);
+  const ids = groups.flatMap((g) => g.elements.map((e) => e.id));
+  await open(`/e/${refOf(best?.e ?? { shortId: "" })}`);
   await expect(page.locator(".col-right a.node")).toHaveCount(ids.length);
   expect(
     await page.locator(".col-right a.node").evaluateAll((a) => a.map((x) => x.getAttribute("data-id"))),
