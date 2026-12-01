@@ -2712,7 +2712,7 @@ export interface ToolInfoOutput {
 }
 
 /**
- * Input of `tool.guide` as `run` gets it: validated, properties with a `default` filled in. The guide for an AI agent that works with ReqSeq: the steps from need to verification degree with the command of each step, the rules, and the types, statuses and evidence locations of this workspace. On request it gives the skill file or the MCP server instructions instead.
+ * Input of `tool.guide` as `run` gets it: validated, properties with a `default` filled in. The guide for an AI agent that works with ReqSeq: the steps from need to verification degree with their commands, the rules, the running and the pinned ReqSeq version, and the types, statuses and evidence locations of this workspace. On request, the skill file or the MCP server instructions instead.
  * Schema: `schemas/commands/tool.guide.json input`.
  */
 export interface ToolGuideInput {
@@ -2729,7 +2729,7 @@ export interface ToolGuideInput {
 }
 
 /**
- * Output of `tool.guide`. The guide for an AI agent that works with ReqSeq: the steps from need to verification degree with the command of each step, the rules, and the types, statuses and evidence locations of this workspace. On request it gives the skill file or the MCP server instructions instead.
+ * Output of `tool.guide`. The guide for an AI agent that works with ReqSeq: the steps from need to verification degree with their commands, the rules, the running and the pinned ReqSeq version, and the types, statuses and evidence locations of this workspace. On request, the skill file or the MCP server instructions instead.
  * Schema: `schemas/commands/tool.guide.json output`.
  */
 export interface ToolGuideOutput {

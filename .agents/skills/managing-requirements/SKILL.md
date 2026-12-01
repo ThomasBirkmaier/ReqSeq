@@ -1,10 +1,10 @@
 ---
 name: managing-requirements
-description: "Works with needs, requirements, acceptance criteria, tests and evidence in a ReqSeq workspace. Use when creating a requirement, implementing a requirement up to its evidence, changing an element whose status is not the initial status, changing the metamodel, or checking the workspace before finishing a piece of work."
+description: "Works with needs, requirements, acceptance criteria, tests and evidence in a ReqSeq workspace. Use when setting up a workspace, creating a requirement, implementing a requirement up to its evidence, changing an element whose status is not the initial status, changing the metamodel, or checking the workspace before finishing a piece of work."
 metadata:
   generator: "ReqSeq"
   reqseq-version: "0.15.0"
-  reqseq-checksum: "sha256:5cc6fc7d6236d554c2ffbba1cf195bd4669e4da207c1425f3da68cce4f5db701"
+  reqseq-checksum: "sha256:cdad8221bd46475600c03fcb373b7efca7f71289d7a1b2f993c2fdfc6fe466d2"
 ---
 
 # Managing requirements with ReqSeq
@@ -13,7 +13,19 @@ Project rules take precedence over this skill and the agent guide. Each command 
 
 ## First
 
-1. Read the agent guide: `tool_guide` or `reqseq tool guide`. It names the types, statuses and evidence locations of this workspace and the rules. If neither is reachable, tell the person that ReqSeq is not connected and ask them to install it or to connect it (`workspace_connectAgent` or `reqseq workspace connect-agent`); do not work on the requirements without the guide.
+1. Read the agent guide: `tool_guide` or `reqseq tool guide`. It names the types, statuses and evidence locations of this workspace and the rules. If neither is reachable, tell the person that ReqSeq is not connected and ask them to install it or to connect it (`workspace_connectAgent` or `reqseq workspace connect-agent`); do not work on the requirements without the guide. ReqSeq is released at https://github.com/ThomasBirkmaier/ReqSeq/releases; the ReqSeq version to install is the one under `reqseq-version` in the workspace file `reqseq-workspace.yaml`, where it pins one.
+
+## Set up the workspace
+
+This workflow applies while the workspace has no element yet, which About ReqSeq shows with the number of elements (`tool_info` or `reqseq tool info`). After that, a definition of the metamodel can be removed only while no element uses it.
+
+1. Read the metamodel: `metamodel_get` or `reqseq metamodel get`.
+2. Ask the person what kind of project it is, and which elements it needs besides needs and requirements.
+3. Propose a change of the metamodel with its rationale, or say that the metamodel fits.
+4. Wait for the person's explicit decision, as the rules of the agent guide say.
+5. Carry out the decision with the commands for it: `metamodel_addType` with `{"name":"<name>","prefix":"<prefix>"}` or `reqseq metamodel add-type '<name>' '<prefix>'`; `metamodel_changeType` with `{"type":"<type>"}` or `reqseq metamodel change-type '<type>'`; `metamodel_removeType` with `{"type":"<type>"}` or `reqseq metamodel remove-type '<type>'`; `metamodel_addProperty` with `{"type":"<type>","required":false}` or `reqseq metamodel add-property '<type>' --no-required`; `metamodel_changeProperty` with `{"property":"<property>"}` or `reqseq metamodel change-property '<property>'`; `metamodel_removeProperty` with `{"type":"<type>","property":"<property>"}` or `reqseq metamodel remove-property '<type>' '<property>'`; `metamodel_addRelationKind` with `{"name":"<name>"}` or `reqseq metamodel add-relation-kind '<name>'`; `metamodel_changeRelationKind` with `{"kind":"<kind>"}` or `reqseq metamodel change-relation-kind '<kind>'`; `metamodel_removeRelationKind` with `{"kind":"<kind>"}` or `reqseq metamodel remove-relation-kind '<kind>'`; `metamodel_addStatus` with `{"type":"<type>"}` or `reqseq metamodel add-status '<type>'`; `metamodel_changeStatus` with `{"status":"<status>"}` or `reqseq metamodel change-status '<status>'`; `metamodel_removeStatus` with `{"type":"<type>","status":"<status>"}` or `reqseq metamodel remove-status '<type>' '<status>'`.
+6. Check the workspace: `workspace_check` or `reqseq workspace check`.
+7. Read the agent guide again (`tool_guide` or `reqseq tool guide`), because it names the types and statuses of the changed metamodel.
 
 ## Create a requirement
 

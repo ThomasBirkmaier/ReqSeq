@@ -2,6 +2,8 @@
 // (cross-access.test.ts). A fixture or helper that only one command uses lives in that command's module
 // under scenarios/, and so does the setup of its template (`templateSetup`).
 import { readFileSync } from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
 import type { FixtureOptions } from "@reqseq/testkit";
 import type { Result } from "./scenario.js";
 
@@ -386,6 +388,15 @@ export const supersededHintFiles = (result: Result): (string | undefined)[] =>
 
 /** The files one access changed (see `Result.changed`): only the source for a write, none for a refused one. */
 export const changedFiles = (result: Result | undefined): readonly string[] => result?.changed ?? [];
+
+/** Pins ReqSeq 0.0.1 in the workspace file of `root`, once (SR-255): another ReqSeq version than the running one. */
+export const pinOther = async (root: string): Promise<void> => {
+  const file = path.join(root, "reqseq-workspace.yaml");
+  const text = await fs.readFile(file, "utf8");
+  if (!text.includes("reqseq-version:")) {
+    await fs.writeFile(file, `${text}${text.endsWith("\n") ? "" : "\n"}reqseq-version: 0.0.1\n`);
+  }
+};
 
 /** `text` with `from` replaced by `to`; throws when `from` is not in it, so a fixture edit cannot go stale. */
 export const replaceOnce = (text: string, from: string | RegExp, to: string): string => {

@@ -12,7 +12,8 @@
 // fails either way. The command line, since it writes at every place of D-079, while the API and the MCP server
 // refuse one outside the repositories (AK8).
 //
-// Not reported: a newer or the same version, a version that is no version (`compareVersions` undefined), a
+// Not reported: either finding while the workspace file pins a ReqSeq version other than this one (SR-255, AK10, last
+// sentence); a newer or the same version, a version that is no version (`compareVersions` undefined), a
 // file ReqSeq did not write, a place that cannot be looked at or written (`blocked`: a link, a folder, a file in the
 // way of its folders, a Git place) as a missing place, no file at any place, and a check restricted to changed
 // elements (SR-092), since the files are no elements. They are read on every call (their places are outside the
@@ -24,6 +25,7 @@ import type { CommandCatalog } from "../../../generated/types.js";
 import { PRODUCT_VERSION } from "../../../product.js";
 import { contractsBundle } from "../../../runtime/contracts.js";
 import type { Workspace } from "../../../runtime/workspace.js";
+import { workspaceLayoutState } from "../../../workspace/index.js";
 import { renderCall } from "./calls.js";
 import type { SkillPlaceState } from "./skill-file.js";
 import { readSkillFiles } from "./skill-file.js";
@@ -82,6 +84,10 @@ export const skillProblems = async (
   },
 ): Promise<Problem[]> => {
   if (context.restricted) {
+    return [];
+  }
+  const pinned = (await workspace.get(workspaceLayoutState)).file["reqseq-version"];
+  if (pinned !== undefined && pinned !== PRODUCT_VERSION) {
     return [];
   }
   const places = await readSkillFiles(workspace, ENTRIES);
