@@ -24,8 +24,9 @@
 //   keys, type, status and the identifier. A choice found by its key shows its name, marked whole.
 // - Visible text (AK1): the text and Markdown properties (`markdownKeysOf`) are read as the reader
 //   sees them. A cheap pass over the raw value finds the first word that matches; only the line it
-//   stands in is parsed with mdast, without the link destinations (`visibleText`, never seen) and
-//   with GFM only when the line needs it. A line whose inline constructs do not close in it (a
+//   stands in is parsed (`visibleMarkdown`, visible-markdown.ts: from the events of one CommonMark
+//   parser set up once, through mdast with GFM only when the line needs it), without the link
+//   destinations (`visibleText`, never seen). A line whose inline constructs do not close in it (a
 //   hard-wrapped link or emphasis, `openEnds`) is parsed with the lines around it, one more to the
 //   side it goes on to at a time, at most `MAX_WRAP`; a line longer than `MAX_LINE` is cut around the
 //   match and the scan goes on after the cut.
@@ -48,10 +49,6 @@
 // - No snippet when no visible word matches: the match is in the title or an ID only, in the type or
 //   status name, in words the reader does not see, or the file changed since the index read it and
 //   no longer holds the word (then `fields` may still name `text`).
-import type { Nodes } from "mdast";
-import { fromMarkdown } from "mdast-util-from-markdown";
-import { gfmFromMarkdown } from "mdast-util-gfm";
-import { gfm } from "micromark-extension-gfm";
 import type { Metamodel } from "../metamodel/index.js";
 import { findType, keyDefinition, markdownKeysOf } from "../metamodel/index.js";
 import type { ElementRecord, MarkdownBlock } from "../model/index.js";
@@ -74,6 +71,8 @@ import {
 } from "./phrase-text.js";
 import type { SearchField, SearchHit, SearchIndex } from "./search-index.js";
 import { elementNow, valueTexts, visibleText } from "./search-index.js";
+import type { Visible } from "./visible-markdown.js";
+import { visibleMarkdown, visiblePlain } from "./visible-markdown.js";
 
 /** A matched word in a text: UTF-16 offsets, end exclusive. */
 export interface TextMark {
@@ -115,8 +114,6 @@ export const MAX_LINE = 1024;
 const WORD = /[\p{L}\p{M}\p{N}]+/gu;
 const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 const MARK_CHAR = /\p{M}/u;
-/** White space a line shows as one space. */
-const SPACE = /\s+/gu;
 /** What may make a block read differently than written: without it, it is not parsed. */
 const MARKDOWN_SYNTAX = /[\\`*_~[\]<>&#|=+!:-]|^ {0,3}\d{1,9}[.)]|^(?: {4}|\t)/mu;
 /** A `]` that may close a reference-style link: not followed by `(`. */
@@ -124,116 +121,6 @@ const REFERENCE = /\](?!\()/u;
 const ELLIPSIS = "…";
 /** The first line of an HTML block (CommonMark, roughly): it runs to the next blank line. */
 const HTML_START = /^(?: {0,3}> ?)* {0,3}<[A-Za-z!?/]/u;
-
-/** The mdast options, created once. */
-const PARSE = { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] };
-
-/**
- * What only GFM reads differently from CommonMark in what the reader sees: a table, strikethrough, a
- * footnote, a task list item. Its autolink literals show as written either way. Without it a line
- * is parsed without the GFM extensions, which costs about half.
- */
-const GFM_SYNTAX = /[|~]|\[\^|\[[ xX]\]/u;
-
-/**
- * Text as a line shows it, with the runs words are split in (`[start, end]` pairs) and, in order,
- * the offsets where a block begins or ends (a paragraph, a list item, a table cell): a phrase never
- * spans one (SR-068 AK4), a line break inside a paragraph is none.
- */
-interface Visible {
-  text: string;
-  readonly runs: number[];
-  readonly bounds: number[];
-}
-
-const run = (visible: Visible, value: string): void => {
-  let line = value.replace(SPACE, " ");
-  if (visible.text === "" || visible.text.endsWith(" ")) {
-    line = line.replace(/^ /u, "");
-  }
-  if (line !== "") {
-    visible.runs.push(visible.text.length, visible.text.length + line.length);
-    visible.text += line;
-  }
-};
-
-const gap = (visible: Visible): void => {
-  if (visible.text !== "" && !visible.text.endsWith(" ")) {
-    visible.text += " ";
-  }
-};
-
-/** A gap that ends a block (`Visible.bounds`). */
-const bound = (visible: Visible): void => {
-  gap(visible);
-  visible.bounds.push(visible.text.length);
-};
-
-/** Inline nodes whose children read on in the same line. */
-const INLINE = new Set(["emphasis", "strong", "delete", "link", "linkReference"]);
-
-/** Adds what the reader sees of `node` to `visible`. */
-const visit = (node: Nodes, visible: Visible): void => {
-  if (node.type === "text" || node.type === "inlineCode") {
-    run(visible, node.value);
-  } else if (node.type === "code") {
-    bound(visible);
-    run(visible, node.value);
-    bound(visible);
-  } else if (node.type === "image" || node.type === "imageReference") {
-    // `join` gives "" for an alt text that is null or undefined, which the mdast types allow.
-    run(visible, [node.alt].join(""));
-  } else if ("children" in node) {
-    const block = !INLINE.has(node.type);
-    if (block) {
-      bound(visible);
-    }
-    for (const child of node.children) {
-      visit(child, visible);
-    }
-    if (block) {
-      bound(visible);
-    }
-  } else if (node.type === "break") {
-    // A hard line break inside a paragraph: a space, no end of a block.
-    gap(visible);
-  } else {
-    // HTML, a thematic break, a definition, a footnote reference: nothing to read.
-    bound(visible);
-  }
-};
-
-/**
- * The visible text of `markdown`, of which only the first `length` characters count (the rest defines
- * references). Of a table only the row `row` counts (0 the head, -1 the last), when given.
- */
-const visibleMarkdown = (markdown: string, length: number, row?: number): Visible => {
-  const visible: Visible = { text: "", runs: [], bounds: [] };
-  const root = GFM_SYNTAX.test(markdown) ? fromMarkdown(markdown, PARSE) : fromMarkdown(markdown);
-  for (const child of root.children) {
-    // Every node fromMarkdown gives has a position.
-    if (Number(child.position?.start.offset) < length) {
-      if (child.type === "table" && row !== undefined) {
-        const pick = row === 0 ? 0 : child.children.length - 1;
-        child.children.forEach((tableRow, at) => {
-          if (at === pick) {
-            visit(tableRow, visible);
-          }
-        });
-      } else {
-        visit(child, visible);
-      }
-    }
-  }
-  return visible;
-};
-
-/** `value` as one line, one run. */
-const visiblePlain = (value: string): Visible => {
-  const visible: Visible = { text: "", runs: [], bounds: [] };
-  run(visible, value);
-  return visible;
-};
 
 /** A word of a visible text: its offsets, as the index compares it, and the number of block bounds before it. */
 interface Token {
