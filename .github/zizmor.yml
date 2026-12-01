@@ -1,6 +1,0 @@
-# zizmor (#2608): runs offline in the job `static` of ci.yml. A finding in a workflow is fixed, or suppressed in place
-# with `# zizmor: ignore[<audit>]` and a written reason.
-rules:
-  # A local action is called by its path (`./.github/actions/...`), the common form; the `$/` syntax adds nothing here.
-  self-repository:
-    disable: true

@@ -160,7 +160,7 @@ jobs:
       contents: write # the nightly run commits verification/performance.md to the branch perf-record
       issues: write # an exceeded threshold opens or updates an issue
     steps:
-      # The credentials stay: the next step pushes the record with them. No step of this job uploads an artifact.
+      # The credentials stay: a later step pushes the record with them. No step of this job uploads an artifact.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

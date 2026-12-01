@@ -113,9 +113,9 @@ jobs:
       - name: Trace report
         if: always()
         run: cat trace-report.md >> "$GITHUB_STEP_SUMMARY" || true
-      # Workflow lint (#2608): actionlint (with shellcheck on every `run:` script) and zizmor check the workflows and
+      # Workflow lint (#2608): actionlint (with shellcheck on every bash `run:` script) and zizmor check the workflows and
       # actions in .github/. A finding is fixed, or suppressed in place with a written reason (.github/actionlint.yaml,
-      # .github/zizmor.yml, `# zizmor: ignore[...]`). Pinned: the actionlint tarball by its SHA-256 from the release's
+      # `# zizmor: ignore[...]`). Pinned: the actionlint tarball by its SHA-256 from the release's
       # checksums file, zizmor and shellcheck by the hashes in .github/workflow-lint.requirements.txt. zizmor runs
       # offline, so the step needs no token. It needs no pnpm install, so it runs unless the run was cancelled.
       - name: Workflow lint
@@ -236,7 +236,7 @@ jobs:
       - name: ReqIF XSDs
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.changes.outputs.tests != 'false' }}
         timeout-minutes: 3
-        uses: ./.github/actions/reqif-xsd
+        uses: ./.github/actions/reqif-xsd # zizmor: ignore[self-repository] ./ is the action of the checked-out commit
       # Nightly and manual runs download them fresh into another folder, past the cache, and compare the hashes, so
       # an upstream change or outage shows here first and under its own name, not as broken code.
       - name: ReqIF XSD upstream (omg.org, w3.org)
