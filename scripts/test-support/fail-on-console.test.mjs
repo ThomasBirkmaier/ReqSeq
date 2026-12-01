@@ -11,10 +11,24 @@ describe("console guard", () => {
     expect(takeUnexpected()).toEqual(["console.info: probe 1", "console.error: second"]);
   });
 
+  // Node also prints this warning to stderr; that one line is the price of testing the warning path.
   it("collects a Node warning", async () => {
     process.emitWarning("probe warning");
     await new Promise((resolve) => setImmediate(resolve));
     expect(takeUnexpected()).toEqual(["Node warning: Warning: probe warning"]);
+  });
+
+  it("collects the other console methods", () => {
+    console.table([1]);
+    console.count("probe");
+    console.time("probe");
+    console.timeEnd("probe");
+    expect(takeUnexpected()).toEqual([
+      "console.table: [ 1 ]",
+      "console.count: probe",
+      "console.time: probe",
+      "console.timeEnd: probe",
+    ]);
   });
 
   it("lets a test replace a console method with a spy", () => {
