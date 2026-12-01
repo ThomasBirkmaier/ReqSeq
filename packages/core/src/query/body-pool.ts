@@ -99,8 +99,6 @@ const fail = (slot: Slot, error: Error): void => {
 
 const spawn = (entry: URL): Slot => {
   const worker = new Worker(entry, { workerData: BODY_WORKER });
-  // Only a call that waits for an answer keeps the process alive (`call`).
-  worker.unref();
   const slot: Slot = { worker, pending: new Map(), failure: undefined };
   worker.on("message", (answer: BodyAnswer) => {
     slot.pending.get(answer.id)?.resolve(answer);
@@ -112,6 +110,9 @@ const spawn = (entry: URL): Slot => {
   worker.on("exit", (code) => {
     fail(slot, new Error(`A body worker stopped with exit code ${String(code)}`));
   });
+  // Only a call that waits for an answer keeps the process alive (`call`). After the listeners: a
+  // `message` listener refs the worker's port again.
+  worker.unref();
   return slot;
 };
 
