@@ -43,6 +43,7 @@ const shown = (value: string): string => quoted(value, process.platform);
 
 const NEXT = [
   "next:",
+  "  reqseq metamodel get                              Show metamodel",
   "  reqseq workspace connect-agent --client <client>  Connect AI agent",
   "  reqseq element create <type> <title>              Create element",
 ];
@@ -69,7 +70,7 @@ describe("next steps on the command line (SR-226)", () => {
     expect(here.stderr).toContain("  reqseq workspace init . <name>  Create workspace\n");
   });
 
-  it("[SR-226/AK-sz63] names connecting an agent and creating an element after workspace init, with --workspace when it lies elsewhere", async () => {
+  it("[SR-226/AK-sz63] names showing the metamodel, connecting an agent and creating an element after workspace init, with --workspace when it lies elsewhere", async () => {
     const ws = await folder();
     const here = await run(["workspace", "init", ".", "W"], ws.root);
     expect(here.code).toBe(EXIT.ok);
@@ -79,6 +80,7 @@ describe("next steps on the command line (SR-226)", () => {
     expect(sub.stdout).toContain(
       [
         "next:",
+        `  reqseq metamodel get --workspace ${shown("sub dir")}                              Show metamodel`,
         `  reqseq workspace connect-agent --client <client> --workspace ${shown("sub dir")}  Connect AI agent`,
         `  reqseq element create <type> <title> --workspace ${shown("sub dir")}              Create element`,
       ].join("\n"),
@@ -93,11 +95,28 @@ describe("next steps on the command line (SR-226)", () => {
     expect(given.stdout).toContain(`reqseq element create <type> <title> --workspace ${shown(named)}`);
   });
 
+  it("[SR-014/AK-yh7s] keeps the exit code of workspace init when the metamodel already in the folder has errors, and shows them", async () => {
+    const ws = await folder({ "metamodel/tool.yaml": "a: [\n" });
+    const result = await run(["workspace", "init", ".", "W"], ws.root);
+    expect(result.code).toBe(EXIT.ok);
+    expect(result.stdout).toMatch(
+      /^Created workspace W; took the existing metamodel of 1 file with 1 problem; 5 files written\.\n/,
+    );
+    expect(result.stdout).toContain(
+      "existingMetamodel:\n  files: 1\n  problems:\n    - code: file.invalid-yaml\n      severity: error\n      file: metamodel/tool.yaml\n",
+    );
+    expect(await fs.readFile(ws.path("metamodel/tool.yaml"), "utf8")).toBe("a: [\n");
+    await expect(fs.lstat(ws.path("metamodel/standard-model.yaml"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
   it("[SR-226/AK-whxq] gives the same steps with --json as core gives every access", async () => {
     const ws = await folder();
     const init = await run(["workspace", "init", "sub", "W", "--json"], ws.root);
     const at = path.join(ws.root, "sub");
     expect((JSON.parse(init.stdout) as { next: unknown }).next).toEqual([
+      { command: "metamodel.get", input: {}, open: [], workspace: at },
       { command: "workspace.connectAgent", input: {}, open: ["client"], workspace: at },
       { command: "element.create", input: {}, open: ["type", "title"], workspace: at },
     ]);

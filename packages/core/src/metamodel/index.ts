@@ -16,6 +16,7 @@ export {
   UNKNOWN_TYPE_PREFIX,
   isKeyForm,
   loadMetamodel,
+  metamodelFileCount,
 } from "./load.js";
 export type { Metamodel, TypePlace } from "./load.js";
 export {

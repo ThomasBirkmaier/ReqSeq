@@ -73,6 +73,7 @@ export const NOT_ELEMENT_COUNTS = new Map([
   ["workspace.check hidden.warning", "counts problems"],
   ["workspace.check hidden.info", "counts problems"],
   ["workspace.check durationMs", "a duration"],
+  ["workspace.init existingMetamodel.files", "counts metamodel files"],
   ["element.list tree[].depth", POSITION],
   ["element.list offset", POSITION],
   ["element.readImage size", "the size of an image file in bytes"],

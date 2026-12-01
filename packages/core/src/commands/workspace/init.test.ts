@@ -49,12 +49,13 @@ const listFiles = async (root: string): Promise<string[]> =>
 
 /** The next steps of a workspace created in `root` (SR-226 AK2). */
 const nextIn = (root: string): unknown[] => [
+  { command: "metamodel.get", input: {}, open: [], workspace: root },
   { command: "workspace.connectAgent", input: {}, open: ["client"], workspace: root },
   { command: "element.create", input: {}, open: ["type", "title"], workspace: root },
 ];
 
 describe("workspace.init", () => {
-  it("[SR-226/AK-sz63] names connecting an AI agent and creating an element in the new workspace as the next steps", async () => {
+  it("[SR-226/AK-sz63] names showing the metamodel, connecting an AI agent and creating an element in the new workspace as the next steps", async () => {
     const ws = await emptyFolder();
     const here = await init(open(ws.root), { path: ws.root, name: "W" });
     expect(here.next).toEqual(nextIn(ws.root));
@@ -309,17 +310,26 @@ describe("workspace.init", () => {
     for (const folder of [".git", ".git/hooks", ".GIT", "linked/new"]) {
       await expect(init(open(ws.root), { path: folder, name: "W" })).rejects.toMatchObject(refused);
     }
-    // The metamodel folder too: named in `.git`, or the default folder linked into it.
-    for (const folder of ["a", "b"]) {
+    // The metamodel folder too: named in `.git`, or the default folder linked into it, with or without a
+    // metamodel there already (SR-014 AK1).
+    for (const folder of ["a", "b", "c", "d"]) {
       await fs.mkdir(ws.path(folder));
     }
-    await expect(
-      init(open(ws.root), { path: "a", name: "W", metamodel: { path: ".git/x" } }),
-    ).rejects.toMatchObject(refused);
+    await fs.mkdir(ws.path("c/.git/x"), { recursive: true });
+    await fs.writeFile(ws.path("c/.git/x/a.yaml"), "reqseq-metamodel: 1\n");
+    for (const folder of ["a", "c"]) {
+      await expect(
+        init(open(ws.root), { path: folder, name: "W", metamodel: { path: ".git/x" } }),
+      ).rejects.toMatchObject(refused);
+    }
     await fs.symlink(ws.path(".git/hooks"), ws.path("b/metamodel"), "junction");
     await expect(init(open(ws.root), { path: "b", name: "W" })).rejects.toMatchObject(refused);
-    expect(await listFiles(ws.path(".git"))).toEqual(["hooks/keep"]);
+    await fs.writeFile(ws.path(".git/hooks/a.yaml"), "reqseq-metamodel: 1\n");
+    await fs.symlink(ws.path(".git/hooks"), ws.path("d/metamodel"), "junction");
+    await expect(init(open(ws.root), { path: "d", name: "W" })).rejects.toMatchObject(refused);
+    expect(await listFiles(ws.path(".git"))).toEqual(["hooks/a.yaml", "hooks/keep"]);
     expect(await listFiles(ws.path("a"))).toEqual([]);
+    expect(await listFiles(ws.path("c"))).toEqual([".git/x/a.yaml"]);
   });
 
   it("writes the metamodel into the folder the caller names, also the repository root", async () => {
@@ -342,7 +352,7 @@ describe("workspace.init", () => {
     });
   });
 
-  it("lists an own metamodel repository and writes nothing into it (SR-018)", async () => {
+  it("[SR-014/AK-yh7s] lists an own metamodel repository and writes nothing into it (SR-018)", async () => {
     const ws = await createFixtureWorkspace({ files: { "system/.keep": "" } });
     onTestFinished(() => ws.cleanup());
     const out = await init(open(ws.root), {
@@ -379,6 +389,7 @@ describe("workspace.init", () => {
       metamodel: { repository: "metamodel", path: "model" },
     });
     expect(out.next).toEqual([
+      { command: "metamodel.get", input: {}, open: [], workspace: root },
       { command: "workspace.connectAgent", input: {}, open: ["client"], workspace: root },
     ]);
   });
@@ -451,14 +462,78 @@ describe("workspace.init", () => {
     expect(await fs.readFile(ws.path(".gitignore"), "utf8")).toBe("*.reqseq-tmp\n.reqseq/local.yaml\n");
   });
 
-  it("refuses an existing metamodel file before it writes anything", async () => {
-    const ws = await createFixtureWorkspace({ files: { "metamodel/standard-model.yaml": "mine\n" } });
+  it("refuses a folder at the path of the metamodel file before it writes anything", async () => {
+    const ws = await createFixtureWorkspace({ files: { "metamodel/standard-model.yaml/keep": "" } });
     onTestFinished(() => ws.cleanup());
     await expect(init(open(ws.root), { path: ws.root, name: "W" })).rejects.toMatchObject({
       code: "file.changed-on-disk",
       details: { file: "metamodel/standard-model.yaml" },
     });
-    expect(await listFiles(ws.root)).toEqual(["metamodel/standard-model.yaml"]);
+    expect(await listFiles(ws.root)).toEqual(["metamodel/standard-model.yaml/keep"]);
+  });
+
+  it("[SR-014/AK-yh7s] takes a metamodel already in the metamodel folder as it is, writes no standard model and says how many files it has", async () => {
+    const ws = await createFixtureWorkspace({
+      files: {
+        "metamodel/own.yaml": STANDARD_MODEL_TEXT,
+        // Neither a hidden file nor one in a subfolder is a metamodel file (SR-011 AK1).
+        "metamodel/.hidden.yaml": "not: read\n",
+        "metamodel/sub/below.yaml": "not: read\n",
+        "metamodel/notes.txt": "kept\n",
+      },
+    });
+    onTestFinished(() => ws.cleanup());
+    const workspace = open(ws.root);
+    const out = await init(workspace, { path: ws.root, name: "W" });
+    expect(out).toEqual({
+      answer: "Created workspace W; took the existing metamodel of 1 file; 5 files written.",
+      files: [WORKSPACE_FILE, KEEP, ".gitignore", ...SKILLS],
+      existingMetamodel: { files: 1, problems: [] },
+      next: nextIn(ws.root),
+      problems: [],
+    });
+    expect(await listFiles(ws.path("metamodel"))).toEqual([
+      ".hidden.yaml",
+      "notes.txt",
+      "own.yaml",
+      "sub/below.yaml",
+    ]);
+    expect(await fs.readFile(ws.path("metamodel/own.yaml"), "utf8")).toBe(STANDARD_MODEL_TEXT);
+    const metamodel = (await invoke("metamodel.get", {}, { workspace })) as CommandOutput<"metamodel.get">;
+    expect(metamodel.files.map((f) => f.path)).toEqual(["metamodel/own.yaml"]);
+  });
+
+  it("[SR-014/AK-yh7s] keeps the workspace when the metamodel there cannot be read, and reports its errors apart from the problems of the call", async () => {
+    // A metamodel folder at the root of the repository: another tool's file there counts (rationale of SR-014).
+    const files = { "compose.yaml": "services: {}\n", "tool.yaml": "a: [\n", ".gitignore": "dist/\n" };
+    const ws = await createFixtureWorkspace({ files });
+    onTestFinished(() => ws.cleanup());
+    const workspace = open(ws.root);
+    const out = await init(workspace, { path: ws.root, name: "W", metamodel: { path: "." } });
+    expect(out).toMatchObject({
+      answer: expect.stringMatching(
+        /^Created workspace W; took the existing metamodel of 2 files with \d+ problems; 5 files written\.$/,
+      ) as string,
+    });
+    expect(out.files).toEqual([WORKSPACE_FILE, KEEP, ".gitignore", ...SKILLS]);
+    expect(out.problems).toEqual([]);
+    expect(out.existingMetamodel?.files).toBe(2);
+    const errors = (out.existingMetamodel?.problems ?? []).filter((p) => p.severity === "error");
+    expect(new Set(errors.map((p) => p.file))).toEqual(new Set(["compose.yaml", "tool.yaml"]));
+    // Read-only with a faulty metamodel (SR-011 AK3): no step that would be refused (SR-226 AK5).
+    expect(out.next).toEqual([
+      { command: "metamodel.get", input: {}, open: [], workspace: ws.root },
+      { command: "workspace.connectAgent", input: {}, open: ["client"], workspace: ws.root },
+    ]);
+    // Of the files that were there, only `.gitignore` changed.
+    expect(await fs.readFile(ws.path("compose.yaml"), "utf8")).toBe(files["compose.yaml"]);
+    expect(await fs.readFile(ws.path("tool.yaml"), "utf8")).toBe(files["tool.yaml"]);
+    expect(await fs.readFile(ws.path(".gitignore"), "utf8")).toBe(
+      "dist/\n*.reqseq-tmp\n.reqseq/local.yaml\n",
+    );
+    await expect(fs.lstat(ws.path("standard-model.yaml"))).rejects.toMatchObject({ code: "ENOENT" });
+    const status = (await invoke("workspace.status", {}, { workspace })) as CommandOutput<"workspace.status">;
+    expect(status).toMatchObject({ name: "W", readOnly: true });
   });
 
   it("creates the folder of the workspace when only it is missing (#637)", async () => {

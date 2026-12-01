@@ -15,8 +15,8 @@ const KEEP = "evidence/.gitkeep";
 scenariosOf("workspace.init", [
   {
     name: "new folder",
-    // The next steps name the new workspace, the same in every access (SR-226 AK4).
-    tag: "[SR-226/AK-whxq]",
+    // The next steps name the new workspace, the same in every access (SR-226 AK2, AK4).
+    tag: "[SR-226/AK-sz63] [SR-226/AK-whxq]",
     fixture: { files: { "new/.keep": "" } },
     input: { path: "new", name: "New" },
     expect: "output",
@@ -66,6 +66,36 @@ scenariosOf("workspace.init", [
         const output = "output" in outcome ? (outcome.output as { problems?: { code: string }[] }) : {};
         if (!(output.problems ?? []).some((p) => p.code === "workspace.evidence-folder-not-created")) {
           throw new Error(`${access}: no warning that the evidence folder was not created`);
+        }
+      }
+    },
+  },
+  {
+    name: "existing metamodel",
+    // A metamodel already in the metamodel folder is taken as it is: no standard model, its number of files and
+    // its errors apart from the problems of the call, the same in every access.
+    tag: "[SR-014/AK-yh7s]",
+    fixture: {
+      files: { "new/metamodel/tool.yaml": "a: [\n", "new/metamodel/own.yaml": "reqseq-metamodel: 1\n" },
+    },
+    input: { path: "new", name: "New" },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { outcome, changed }] of Object.entries(results)) {
+        const output =
+          "output" in outcome
+            ? (outcome.output as {
+                existingMetamodel?: { files: number; problems: unknown[] };
+                problems?: unknown[];
+              })
+            : {};
+        if (
+          output.existingMetamodel?.files !== 2 ||
+          output.existingMetamodel.problems.length === 0 ||
+          (output.problems ?? []).length > 0 ||
+          changed.some((name) => name.includes("new/metamodel/"))
+        ) {
+          throw new Error(`${access}: the existing metamodel was not taken as it is: ${changed.join(", ")}`);
         }
       }
     },

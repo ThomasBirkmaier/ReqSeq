@@ -1,8 +1,8 @@
 {
   "name": "workspace.init",
   "title": "Create workspace",
-  "summary": "Create a workspace with the standard model in a folder, which is created when only it is missing, with the folder `evidence` as its evidence location, and write the skill file for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.",
-  "details": "The skill file is written as `tool.guide` with `skill` and `write` writes it, without `replace`, at each of its places: `.claude/skills/managing-requirements/SKILL.md` and `.agents/skills/managing-requirements/SKILL.md` in the root of the Git repository of the folder, or in the folder without Git. Each place written is listed in `files`. ReqSeq's own unchanged file of another version is left as it is and not listed. A file at a place that ReqSeq did not write, or that was changed since, is kept, and one problem `workspace.skill-not-written` per place not written says where and why; the other place is written all the same, and the workspace is created all the same. `skill: false` writes no skill file. The folder `evidence` is created with an empty `.gitkeep`, so that Git keeps it, when nothing is at its path; a folder, file or link already there is left as it is; when the folder or `.gitkeep` cannot be created, the workspace is created all the same and the problem `workspace.evidence-folder-not-created` says why.",
+  "summary": "Create a workspace in a folder, created when only it is missing, with the standard model unless its metamodel folder holds one, with the folder `evidence` as its evidence location, and write the skill file for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.",
+  "details": "The standard model is written as `standard-model.yaml` into the metamodel folder in the main repository. When that folder already holds a file read as a metamodel file (`*.yaml`, not hidden), no standard model is written and no file there is changed except `.gitignore`: the workspace takes that metamodel, `existingMetamodel` gives the number of its files, and its problems go into `existingMetamodel` instead of `problems`, so they do not change the exit code. A metamodel in another repository is listed in the workspace file and nothing is written into that repository. The skill file is written as `tool.guide` with `skill` and `write` writes it, without `replace`, at each of its places: `.claude/skills/managing-requirements/SKILL.md` and `.agents/skills/managing-requirements/SKILL.md` in the root of the Git repository of the folder, or in the folder without Git. Each place written is listed in `files`. ReqSeq's own unchanged file of another version is left as it is and not listed. A file at a place that ReqSeq did not write, or that was changed since, is kept, and one problem `workspace.skill-not-written` per place not written says where and why; the other place is written all the same, and the workspace is created all the same. `skill: false` writes no skill file. The folder `evidence` is created with an empty `.gitkeep`, so that Git keeps it, when nothing is at its path; a folder, file or link already there is left as it is; when the folder or `.gitkeep` cannot be created, the workspace is created all the same and the problem `workspace.evidence-folder-not-created` says why.",
   "effect": "write-files",
   "whileReadOnly": "allow",
   "whileReadOnlyReason": "Creates the workspace, so there is no metamodel yet that could make it read-only.",
@@ -19,14 +19,14 @@
     "properties": {
       "path": {
         "$ref": "../common.schema.json#/$defs/localPath",
-        "description": "Folder of the workspace, created when only it is missing; must not contain reqseq-workspace.yaml or the metamodel file."
+        "description": "Folder of the workspace, created when only it is missing; must not contain reqseq-workspace.yaml."
       },
       "name": {
         "description": "Name of the workspace, written to reqseq-workspace.yaml.",
         "type": "string"
       },
       "metamodel": {
-        "description": "Where the metamodel lies. Default: the folder `metamodel` in the main repository, where the standard model is written.",
+        "description": "Where the metamodel lies. Default: the folder `metamodel` in the main repository, where the standard model is written unless the folder holds a metamodel already.",
         "type": "object",
         "properties": {
           "repository": {
@@ -63,11 +63,34 @@
       },
       "next": {
         "title": "Next steps",
-        "description": "What to do next in the new workspace (SR-226 AK2): connect an AI agent, then create an element.",
+        "description": "What to do next in the new workspace (SR-226 AK2): show the metamodel, connect an AI agent, then create an element.",
         "type": "array",
         "items": {
           "$ref": "../common.schema.json#/$defs/nextStep"
         }
+      },
+      "existingMetamodel": {
+        "title": "Existing metamodel",
+        "description": "The metamodel that was in the metamodel folder of the main repository already and is taken as it is (SR-014 AK1); left out when the standard model was written or the metamodel lies in another repository.",
+        "type": "object",
+        "properties": {
+          "files": {
+            "title": "Files",
+            "description": "Number of its files read as metamodel files.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "problems": {
+            "title": "Problems",
+            "description": "The problems of this metamodel (SR-011 AK3); an error makes the new workspace read-only, but is not a problem of the call.",
+            "type": "array",
+            "items": {
+              "$ref": "../common.schema.json#/$defs/problem"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["files", "problems"]
       },
       "problems": {
         "title": "Problems",
