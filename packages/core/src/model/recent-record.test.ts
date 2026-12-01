@@ -8,8 +8,8 @@ import { createFixtureWorkspace } from "@reqseq/testkit";
 import { afterEach, describe, expect, it } from "vitest";
 import { Workspace } from "../runtime/workspace.js";
 import type { CacheEnvironment } from "../workspace/cache.js";
-import { readRecentWorkspaces, recentWorkspacesFolder } from "../workspace/recent.js";
-import { markOpenedWorkspace } from "./recent-record.js";
+import { readRecentWorkspaces, recentWorkspacesFolder, rememberWorkspace } from "../workspace/recent.js";
+import { forgetRecentWorkspaces, markOpenedWorkspace } from "./recent-record.js";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -66,6 +66,30 @@ describe("markOpenedWorkspace", () => {
         details: { reason: "root-not-held" },
       },
     );
+    expect(await readRecentWorkspaces(environment)).toEqual([]);
+  });
+
+  it("forgets without a workspace, also in a folder whose workspace file does not parse", async () => {
+    const cache = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-recent-cache-")));
+    cleanups.push(() => fs.rm(cache, { recursive: true, force: true }));
+    const environment = cacheIn(path.join(cache, "os"));
+    const gone = path.join(cache, "gone");
+    await rememberWorkspace(gone, { environment });
+    const request = { roots: [gone], missing: false };
+    // A workspace file that does not parse: no repository is known, as without one (SR-256 AK1).
+    const other = path.join(cache, "other");
+    await rememberWorkspace(other, { environment });
+    await fs.writeFile(path.join(cache, "reqseq-workspace.yaml"), "garbage: [\n");
+    expect(await forgetRecentWorkspaces(new Workspace(cache), request, { environment })).toEqual({
+      removed: [gone],
+      notInList: [],
+      notChecked: [],
+    });
+    // No workspace file.
+    await fs.rm(path.join(cache, "reqseq-workspace.yaml"));
+    expect(
+      await forgetRecentWorkspaces(new Workspace(cache), { roots: [other], missing: false }, { environment }),
+    ).toEqual({ removed: [other], notInList: [], notChecked: [] });
     expect(await readRecentWorkspaces(environment)).toEqual([]);
   });
 });

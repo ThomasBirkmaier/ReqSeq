@@ -1,6 +1,6 @@
 // workspace.markOpened (SR-250): marks the workspace of the call as opened now, first in the list of
 // recent workspaces that workspace.recent reads (`<OS cache>/reqseq/recent-workspaces.json`,
-// workspace/recent.ts). It is the only command that changes the list (SR-250 AK4). It refuses instead
+// workspace/recent.ts). Only it and workspace.forget (SR-256) change the list (SR-250 AK4). It refuses instead
 // of skipping and changes nothing then (`markOpenedWorkspace`, SR-250 AK3).
 import type { CommandOutput } from "../../catalog.js";
 import { defineCommand } from "../../catalog.js";

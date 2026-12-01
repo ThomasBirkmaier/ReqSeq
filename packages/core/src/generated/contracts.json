@@ -4012,7 +4012,7 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$id": "https://reqseq.dev/schemas/recent-workspaces.schema.json",
       "title": "Recent workspaces file",
-      "description": "`recent-workspaces.json` in `<OS cache>/reqseq/`: the workspaces opened last, the most recent first, at most 20, one per folder. `workspace.markOpened` records the root of the workspace it runs on, and `workspace.recent` reads the list. It is private (mode 0600, like `api.json`), holds absolute paths of the user's workspaces and nothing else, and lies outside every working tree. Removing it only forgets the list.",
+      "description": "`recent-workspaces.json` in `<OS cache>/reqseq/`: the workspaces opened last, the most recent first, at most 20, one per folder. `workspace.markOpened` records the root of the workspace it runs on, `workspace.forget` takes entries off it, and `workspace.recent` reads the list. It is private (mode 0600, like `api.json`), holds absolute paths of the user's workspaces and nothing else, and lies outside every working tree. Removing it only forgets the list.",
       "type": "object",
       "required": [
         "format",
@@ -6768,7 +6768,7 @@
                   "exists"
                 ]
               },
-              "description": "The workspaces opened last, the most recent first, as `<OS cache>/reqseq/recent-workspaces.json` holds them: `workspace.markOpened` marks the workspace it runs on. Empty when none is recorded or the list cannot be read. No other command changes the list."
+              "description": "The workspaces opened last, the most recent first, as `<OS cache>/reqseq/recent-workspaces.json` holds them: `workspace.markOpened` marks the workspace it runs on, and `workspace.forget` takes entries off. Empty when none is recorded or the list cannot be read. No other command changes the list."
             }
           },
           "additionalProperties": false,
@@ -6806,7 +6806,7 @@
         "name": "workspace.markOpened",
         "title": "Mark workspace as opened",
         "summary": "Marks the workspace the command runs on as opened now: the absolute path of its main repository goes first in the list of recent workspaces that `workspace.recent` gives. The list keeps the 20 workspaces marked last and belongs to the user, not to a workspace.",
-        "details": "Two spellings of the same folder (another case on Windows, a symbolic link) are one entry: the entry of that folder goes, and the path as marked now stands first. With 20 entries, the entry marked longest ago goes. A missing list is created with this one entry. When the list cannot be read, holds no list of ReqSeq, cannot be written, or another process is writing it, the command refuses, names the reason and changes nothing; it also refuses when the list would lie inside a repository of the workspace. No other command changes the list.",
+        "details": "Two spellings of the same folder (another case on Windows, a symbolic link) are one entry: the entry of that folder goes, and the path as marked now stands first. With 20 entries, the entry marked longest ago goes. A missing list is created with this one entry. When the list cannot be read, holds no list of ReqSeq, cannot be written, or another process is writing it, the command refuses, names the reason and changes nothing; it also refuses when the list would lie inside a repository of the workspace. Only this command and `workspace.forget`, which takes entries off it, change the list.",
         "effect": "write-files",
         "whileReadOnly": "allow",
         "whileReadOnlyReason": "It writes only the user's list of recent workspaces, no file of the workspace, and a read-only workspace can be opened too.",
@@ -6857,6 +6857,114 @@
           {
             "path": "opened",
             "title": "Opened"
+          }
+        ]
+      },
+      {
+        "name": "workspace.forget",
+        "title": "Forget recent workspaces",
+        "summary": "Takes workspaces off the list of recent workspaces that `workspace.recent` gives: those named by their path, those whose reqseq-workspace.yaml is missing, or both. Their folders and repositories stay as they are.",
+        "details": "A named path is compared with the list only, never looked up on disk, so it also takes off the entry of a deleted folder, from any folder and through every access. It must be absolute, as `workspace.recent` gives it; the path with links resolved that the list holds for the entry counts too, either one with or without one separator at the end and, on Windows, in any case. When a path names several entries this way, only the one listed with exactly this path goes, else all of them. Any other spelling (`.` or `..` parts, double separators) is reported as not in the list. With `missing`, the command checks each entry and takes off only those where reqseq-workspace.yaml is not there; an entry without an answer within 1 s, or whose check fails for another reason such as a folder that cannot be read, stays and is reported as not checked; an entry marked again after its check stays. Nothing to take off writes nothing and creates no list. When the list cannot be read, the command refuses; when it has something to take off and the list cannot be written, another process is writing it, or the list would lie inside a repository of the workspace it runs on, it refuses too. A refusal changes nothing.",
+        "effect": "write-files",
+        "whileReadOnly": "allow",
+        "whileReadOnlyReason": "It writes only the user's list of recent workspaces, no file of the workspace, and a read-only workspace can be opened too.",
+        "stage": 6,
+        "implements": [
+          "SR-256"
+        ],
+        "arguments": [
+          {
+            "field": "roots",
+            "complete": "text",
+            "class": "path"
+          },
+          {
+            "field": "missing",
+            "complete": "boolean"
+          }
+        ],
+        "input": {
+          "type": "object",
+          "properties": {
+            "roots": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "description": "The absolute paths of the workspaces to take off, as `workspace.recent` gives them. A plain text, not a `localPath`: the command line does not make a relative path absolute, and no access limits it to the repositories of the workspace, since nothing is read or written at it."
+            },
+            "missing": {
+              "type": "boolean",
+              "default": false,
+              "description": "Also take off every entry whose reqseq-workspace.yaml is missing, checked when the command runs."
+            }
+          },
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "answer": {
+              "$ref": "../common.schema.json#/$defs/answer"
+            },
+            "removed": {
+              "title": "Taken off",
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "$ref": "../common.schema.json#/$defs/outputPath"
+              },
+              "description": "The entries taken off the list, each once, by the path the list held, in the order of the list."
+            },
+            "notInList": {
+              "title": "Not in the list",
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "$ref": "../common.schema.json#/$defs/outputPath"
+              },
+              "description": "The named paths that name no entry, each as the call gave it."
+            },
+            "notChecked": {
+              "title": "Not checked",
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "$ref": "../common.schema.json#/$defs/outputPath"
+              },
+              "description": "With `missing`: the entries that stay because their check had no answer within 1 s or failed, by the path the list holds."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "answer",
+            "removed",
+            "notInList",
+            "notChecked"
+          ]
+        },
+        "outputFields": [
+          {
+            "path": "answer",
+            "title": "Answer"
+          },
+          {
+            "path": "removed",
+            "title": "Taken off",
+            "technical": true
+          },
+          {
+            "path": "notInList",
+            "title": "Not in the list",
+            "technical": true
+          },
+          {
+            "path": "notChecked",
+            "title": "Not checked",
+            "technical": true
           }
         ]
       },

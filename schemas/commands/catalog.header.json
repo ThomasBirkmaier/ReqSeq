@@ -9,6 +9,7 @@
     "workspace.agents",
     "workspace.recent",
     "workspace.markOpened",
+    "workspace.forget",
     "workspace.listFolder",
     "workspace.connectAgent",
     "workspace.pinVersion",

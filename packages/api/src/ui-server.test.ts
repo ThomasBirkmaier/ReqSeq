@@ -331,7 +331,13 @@ describe("UI server: commands and workspaces", () => {
     const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-ui-cwd-"));
     onTestFinished(() => fs.rm(cwd, { recursive: true, force: true }));
     const server = await start({ cwd });
-    for (const name of ["tool.guide", "workspace.recent", "workspace.listFolder", "workspace.init"]) {
+    for (const name of [
+      "tool.guide",
+      "workspace.recent",
+      "workspace.forget",
+      "workspace.listFolder",
+      "workspace.init",
+    ]) {
       expect([name, (await command(server, name)).status]).toEqual([name, 200]);
     }
     for (const [name, input] of [
