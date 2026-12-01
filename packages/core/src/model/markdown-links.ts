@@ -109,11 +109,40 @@ interface Destination {
 }
 
 /**
- * An optional title in `"…"`, `'…'` or `(…)`, then `)`. In a title, its own quote or a parenthesis
- * appears only escaped (CommonMark), so a title that does not close ends at the next one of them.
+ * A title in `"…"`, `'…'` or `(…)`. In a title, its own quote or a parenthesis appears only escaped
+ * (CommonMark), so a title that does not close ends at the next one of them.
  */
-const TITLE_AND_CLOSE =
-  /(?:[ \t]+(?:(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\))[ \t]*)?)?\)/y;
+const TITLE = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)/y;
+
+/** The offset of the first character at or after `from` that is no space or tab. */
+const afterBlanks = (text: string, from: number): number => {
+  let i = from;
+  while (text[i] === " " || text[i] === "\t") {
+    i++;
+  }
+  return i;
+};
+
+/**
+ * The offset after the `)` that closes a destination ending at `from`: blanks, an optional title
+ * after at least one blank, blanks, then `)`; -1 when there is none.
+ */
+const closeAfter = (text: string, from: number): number => {
+  const blank = afterBlanks(text, from);
+  if (text[blank] === ")") {
+    return blank + 1;
+  }
+  if (blank === from) {
+    return -1;
+  }
+  TITLE.lastIndex = blank;
+  const title = TITLE.exec(text);
+  if (title === null) {
+    return -1;
+  }
+  const close = afterBlanks(text, blank + title[0].length);
+  return text[close] === ")" ? close + 1 : -1;
+};
 
 /** What a backslash escapes (CommonMark): ASCII punctuation; before anything else it is text. */
 const ESCAPABLE = /[!-/:-@[-`{-~]/;
@@ -173,19 +202,15 @@ const destinationAt = (line: Line, open: number): Destination | undefined => {
   if (open >= line.lastParen) {
     return undefined;
   }
-  let i = open + 1;
-  while (text[i] === " " || text[i] === "\t") {
-    i++;
-  }
+  const i = afterBlanks(text, open + 1);
   const angle = text[i] === "<";
   const start = angle ? i + 1 : i;
   const end = angle ? angleEnd(text, start) : plainEnd(text, start);
   if (end < 0) {
     return undefined;
   }
-  TITLE_AND_CLOSE.lastIndex = angle ? end + 1 : end;
-  const rest = TITLE_AND_CLOSE.exec(text);
-  return rest === null ? undefined : { start, end, after: rest.index + rest[0].length };
+  const after = closeAfter(text, angle ? end + 1 : end);
+  return after < 0 ? undefined : { start, end, after };
 };
 
 /** The destination after the `]` at `at` that closes `opener`; undefined when it closes none. */

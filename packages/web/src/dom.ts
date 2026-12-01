@@ -21,7 +21,9 @@ const append = (parent: Node, child: Child): void => {
     parent.appendChild(document.createTextNode(String(child)));
     return;
   }
-  parent.appendChild(child as Node);
+  if (child instanceof Node) {
+    parent.appendChild(child);
+  }
 };
 
 const setAttrs = (element: Element, attrs: Attrs | null | undefined): void => {

@@ -170,6 +170,7 @@ jobs:
         # No pnpm cache: this job publishes evidence, so it restores nothing another run could have written.
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - name: Build the CLI
         if: steps.skip.outputs.skip == 'false'
         run: pnpm install --frozen-lockfile && pnpm --filter "@reqseq/cli..." build
