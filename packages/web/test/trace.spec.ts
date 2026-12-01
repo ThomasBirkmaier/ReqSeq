@@ -47,6 +47,7 @@ test("the trace graph shows the nodes ReqSeq gives, and a node centres the graph
   await expect(page.locator(".gnode.root")).toHaveAttribute("data-id", near.root);
   // Two levels.
   await page.getByLabel("Depth").selectOption("2");
+  await expect(page).toHaveURL(/depth=2/);
   const wider = await ui.run("trace.graph", { ref, maxDepth: 2, limit: 300, ...(await coreView(ui.run)) });
   await expect(page.locator(".gnode")).toHaveCount(wider.nodes.length);
   await page.getByLabel("Depth").selectOption("1");
