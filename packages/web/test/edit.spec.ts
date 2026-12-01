@@ -559,7 +559,8 @@ test("the heading of the relations sits inside their box, and a text drawn small
     expect(box).not.toBeNull();
     expect(heading).not.toBeNull();
     // Inside the box and below its top border, not drawn into it.
-    expect(heading?.y ?? 0).toBeGreaterThan(box?.y ?? 0);
+    const border = await group.evaluate((e) => parseFloat(getComputedStyle(e).borderTopWidth));
+    expect(heading?.y ?? 0).toBeGreaterThanOrEqual((box?.y ?? 0) + border);
     const text = page.locator("textarea.ed-text").first();
     await text.evaluate((e) => {
       e.style.height = "4px";

@@ -113,8 +113,8 @@
 }
 .fld textarea {
   resize: vertical;
-  min-height: calc(1.5em + 14px);
-  min-height: calc(1lh + 14px);
+  min-height: max(34px, calc(1.5em + 14px));
+  min-height: max(34px, calc(1lh + 14px));
 }
 :is(.fld, .exform) :is(input, select, textarea):focus-visible {
   outline: 2px solid var(--accent);
