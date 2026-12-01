@@ -193,6 +193,48 @@ describe("workspace.pinVersion (SR-255 AK4)", () => {
     await expect(fs.stat(removed.where)).rejects.toThrow();
   });
 
+  it("[SR-255/AK-k0qq] checks a refusal of write commands and a faulty file before the pin, and the pin before the line shape (#2621)", async () => {
+    const pinnedFile = `${FILE}reqseq-version: ${V}\n`;
+    // Write commands refused: refused although the file pins the running ReqSeq version.
+    const readOnly = await open(pinnedFile, {
+      "metamodel/standard-model.yaml": "reqseq-metamodel: 1\ntypes: [\n",
+    });
+    expect((await failure(readOnly.workspace)).code).toBe("workspace.read-only");
+    expect(await readOnly.read()).toBe(pinnedFile);
+
+    // A faulty workspace file that carries the running ReqSeq version: refused.
+    const faultyFile = `${pinnedFile}unknown: 1\n`;
+    const faulty = await open(faultyFile);
+    expect((await failure(faulty.workspace)).code).toBe("file.faulty");
+    expect(await faulty.read()).toBe(faultyFile);
+
+    // A file in braces that pins the running ReqSeq version already: success, nothing written.
+    const braces = `{ reqseq-workspace: 1, name: W, reqseq-version: ${V},\n  repositories: [{ name: system, url: "", main: true }],\n  metamodel: { repository: system, path: metamodel } }\n`;
+    const flow = await open(braces);
+    const before = await fs.stat(flow.where);
+    expect((await pin(flow.workspace)).written).toBe(false);
+    expect([await flow.read(), (await fs.stat(flow.where)).mtimeMs]).toEqual([braces, before.mtimeMs]);
+  });
+
+  it("[SR-255/AK-k0qq] refuses a file without the key that ends with `...`, a blank line and a comment, with the line of the marker", async () => {
+    const file = `${FILE}... # end\n\n# after\n`;
+    const { workspace, read } = await open(file);
+    const refused = await failure(workspace);
+    expect([refused.code, refused.details]).toEqual([
+      "file.faulty",
+      { file: "reqseq-workspace.yaml", line: 6 },
+    ]);
+    expect(file.split("\n")[5]).toBe("... # end");
+    expect(await read()).toBe(file);
+  });
+
+  it("[SR-255/AK-k0qq] gives a replaced line the line ending of the first line", async () => {
+    const file = FILE.replace("# format\n", "# format\r\n").replace("name:", "reqseq-version: 0.1.0\nname:");
+    const { workspace, read } = await open(file);
+    expect((await pin(workspace)).written).toBe(true);
+    expect(await read()).toBe(file.replace("reqseq-version: 0.1.0\n", `reqseq-version: ${V}\r\n`));
+  });
+
   it("[SR-255/AK-k0qq] runs two calls at once in one process as one after the other (SR-166)", async () => {
     const { workspace, read } = await open(FILE);
     const both = await Promise.all([pin(workspace), pin(workspace)]);
