@@ -92,3 +92,49 @@ test("a change outside the page shows without a reload", async ({ page, open, ui
     });
   }
 });
+
+test("in the desktop shell on macOS a hairline in the colour of the line beside the rail runs under the title bar, and nowhere else", async ({
+  page,
+  ui,
+}) => {
+  const line = async (): Promise<string> =>
+    page.evaluate(() => getComputedStyle(document.documentElement, "::before").backgroundColor);
+  // The colour of the line between the rail and the list (`--line`), resolved the same way.
+  const rail = async (): Promise<string> =>
+    page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement("div"));
+      probe.style.background = "var(--line)";
+      const colour = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return colour;
+    });
+  const frame = async (platform?: string): Promise<string | undefined> => {
+    const other = await page.context().newPage();
+    if (platform !== undefined) {
+      await other.addInitScript((name) => {
+        Object.assign(globalThis, { isTauri: true });
+        Object.defineProperty(navigator, "platform", { get: () => name });
+      }, platform);
+    }
+    await other.goto(ui.server.url);
+    await drawn(other, "/q/overview");
+    const value = await other.evaluate(() => document.documentElement.dataset["frame"]);
+    await other.close();
+    return value;
+  };
+  // A browser, and the shell on Windows and Linux, which draw their own frame.
+  expect(await frame()).toBeUndefined();
+  expect(await frame("Win32")).toBeUndefined();
+  expect(await frame("Linux x86_64")).toBeUndefined();
+  await page.goto(ui.server.url);
+  await drawn(page, "/q/overview");
+  // The shell's web view on macOS: Tauri's marker and a Mac platform.
+  await page.addInitScript(() => {
+    Object.assign(globalThis, { isTauri: true });
+    Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
+  });
+  await page.reload();
+  await drawn(page, "/q/overview");
+  expect(await page.evaluate(() => document.documentElement.dataset["frame"])).toBe("mac");
+  expect(await line()).toBe(await rail());
+});
