@@ -188,6 +188,67 @@ test("a new workspace is created in the folder named and opened", async ({ page 
   }
 });
 
+test("a workspace whose metamodel repository is missing opens read only and its pages show why (#2667)", async ({
+  page,
+}) => {
+  const folder = await scratch();
+  const server = await startUi();
+  try {
+    // The metamodel lies in a repository of its own, `models`, that is not on this machine.
+    const root = path.join(folder.dir, "own");
+    await runOn(folder.dir)("workspace.init", {
+      path: root,
+      name: "Own",
+      skill: false,
+      metamodel: { repository: "models", path: "mm" },
+    });
+    const status = await runOn(root)("workspace.status");
+    expect(status.readOnly).toBe(true);
+    const invalid = status.problems?.find((p) => p.code === "metamodel.invalid");
+    expect(invalid).toBeDefined();
+
+    await page.goto(server.url);
+    await drawn(page, "/w/open");
+    await page.getByLabel("Folder of the workspace").fill(root);
+    await page
+      .getByRole("region", { name: "Open a workspace" })
+      .getByRole("button", { name: "Open", exact: true })
+      .click();
+    await drawn(page, "/q/overview");
+    await expect(page.getByRole("heading", { level: 1, name: "Something went wrong" })).toHaveCount(0);
+    await expect(workspaceName(page)).toHaveText("Own");
+
+    // Every page of the rail is drawn.
+    const hrefs = await page
+      .locator(".rail a[href^='#/']")
+      .evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? ""));
+    expect(hrefs).toContain("#/w/problems");
+    for (const href of hrefs) {
+      await page.evaluate((hash) => {
+        location.hash = hash;
+      }, href);
+      await drawn(page, href.slice(1));
+      await expect(page.getByRole("heading", { level: 1, name: "Something went wrong" })).toHaveCount(0);
+    }
+
+    // The rail leads to the problems, which name the missing metamodel repository.
+    const rail = page.getByRole("navigation", { name: "Workspace" });
+    await rail.getByRole("link", { name: /^Problems/ }).click();
+    await drawn(page, "/w/problems");
+    await expect(page.locator('.plist[data-severity="error"]')).toContainText(invalid?.message ?? "");
+
+    await rail.getByRole("link", { name: "Settings" }).click();
+    await drawn(page, "/w/settings");
+    await expect(
+      page.getByText("The workspace opens read only: its metamodel is missing or faulty."),
+    ).toBeVisible();
+    await expect(page.getByText(invalid?.message ?? "")).toBeVisible();
+  } finally {
+    await server.close();
+    await folder.done();
+  }
+});
+
 test("the folder field completes the folders of the typed path", async ({ page, open }) => {
   const folder = await scratch();
   try {

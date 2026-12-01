@@ -1,7 +1,7 @@
 // The work queues: each shows exactly what one ReqSeq command returns, grouped for reading. The data of all of
 // them is read once per load of the store (`queueData`); an area adds a queue with `addQueue`.
 import type { EvidenceCoverageOutput, EvidenceDegreeOutput, Problem } from "@reqseq/core";
-import { call } from "./api.js";
+import { ReqSeqError, call } from "./api.js";
 import type { Child } from "./dom.js";
 import {
   cap,
@@ -55,7 +55,8 @@ export interface QueueData {
   readonly epoch: number;
   readonly degree: EvidenceDegreeOutput;
   readonly hints: readonly Problem[];
-  readonly coverage: EvidenceCoverageOutput;
+  /** Left out where ReqSeq refuses the coverage: no relation kind has the meaning derivation (#2667). */
+  readonly coverage: EvidenceCoverageOutput | undefined;
   readonly settledOpen: readonly string[];
 }
 
@@ -80,7 +81,12 @@ export async function queueData(): Promise<QueueData> {
         (offset) => call("hint.list", { limit: PAGE, offset, ...variant }),
         (page) => page.hints.length,
       ),
-      call("evidence.coverage", { selection }),
+      call("evidence.coverage", { selection }).catch((error: unknown) => {
+        if (error instanceof ReqSeqError && error.code === "metamodel.meaning-unassigned") {
+          return undefined;
+        }
+        throw error;
+      }),
       settled.length === 0
         ? Promise.resolve([])
         : listAll({
@@ -235,8 +241,8 @@ addQueue({
   sub: () => `${cap(needWords(store.mm))} that nothing derives from yet.`,
   groups: () =>
     single(
-      current()
-        .coverage.levels.filter((level) => isNeed(store.mm, level.type))
+      (current().coverage?.levels ?? [])
+        .filter((level) => isNeed(store.mm, level.type))
         .flatMap((level) => level.elements.withoutChildren)
         .filter((id) => !isInvalid(store.mm, el(id)?.status))
         .map((id) => ({ id, meta: "Nothing derives from it yet" })),
