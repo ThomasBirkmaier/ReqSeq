@@ -7,7 +7,7 @@ spec-id: "SR-092"
 requirement-type: functional
 acceptance-criteria:
   - key: jzpz
-    text: Gegeben ein Merge Request ändert 3 von 1.000 Elementen, wenn mit Angabe des Ziel-Commits geprüft wird, dann meldet das Tool nur Befunde zu diesen 3 Elementen, zu ihren Zielen und zu den Beziehungen und Verweisen anderer Elemente, die auf eines der 3 zeigen.
+    text: Gegeben ein Merge Request ändert 3 von 1.000 Elementen, wenn mit Angabe des Ziel-Commits geprüft wird, dann meldet das Tool nur Befunde zu diesen 3 Elementen, zu ihren Zielen und zu den Beziehungen und Verweisen anderer Elemente, die auf eines der 3 zeigen; dazu meldet es die Warnung zur festgelegten Version (SR-255 AK2).
   - key: fh11
     text: Gegeben ein Commit, der lokal nicht vorhanden ist, wenn geprüft wird, dann meldet die Kommandozeile das und endet mit Exit-Code 4.
 verification-method: test
