@@ -388,7 +388,7 @@ describe("hint.confirm (SR-027)", () => {
     const refines = `relation.outdated/${AT_B}/refines/${A}?version=${OLD}`;
     const aliased = `relation.outdated/${AT_A}/validity/${V}?version=${N_VERSION}`;
     // The same refinement, with the slash of the file name percent-encoded in lower case (%2f).
-    const respelled = `relation.outdated/system/${encodeURIComponent(B_FILE).replace("%2F", "%2f")}/${B}/refines/${A}?version=${OLD}`;
+    const respelled = `relation.outdated/system/${encodeURIComponent(B_FILE).replaceAll("%2F", "%2f")}/${B}/refines/${A}?version=${OLD}`;
     const first = await confirm(workspace, [aliased, refines, respelled]);
     expect(first).toMatchObject({ confirmed: [refines, respelled], files: [B_FILE] });
     expect(first.problems).toEqual([
@@ -641,7 +641,7 @@ describe("hint.confirm of one element (ThomasBirkmaier/ReqSeq-archive#310)", () 
     await changeTargets(ws);
     const workspace = open(ws.root);
     // The slash of the file name percent-encoded in lower case (%2f): the same hint as DERIVES.
-    const respelled = DERIVES.replace("%2F", "%2f");
+    const respelled = DERIVES.replaceAll("%2F", "%2f");
     expect(respelled).not.toBe(DERIVES);
     expect(await confirmBy(workspace, { hintIds: [respelled], target: N })).toEqual({
       answer: "Confirmed 2 hints; 1 file written.",

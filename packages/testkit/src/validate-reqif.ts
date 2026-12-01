@@ -77,10 +77,11 @@ const danglingReferences = (xml: string): string[] => {
     Array.from(xml.matchAll(/\sIDENTIFIER\s*=\s*(?:"([^"]*)"|'([^']*)')/g), (match) => match[1] ?? match[2]),
   );
   const dangling: string[] = [];
-  for (const match of xml.matchAll(/<((?:[\w.-]+:)?[A-Z][A-Z-]*-REF)\s*>\s*([^<]*?)\s*<\//g)) {
-    const [, element, identifier] = match;
+  for (const match of xml.matchAll(/<((?:[\w.-]+:)?[A-Z][A-Z-]*-REF)\s*>([^<]*)<\//g)) {
+    const [, element, text] = match;
+    const identifier = String(text).trim();
     if (!defined.has(identifier)) {
-      dangling.push(`<${String(element)}> ${String(identifier)} names no IDENTIFIER of the file`);
+      dangling.push(`<${String(element)}> ${identifier} names no IDENTIFIER of the file`);
     }
   }
   return dangling;
