@@ -114,7 +114,7 @@ test("screenshots of the verification: the evidence of a failed requirement and 
 
     // Derivations only, in a window tall enough for the requirements below the need.
     await page.setViewportSize({ width: 1280, height: 1080 });
-    await open(page, server.url, "/graph/N-00a001?chain=1");
+    await open(page, server.url, "/graph/N-00a001?chain=1&depth=2");
     await expect(page.locator(".gnode")).toHaveCount(12);
     await shot(page, "verification-graph");
   } finally {

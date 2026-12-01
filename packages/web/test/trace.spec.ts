@@ -38,14 +38,18 @@ test("the trace graph shows the nodes ReqSeq gives, and a node centres the graph
   ui,
 }) => {
   const ref = await busiest(ui.run, "need");
-  const graph = await ui.run("trace.graph", { ref, maxDepth: 2, limit: 300, ...(await coreView(ui.run)) });
+  const near = await ui.run("trace.graph", { ref, maxDepth: 1, limit: 300, ...(await coreView(ui.run)) });
   await open(`/graph/${ref}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Trace graph");
-  await expect(page.locator(".gnode")).toHaveCount(graph.nodes.length);
-  await expect(page.locator(".gnode.root")).toHaveAttribute("data-id", graph.root);
-  // One level only.
+  // One level by default.
+  await expect(page.getByLabel("Depth")).toHaveValue("1");
+  await expect(page.locator(".gnode")).toHaveCount(near.nodes.length);
+  await expect(page.locator(".gnode.root")).toHaveAttribute("data-id", near.root);
+  // Two levels.
+  await page.getByLabel("Depth").selectOption("2");
+  const wider = await ui.run("trace.graph", { ref, maxDepth: 2, limit: 300, ...(await coreView(ui.run)) });
+  await expect(page.locator(".gnode")).toHaveCount(wider.nodes.length);
   await page.getByLabel("Depth").selectOption("1");
-  const near = await ui.run("trace.graph", { ref, maxDepth: 1, limit: 300, ...(await coreView(ui.run)) });
   await expect(page.locator(".gnode")).toHaveCount(near.nodes.length);
   // Another node becomes the centre.
   const other = near.nodes.find((n) => n.id !== near.root);

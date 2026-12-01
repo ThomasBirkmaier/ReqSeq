@@ -154,9 +154,9 @@ interface GraphOptions {
 const DEPTHS = ["1", "2", "3", "4", "all"] as const;
 
 const optionsOf = (route: Route): GraphOptions => {
-  const depth = route.params.get("depth") ?? "2";
+  const depth = route.params.get("depth") ?? "1";
   return {
-    depth: (DEPTHS as readonly string[]).includes(depth) ? depth : "2",
+    depth: (DEPTHS as readonly string[]).includes(depth) ? depth : "1",
     chain: route.params.get("chain") === "1",
     evidence: route.params.get("evidence") === "1",
   };
