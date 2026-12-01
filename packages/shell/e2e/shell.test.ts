@@ -958,19 +958,20 @@ async function endEngines(folder: string): Promise<void> {
 }
 
 /**
- * The processes still running whose parent was `pid` and that were created at `since` or later, a time before the
- * shell started, with their programs and command lines. An older process names `pid` as its parent only because
- * Windows reused the ID (#2597).
+ * The processes still running whose parent was `pid` and that were created at most 1 s before `since`, a time before
+ * the shell started, with their programs and command lines. An older process names `pid` as its parent only because
+ * Windows reused the ID (#2597). The second of margin covers Windows stamping a process's creation at its last timer
+ * tick, which can lie before `since`; a process without a creation time counts.
  */
 async function children(pid: number, since: number): Promise<string[]> {
-  const script = `$ErrorActionPreference = 'Stop'; Get-CimInstance Win32_Process -Filter "ParentProcessId = ${String(pid)}" | ForEach-Object { $at = if ($null -eq $_.CreationDate) { 0 } else { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }; [string]$at + ' ' + $_.Name + ' ' + $_.CommandLine }`;
+  const script = `$ErrorActionPreference = 'Stop'; Get-CimInstance Win32_Process -Filter "ParentProcessId = ${String(pid)}" | ForEach-Object { $at = if ($null -eq $_.CreationDate) { '-' } else { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }; [string]$at + ' ' + $_.Name + ' ' + $_.CommandLine }`;
   const { stdout } = await promisify(execFile)("powershell.exe", [
     "-NoProfile",
     "-NonInteractive",
     "-Command",
     script,
   ]);
-  return startedSince(stdout, since);
+  return startedSince(stdout, since - 1_000);
 }
 
 /** A page script that calls the shell's `command` with `args` and keeps the answer in `window.__call[key]`. */

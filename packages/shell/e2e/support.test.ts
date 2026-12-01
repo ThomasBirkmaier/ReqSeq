@@ -10,11 +10,12 @@ describe("the shell's children on Windows", () => {
       "",
       "1800000000000 msedgewebview2.exe --type=renderer",
       "1800000000500 node.exe server.mjs",
-      "0 System ",
+      "- git.exe status",
     ].join("\r\n");
     expect(startedSince(stdout, 1800000000000)).toEqual([
       "msedgewebview2.exe --type=renderer",
       "node.exe server.mjs",
+      "git.exe status",
     ]);
     expect(startedSince("", 1800000000000)).toEqual([]);
   });
