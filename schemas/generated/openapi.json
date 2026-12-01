@@ -409,7 +409,7 @@
     "/v1/commands/workspace.init": {
       "post": {
         "operationId": "workspace_init",
-        "summary": "Create a workspace with the standard model in a folder, which is created when only it is missing, with the folder `evidence` as its evidence location, and write the skill file for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.",
+        "summary": "Create a workspace in a folder, created when only it is missing, with the standard model unless its metamodel folder holds one, with the folder `evidence` as its evidence location, and write the skill file for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.",
         "tags": [
           "workspace"
         ],
@@ -427,14 +427,14 @@
                 "properties": {
                   "path": {
                     "$ref": "#/components/schemas/common/$defs/localPath",
-                    "description": "Folder of the workspace, created when only it is missing; must not contain reqseq-workspace.yaml or the metamodel file."
+                    "description": "Folder of the workspace, created when only it is missing; must not contain reqseq-workspace.yaml."
                   },
                   "name": {
                     "description": "Name of the workspace, written to reqseq-workspace.yaml.",
                     "type": "string"
                   },
                   "metamodel": {
-                    "description": "Where the metamodel lies. Default: the folder `metamodel` in the main repository, where the standard model is written.",
+                    "description": "Where the metamodel lies. Default: the folder `metamodel` in the main repository, where the standard model is written unless the folder holds a metamodel already.",
                     "type": "object",
                     "properties": {
                       "repository": {
@@ -484,11 +484,37 @@
                     },
                     "next": {
                       "title": "Next steps",
-                      "description": "What to do next in the new workspace: connect an AI agent, then create an element.",
+                      "description": "What to do next in the new workspace: show the metamodel, connect an AI agent, then create an element.",
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/common/$defs/nextStep"
                       }
+                    },
+                    "existingMetamodel": {
+                      "title": "Existing metamodel",
+                      "description": "The metamodel that was in the metamodel folder of the main repository already and is taken as it is; left out when the standard model was written or the metamodel lies in another repository.",
+                      "type": "object",
+                      "properties": {
+                        "files": {
+                          "title": "Files",
+                          "description": "Number of its files read as metamodel files.",
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "problems": {
+                          "title": "Problems",
+                          "description": "The problems of this metamodel; an error makes the new workspace read-only, but is not a problem of the call.",
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/common/$defs/problem"
+                          }
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "files",
+                        "problems"
+                      ]
                     },
                     "problems": {
                       "title": "Problems",

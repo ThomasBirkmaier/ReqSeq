@@ -471,6 +471,19 @@ const listFolder = async (folder: string): Promise<Listing> => {
   }
 };
 
+/**
+ * The number of files directly in `folder` that are read as metamodel files (`*.yaml`, not hidden, no
+ * folder, SR-011 AK1), as `workspace.init` judges a metamodel already there (SR-014 AK1); 0 when the folder
+ * is missing or cannot be read. Without a workspace file in the folder, so `reqseq-workspace.yaml` needs no
+ * exception here.
+ */
+export const metamodelFileCount = async (folder: string): Promise<number> => {
+  const listing = await listFolder(folder);
+  return listing.kind === "names"
+    ? listing.names.filter((name) => name.endsWith(METAMODEL_FILE_EXTENSION)).length
+    : 0;
+};
+
 /** A metamodel without definitions: the folder is missing, unreadable or has no files. */
 const empty = (layout: WorkspaceLayout, problems: readonly Problem[]): Metamodel => ({
   repository: layout.metamodel.repository,

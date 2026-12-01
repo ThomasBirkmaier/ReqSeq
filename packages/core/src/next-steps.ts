@@ -11,10 +11,11 @@ export const createWorkspaceStep = (folder: string): NextStep => ({
 });
 
 /**
- * The next steps after a workspace was created (AK2) in `workspace`: connect an AI agent, the client still to
- * give, then create an element.
+ * The next steps after a workspace was created (AK2) in `workspace`: show the metamodel, connect an AI agent, the
+ * client still to give, then create an element.
  */
 export const afterInitSteps = (workspace: string): NextStep[] => [
+  { command: "metamodel.get", input: {}, open: [], workspace },
   { command: "workspace.connectAgent", input: {}, open: ["client"], workspace },
   { command: "element.create", input: {}, open: ["type", "title"], workspace },
 ];

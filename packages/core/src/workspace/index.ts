@@ -18,7 +18,7 @@ export {
   createWorkspace,
   repositoryNameFor,
 } from "./init.js";
-export type { NewWorkspace } from "./init.js";
+export type { CreatedWorkspace, NewWorkspace } from "./init.js";
 export { findWorkspaceRoot } from "./root.js";
 export {
   EXISTS_SLOTS,

@@ -33,8 +33,30 @@ export interface NewWorkspace {
    * repository (SR-018) is listed in the workspace file; nothing is written into it.
    */
   readonly metamodel?: { readonly repository?: string; readonly path?: string } | undefined;
-  /** The file written into the metamodel folder when that folder is in the main repository. */
+  /**
+   * The file written into the metamodel folder when that folder is in the main repository and holds no
+   * metamodel yet (`existingMetamodelFiles`).
+   */
   readonly metamodelFile: { readonly name: string; readonly text: string };
+  /**
+   * How many files directly in a folder are read as metamodel files (SR-011 AK1), 0 for a missing folder:
+   * passed in by `workspace.init` (`metamodelFileCount`), since the metamodel block reads the workspace
+   * block. Without it, no folder holds a metamodel.
+   */
+  readonly existingMetamodelFiles?: ((folder: string) => Promise<number>) | undefined;
+}
+
+/** What `createWorkspace` wrote and found. */
+export interface CreatedWorkspace {
+  /** The files written, relative to the root. */
+  readonly files: readonly string[];
+  readonly problems: readonly Problem[];
+  /**
+   * The number of metamodel files that were in the metamodel folder of the main repository before the call
+   * and are taken as they are (SR-014 AK1); left out when the metamodel file was written or the metamodel
+   * lies in its own repository.
+   */
+  readonly existingMetamodelFiles?: number;
 }
 
 /**
@@ -136,8 +158,31 @@ const checkFolder = async (root: string): Promise<{ readonly create: boolean }> 
 };
 
 /**
+ * The metamodel of a new workspace in `root`: the number of metamodel files already in `folder` of the main
+ * repository (SR-014 AK1), else the path of the metamodel file to write there; neither for another repository.
+ */
+const metamodelPlan = async (
+  root: string,
+  folder: string,
+  inMain: boolean,
+  input: NewWorkspace,
+): Promise<{ readonly existing: number; readonly metamodelFile?: string }> => {
+  if (!inMain) {
+    return { existing: 0 };
+  }
+  const existing =
+    input.existingMetamodelFiles === undefined
+      ? 0
+      : await input.existingMetamodelFiles(path.join(root, folder));
+  return existing === 0
+    ? { existing, metamodelFile: path.posix.join(folder, input.metamodelFile.name) }
+    : { existing };
+};
+
+/**
  * Creates a workspace in the folder `root`, which is created when only it is missing (#637): the
- * metamodel file in the metamodel folder of the main repository (created when missing), then `reqseq-workspace.yaml`, which makes the folder
+ * metamodel file in the metamodel folder of the main repository (created when missing), unless that folder
+ * holds a metamodel file already (SR-014 AK1: then it writes nothing there and returns their number), then `reqseq-workspace.yaml`, which makes the folder
  * a workspace. The folder may hold other files (a fresh clone has `.git`). Before anything is
  * written it refuses a folder whose parent is missing too (`file.folder-missing`), a folder or
  * metamodel folder in a `.git` folder (`input.invalid`, D-036), a path that is no folder or input
@@ -148,17 +193,19 @@ const checkFolder = async (root: string): Promise<{ readonly create: boolean }> 
  * the evidence folder with `.gitkeep` when nothing, not even a link, was at its path before the call
  * (SR-230 AK4); a failure there is the warning in `problems`, and the workspace stays created.
  */
-export const createWorkspace = async (
-  root: string,
-  input: NewWorkspace,
-): Promise<{ readonly files: readonly string[]; readonly problems: readonly Problem[] }> => {
+export const createWorkspace = async (root: string, input: NewWorkspace): Promise<CreatedWorkspace> => {
   const { create } = await checkFolder(root);
   const main = repositoryNameFor(root);
   const file = workspaceFileFor(main, input);
   // `.` or "" is the root of the repository, as the layout reads it (path.resolve).
   const folder = path.posix.join(file.metamodel.path, ".");
-  const metamodelFile =
-    file.metamodel.repository === main ? path.posix.join(folder, input.metamodelFile.name) : undefined;
+  // Judged before anything is written: a metamodel already there is taken as it is (SR-014 AK1).
+  const { existing, metamodelFile } = await metamodelPlan(
+    root,
+    folder,
+    file.metamodel.repository === main,
+    input,
+  );
   for (const target of [WORKSPACE_FILE, ...(metamodelFile === undefined ? [] : [metamodelFile])]) {
     if (await exists(path.join(root, target))) {
       throw new CommandError(
@@ -207,7 +254,11 @@ export const createWorkspace = async (
     }
   }
   const ignore = await ignoreFiles(root).catch(() => undefined);
-  return { files: ignore === undefined ? written : [...written, ignore], problems };
+  return {
+    files: ignore === undefined ? written : [...written, ignore],
+    problems,
+    ...(existing === 0 ? {} : { existingMetamodelFiles: existing }),
+  };
 };
 
 /**

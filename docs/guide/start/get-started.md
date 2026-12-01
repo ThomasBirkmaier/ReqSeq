@@ -32,11 +32,12 @@ files:
   .agents/skills/managing-requirements/SKILL.md
 No problems.
 next:
+  reqseq metamodel get                              Show metamodel
   reqseq workspace connect-agent --client <client>  Connect AI agent
   reqseq element create <type> <title>              Create element
 ```
 
-Next, **Connect AI agent** prints the setup for your AI agent's client ([Connect an AI agent](/how-to/connect-an-ai-agent/)).
+**Show metamodel** lists the element types of the workspace ([Extend the metamodel](/how-to/extend-the-metamodel/)); **Connect AI agent** prints the setup for your AI agent's client ([Connect an AI agent](/how-to/connect-an-ai-agent/)).
 
 ReqSeq never commits: put the folder under Git yourself.
 

@@ -2236,15 +2236,15 @@ export interface CommandCatalog {
 }
 
 /**
- * Input of `workspace.init` as `run` gets it: validated, properties with a `default` filled in. Create a workspace with the standard model in a folder, which is created when only it is missing, with the folder `evidence` as its evidence location, and write the skill file for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.
+ * Input of `workspace.init` as `run` gets it: validated, properties with a `default` filled in. Create a workspace in a folder, created when only it is missing, with the standard model unless its metamodel folder holds one, with the folder `evidence` as its evidence location, and write the skill file for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.
  * Schema: `schemas/commands/workspace.init.json input`.
  */
 export interface WorkspaceInitInput {
-  /** Folder of the workspace, created when only it is missing; must not contain reqseq-workspace.yaml or the metamodel file. */
+  /** Folder of the workspace, created when only it is missing; must not contain reqseq-workspace.yaml. */
   readonly path: LocalPath;
   /** Name of the workspace, written to reqseq-workspace.yaml. */
   readonly name: string;
-  /** Where the metamodel lies. Default: the folder `metamodel` in the main repository, where the standard model is written. */
+  /** Where the metamodel lies. Default: the folder `metamodel` in the main repository, where the standard model is written unless the folder holds a metamodel already. */
   readonly metamodel?: {
     /** Workspace name of the repository of the metamodel. Default: the main repository. */
     readonly repository?: string;
@@ -2256,14 +2256,21 @@ export interface WorkspaceInitInput {
 }
 
 /**
- * Output of `workspace.init`. Create a workspace with the standard model in a folder, which is created when only it is missing, with the folder `evidence` as its evidence location, and write the skill file for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.
+ * Output of `workspace.init`. Create a workspace in a folder, created when only it is missing, with the standard model unless its metamodel folder holds one, with the folder `evidence` as its evidence location, and write the skill file for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.
  * Schema: `schemas/commands/workspace.init.json output`.
  */
 export interface WorkspaceInitOutput {
   readonly answer: Answer;
   readonly files: readonly OutputPath[];
-  /** What to do next in the new workspace (SR-226 AK2): connect an AI agent, then create an element. */
+  /** What to do next in the new workspace (SR-226 AK2): show the metamodel, connect an AI agent, then create an element. */
   readonly next: readonly NextStep[];
+  /** The metamodel that was in the metamodel folder of the main repository already and is taken as it is (SR-014 AK1); left out when the standard model was written or the metamodel lies in another repository. */
+  readonly existingMetamodel?: {
+    /** Number of its files read as metamodel files. */
+    readonly files: number;
+    /** The problems of this metamodel (SR-011 AK3); an error makes the new workspace read-only, but is not a problem of the call. */
+    readonly problems: readonly Problem[];
+  };
   readonly problems?: readonly Problem[];
 }
 

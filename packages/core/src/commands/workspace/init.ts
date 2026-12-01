@@ -1,5 +1,7 @@
 // workspace.init (SR-014): create a workspace with the shipped standard model as its metamodel in
-// a folder (created when only it is missing, #637), then open it once and return its problems (none for a new standard
+// a folder (created when only it is missing, #637), or with the metamodel its metamodel folder in the main repository
+// holds already, which it takes as it is (AK1: `existingMetamodel`, its problems there and not in `problems`, so they
+// keep the exit code), then open it once and return its problems (none for a new standard
 // workspace; the warning that the evidence folder was not created comes first, SR-230 AK4; an own metamodel repository that is not there yet shows up here, SR-018), with the next steps
 // (SR-226 AK2), without those the new workspace refuses while it is read-only (AK6). Unless `skill` is false, it also writes the skill file as `tool.guide` with `write` does, without
 // `replace`, at each place of D-079 (SR-229 AK9, `writeSkillFiles`): each place written is listed among the files; an
@@ -14,13 +16,14 @@ import type { CommandCatalog, Problem } from "../../generated/types.js";
 import {
   STANDARD_MODEL_FILE,
   STANDARD_MODEL_TEXT,
+  metamodelFileCount,
   metamodelState,
   runnableSteps,
 } from "../../metamodel/index.js";
 import { contractsBundle } from "../../runtime/contracts.js";
 import { Workspace } from "../../runtime/workspace.js";
 import { createWorkspace, workspaceLayoutState } from "../../workspace/index.js";
-import { filesNote, problemsNote, sentence } from "../answer.js";
+import { counted, filesNote, problemsNote, sentence } from "../answer.js";
 import { afterInitSteps } from "../../next-steps.js";
 import { writeSkillFiles } from "../tool/guide/skill-file.js";
 
@@ -65,6 +68,14 @@ const writeSkill = async (
   };
 };
 
+/** The note on a metamodel taken as it is (SR-014 AK1), with its number of files and of problems; "" without one. */
+const existingNote = (existing: CommandOutput<"workspace.init">["existingMetamodel"]): string =>
+  existing === undefined
+    ? ""
+    : `took the existing metamodel of ${counted(existing.files, "file")}${
+        existing.problems.length === 0 ? "" : ` with ${counted(existing.problems.length, "problem")}`
+      }`;
+
 /** The path with links resolved, so two spellings of one folder compare equal; the path itself when it does not exist. */
 const realPath = async (folder: string): Promise<string> => fs.realpath(folder).catch(() => folder);
 
@@ -73,16 +84,18 @@ export default defineCommand({
   answer: (output, input) =>
     sentence(
       output.files.length === 0 ? `Created no workspace ${input.name}` : `Created workspace ${input.name}`,
+      existingNote(output.existingMetamodel),
       filesNote(output.files),
       problemsNote(output.problems),
     ),
   run: async (ctx, input): Promise<CommandOutput<"workspace.init">> => {
     // `localPath`: the CLI passes it absolute, API and MCP relative to the workspace root.
     const root = path.resolve(ctx.workspace.root, input.path);
-    const { files, problems } = await createWorkspace(root, {
+    const { files, problems, existingMetamodelFiles } = await createWorkspace(root, {
       name: input.name,
       metamodel: input.metamodel,
       metamodelFile: { name: STANDARD_MODEL_FILE, text: STANDARD_MODEL_TEXT },
+      existingMetamodelFiles: metamodelFileCount,
     });
     const own = (await realPath(root)) === (await realPath(ctx.workspace.root));
     if (own) {
@@ -96,10 +109,19 @@ export default defineCommand({
       const skill = input.skill ? await writeSkill(created, ctx.localPaths) : { files: [], problems: [] };
       return {
         files: [...files, ...skill.files],
+        // An existing metamodel keeps its problems apart (SR-014 AK1).
+        ...(existingMetamodelFiles === undefined
+          ? {}
+          : { existingMetamodel: { files: existingMetamodelFiles, problems: [...metamodel.problems] } }),
         // The next steps run in the new workspace (SR-226 AK2), named by its absolute path; while it is
-        // read-only (an own metamodel that is not there yet), without those it refuses then (AK6).
+        // read-only (an own metamodel that is not there yet or a faulty one), without those it refuses then (AK6).
         next: await runnableSteps(created, afterInitSteps(root)),
-        problems: [...problems, ...layout.problems, ...metamodel.problems, ...skill.problems],
+        problems: [
+          ...problems,
+          ...layout.problems,
+          ...(existingMetamodelFiles === undefined ? metamodel.problems : []),
+          ...skill.problems,
+        ],
       };
     } finally {
       await created.close();
