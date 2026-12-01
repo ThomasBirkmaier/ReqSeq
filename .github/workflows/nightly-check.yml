@@ -1,9 +1,9 @@
 # A red nightly run must not go unnoticed (merge skill: a red nightly run is the first work of the morning). The
 # performance suite files its `perf` issue only for a complete record, so a crash or a failed correctness assertion
 # left no trace (red on 2026-11-06 and 11-07, fixed by #1121). This workflow opens one issue per workflow when a
-# scheduled run of CI, Performance, Scorecard or Practices audit on main fails (or comments on the open one), and a green scheduled run
-# closes it. The issue is found by its title, so it needs no label of its own; `main-red` stays with main-check.yml,
-# whose green push would close it.
+# scheduled run of CI, Performance, Scorecard or Practices audit on main fails (or comments on the open one), and
+# a green scheduled run closes it. The issue is found by its title, so it needs no label of its own; `main-red`
+# stays with main-check.yml, whose green push would close it.
 name: nightly check
 
 on:

@@ -2,8 +2,8 @@
 # ThomasBirkmaier/ReqSeq-practices at the pinned commit below, with the configuration in
 # .github/practices-audit.json. The result is the job summary and the artifact `practices-audit`.
 # Rulesets, security settings, code scanning alerts and the practices repository need a read-only
-# token in the secret AUDIT_TOKEN; without it the run says so and stops. nightly-check.yml reports
-# a failed scheduled run.
+# token in the secret AUDIT_TOKEN; without it the run says so and stops green. A red rule does not
+# fail the run; nightly-check.yml reports a run that fails, such as a rejected token.
 name: Practices audit
 
 on:
@@ -22,11 +22,9 @@ jobs:
     name: practices audit
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # GITHUB_TOKEN only checks out this repository; every API call of the audit uses AUDIT_TOKEN.
     permissions:
       contents: read
-      issues: read
-      pull-requests: read
-      actions: read
     env:
       # The practices version; raise it together with any change of the configuration it needs.
       PRACTICES_REF: 65f75e59f0803e03f96b58c2e8d138262f84a66e
@@ -81,7 +79,7 @@ jobs:
             --workspace .. --checkout ../.. | tee "$RUNNER_TEMP/audit.txt"
           { echo '```'; cat "$RUNNER_TEMP/audit.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.token.outputs.present == 'true'
+        if: always() && steps.token.outputs.present == 'true'
         with:
           name: practices-audit
           path: ${{ runner.temp }}/audit.*
