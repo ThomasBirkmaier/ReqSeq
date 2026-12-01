@@ -7,6 +7,7 @@ import { isCriterionMapping } from "../model/criterion-items.js";
 import { setTimeout as delay, setImmediate as nextTurn } from "node:timers/promises";
 import MiniSearch from "minisearch";
 import type { Options } from "minisearch";
+import type { BodyReadResult } from "../files/index.js";
 import { readElementBodySync } from "../files/index.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { findType, keyDefinition } from "../metamodel/index.js";
@@ -328,14 +329,19 @@ export interface ElementNow {
  * The element of `record` as its file holds it now (in `layout`, by repository and file, SR-088):
  * the record with the text of the bytes the store read, or, when the file changed since, the
  * element the file holds now when it still has the record's UUID (as the current versions read it,
- * ADR-0008); undefined otherwise. Blocking reads, so a caller can use it in the turn it searches in.
+ * ADR-0008); undefined otherwise. Blocking reads, so a caller can use it in the turn it searches in;
+ * `given` is what reading the file gave when the caller read it already (`readBodies`).
  */
-export const elementNow = (layout: WorkspaceLayout, record: ElementRecord): ElementNow | undefined => {
+export const elementNow = (
+  layout: WorkspaceLayout,
+  record: ElementRecord,
+  given?: BodyReadResult,
+): ElementNow | undefined => {
   const repository = layout.repositories.find((r) => r.name === record.repository);
   if (repository === undefined) {
     return undefined;
   }
-  const read = readElementBodySync(repository.folder, record.file, record.snapshot);
+  const read = given ?? readElementBodySync(repository.folder, record.file, record.snapshot);
   if (read.kind === "same") {
     return { element: record, body: read.body };
   }

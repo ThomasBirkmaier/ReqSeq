@@ -15,6 +15,7 @@ export type { FrontmatterSplit, LineEnding } from "./frontmatter.js";
 export { FRONTMATTER_FIRST_LINE, fileProblem, parseFileBytes, parseYamlFileBytes } from "./parse.js";
 export type { ParsedContent, ParsedYaml, ParseOutcome, YamlParseOutcome } from "./parse.js";
 export {
+  bodyOf,
   readEditableFile,
   readElementBodySync,
   readElementFile,
@@ -27,11 +28,13 @@ export {
   readFileSnapshot,
   readJsonlSnapshot,
   readFileStat,
+  readRawSync,
   readYamlFile,
   readYamlFileFast,
 } from "./read.js";
 export type {
   BodyReadResult,
+  RawFile,
   EditableElementFile,
   FileHash,
   FileReadResult,

@@ -52,6 +52,9 @@ export const SEARCH_ATTEMPTS = 5;
 /** The workspaces of servers (`warmSearchIndex`): they build the index in the background, without the cache. */
 const servers = new WeakSet<Workspace>();
 
+/** Whether `workspace` is a server's (`warmSearchIndex`): a long-running process. */
+export const isServer = (workspace: Workspace): boolean => servers.has(workspace);
+
 /** One build or carry of the state: whether a search waits for it, and the value it waits for first. */
 interface Run {
   wanted: boolean;

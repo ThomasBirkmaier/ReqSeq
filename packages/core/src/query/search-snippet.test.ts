@@ -10,7 +10,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandOutput } from "../catalog.js";
 import { invoke } from "../runtime/invoke.js";
 import { Workspace } from "../runtime/workspace.js";
-import { MAX, MAX_LINE, searchSnippet } from "./search-snippet.js";
+import { MAX, MAX_LINE, searchSnippet, snippetReads } from "./search-snippet.js";
 import { searchIndex } from "./search-state.js";
 
 type Output = CommandOutput<"element.search">;
@@ -462,5 +462,22 @@ describe("search hit snippet (SR-174)", () => {
             phrases: [],
           }),
     ).toBeUndefined();
+  });
+});
+
+describe("snippetReads", () => {
+  it("is true when a hit found in its text has a word, a phrase or a criterion key to mark", async () => {
+    const index = await searchIndex(await open());
+    const element = index.store.elements[0];
+    if (element === undefined) {
+      throw new Error("no element");
+    }
+    const hit = { element, fields: ["text" as const], terms: [], parts: new Map(), phrases: [] };
+    expect(snippetReads(hit)).toBe(false);
+    expect(snippetReads({ ...hit, terms: ["wind"] })).toBe(true);
+    expect(snippetReads({ ...hit, phrases: [{ words: ["a", "b"], prefix: false }] })).toBe(true);
+    expect(snippetReads({ ...hit, keys: ["k001"] })).toBe(true);
+    expect(snippetReads({ ...hit, keys: [] })).toBe(false);
+    expect(snippetReads({ ...hit, fields: ["title", "properties"], terms: ["wind"] })).toBe(false);
   });
 });

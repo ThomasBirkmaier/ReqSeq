@@ -57,7 +57,8 @@ const unreadable = (
   problem: fileProblem("file.unreadable", file, `Cannot read file: ${reason}`),
 });
 
-type RawFile =
+/** The bytes of a file as read, or why they were not: plain data, which a worker thread can send (`readRawSync`). */
+export type RawFile =
   | { readonly kind: "bytes"; readonly file: string; readonly bytes: Uint8Array; readonly mtimeMs: number }
   | { readonly kind: "problem"; readonly problem: Problem; readonly missing?: boolean };
 
@@ -175,8 +176,16 @@ export const readElementBodySync = (
   root: string,
   relativePath: string,
   snapshot: Pick<FileSnapshot, "sha256">,
-): BodyReadResult => {
-  const raw = readBytesSync(root, relativePath);
+): BodyReadResult => bodyOf(readBytesSync(root, relativePath), snapshot);
+
+/**
+ * The bytes of an element file below `root` as `readElementBodySync` reads them (the same checks, blocking
+ * calls), for a worker thread: `bodyOf` makes the result from them in the thread that asked.
+ */
+export const readRawSync = (root: string, relativePath: string): RawFile => readBytesSync(root, relativePath);
+
+/** What `readElementBodySync` gives for the bytes `raw` it read (`readRawSync`) of a file read with `snapshot`. */
+export const bodyOf = (raw: RawFile, snapshot: Pick<FileSnapshot, "sha256">): BodyReadResult => {
   const body =
     raw.kind === "bytes" && sha256(raw.bytes) === snapshot.sha256
       ? elementBody(raw.file, raw.bytes)

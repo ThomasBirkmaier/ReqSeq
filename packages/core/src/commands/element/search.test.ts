@@ -7,11 +7,13 @@
 // The search index itself (words, fuzzy and prefix, IDs, carries) is tested in
 // query/search-index.test.ts; here the command: selection, fields, page and output.
 import fs from "node:fs/promises";
+import path from "node:path";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { FixtureOptions } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandOutput } from "../../catalog.js";
 import { CommandError } from "../../catalog.js";
+import { warmSearchIndex } from "../../query/search-state.js";
 import { invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
 import { readFirst } from "../../runtime/read-first.test-helper.js";
@@ -392,6 +394,25 @@ describe("element.search (SR-068)", () => {
     );
     expect(await hits(ws, "anemometer")).toEqual([B2]);
     expect(await hits(ws, "anemometer", { selection: { where: { status: ["draft"] } } })).toEqual([B2]);
+  });
+
+  it("gives a server the same page: it reads the files of the page before describing it (#2581)", async () => {
+    const plain = await open();
+    const server = await open();
+    warmSearchIndex(server, 0);
+    for (const input of [
+      { query: "wind" },
+      { query: "wind", group: "package" },
+      { query: '"wind speed"' },
+      { query: "supplier" },
+      { query: "SR-0000b1" },
+    ]) {
+      expect(await search(server, input), JSON.stringify(input)).toEqual(await search(plain, input));
+    }
+    // A file changed since the index read it gives what a changed file gives, also in a server.
+    await fs.appendFile(path.join(server.root, "requirements/SR-0000000000b1.md"), "\nMore wind.\n");
+    await fs.appendFile(path.join(plain.root, "requirements/SR-0000000000b1.md"), "\nMore wind.\n");
+    expect(await search(server, { query: "wind" })).toEqual(await search(plain, { query: "wind" }));
   });
 
   it("is incomplete while the workspace file lists a repository that is not on this machine (SR-006 AK2)", async () => {

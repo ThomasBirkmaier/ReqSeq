@@ -1,7 +1,8 @@
 // The snippet of a search hit (SR-174): where a word of the query was found, and one line of at most
 // 120 characters around it with the matched words marked, so a hit can be judged without opening it.
 // Pure apart from reading the hit's file (`elementNow`); `element.search` computes it for the hits of
-// its page only, in the turn it searches in, so every access gives the same snippet (AK5).
+// its page only, so every access gives the same snippet (AK5). A server reads the files of a page in
+// worker threads before (`readBodies`, `snippetReads`); everything else happens in one turn.
 //
 // - What counts: the words of `SearchHit.terms`, compared as the index compares them (split at
 //   `WORD_SEPARATOR`, `normalizeWord`). A word that query words found only as a word start or a part
@@ -51,6 +52,7 @@
 //   no longer holds the word (then `fields` may still name `text`).
 import type { Metamodel } from "../metamodel/index.js";
 import { findType, keyDefinition, markdownKeysOf } from "../metamodel/index.js";
+import type { BodyReadResult } from "../files/index.js";
 import type { ElementRecord, MarkdownBlock } from "../model/index.js";
 import {
   markdownBlocks,
@@ -809,16 +811,26 @@ const propertySnippet = (
   return undefined;
 };
 
+/** What `searchSnippet` reads of a hit. */
+type SnippetHit = Pick<SearchHit, "element" | "fields" | "terms" | "parts" | "phrases"> &
+  Partial<Pick<SearchHit, "keys">>;
+
+/** Whether `searchSnippet` reads the file of `hit`: something to mark, found in its text. */
+export const snippetReads = (hit: SnippetHit): boolean =>
+  (hit.terms.length > 0 || hit.phrases.length > 0 || (hit.keys?.length ?? 0) > 0) &&
+  hit.fields.includes("text");
+
 /**
  * The snippet of `hit`, a hit of `index` (see the file comment); undefined when none is shown.
  * `fields` are the fields the hit was found in (`SearchHit.fields`); `propertyKeys` the single
- * properties searched (`SearchElementsOptions.propertyKeys`), undefined for every property.
+ * properties searched (`SearchElementsOptions.propertyKeys`), undefined for every property. `bodies`
+ * holds what reading the files of a page gave, when they were read already (`readBodies`).
  */
 export const searchSnippet = (
   index: SearchIndex,
-  hit: Pick<SearchHit, "element" | "fields" | "terms" | "parts" | "phrases"> &
-    Partial<Pick<SearchHit, "keys">>,
+  hit: SnippetHit,
   propertyKeys?: readonly string[],
+  bodies?: ReadonlyMap<ElementRecord, BodyReadResult | undefined>,
 ): SearchSnippet | undefined => {
   const fields = new Set<SearchField>(hit.fields);
   const terms = termsOf(hit.terms, hit.parts);
@@ -834,7 +846,7 @@ export const searchSnippet = (
   let element = hit.element;
   if (fields.has("text")) {
     // A file that no longer holds the element: its properties as the index read them.
-    const now = elementNow(index.layout, hit.element);
+    const now = elementNow(index.layout, hit.element, bodies?.get(hit.element));
     const line = now === undefined ? undefined : markdownLine(now.body, terms, phrases);
     if (line !== undefined) {
       return { field: "text", ...line };
