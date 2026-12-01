@@ -420,6 +420,8 @@ export function infoPlist(names, version) {
     ["CFBundleDisplayName", names.productName],
     ["CFBundleExecutable", names.productName],
     ["CFBundleIconFile", "icon.icns"],
+    // The light and dark icon of macOS 26 in Assets.car, which the release compiles from icon/AppIcon.icon.
+    ["CFBundleIconName", "AppIcon"],
     ["CFBundleIdentifier", names.appId],
     ["CFBundleInfoDictionaryVersion", "6.0"],
     ["CFBundleName", names.productName],

@@ -6,16 +6,19 @@
 //   node scripts/icon/generate.mjs
 //   REQSEQ_CHROMIUM=/path/to/chromium node scripts/icon/generate.mjs   with a Chromium other than Playwright's
 //
-// macOS takes the master with the margin of its icon grid; Windows, Linux and the docs take it full bleed.
+// macOS takes the master with the margin of its icon grid; Windows, Linux and the docs take it full bleed. The SVG
+// favicons of the docs and the web UI switch to the dark form in dark mode; macOS 26 takes its light and dark icon from
+// AppIcon.icon, which the release compiles (.github/workflows/release.yml, seal).
 import { Buffer } from "node:buffer";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fullBleed, icnsFile, icoFile } from "./lib.mjs";
+import { darkModeFavicon, fullBleed, icnsFile, icoFile } from "./lib.mjs";
 
 const root = path.resolve(import.meta.dirname, "..", "..");
 const icon = path.join(root, "toolchain", "packaging", "icon");
 const site = path.join(root, "packages", "docs", "site", "public");
+const web = path.join(root, "packages", "web", "public");
 const { chromium } = createRequire(path.join(root, "packages", "web", "package.json"))("@playwright/test");
 
 const master = await fs.readFile(path.join(icon, "icon.svg"), "utf8");
@@ -48,7 +51,7 @@ for (const size of [16, 32, 48, 64, 128, 256, 512]) {
   linux.set(size, await render(bleed, size));
 }
 const touch = await render(bleed, 180);
-const favicon = await render(bleed, 32);
+const faviconPng = await render(bleed, 32);
 await browser.close();
 
 await fs.writeFile(path.join(icon, "icon.icns"), icnsFile(mac));
@@ -57,6 +60,8 @@ await fs.mkdir(path.join(icon, "icons"), { recursive: true });
 for (const [size, png] of linux) {
   await fs.writeFile(path.join(icon, "icons", `${size}x${size}.png`), png);
 }
-await fs.writeFile(path.join(site, "favicon.svg"), `${bleed.trimEnd()}\n`);
-await fs.writeFile(path.join(site, "favicon.ico"), icoFile([favicon]));
+const favicon = `${darkModeFavicon(bleed.trimEnd())}\n`;
+await fs.writeFile(path.join(site, "favicon.svg"), favicon);
+await fs.writeFile(path.join(web, "favicon.svg"), favicon);
+await fs.writeFile(path.join(site, "favicon.ico"), icoFile([faviconPng]));
 await fs.writeFile(path.join(site, "apple-touch-icon.png"), touch);

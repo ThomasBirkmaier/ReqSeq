@@ -218,18 +218,30 @@ jobs:
     timeout-minutes: 15
     runs-on: macos-26
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: toolchain/packaging/icon
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unsealed-mac
           path: unsealed
+      # The icon of macOS 26 with its light and dark appearance: Xcode's actool compiles the Icon Composer file into
+      # Assets.car, which Info.plist names by CFBundleIconName (AppIcon); icon.icns stays for CFBundleIconFile.
       - name: Seal ReqSeq.app ad hoc
         run: |
           archive="$(ls unsealed/*-mac-*.zip)"
           name="$(basename "$archive")"
-          mkdir -p work sealed
+          mkdir -p work sealed icon
           ditto -x -k "$archive" work
           folder="work/${name%.zip}"
           app="$(ls -d "$folder"/*.app)"
+          xcrun actool toolchain/packaging/icon/AppIcon.icon --compile icon --app-icon AppIcon \
+            --platform macosx --target-device mac --minimum-deployment-target 26.0 \
+            --output-partial-info-plist icon/partial.plist --output-format human-readable-text \
+            --errors --warnings --notices
+          test -s icon/Assets.car
+          cp icon/Assets.car "$app/Contents/Resources/"
           codesign --sign - --force "$app/Contents/MacOS/"*
           codesign --sign - --force "$app"
           codesign --verify --deep --strict --verbose=2 "$app"

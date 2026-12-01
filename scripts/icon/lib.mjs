@@ -74,3 +74,17 @@ export const fullBleed = (svg) => {
   }
   return cropped;
 };
+
+/**
+ * A favicon that follows the colour scheme: the master's light form, and in dark mode the light tile with the dark R
+ * of the web UI and the product page (`--logo-bg`, `--logo-fg`). Browsers without SVG favicons or without the media
+ * query keep the light form.
+ */
+export const darkModeFavicon = (svg) => {
+  const open = /^<svg\b[^>]*>/.exec(svg);
+  if (open === null) {
+    throw new Error("the drawing does not start with <svg>");
+  }
+  const style = "<style>@media (prefers-color-scheme:dark){rect{fill:#cdd1d5}path{stroke:#1a1d21}}</style>";
+  return `${open[0]}${style}${svg.slice(open[0].length)}`;
+};
