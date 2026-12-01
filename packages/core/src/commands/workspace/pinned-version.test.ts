@@ -56,7 +56,7 @@ describe("a pinned ReqSeq version other than the running one (SR-255 AK2)", () =
       code: "workspace.pinned-version-mismatch",
       severity: "warning",
       file: "reqseq-workspace.yaml",
-      message: `reqseq-workspace.yaml pins ReqSeq version 0.1.0, and this is ReqSeq ${PRODUCT_VERSION}, a newer ReqSeq version: install ReqSeq 0.1.0 (release page: https://github.com/ThomasBirkmaier/ReqSeq/releases/tag/v0.1.0), or run "Pin ReqSeq version" once everyone working on the workspace and the pipeline use ReqSeq ${PRODUCT_VERSION}`,
+      message: `reqseq-workspace.yaml pins ReqSeq version 0.1.0, and this is ReqSeq ${PRODUCT_VERSION}, newer than the pinned one: install ReqSeq 0.1.0 (release page: https://github.com/ThomasBirkmaier/ReqSeq/releases/tag/v0.1.0), or run "Pin ReqSeq version" only once everyone working on the workspace and the pipeline use ReqSeq ${PRODUCT_VERSION}`,
     });
     // The step comes first, before the one of the open requirements (SR-230 AK2); no command is blocked.
     expect(full.next?.[0]).toEqual(PIN);
@@ -71,7 +71,7 @@ describe("a pinned ReqSeq version other than the running one (SR-255 AK2)", () =
     const full = await check(workspace);
     expect(pinned(full.problems)).toEqual([["workspace.pinned-version-mismatch", "warning"]]);
     expect(full.problems.find((p) => p.code === "workspace.pinned-version-mismatch")?.message).toContain(
-      `this is ReqSeq ${PRODUCT_VERSION}, an older ReqSeq version: install ReqSeq 99999.0.0`,
+      `this is ReqSeq ${PRODUCT_VERSION}, older than the pinned one: install ReqSeq 99999.0.0`,
     );
     expect(pinSteps(full.next)).toEqual([]);
     const shown = await status(workspace);

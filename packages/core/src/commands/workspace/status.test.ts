@@ -32,7 +32,7 @@ const open = (root: string): Workspace => {
 };
 
 /**
- * workspace.status without the info that no ReqSeq version is pinned and its step (SR-255 AK3, `status-pin.test.ts`),
+ * workspace.status without the info that no ReqSeq version is pinned and its step (SR-255 AK3, `pinned-version.test.ts`),
  * which the fixtures here have; the answer still counts the info.
  */
 const status = async (workspace: Workspace): Promise<CommandOutput<"workspace.status">> =>

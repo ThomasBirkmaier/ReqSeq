@@ -10,7 +10,7 @@ describe("the finding about the pinned ReqSeq version (SR-255 AK2, AK3)", () => 
         code: "workspace.pinned-version-mismatch",
         severity: "warning",
         file: "reqseq-workspace.yaml",
-        message: `reqseq-workspace.yaml pins ReqSeq version 0.9.3, and this is ReqSeq 0.10.0, a newer ReqSeq version: install ReqSeq 0.9.3 (release page: ${RELEASES}0.9.3), or run "Pin ReqSeq version" once everyone working on the workspace and the pipeline use ReqSeq 0.10.0`,
+        message: `reqseq-workspace.yaml pins ReqSeq version 0.9.3, and this is ReqSeq 0.10.0, newer than the pinned one: install ReqSeq 0.9.3 (release page: ${RELEASES}0.9.3), or run "Pin ReqSeq version" only once everyone working on the workspace and the pipeline use ReqSeq 0.10.0`,
       },
       next: PIN_VERSION_STEP,
     });
@@ -25,7 +25,7 @@ describe("the finding about the pinned ReqSeq version (SR-255 AK2, AK3)", () => 
         code: "workspace.pinned-version-mismatch",
         severity: "warning",
         file: "reqseq-workspace.yaml",
-        message: `reqseq-workspace.yaml pins ReqSeq version 1.2.10, and this is ReqSeq 1.2.9, an older ReqSeq version: install ReqSeq 1.2.10 (release page: ${RELEASES}1.2.10)`,
+        message: `reqseq-workspace.yaml pins ReqSeq version 1.2.10, and this is ReqSeq 1.2.9, older than the pinned one: install ReqSeq 1.2.10 (release page: ${RELEASES}1.2.10)`,
       },
     });
     // The first number that differs decides, not a later one.

@@ -49,11 +49,11 @@ const mismatch = (pinned: string, running: string): PinnedVersionFinding => {
     return { problem: problem(`${base}: ${install}`) };
   }
   if (order(running, pinned) < 0) {
-    return { problem: problem(`${base}, an older ReqSeq version: ${install}`) };
+    return { problem: problem(`${base}, older than the pinned one: ${install}`) };
   }
   return {
     problem: problem(
-      `${base}, a newer ReqSeq version: ${install}, or run "Pin ReqSeq version" once everyone working on the workspace and the pipeline use ReqSeq ${running}`,
+      `${base}, newer than the pinned one: ${install}, or run "Pin ReqSeq version" only once everyone working on the workspace and the pipeline use ReqSeq ${running}`,
     ),
     next: PIN_VERSION_STEP,
   };
