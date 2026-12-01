@@ -109,10 +109,31 @@ interface Destination {
 }
 
 /**
- * A title in `"…"`, `'…'` or `(…)`. In a title, its own quote or a parenthesis appears only escaped
- * (CommonMark), so a title that does not close ends at the next one of them.
+ * The offset after a title in `"…"`, `'…'` or `(…)` that starts at `at`, or -1. In a title, its own
+ * quote or a parenthesis appears only escaped (CommonMark), so a title that does not close ends at the
+ * next one of them. A loop, not a regular expression, so that it stays linear.
  */
-const TITLE = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)/y;
+const titleEnd = (text: string, at: number): number => {
+  const open = text[at];
+  if (open !== '"' && open !== "'" && open !== "(") {
+    return -1;
+  }
+  const close = open === "(" ? ")" : open;
+  let i = at + 1;
+  while (i < text.length) {
+    const char = text[i];
+    if (char === "\\") {
+      i += 2;
+    } else if (char === close) {
+      return i + 1;
+    } else if (open === "(" && char === "(") {
+      return -1;
+    } else {
+      i++;
+    }
+  }
+  return -1;
+};
 
 /** The offset of the first character at or after `from` that is no space or tab. */
 const afterBlanks = (text: string, from: number): number => {
@@ -135,12 +156,11 @@ const closeAfter = (text: string, from: number): number => {
   if (blank === from) {
     return -1;
   }
-  TITLE.lastIndex = blank;
-  const title = TITLE.exec(text);
-  if (title === null) {
+  const title = titleEnd(text, blank);
+  if (title < 0) {
     return -1;
   }
-  const close = afterBlanks(text, blank + title[0].length);
+  const close = afterBlanks(text, title);
   return text[close] === ")" ? close + 1 : -1;
 };
 

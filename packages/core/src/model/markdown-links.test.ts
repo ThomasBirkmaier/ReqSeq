@@ -45,6 +45,7 @@ describe("Markdown links", () => {
           "\\[escaped](x) `unmatched code [s](y.md)",
           "[t](u.md",
           '[no blank](<v.md>"title") [after angle](<w.md>x)',
+          '[open title](x "no close)',
         ].join("\n"),
       ),
     ).toEqual(["y.md"]);

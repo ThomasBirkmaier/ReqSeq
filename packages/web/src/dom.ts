@@ -17,13 +17,11 @@ const append = (parent: Node, child: Child): void => {
     }
     return;
   }
-  if (typeof child === "string" || typeof child === "number") {
-    parent.appendChild(document.createTextNode(String(child)));
-    return;
-  }
-  if (child instanceof Node) {
-    parent.appendChild(child);
-  }
+  parent.appendChild(
+    typeof child === "string" || typeof child === "number"
+      ? document.createTextNode(String(child))
+      : (child as Node),
+  );
 };
 
 const setAttrs = (element: Element, attrs: Attrs | null | undefined): void => {
