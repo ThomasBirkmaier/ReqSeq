@@ -17,6 +17,7 @@ import {
   identifierValue,
   updateIdentifierIndex,
 } from "./identifier-index.js";
+import { recordsById } from "./by-id.js";
 import { PatchedMap } from "./patched-map.js";
 import type { ElementStore } from "./store.js";
 import { carryStoreUpdate, elementStoreState } from "./store.js";
@@ -100,6 +101,14 @@ interface Index {
   readonly metamodel: Metamodel;
   /** The identifiers of the elements (ThomasBirkmaier/ReqSeq-archive#305). */
   readonly identifiers: IdentifierIndex;
+  /** The tails `tail` has found so far, filled as it is asked. */
+  readonly tails: Map<string, string>;
+  /**
+   * The tails of the short IDs this index was updated from (`updateShortIds`), with the groups
+   * built again (`groupKey`). A tail there of a UUID in any other group is this index's too: it
+   * depends only on the UUIDs of its group.
+   */
+  readonly before?: { readonly tails: ReadonlyMap<string, string>; readonly changed: ReadonlySet<string> };
 }
 
 /** The index of each `ShortIds` that `buildShortIds` or `updateShortIds` made. */
@@ -176,12 +185,16 @@ const shortIdsOf = (index: Index): ShortIds => {
   };
 
   // Each tail once per index (it never changes): a chain or a list of affected elements names tens
-  // of thousands of elements, on every call (SR-082 AK4, ThomasBirkmaier/ReqSeq-archive#227).
-  const tails = new Map<string, string>();
+  // of thousands of elements, on every call (SR-082 AK4, ThomasBirkmaier/ReqSeq-archive#227). After a
+  // save, the tails of the short IDs before it are taken over where their group was not built again:
+  // the save of a variant names thousands of core requirements again (SR-103, #2671).
+  const { tails, before } = index;
   const tail = (id: string): string => {
     let known = tails.get(id);
     if (known === undefined) {
-      known = tailOf(id);
+      known =
+        (before === undefined || before.changed.has(groupKey(id)) ? undefined : before.tails.get(id)) ??
+        tailOf(id);
       tails.set(id, known);
     }
     return known;
@@ -263,7 +276,14 @@ export const buildShortIds = (
   for (const group of groups.values()) {
     link(group, shared);
   }
-  return shortIdsOf({ groups, shared, byId, metamodel, identifiers: buildIdentifierIndex(byId, metamodel) });
+  return shortIdsOf({
+    groups,
+    shared,
+    byId,
+    metamodel,
+    identifiers: buildIdentifierIndex(byId, metamodel),
+    tails: new Map(),
+  });
 };
 
 /**
@@ -322,6 +342,9 @@ export const updateShortIds = (
     byId,
     metamodel: index.metamodel,
     identifiers: updateIdentifierIndex(index.identifiers, byId, changedIds, recordsBefore),
+    tails: new Map(),
+    // `old`'s own tail map (with the tails it took over itself), not its `before`: no chain of indexes is kept.
+    before: { tails: index.tails, changed: new Set(changed.keys()) },
   });
 };
 
@@ -376,7 +399,8 @@ export const problemElement = (
   store: ElementStore,
   problem: Problem & { readonly elementId: string },
 ): ElementRecord | undefined => {
-  const records = store.byId.get(problem.elementId) ?? [];
+  // A plain lookup (`recordsById`): an output may name thousands of elements (#2671).
+  const records = recordsById(store.byId, problem.elementId) ?? [];
   const repository = problem.elementRepository ?? problem.repository;
   const file = problem.elementFile ?? problem.file;
   const [only] = records;
@@ -400,6 +424,14 @@ export const problemTarget = (
   if (targetRepository === undefined) {
     return undefined;
   }
-  const here = (store.byId.get(problem.targetId) ?? []).filter((e) => e.repository === targetRepository);
-  return here.length === 1 ? here[0] : undefined;
+  let found: ElementRecord | undefined;
+  for (const record of recordsById(store.byId, problem.targetId) ?? []) {
+    if (record.repository === targetRepository) {
+      if (found !== undefined) {
+        return undefined;
+      }
+      found = record;
+    }
+  }
+  return found;
 };

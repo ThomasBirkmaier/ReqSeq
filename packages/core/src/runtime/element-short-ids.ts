@@ -233,6 +233,17 @@ export interface ProblemNames {
 
 type ShortIdOf = (problem: Problem) => ProblemNames | undefined;
 
+/** The problems filled so far in one value, each with what it became (itself when it got no names). */
+type Filled = Map<Problem, Problem>;
+
+/** Whether `problem` names an element. */
+const hasElementId = (problem: Problem): problem is Problem & { readonly elementId: string } =>
+  problem.elementId !== undefined;
+
+/** Whether `problem` names a target. */
+const hasTargetId = (problem: Problem): problem is Problem & { readonly targetId: string } =>
+  problem.targetId !== undefined;
+
 /** Whether `value` names an element without its short ID. */
 const needsElementShortId = (value: Rec): boolean =>
   typeof value["elementId"] === "string" && value["elementShortId"] === undefined;
@@ -251,7 +262,7 @@ const needsShortId = (value: unknown): value is Problem =>
   isRecord(value) && (needsElementShortId(value) || needsTargetShortId(value));
 
 /** The properties of `value` filled at the places of `locator`; `value` itself when none changed. */
-const fillProperties = (value: Rec, locator: ProblemLocator, shortIdOf: ShortIdOf): Rec => {
+const fillProperties = (value: Rec, locator: ProblemLocator, shortIdOf: ShortIdOf, filled: Filled): Rec => {
   const { properties, patternProperties = [], additionalProperties } = locator;
   // Every key only when patterns or additional properties may name it; else the named keys.
   const keys =
@@ -263,29 +274,56 @@ const fillProperties = (value: Rec, locator: ProblemLocator, shortIdOf: ShortIdO
     const named = properties?.get(key);
     const matched = patternProperties.filter(({ pattern }) => pattern.test(key)).map((p) => p.locator);
     const additional = named === undefined && matched.length === 0 ? additionalProperties : undefined;
-    const filled = present([named, ...matched, additional]).reduce<unknown>(
-      (current, place) => fillElementShortIds(current, place, shortIdOf),
+    const after = present([named, ...matched, additional]).reduce<unknown>(
+      (current, place) => fillAt(current, place, shortIdOf, filled),
       value[key],
     );
-    if (filled !== value[key]) {
+    if (after !== value[key]) {
       copy ??= { ...value };
-      copy[key] = filled;
+      copy[key] = after;
     }
   }
   return copy ?? value;
 };
 
 /** The items of `value` filled at the places of `locator`; `value` itself when none changed. */
-const fillItems = (value: readonly unknown[], locator: ProblemLocator, shortIdOf: ShortIdOf): unknown => {
+const fillItems = (
+  value: readonly unknown[],
+  locator: ProblemLocator,
+  shortIdOf: ShortIdOf,
+  filled: Filled,
+): unknown => {
   const { prefixItems = [], items } = locator;
   if (prefixItems.length === 0 && items === undefined) {
     return value;
   }
-  const filled = value.map((item, i) => {
+  const after = value.map((item, i) => {
     const place = i < prefixItems.length ? prefixItems[i] : items;
-    return place === undefined ? item : fillElementShortIds(item, place, shortIdOf);
+    return place === undefined ? item : fillAt(item, place, shortIdOf, filled);
   });
-  return filled.some((item, i) => item !== value[i]) ? filled : value;
+  return after.some((item, i) => item !== value[i]) ? after : value;
+};
+
+/** `fillElementShortIds` with the problems filled so far in the same value. */
+const fillAt = (value: unknown, locator: ProblemLocator, shortIdOf: ShortIdOf, filled: Filled): unknown => {
+  if (locator.problem === true && needsShortId(value)) {
+    let after = filled.get(value);
+    if (after === undefined) {
+      const names = shortIdOf(value);
+      after = names === undefined ? value : { ...value, ...names };
+      filled.set(value, after);
+    }
+    return after;
+  }
+  const own = Array.isArray(value)
+    ? fillItems(value, locator, shortIdOf, filled)
+    : isRecord(value)
+      ? fillProperties(value, locator, shortIdOf, filled)
+      : value;
+  return (locator.also ?? []).reduce<unknown>(
+    (current, place) => fillAt(current, place, shortIdOf, filled),
+    own,
+  );
 };
 
 /**
@@ -294,27 +332,12 @@ const fillItems = (value: readonly unknown[], locator: ProblemLocator, shortIdOf
  * `targetIdentifier`) to each that names a target (`targetId`), as `shortIdOf` gives them
  * (undefined: left out). Changes nothing in place: a changed value is a copy, an unchanged one is
  * `value` itself, so problems kept in workspace states stay as they are. A problem that has its
- * short ID is left alone, so the places of `also` are filled one after the other.
+ * short ID is left alone, so the places of `also` are filled one after the other. A problem at
+ * several places (a write gives its element's problems in `element.problems` and `problems`) is
+ * filled once, and its copy is put at each (#2671).
  */
-export const fillElementShortIds = (
-  value: unknown,
-  locator: ProblemLocator,
-  shortIdOf: ShortIdOf,
-): unknown => {
-  if (locator.problem === true && needsShortId(value)) {
-    const names = shortIdOf(value);
-    return names === undefined ? value : { ...value, ...names };
-  }
-  const own = Array.isArray(value)
-    ? fillItems(value, locator, shortIdOf)
-    : isRecord(value)
-      ? fillProperties(value, locator, shortIdOf)
-      : value;
-  return (locator.also ?? []).reduce<unknown>(
-    (current, place) => fillElementShortIds(current, place, shortIdOf),
-    own,
-  );
-};
+export const fillElementShortIds = (value: unknown, locator: ProblemLocator, shortIdOf: ShortIdOf): unknown =>
+  fillAt(value, locator, shortIdOf, new Map());
 
 /**
  * `output` of a command with the short ID (and identifier) of each element its problems name (see
@@ -353,27 +376,46 @@ export const withElementShortIds = async (
     kept !== undefined && shortIdsBuiltFrom(kept, store.byId, metamodel)
       ? kept
       : buildShortIds(store.byId, metamodel);
-  /** The short ID and identifier of `element`, under the names of `prefix` ("element" or "target"). */
-  const namesOf = (element: ElementRecord | undefined, prefix: "element" | "target"): ProblemNames => {
-    if (element === undefined) {
-      return {};
+  // Each element's names once per output: thousands of problems may name the same element or
+  // target (the since-baseline hints of a variant, SR-103), and a save returns all of them (#2671).
+  const elementNames = new Map<ElementRecord, ProblemNames>();
+  const targetNames = new Map<ElementRecord, ProblemNames>();
+  const elementNamesOf = (element: ElementRecord): ProblemNames => {
+    let names = elementNames.get(element);
+    if (names === undefined) {
+      const identifier = shortIds.identifierOf(element);
+      names =
+        identifier === undefined
+          ? { elementShortId: shortIds.of(element) }
+          : { elementShortId: shortIds.of(element), elementIdentifier: identifier };
+      elementNames.set(element, names);
     }
-    const identifier = shortIds.identifierOf(element);
-    return {
-      [`${prefix}ShortId`]: shortIds.of(element),
-      ...(identifier === undefined ? {} : { [`${prefix}Identifier`]: identifier }),
-    };
+    return names;
+  };
+  const targetNamesOf = (element: ElementRecord): ProblemNames => {
+    let names = targetNames.get(element);
+    if (names === undefined) {
+      const identifier = shortIds.identifierOf(element);
+      names =
+        identifier === undefined
+          ? { targetShortId: shortIds.of(element) }
+          : { targetShortId: shortIds.of(element), targetIdentifier: identifier };
+      targetNames.set(element, names);
+    }
+    return names;
   };
   return fillElementShortIds(output, locator, (problem) => {
-    const { elementId, targetId } = problem;
-    const names = {
-      ...(elementId !== undefined && problem.elementShortId === undefined
-        ? namesOf(problemElement(store, { ...problem, elementId }), "element")
-        : {}),
-      ...(targetId !== undefined && problem.targetShortId === undefined
-        ? namesOf(problemTarget(store, { ...problem, targetId }), "target")
-        : {}),
-    };
-    return Object.keys(names).length === 0 ? undefined : names;
+    const element =
+      hasElementId(problem) && problem.elementShortId === undefined
+        ? problemElement(store, problem)
+        : undefined;
+    const target =
+      hasTargetId(problem) && problem.targetShortId === undefined ? problemTarget(store, problem) : undefined;
+    if (element === undefined) {
+      return target === undefined ? undefined : targetNamesOf(target);
+    }
+    return target === undefined
+      ? elementNamesOf(element)
+      : { ...elementNamesOf(element), ...targetNamesOf(target) };
   });
 };

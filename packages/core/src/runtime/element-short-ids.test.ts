@@ -557,6 +557,23 @@ describe("fillElementShortIds at every place of a value (ThomasBirkmaier/ReqSeq-
     expect(fillElementShortIds(untouched, where, shortIdOf)).toBe(untouched);
   });
 
+  it("fills a problem at several places once and puts the same copy at each (#2671)", () => {
+    const where =
+      locator({ properties: { element: { properties: { problems: PROBLEMS } }, problems: PROBLEMS } }) ?? {};
+    const asked: Problem[] = [];
+    const filled = fillElementShortIds(
+      { element: { problems: [problem] }, problems: [problem] },
+      where,
+      (p) => {
+        asked.push(p);
+        return shortIdOf();
+      },
+    ) as { element: { problems: unknown[] }; problems: unknown[] };
+    expect(filled.problems).toEqual([shown]);
+    expect(filled.element.problems[0]).toBe(filled.problems[0]);
+    expect(asked).toEqual([problem]);
+  });
+
   it("fills the items of a prefix by position and the items after it", () => {
     const where = locator({ prefixItems: [{ type: "object" }, PROBLEM], items: PROBLEMS }) ?? {};
     expect(fillElementShortIds([problem, problem, [problem], [problem]], where, shortIdOf)).toEqual([
