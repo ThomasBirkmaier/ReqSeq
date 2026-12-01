@@ -9,13 +9,14 @@ on:
   pull_request_target:
     types: [opened, reopened]
 
-permissions:
-  issues: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   assign:
     runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+      pull-requests: write
     timeout-minutes: 5
     steps:
       - name: Assign the owner
