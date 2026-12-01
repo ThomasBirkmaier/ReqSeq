@@ -290,6 +290,7 @@ const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
     { path: ".", name: "Again" },
   ],
   "workspace.markOpened": [{}, { extra: true }],
+  "workspace.pinVersion": [{}, {}, { extra: true }],
 };
 
 /** Every file below `root` (relative, with `/`), except Git's own. */

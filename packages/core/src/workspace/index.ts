@@ -1,7 +1,13 @@
 // The `workspace` block (SR-004, SR-006, SR-018): `reqseq-workspace.yaml`, local overrides, where
 // the repositories lie, which are available and which are writable. Core blocks and commands import
 // it relatively.
-export { LOCAL_FILE, WORKSPACE_FILE, readLocalFile, readWorkspaceFile } from "./config.js";
+export {
+  LOCAL_FILE,
+  WORKSPACE_FILE,
+  checkedWorkspaceFile,
+  readLocalFile,
+  readWorkspaceFile,
+} from "./config.js";
 export {
   cacheFolder,
   canonicalRoot,

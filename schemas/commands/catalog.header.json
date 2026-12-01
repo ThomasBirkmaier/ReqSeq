@@ -11,6 +11,7 @@
     "workspace.markOpened",
     "workspace.listFolder",
     "workspace.connectAgent",
+    "workspace.pinVersion",
     "tool.info",
     "tool.guide",
     "metamodel.get",

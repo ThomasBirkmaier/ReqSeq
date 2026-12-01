@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Problem } from "../catalog.js";
 import { CommandError } from "../catalog.js";
+import type { YamlFile, YamlReadResult } from "../files/index.js";
 import { readYamlFile } from "../files/index.js";
 import type { WorkspaceFile, WorkspaceLocalFile, WorkspaceRepository } from "../generated/types.js";
 import { contractsBundle, fileSchemaErrors, fileSchemaValidator } from "../runtime/contracts.js";
@@ -136,16 +137,10 @@ const installNote = (version: string): string =>
   `; its pinned ReqSeq version is ${version}: install that ReqSeq version (release page: ${releasePage(version)})`;
 
 /**
- * Reads and checks `reqseq-workspace.yaml` in `root`. Throws `workspace.not-found` when there is
- * none (naming workspaces one level below, `details.below`) and `file.faulty` (with `details.problems`) when it is not valid YAML, does not match
- * `workspace.schema.json` or names a repository twice: a faulty workspace file is never used in part, except that the
- * message names its pinned ReqSeq version (`details.pinnedVersion`, SR-255 AK5).
+ * The workspace file as read, checked as `readWorkspaceFile` checks it (also by `workspace.pinVersion`, which
+ * reads the file again before it writes it): `file.faulty` as described there.
  */
-export const readWorkspaceFile = async (root: string): Promise<Read<CheckedWorkspaceFile>> => {
-  if (!(await exists(path.join(root, WORKSPACE_FILE)))) {
-    throw await notFound(root);
-  }
-  const read = await readYamlFile(root, WORKSPACE_FILE);
+export const checkedWorkspaceFile = (read: YamlReadResult): YamlFile => {
   const problems = read.kind === "problem" ? [read.problem] : workspaceFileProblems(read.file.data);
   if (read.kind === "problem" || problems.length > 0) {
     const pinned = read.kind === "problem" ? undefined : pinnedOfFaulty(read.file.data);
@@ -155,7 +150,21 @@ export const readWorkspaceFile = async (root: string): Promise<Read<CheckedWorks
       { file: WORKSPACE_FILE, problems, ...(pinned === undefined ? {} : { pinnedVersion: pinned }) },
     );
   }
-  return { data: read.file.data as CheckedWorkspaceFile, problems: read.file.warnings };
+  return read.file;
+};
+
+/**
+ * Reads and checks `reqseq-workspace.yaml` in `root`. Throws `workspace.not-found` when there is
+ * none (naming workspaces one level below, `details.below`) and `file.faulty` (with `details.problems`) when it is not valid YAML, does not match
+ * `workspace.schema.json` or names a repository twice: a faulty workspace file is never used in part, except that the
+ * message names its pinned ReqSeq version (`details.pinnedVersion`, SR-255 AK5).
+ */
+export const readWorkspaceFile = async (root: string): Promise<Read<CheckedWorkspaceFile>> => {
+  if (!(await exists(path.join(root, WORKSPACE_FILE)))) {
+    throw await notFound(root);
+  }
+  const file = checkedWorkspaceFile(await readYamlFile(root, WORKSPACE_FILE));
+  return { data: file.data as CheckedWorkspaceFile, problems: file.warnings };
 };
 
 /** A problem of the local file, downgraded to a warning: the local file never stops a workspace. */

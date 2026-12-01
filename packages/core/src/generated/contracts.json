@@ -1065,7 +1065,7 @@
               "type": "string"
             },
             "details": {
-              "description": "Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there. For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version. For `tool.guide` with `write` when a place of the skill file was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`.",
+              "description": "Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there. For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version; when `workspace.pinVersion` refuses a line of the workspace file instead, `file` and `line`. For `tool.guide` with `write` when a place of the skill file was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`.",
               "type": "object"
             }
           },
@@ -7323,6 +7323,88 @@
           {
             "path": "mcpJson.note",
             "title": "Note"
+          }
+        ]
+      },
+      {
+        "name": "workspace.pinVersion",
+        "title": "Pin ReqSeq version",
+        "summary": "Writes the running ReqSeq version as the pinned ReqSeq version `reqseq-version` into the workspace file, also when it is older than the one pinned. Only that line changes, and an old last line without a line ending gets one.",
+        "details": "The line `reqseq-version: x.y.z` (unquoted) replaces the line of the key, or is appended as the new last line; either way it ends with the line ending of the first line, which a last line without one gets too. Every other line stays byte for byte; a comment at the end of the replaced line goes. When the file already pins the running ReqSeq version, nothing is written. Nothing in Git. Errors: input.invalid with details.reason version-form when the running ReqSeq version does not have the form x.y.z; workspace.read-only when write commands are refused; file.faulty when the workspace file is faulty, or with details.file and details.line when key and value are not together on a line of their own (the content in braces, the value on a following line) or the line uses a YAML anchor or alias, and when the key is missing and the document ends with `...`; file.read-only when the file cannot be written; file.not-regular when it is a symbolic link or no regular file; input.invalid when its folder is linked outside the workspace; file.changed-on-disk when another process changed or removed it since it was read. Nothing is written on these.",
+        "effect": "write-files",
+        "whileReadOnly": "refuse",
+        "whileReadOnlyReason": "SR-255 AK4: refused while write commands are refused (SR-011 AK3, AK4).",
+        "stage": 6,
+        "implements": [
+          "SR-255"
+        ],
+        "arguments": [],
+        "input": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "answer": {
+              "$ref": "../common.schema.json#/$defs/answer"
+            },
+            "file": {
+              "title": "File",
+              "$ref": "../common.schema.json#/$defs/outputPath",
+              "description": "The workspace file, relative to the workspace root."
+            },
+            "pinnedVersion": {
+              "title": "Pinned ReqSeq version",
+              "type": "string",
+              "minLength": 1,
+              "description": "The pinned ReqSeq version afterwards: the running ReqSeq version."
+            },
+            "previous": {
+              "title": "Before",
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The pinned ReqSeq version before; null when the file pinned none."
+            },
+            "written": {
+              "title": "Written",
+              "type": "boolean",
+              "description": "false when the file already pinned the running ReqSeq version."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "answer",
+            "file",
+            "pinnedVersion",
+            "previous",
+            "written"
+          ]
+        },
+        "outputFields": [
+          {
+            "path": "answer",
+            "title": "Answer"
+          },
+          {
+            "path": "file",
+            "title": "File",
+            "technical": true
+          },
+          {
+            "path": "pinnedVersion",
+            "title": "Pinned ReqSeq version"
+          },
+          {
+            "path": "previous",
+            "title": "Before"
+          },
+          {
+            "path": "written",
+            "title": "Written"
           }
         ]
       },

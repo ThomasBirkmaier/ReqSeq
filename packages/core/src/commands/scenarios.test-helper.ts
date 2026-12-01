@@ -444,6 +444,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   "tool.info": [{}, { extra: true }],
   "workspace.recent": [{}, { extra: true }],
   "workspace.markOpened": [{}, { extra: true }],
+  "workspace.pinVersion": [{}, {}, { extra: true }],
   "workspace.connectAgent": [{}, { client: "other" }, { client: "claude-code" }, { extra: true }],
   "workspace.listFolder": [{ path: "" }, { path: "needs/", files: true }, { extra: true }],
   "workspace.status": [{}, { extra: true }],
