@@ -409,3 +409,20 @@ export function descends(recorded: Recorded, pid: number, ancestor: number): boo
 /** Whether `address` is a loopback address. */
 export const loopback = (address: string): boolean =>
   address.startsWith("127.") || address === "::1" || address.startsWith("::ffff:127.");
+
+/**
+ * From the lines `<creation time, Unix ms, or "-"> <program> <command line>`, the processes created at `since` or
+ * later, and those without a creation time, as `<program> <command line>`. Windows keeps a process's parent ID after
+ * the parent ended and reuses IDs, so a process started before the shell can name the shell's ID as its parent
+ * (#2597); a child of the shell starts after it.
+ */
+export function startedSince(stdout: string, since: number): string[] {
+  return stdout
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== "")
+    .flatMap((l) => {
+      const at = l.indexOf(" ");
+      const time = Number(l.slice(0, at));
+      return Number.isNaN(time) || time >= since ? [l.slice(at + 1)] : [];
+    });
+}
