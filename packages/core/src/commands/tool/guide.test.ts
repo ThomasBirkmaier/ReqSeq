@@ -76,7 +76,7 @@ const namedCommands = (text: string): string[] => {
 };
 
 describe("tool.guide", () => {
-  it("[SR-229/AK-p4y6] gives the guide as Markdown, CLI calls or MCP tool names by `names`, the pipeline always as CLI calls, at most 11,000 characters with the standard model and at most three evidence locations of together at most 60 characters", async () => {
+  it("[SR-229/AK-p4y6] gives the guide as Markdown, CLI calls or MCP tool names by `names`, the pipeline always as CLI calls, at most 12,500 characters with the standard model and at most three evidence locations of together at most 60 characters", async () => {
     const root = await standard();
     const cli = await guide(root, { names: "cli" });
     const mcp = await guide(root, { names: "mcp" });
@@ -138,7 +138,7 @@ describe("tool.guide", () => {
     for (const text of variants) {
       expect(Array.from(text).length).toBeLessThanOrEqual(GUIDE_MAX_LENGTH);
     }
-    expect(GUIDE_MAX_LENGTH).toBe(11000);
+    expect(GUIDE_MAX_LENGTH).toBe(12500);
   });
 
   it("[SR-229/AK-hyqj] without a workspace names the reason and the call that creates one, without metamodel facts", async () => {
@@ -263,7 +263,7 @@ describe("tool.guide", () => {
           headings.indexOf("2. Requirement with acceptance criteria and verification method") + 1,
         );
         expect(section(text, "Writing requirements").trim().split("\n")).toEqual([
-          "These rules hold for the requirements the AI agent creates or changes; it does not rewrite existing ones for their sake without asking (see Rules).",
+          "These rules hold for the requirements the AI agent creates or changes; it does not rewrite existing ones for their sake without asking (see Rules). The rules address a reader who knows the subject but not the inside of the system; a guideline may be exceeded where the content would otherwise be incomplete.",
           "",
           ...GUIDE_WRITING_RULES.map((rule, index) => `${String(index + 1)}. ${rule}`),
         ]);
@@ -275,11 +275,15 @@ describe("tool.guide", () => {
       "Every quantity has a value, a unit and a condition.",
       'It contains no vague word such as "fast", "easy" or "etc." and no exception without a named case such as "as a rule" or "if possible".',
       'The acceptance criterion fits the kind of requirement: a behaviour as "Given …, when …, then …"; a measurable characteristic with quantity, unit, limit and measuring condition; an interface with input and expected response; a constraint as a condition that an inspection finds met or not met.',
-      "An acceptance criterion names the conditions under which it is checked and does not repeat the requirement.",
+      "An acceptance criterion checks one case of what the text demands: a situation and what then holds, as a guideline in at most 60 words; each special case, refusal and borderline case gets its own, after the main case. It names and spells out the conditions under which it is checked instead of pointing to another criterion, and does not repeat the requirement; what it demands beyond the text goes into the text or another requirement.",
       "The verification method fits the acceptance criteria of the requirement: test where a test can show them, else analysis, inspection or demonstration.",
-      "It names its rationale where its type has a property for it; the AI agent does not invent a rationale that nobody gave.",
-      "A term always stands for the same thing; where the workspace has a glossary, it stands as it is defined there.",
+      "It names its rationale where its type has a property for it: only why the requirement is as it is, with a citation where needed; nothing binding stands only there. The AI agent does not invent a rationale that nobody gave.",
+      "A term always stands for the same thing; where the workspace has a glossary, it stands as it is defined there. A term this reader does not know is in the glossary or defined in the text.",
       "The AI agent does not invent a value that nobody gave it; it asks and marks the value in the text as open until someone replies.",
+      "The title uses the words of the text, as a guideline at most eight; for a behaviour, a verb and an object.",
+      "In the text of a requirement a sentence holds one obligation or one condition, as a guideline in at most 25 words, without double negation or a chain of exceptions, and names a command, file or key only where the requirement asks for that name.",
+      "A reference that draws on the content of another element or criterion stands in brackets after a sentence that is clear without it; a term may refer to its glossary entry.",
+      "Where the type of the requirement has a property for an explanation and the title and text do not show who is in which situation, what the system then does for them and what they gain, the AI agent proposes one: at most three sentences as in rule 12, in everyday words, saying just that, without anything binding, a value, a special case, a reference or the names of rule 12; rules 3 and 4 do not apply to it. It writes or changes it only after a person confirmed it, and when it changes the title, text or acceptance criteria, it reads the explanation against them and proposes a change.",
     ]);
   });
 
