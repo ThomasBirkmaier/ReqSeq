@@ -2570,6 +2570,28 @@ export interface WorkspaceConnectAgentOutput {
 }
 
 /**
+ * Input of `workspace.pinVersion` as `run` gets it: validated, properties with a `default` filled in. Writes the running ReqSeq version as the pinned ReqSeq version `reqseq-version` into the workspace file, also when it is older than the one pinned; no other line changes.
+ * Schema: `schemas/commands/workspace.pinVersion.json input`.
+ */
+export type WorkspacePinVersionInput = Readonly<Record<string, never>>;
+
+/**
+ * Output of `workspace.pinVersion`. Writes the running ReqSeq version as the pinned ReqSeq version `reqseq-version` into the workspace file, also when it is older than the one pinned; no other line changes.
+ * Schema: `schemas/commands/workspace.pinVersion.json output`.
+ */
+export interface WorkspacePinVersionOutput {
+  readonly answer: Answer;
+  /** The workspace file, relative to the workspace root. */
+  readonly file: OutputPath;
+  /** The pinned ReqSeq version afterwards: the running ReqSeq version. */
+  readonly pinnedVersion: string;
+  /** The pinned ReqSeq version before; null when the file pinned none. */
+  readonly previous: string | null;
+  /** false when the file already pinned the running ReqSeq version. */
+  readonly written: boolean;
+}
+
+/**
  * Input of `tool.info` as `run` gets it: validated, properties with a `default` filled in. Version and build of ReqSeq and its parts, the open workspace, the licence notices and where the documentation and the releases are. Reads only and opens no network connection.
  * Schema: `schemas/commands/tool.info.json input`.
  */
@@ -5917,6 +5939,7 @@ export interface CommandTypes {
   readonly "workspace.markOpened": { readonly input: WorkspaceMarkOpenedInput; readonly output: WorkspaceMarkOpenedOutput };
   readonly "workspace.listFolder": { readonly input: WorkspaceListFolderInput; readonly output: WorkspaceListFolderOutput };
   readonly "workspace.connectAgent": { readonly input: WorkspaceConnectAgentInput; readonly output: WorkspaceConnectAgentOutput };
+  readonly "workspace.pinVersion": { readonly input: WorkspacePinVersionInput; readonly output: WorkspacePinVersionOutput };
   readonly "tool.info": { readonly input: ToolInfoInput; readonly output: ToolInfoOutput };
   readonly "tool.guide": { readonly input: ToolGuideInput; readonly output: ToolGuideOutput };
   readonly "metamodel.get": { readonly input: MetamodelGetInput; readonly output: MetamodelGetOutput };

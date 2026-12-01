@@ -5618,6 +5618,61 @@
       }
     },
     {
+      "name": "workspace_pinVersion",
+      "title": "Pin ReqSeq version",
+      "description": "Writes the running ReqSeq version as the pinned ReqSeq version `reqseq-version` into the workspace file, also when it is older than the one pinned; no other line changes.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "$ref": "#/$defs/common/$defs/answer"
+          },
+          "file": {
+            "title": "File",
+            "$ref": "#/$defs/common/$defs/outputPath",
+            "description": "The workspace file, relative to the workspace root."
+          },
+          "pinnedVersion": {
+            "title": "Pinned ReqSeq version",
+            "type": "string",
+            "minLength": 1,
+            "description": "The pinned ReqSeq version afterwards: the running ReqSeq version."
+          },
+          "previous": {
+            "title": "Before",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pinned ReqSeq version before; null when the file pinned none."
+          },
+          "written": {
+            "title": "Written",
+            "type": "boolean",
+            "description": "false when the file already pinned the running ReqSeq version."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "answer",
+          "file",
+          "pinnedVersion",
+          "previous",
+          "written"
+        ]
+      }
+    },
+    {
       "name": "tool_info",
       "title": "About ReqSeq",
       "description": "Version and build of ReqSeq and its parts, the open workspace, the licence notices and where the documentation and the releases are. Reads only and opens no network connection.",

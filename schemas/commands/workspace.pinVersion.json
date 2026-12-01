@@ -1,0 +1,46 @@
+{
+  "name": "workspace.pinVersion",
+  "title": "Pin ReqSeq version",
+  "summary": "Writes the running ReqSeq version as the pinned ReqSeq version `reqseq-version` into the workspace file, also when it is older than the one pinned; no other line changes.",
+  "details": "The line `reqseq-version: x.y.z` (unquoted) replaces the line of the key, or is appended as the new last line; either way it ends with the line ending of the first line, which a last line without one gets too. Every other line stays byte for byte; a comment at the end of the replaced line goes (SR-255 AK4). When the file already pins the running ReqSeq version, nothing is written. Nothing in Git (D-036). Errors: input.invalid with details.reason version-form when the running ReqSeq version does not have the form x.y.z; workspace.read-only when write commands are refused (SR-011 AK3, AK4); file.faulty when the workspace file is faulty, or with details.file and details.line when key and value are not together on a line of their own (the content in braces, the value on a following line) or the line uses a YAML anchor or alias; file.read-only when the file cannot be written; file.changed-on-disk when another process changed it since it was read (SR-166). Nothing is written on these.",
+  "effect": "write-files",
+  "whileReadOnly": "refuse",
+  "whileReadOnlyReason": "SR-255 AK4: refused while write commands are refused (SR-011 AK3, AK4).",
+  "stage": 6,
+  "implements": ["SR-255"],
+  "arguments": [],
+  "input": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "answer": { "$ref": "../common.schema.json#/$defs/answer" },
+      "file": {
+        "title": "File",
+        "$ref": "../common.schema.json#/$defs/outputPath",
+        "description": "The workspace file, relative to the workspace root."
+      },
+      "pinnedVersion": {
+        "title": "Pinned ReqSeq version",
+        "type": "string",
+        "minLength": 1,
+        "description": "The pinned ReqSeq version afterwards: the running ReqSeq version."
+      },
+      "previous": {
+        "title": "Before",
+        "type": ["string", "null"],
+        "description": "The pinned ReqSeq version before; null when the file pinned none."
+      },
+      "written": {
+        "title": "Written",
+        "type": "boolean",
+        "description": "false when the file already pinned the running ReqSeq version."
+      }
+    },
+    "additionalProperties": false,
+    "required": ["answer", "file", "pinnedVersion", "previous", "written"]
+  }
+}
