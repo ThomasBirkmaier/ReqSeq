@@ -1,0 +1,6 @@
+# The workflow lint of ci.yml (job `static`, #2608), installed with `pip install --require-hashes`: zizmor and the
+# shellcheck that actionlint runs on each `run:` script. Hashes of the Linux x86_64 wheels on PyPI.
+zizmor==1.32.0 \
+    --hash=sha256:84a6acb975accc13408786a2bd274b572537ca19c933ebbc13e78f3988562071
+shellcheck-py==0.10.0.1 \
+    --hash=sha256:c1c266f7f54cd286057c592ead3095f93d123acdcabf048879a7d8900c3aac7b

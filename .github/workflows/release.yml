@@ -9,6 +9,9 @@ name: Release
 # the delivery tests of a run are the evidence for SR-249 AK1 to AK3 and SR-252 AK1 and AK8.
 # Every product, artifact and launcher name comes from toolchain/packaging/names.json, the Node version and the
 # SHA-256 of its archives from toolchain/packaging/node.json.
+# Caches (zizmor cache-poisoning): a tag run reads only the caches of its tag and of `main`, which runs of merged code
+# write; the caches of a pull request stay in its merge ref. So the jobs that restore the pnpm or the Cargo cache
+# carry `zizmor: ignore[cache-poisoning]`, and the jobs that need no package cache turn it off.
 on:
   push:
     tags: ["v*"]
@@ -45,7 +48,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          cache: pnpm # zizmor: ignore[cache-poisoning]
           cache-dependency-path: |
             pnpm-lock.yaml
             packages/docs/site/pnpm-lock.yaml
@@ -53,7 +56,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm build
-      - uses: ./.github/actions/docs-site
+      - uses: ./.github/actions/docs-site # zizmor: ignore[self-repository] ./ is the action of the checked-out commit
         with:
           offline: "true"
       - name: Check the offline build and the licences of what it ships
@@ -93,6 +96,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - name: System packages (Linux)
         if: runner.os == 'Linux'
         # Restarted when it stalls (#2436).
@@ -104,7 +108,7 @@ jobs:
         working-directory: packages/shell
         run: rustup toolchain install && rustc --version
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
+        with: # zizmor: ignore[cache-poisoning]
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
@@ -151,7 +155,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          cache: pnpm # zizmor: ignore[cache-poisoning]
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Build
@@ -273,7 +277,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          cache: pnpm # zizmor: ignore[cache-poisoning]
       - name: Install
         run: pnpm install --frozen-lockfile
       # The tests import core, the MCP client transport and the test kit.
@@ -352,6 +356,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - name: Check the tag
         id: tag
         env:
@@ -442,6 +447,6 @@ jobs:
       contents: read
       pages: write
       id-token: write
-    uses: ./.github/workflows/docs-pages.yml
+    uses: ./.github/workflows/docs-pages.yml # zizmor: ignore[self-repository] ./ is the workflow of the checked-out commit
     with:
       tag: ${{ github.ref_name }}

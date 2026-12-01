@@ -7,7 +7,9 @@
 name: nightly check
 
 on:
-  workflow_run:
+  # workflow_run (zizmor dangerous-triggers): only scheduled runs on main are reported, the job checks out nothing,
+  # and the run's values reach the script only through environment variables, as text for an issue.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [CI, Performance, Scorecard, Practices audit]
     types: [completed]
     branches: [main]

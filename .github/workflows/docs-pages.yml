@@ -77,6 +77,8 @@ jobs:
             echo "::error::main has version $version, the latest release is $latest: deploy the release tag instead"
             exit 1
           fi
+          # LOOK_ONLY is a list of pathspecs: split into words on purpose.
+          # shellcheck disable=SC2086
           changed="$(git diff --name-only "$latest" HEAD -- . $LOOK_ONLY)"
           if [ -n "$changed" ]; then
             echo "::error::more than the look changed since $latest, so main is deployed only with the next release:"
@@ -97,7 +99,7 @@ jobs:
         run: pnpm build
       # Content, install, audit and the build without network, as the release job docs-site does for
       # the offline build (.github/actions/docs-site). A tag from before the action cannot be rebuilt here.
-      - uses: ./.github/actions/docs-site
+      - uses: ./.github/actions/docs-site # zizmor: ignore[self-repository] ./ is the action of the checked-out commit (here the tag being rebuilt, on purpose)
       # ReqSeq's own spec as an HTML export (D-080) under /spec/ of the site, from the CLI of this tag and without
       # network, like the site build. A tag from before the command `html.export` is deployed without /spec/. Problems
       # of the export (texts written as text, foreign files) do not stop the build; each becomes a warning.
