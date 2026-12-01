@@ -499,12 +499,29 @@ jobs:
             gh api -X POST "repos/$repo/issues/$n/comments" -f body="Replaced by the evidence of $WORKFLOW run $RUN." > /dev/null
           done
           branch="evidence/$ORIGIN-run-$RUN"
-          git config user.name "reqseq-evidence[bot]"
-          git config user.email "reqseq-evidence[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git add spec/evidence/ci
-          git commit -q -m "chore(evidence): $KIND test results of main@${SHA:0:7}" -m "Enriched JUnit files of $WORKFLOW run $RUN on $SHA (evidence.yml)." -m "Refs #946"
-          git push -q origin "$branch"
+          # main requires signed commits, and GitHub signs only a commit made through its API with the App token; a
+          # local `git commit` stays unsigned and blocks the merge. So the changed files go up as blobs into a tree
+          # over main's tree, and the commit and branch are made through the API (a removed file: `sha: null`).
+          entries="$RUNNER_TEMP/entries.jsonl"
+          : > "$entries"
+          git add -A spec/evidence/ci
+          while IFS= read -r -d '' path; do
+            if [ -f "$path" ]; then
+              blob="$(base64 -w0 "$path" | jq -Rs '{content: ., encoding: "base64"}' \
+                | gh api "repos/$repo/git/blobs" --input - --jq .sha)"
+              jq -nc --arg path "$path" --arg sha "$blob" '{path: $path, mode: "100644", type: "blob", sha: $sha}' >> "$entries"
+            else
+              jq -nc --arg path "$path" '{path: $path, mode: "100644", type: "blob", sha: null}' >> "$entries"
+            fi
+          done < <(git diff --cached --name-only -z -- spec/evidence/ci)
+          parent="$(git rev-parse HEAD)"
+          tree="$(jq -s --arg base "$(git rev-parse 'HEAD^{tree}')" '{base_tree: $base, tree: .}' "$entries" \
+            | gh api "repos/$repo/git/trees" --input - --jq .sha)"
+          commit="$(jq -n --arg tree "$tree" --arg parent "$parent" \
+            --arg message "$(printf 'chore(evidence): %s test results of main@%s\n\nEnriched JUnit files of %s run %s on %s (evidence.yml).\n\nRefs #946' "$KIND" "${SHA:0:7}" "$WORKFLOW" "$RUN" "$SHA")" \
+            '{message: $message, tree: $tree, parents: [$parent]}' \
+            | gh api "repos/$repo/git/commits" --input - --jq .sha)"
+          gh api "repos/$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$commit" > /dev/null
           {
             echo "## Summary"
             echo
