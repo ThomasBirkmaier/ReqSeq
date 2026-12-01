@@ -113,7 +113,7 @@ interface Destination {
  * appears only escaped (CommonMark), so a title that does not close ends at the next one of them.
  */
 const TITLE_AND_CLOSE =
-  /(?:[ \t]+(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)))?[ \t]*\)/y;
+  /(?:[ \t]+(?:(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\))[ \t]*)?)?\)/y;
 
 /** What a backslash escapes (CommonMark): ASCII punctuation; before anything else it is text. */
 const ESCAPABLE = /[!-/:-@[-`{-~]/;

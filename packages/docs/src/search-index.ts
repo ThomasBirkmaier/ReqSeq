@@ -55,11 +55,20 @@ const ENTITIES: Readonly<Record<string, string>> = {
 const INLINE_TAG =
   /<\/?(?:a|abbr|b|bdi|bdo|cite|code|data|dfn|em|i|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var)\b[^>]*>/gi;
 
+/** The fragment with its tags removed, again until none is left, so that removing one cannot form another. */
+function withoutTags(html: string): string {
+  let text = html;
+  let before: string;
+  do {
+    before = text;
+    text = text.replace(INLINE_TAG, "").replace(/<[^>]*>/g, " ");
+  } while (text !== before);
+  return text;
+}
+
 /** Text of an HTML fragment: tags removed, entities decoded, white space collapsed. */
 export function htmlText(html: string): string {
-  return html
-    .replace(INLINE_TAG, "")
-    .replace(/<[^>]*>/g, " ")
+  return withoutTags(html)
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity: string, name: string) => {
       if (name.startsWith("#")) {
         const code =
