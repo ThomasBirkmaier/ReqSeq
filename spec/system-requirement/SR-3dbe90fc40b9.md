@@ -13,7 +13,7 @@ acceptance-criteria:
   - key: kdrw
     text: Gegeben eine fehlerhafte Datei, wenn weitergearbeitet wird, dann arbeitet das Tool mit allen anderen Elementen normal und überschreibt die fehlerhafte Datei nie von selbst; ist es eine Element-Datei, lehnt der Import einer Lieferung ab (SR-053 AK3), ebenso jede Änderung am Metamodell, die nur ohne Nutzung gelingt (SR-236 AK7).
   - key: pm64
-    text: "Gegeben eine Datei des Tools mit einer Formatnummer, die das Tool nicht kennt, zum Beispiel `reqseq-filter: 2`, wenn das Tool sie liest, dann meldet es die Datei als fehlerhaft und verwendet ihren Inhalt nicht."
+    text: "Gegeben eine Datei des Tools mit einer Formatnummer, die das Tool nicht kennt, zum Beispiel `reqseq-filter: 2`, wenn das Tool sie liest, dann meldet es die Datei als fehlerhaft und verwendet ihren Inhalt nicht. Ausgenommen ist die festgelegte Version einer Arbeitsbereichs-Datei, die die Meldung nennt (SR-255 AK5)."
 verification-method: test
 packages:
   - { id: 3aaac15c-a3ae-44d6-a640-c0fa48ccd25e, version: n2:39b8c7c89788abe8, title: Ablage und Repositories }
@@ -22,7 +22,7 @@ derives-from:
   - { id: 6adc6938-6661-4f39-a0dd-ad97bb9e8f97, version: n1:398de7f02fc9e503, title: Von außen geänderte Dateien }
 based-on:
   - { id: 6adc78cf-bdda-461d-9245-ee53800698fb, version: n2:3bcd34b03d5f6b06, title: Aufbau der Dateien mit fester Länge des Dateinamens }
-  - { id: e4ccf89c-0e6f-4cd4-8632-c1c8d8e2f80c, version: n2:1af4880f173b5dda, title: Frühere Dateiformate werden nicht gelesen }
+  - { id: e4ccf89c-0e6f-4cd4-8632-c1c8d8e2f80c, version: n2:af355f34c41afbd7, title: Frühere Dateiformate werden nicht gelesen }
 rationale: "Unbekannte Formatnummer (AK4): Annahme bestätigt; so ist es für Arbeitsbereich, Filter, Metamodell, Zuordnung und Datensatz gebaut. Import nur nach fehlerhafter Element-Datei abgelehnt (AK3, #1457): Annahme bestätigt; die Sperre verhindert, dass Elemente einer früheren Lieferung ein zweites Mal entstehen, und andere Dateien gefährden das nicht."
 ---
 
