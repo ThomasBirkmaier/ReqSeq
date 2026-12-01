@@ -323,7 +323,7 @@ const SPOKEN: Readonly<Record<string, string>> = { " ": "a space", '"': "a doubl
  * relative to that folder, once for macOS and Linux and once for Windows through `cmd /c`, which starts
  * `reqseq.cmd`; the Windows form is left out for a path `cmd` would read.
  */
-export const mcpJsonOf = (facts: SetupFacts): McpJson => {
+export const mcpJsonOf = (facts: Pick<SetupFacts, "repository">): McpJson => {
   const { folder, workspace } = facts.repository;
   const args = ["mcp", "--workspace", workspace];
   const json = (command: string, words: readonly string[]): string =>
@@ -393,6 +393,10 @@ export const setupOf = (client: Client, facts: SetupFacts): Setup | SetupRefusal
     ...(client === "claude-code" ? { mcpJson: mcpJsonOf(facts) } : {}),
   };
 };
+
+/** The terminal command of AK2 that connects Claude Code to the workspace (PowerShell on Windows), as AK8 names it. */
+export const claudeCodeCommand = (facts: SetupFacts): string =>
+  commandText("claude-code", serverOf(facts), facts.platform === "win32");
 
 /** The answer without a client (AK1). */
 const TITLE_LIST = CLIENTS.map((entry) => entry.title);
