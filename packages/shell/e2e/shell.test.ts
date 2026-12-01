@@ -16,9 +16,9 @@ import { MacRecorder, isEngine, macRecordingMode, onLoopback } from "./record-ma
 import { CONTROL_ADDRESS, WindowsRecorder, holds, inside, recordingMode } from "./record-windows.js";
 import type { Shell } from "./support.js";
 import {
+  CLI,
   FAKE_SERVER,
   FIRST_START_MS,
-  CLI,
   OPENER,
   SHELL,
   descends,
@@ -37,6 +37,16 @@ const linux = process.platform === "linux";
 const windows = process.platform === "win32";
 const ELEMENT = "e8df96ea-a168-4d90-8d65-6328cee88fb3";
 const LINK = "https://example.org/guide?from=reqseq";
+
+/**
+ * A value as a JavaScript literal for code the shell runs: JSON, with the characters that could end a script or a line
+ * of code escaped as well.
+ */
+const jsLiteral = (value: unknown): string =>
+  JSON.stringify(value).replaceAll(
+    /[<>/\u2028\u2029]/gu,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
 
 beforeAll(async () => {
   requireBuilt();
@@ -109,7 +119,7 @@ async function showElement(shell: Shell, ws: FixtureWorkspace): Promise<void> {
   await showRoute(shell, `#/e/${ELEMENT}`);
   await shell.evalUntil(
     "the element's link",
-    `document.querySelector('a[href=${JSON.stringify(LINK)}]') !== null`,
+    `document.querySelector('a[href=${jsLiteral(LINK)}]') !== null`,
   );
 }
 
@@ -117,20 +127,20 @@ async function showElement(shell: Shell, ws: FixtureWorkspace): Promise<void> {
 async function showRoute(shell: Shell, route: string): Promise<void> {
   await shell.evalUntil(
     `the route ${route}`,
-    `(() => { if (location.hash !== ${JSON.stringify(route)}) { location.hash = ${JSON.stringify(route)}; return false; } return document.readyState === "complete"; })()`,
+    `(() => { if (location.hash !== ${jsLiteral(route)}) { location.hash = ${jsLiteral(route)}; return false; } return document.readyState === "complete"; })()`,
   );
 }
 
 /** A page script that asks the shell to open `address` and keeps the answer in `window.__open[key]`. */
 const askOpen = (key: string, address: string): string => `(() => {
   window.__open = window.__open || {};
-  window.__TAURI_INTERNALS__.invoke("open_address", { address: ${JSON.stringify(address)} })
-    .then(() => { window.__open[${JSON.stringify(key)}] = "opened"; }, (e) => { window.__open[${JSON.stringify(key)}] = "refused: " + String(e); });
+  window.__TAURI_INTERNALS__.invoke("open_address", { address: ${jsLiteral(address)} })
+    .then(() => { window.__open[${jsLiteral(key)}] = "opened"; }, (e) => { window.__open[${jsLiteral(key)}] = "refused: " + String(e); });
   return true;
 })()`;
 
 const answer = (shell: Shell, key: string): Promise<unknown> =>
-  shell.evalUntil(`the answer for ${key}`, `(window.__open || {})[${JSON.stringify(key)}] || null`);
+  shell.evalUntil(`the answer for ${key}`, `(window.__open || {})[${jsLiteral(key)}] || null`);
 
 /** Reads the element and changes its title through the server, as the page's edit does, and checks the file. */
 async function changeElement(shell: Shell, ws: FixtureWorkspace): Promise<void> {
@@ -310,7 +320,7 @@ describe("SR-252: the desktop shell shows the web UI of its release", () => {
 
     // A click on a link of the element text.
     await shell.eval(
-      `(() => { document.querySelector('a[href=${JSON.stringify(LINK)}]').click(); return true; })()`,
+      `(() => { document.querySelector('a[href=${jsLiteral(LINK)}]').click(); return true; })()`,
     );
     for (const [key, address] of [
       ["mail", "MAILTO:someone@example.org"],
@@ -381,14 +391,11 @@ describe("SR-252: the desktop shell shows the web UI of its release", () => {
     await showElement(shell, ws);
     await showRoute(shell, "#/q/overview");
     await showRoute(shell, `#/e/${ELEMENT}`);
-    await shell.evalUntil(
-      "the link again",
-      `document.querySelector('a[href=${JSON.stringify(LINK)}]') !== null`,
-    );
+    await shell.evalUntil("the link again", `document.querySelector('a[href=${jsLiteral(LINK)}]') !== null`);
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(shell.all("open_address")).toEqual([]);
     await shell.eval(
-      `(() => { document.querySelector('a[href=${JSON.stringify(LINK)}]').click(); return true; })()`,
+      `(() => { document.querySelector('a[href=${jsLiteral(LINK)}]').click(); return true; })()`,
     );
     await shell.event("open_address");
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -937,16 +944,22 @@ describe.runIf(process.platform === "darwin")("SR-252: a window that cannot open
     await control.shown();
     control.send({ close: true });
     expect((await control.exited).code).toBe(0);
+    // The control's server ends within 5 s (AK4); a server that ran before the refused start does not count.
+    const deadline = Date.now() + 10_000;
+    while ((await servers()).length > 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    const before = new Set(await servers());
 
     const started = Date.now();
     const shell = await startShell({ env: WINDOW_WAIT, wrap: ["/usr/bin/sandbox-exec", "-f", refused] });
-    await endsWithoutWindow(shell, started, servers);
+    await endsWithoutWindow(shell, started, async () => (await servers()).filter((l) => !before.has(l)));
     expect(shell.all("window")).toEqual([]);
     expect(shell.all("server")).toEqual([]);
   }, 90_000);
 });
 
-/** The servers of the checkout's CLI that still run: `node <CLI> ui --no-open` in the process table. */
+/** The servers of the checkout's CLI that run, by process ID and command: `node <CLI> ui --no-open`. */
 async function servers(): Promise<string[]> {
   const { stdout } = await promisify(execFile)("ps", ["-axww", "-o", "pid=,command="]);
   return stdout.split("\n").filter((l) => l.includes(`${CLI} ui --no-open`));
@@ -1009,9 +1022,9 @@ async function children(pid: number): Promise<string[]> {
 /** A page script that calls the shell's `command` with `args` and keeps the answer in `window.__call[key]`. */
 const askShell = (key: string, command: string, args: Record<string, unknown>): string => `(() => {
   window.__call = window.__call || {};
-  window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})
-    .then((value) => { window.__call[${JSON.stringify(key)}] = { value: value === undefined ? null : value }; },
-      (e) => { window.__call[${JSON.stringify(key)}] = { refused: String(e) }; });
+  window.__TAURI_INTERNALS__.invoke(${jsLiteral(command)}, ${jsLiteral(args)})
+    .then((value) => { window.__call[${jsLiteral(key)}] = { value: value === undefined ? null : value }; },
+      (e) => { window.__call[${jsLiteral(key)}] = { refused: String(e) }; });
   return true;
 })()`;
 
@@ -1025,7 +1038,7 @@ async function callShell(
   await shell.eval(askShell(key, command, args));
   return (await shell.evalUntil(
     `the answer for ${key}`,
-    `(window.__call || {})[${JSON.stringify(key)}] || null`,
+    `(window.__call || {})[${jsLiteral(key)}] || null`,
   )) as { value?: unknown; refused?: string };
 }
 
@@ -1033,7 +1046,7 @@ async function callShell(
 async function click(shell: Shell, selector: string): Promise<void> {
   await shell.evalUntil(
     `a click on ${selector}`,
-    `(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (e === null || e.disabled) return false; e.click(); return true; })()`,
+    `(() => { const e = document.querySelector(${jsLiteral(selector)}); if (e === null || e.disabled) return false; e.click(); return true; })()`,
   );
 }
 
@@ -1134,7 +1147,7 @@ describe("SR-253: the desktop shell offers the operating system's dialogs", () =
     await click(shell, 'button[aria-label="Choose… Folder of the workspace"]');
     await shell.evalUntil(
       "the chosen folder in the field",
-      `document.querySelector('input[name="open-path"]').value === ${JSON.stringify(ws.root)}`,
+      `document.querySelector('input[name="open-path"]').value === ${jsLiteral(ws.root)}`,
     );
     await click(shell, '.frow:has(input[name="open-path"]) > .btn');
     // The page goes to the overview once the workspace is open.
@@ -1150,24 +1163,24 @@ describe("SR-253: the desktop shell offers the operating system's dialogs", () =
       } else {
         await shell.eval(`(() => {
           const input = document.querySelector('input[name="reqif-out"]');
-          input.value = ${JSON.stringify(target)};
+          input.value = ${jsLiteral(target)};
           input.dispatchEvent(new Event("input", { bubbles: true }));
           return true;
         })()`);
       }
       await shell.evalUntil(
         `the ${how} target in the field`,
-        `document.querySelector('input[name="reqif-out"]').value === ${JSON.stringify(target)}`,
+        `document.querySelector('input[name="reqif-out"]').value === ${jsLiteral(target)}`,
       );
       const out = `.frow:has(input[name="reqif-out"]) + div`;
       await shell.eval(
-        `(() => { document.querySelector(${JSON.stringify(out)}).replaceChildren(); return true; })()`,
+        `(() => { document.querySelector(${jsLiteral(out)}).replaceChildren(); return true; })()`,
       );
       await click(shell, `.frow:has(input[name="reqif-out"]) > .btn.primary`);
       return String(
         await shell.evalUntil(
           `the answer for the ${how} target`,
-          `document.querySelector(${JSON.stringify(out)}).textContent || null`,
+          `document.querySelector(${jsLiteral(out)}).textContent || null`,
         ),
       );
     };

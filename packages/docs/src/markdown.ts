@@ -8,7 +8,7 @@ const SPECIAL = /[\\*_[\]<>#|~&]/g;
 /** One line of text: code spans kept, the rest escaped, line breaks as spaces. */
 export function inline(text: string): string {
   return text
-    .replace(/\s*\r?\n\s*/g, " ")
+    .replace(/\s+/g, (space) => (space.includes("\n") ? " " : space))
     .split(/(`[^`]*`)/)
     .map((part, index) => (index % 2 === 1 ? part : part.replace(SPECIAL, (char) => `\\${char}`)))
     .join("");

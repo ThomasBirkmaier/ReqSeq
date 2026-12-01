@@ -92,6 +92,15 @@ const withoutDevicePrefix = (text: string): string => {
   return /^\/\/[?.]\//.test(text) ? text.slice(4) : text;
 };
 
+/** The text without its trailing slashes; a loop, not a regular expression, so that it stays linear. */
+const withoutTrailingSlashes = (text: string): string => {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "/") {
+    end--;
+  }
+  return text.slice(0, end);
+};
+
 const prepare = (options: InternalCauseOptions): Prepared => {
   const platform = options.platform ?? process.platform;
   const windows = platform === "win32";
@@ -100,7 +109,7 @@ const prepare = (options: InternalCauseOptions): Prepared => {
     ...new Set(
       (options.roots ?? [])
         .filter((root) => root !== "")
-        .map((root) => slashed(root, windows).replace(/\/+$/, "")),
+        .map((root) => withoutTrailingSlashes(slashed(root, windows))),
     ),
   ].sort((a, b) => b.length - a.length);
   return { roots, windows, folds: windows || platform === "darwin" };

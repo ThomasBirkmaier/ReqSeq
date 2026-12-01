@@ -463,7 +463,8 @@ export function createCommandRuntime(options: CommandRuntimeOptions = {}): Comma
       const resolve = elementsOf(name, command, fields, counted);
       signal.throwIfAborted();
       try {
-        const rule = pathRuleOf(ctx, name, checkedInput(name, input));
+        // The name of the registered command, not the asked one: only a known command's validator is called.
+        const rule = pathRuleOf(ctx, command.name, checkedInput(command.name, input));
         await rule.checkPaths();
         const inner = {
           workspace: ctx.workspace,
@@ -477,15 +478,18 @@ export function createCommandRuntime(options: CommandRuntimeOptions = {}): Comma
       }
     };
 
-  async function invoke(name: string, input: unknown, ctx: InvokeContext): Promise<unknown> {
-    const command = registry.get(name);
+  async function invoke(asked: string, input: unknown, ctx: InvokeContext): Promise<unknown> {
+    const command = registry.get(asked);
     if (command === undefined) {
-      throw contracts.entry(name) === undefined
-        ? new CommandError("input.invalid", `Unknown command: ${name}`, { command: name })
-        : new CommandError("command.not-implemented", `Command ${name} is not implemented yet`, {
-            command: name,
+      throw contracts.entry(asked) === undefined
+        ? new CommandError("input.invalid", `Unknown command: ${asked}`, { command: asked })
+        : new CommandError("command.not-implemented", `Command ${asked} is not implemented yet`, {
+            command: asked,
           });
     }
+    // From here on the name of the registered command, not the asked one: validators and locators are looked up
+    // only for a known command.
+    const { name } = command;
     const rule = pathRuleOf(ctx, name, checkedInput(name, input));
     const checked = rule.input;
     const { localPaths } = rule;
