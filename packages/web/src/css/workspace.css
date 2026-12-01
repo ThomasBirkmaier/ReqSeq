@@ -341,9 +341,11 @@
   min-width: 0;
 }
 .rmgroup legend {
+  /* As in the edit form's groups: the heading is the first row inside the box, not drawn into its border. */
+  float: left;
   font-size: 13px;
   font-weight: 600;
-  padding: 0 4px;
+  padding: 0;
   overflow-wrap: anywhere;
 }
 .rmrow {

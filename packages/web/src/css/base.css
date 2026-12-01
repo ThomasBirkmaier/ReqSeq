@@ -195,6 +195,12 @@ select {
   font: inherit;
   color: inherit;
 }
+/* A text area drawn smaller by its handle keeps one whole line in view: the line plus the padding of the most
+   padded text area (8px on each side) and its border. The em value is for engines without the lh unit. */
+textarea {
+  min-height: calc(1.5em + 18px);
+  min-height: calc(1lh + 18px);
+}
 code {
   font: 400 0.9em var(--mono);
   background: var(--sunk);
