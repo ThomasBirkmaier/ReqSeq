@@ -1,0 +1,20 @@
+{
+  "repo": "ThomasBirkmaier/ReqSeq",
+  "modules": ["core", "github", "github-board", "typescript", "rust"],
+  "code": {
+    "include": ["packages/", "scripts/"],
+    "exclude": ["packages/docs/", ".generated."],
+    "exempt_title_prefixes": ["Release "]
+  },
+  "labels": {
+    "types": ["bug", "feature", "task", "question"],
+    "areas": ["core", "cli", "api", "mcp", "app", "spec", "dev"],
+    "priorities": ["P1", "P2", "P3"],
+    "needs_human": "needs-human"
+  },
+  "required_checks": ["static", "checks (ubuntu-24.04)", "checks (macos-26)", "checks (windows-2025)"],
+  "typescript": {
+    "test_setup": ["scripts/test-support/*.mjs"]
+  },
+  "since": {}
+}

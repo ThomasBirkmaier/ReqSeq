@@ -1,0 +1,86 @@
+# Practices audit (#2601): checks this repository every night, read only, against the rules of
+# ThomasBirkmaier/ReqSeq-practices at the pinned commit below, with the configuration in
+# .github/practices-audit.json. The result is the job summary and the artifact `practices-audit`.
+# Rulesets, security settings, code scanning alerts and the practices repository need a read-only
+# token in the secret AUDIT_TOKEN; without it the run says so and stops green. A red rule does not
+# fail the run; nightly-check.yml reports a run that fails, such as a rejected token.
+name: Practices audit
+
+on:
+  schedule:
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: practices-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: practices audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # GITHUB_TOKEN only checks out this repository; every API call of the audit uses AUDIT_TOKEN.
+    permissions:
+      contents: read
+    env:
+      # The practices version; raise it together with any change of the configuration it needs.
+      PRACTICES_REF: 65f75e59f0803e03f96b58c2e8d138262f84a66e
+      # The ReqSeq release the audit reads the rules with, and the SHA-256 of its CLI asset.
+      REQSEQ_VERSION: 0.15.0
+      REQSEQ_CLI_SHA256: 6ba4c8c6c2524885eaac8752fb5dcc41b3df124ab64277f1238eeed0306cdc59
+    steps:
+      - name: Check the token
+        id: token
+        env:
+          AUDIT_TOKEN: ${{ secrets.AUDIT_TOKEN }}
+        run: |
+          if [ -z "$AUDIT_TOKEN" ]; then
+            echo "The secret AUDIT_TOKEN is missing, so the practices audit did not run." >> "$GITHUB_STEP_SUMMARY"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.present == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.present == 'true'
+        with:
+          repository: ThomasBirkmaier/ReqSeq-practices
+          ref: ${{ env.PRACTICES_REF }}
+          path: practices
+          token: ${{ secrets.AUDIT_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.token.outputs.present == 'true'
+        with:
+          node-version: 22
+      - name: Install the ReqSeq CLI
+        if: steps.token.outputs.present == 'true'
+        # The tarball is a release asset of this repository, checked against its SHA-256 before the install.
+        run: | # zizmor: ignore[adhoc-packages]
+          file="reqseq-cli-${REQSEQ_VERSION}.tgz"
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/$file" "https://github.com/ThomasBirkmaier/ReqSeq/releases/download/v${REQSEQ_VERSION}/$file"
+          echo "${REQSEQ_CLI_SHA256}  $RUNNER_TEMP/$file" | sha256sum --check
+          npm install --global --ignore-scripts "$RUNNER_TEMP/$file"
+          reqseq --version
+      - name: Audit
+        if: steps.token.outputs.present == 'true'
+        working-directory: practices/audit
+        env:
+          GH_TOKEN: ${{ secrets.AUDIT_TOKEN }}
+        run: |
+          set -o pipefail
+          python3 -m practices_audit.run --config ../../.github/practices-audit.json --out "$RUNNER_TEMP/audit.xml" \
+            --workspace .. --checkout ../.. | tee "$RUNNER_TEMP/audit.txt"
+          { echo '```'; cat "$RUNNER_TEMP/audit.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.token.outputs.present == 'true'
+        with:
+          name: practices-audit
+          path: ${{ runner.temp }}/audit.*
+          retention-days: 30
