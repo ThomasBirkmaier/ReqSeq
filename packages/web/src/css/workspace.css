@@ -2,7 +2,6 @@
    colours, type and buttons come from base.css. */
 .wpage {
   background: var(--pane);
-  border-left: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   min-height: 0;

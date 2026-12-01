@@ -92,6 +92,8 @@ test("the trace matrix has a row per element and a column per relation, as ReqSe
   );
   const rail = page.getByRole("navigation", { name: "Workspace" });
   await expect(rail.locator('[aria-current="page"]')).toHaveText("Trace matrix");
+  // The wide page is set off from the rail by its hairline as well.
+  await expect(rail).toHaveCSS("border-right-width", "1px");
   // Another type as rows.
   const needs = await typesWith(ui.run, "need");
   if (needs[0] !== undefined) {
