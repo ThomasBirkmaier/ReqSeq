@@ -92,3 +92,32 @@ test("a change outside the page shows without a reload", async ({ page, open, ui
     });
   }
 });
+
+test("in the desktop shell on macOS a hairline of the rail's colour runs under the title bar, and nowhere else", async ({
+  page,
+  ui,
+}) => {
+  const line = async (): Promise<string> =>
+    page.evaluate(() => getComputedStyle(document.documentElement, "::before").backgroundColor);
+  // The colour of the rail's hairline (`--line`), resolved the same way.
+  const rail = async (): Promise<string> =>
+    page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement("div"));
+      probe.style.background = "var(--line)";
+      const colour = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return colour;
+    });
+  await page.goto(ui.server.url);
+  await drawn(page, "/q/overview");
+  expect(await page.evaluate(() => document.documentElement.dataset["frame"])).toBeUndefined();
+  // The shell's web view on macOS: Tauri's marker and a Mac platform.
+  await page.addInitScript(() => {
+    Object.assign(globalThis, { isTauri: true });
+    Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
+  });
+  await page.reload();
+  await drawn(page, "/q/overview");
+  expect(await page.evaluate(() => document.documentElement.dataset["frame"])).toBe("mac");
+  expect(await line()).toBe(await rail());
+});

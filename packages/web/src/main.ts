@@ -14,6 +14,7 @@ import { listen } from "./events.js";
 import { VIEW_CHANGED, errorBox, messagePage, setMenu, showNotMarked } from "./layout.js";
 import { reveal } from "./motion.js";
 import { HOME, parseHash, renderOf } from "./router.js";
+import { markFrame } from "./shell.js";
 import { load } from "./store.js";
 import { forgetToken, pagePlace, takeToken } from "./token.js";
 // The areas.
@@ -30,6 +31,7 @@ import "./areas/lists.js";
 import "./areas/palette.js";
 
 applyTheme();
+markFrame();
 
 const root = document.getElementById("app") ?? document.body;
 let stopped = false;

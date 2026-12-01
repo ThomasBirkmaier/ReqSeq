@@ -12,6 +12,17 @@ import { h } from "./dom.js";
 export const inShell = (): boolean => isTauri();
 
 /**
+ * Marks the root element with `data-frame="mac"` in the window of the desktop shell on macOS, whose title bar has
+ * the colour of the page and no line of its own: base.css then draws the hairline of the rail under it. Windows and
+ * Linux draw their own frame, and a browser has its own toolbar.
+ */
+export function markFrame(): void {
+  if (inShell() && navigator.platform.includes("Mac")) {
+    document.documentElement.setAttribute("data-frame", "mac");
+  }
+}
+
+/**
  * Opens `address` outside the page, on a person's input only (SR-252 AK9): in the desktop shell through
  * `open_address`, which refuses the own server and every address that is not a full http, https or mailto address
  * and rejects with its reason; in a browser in a new browsing context without opener.
