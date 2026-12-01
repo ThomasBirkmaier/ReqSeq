@@ -15,6 +15,8 @@
 // (`Workspace.busy`), so a command waits for at most one slice; one that a search waits for
 // (`searchIndex`) does not pause. A build or carry stops when its workspace is closed or its value
 // is no longer the state (a reset of the metamodel or layout), since nobody can read its result.
+import type { BodyReading } from "./body-pool.js";
+import { processBodyReading } from "./body-pool.js";
 import { metamodelState } from "../metamodel/index.js";
 import { codeFingerprint, queueCacheSave, usableCacheFolder } from "../model/model-cache.js";
 import type { StoreUpdate } from "../model/store.js";
@@ -186,22 +188,26 @@ export const searchIndex = async (workspace: Workspace, attempts = SEARCH_ATTEMP
  * `delayMs` after `after` settled (the warm-up of the model), in slices that pause while a command
  * runs, without the cache (see the file comment); a search waits for it. The workspace counts as a
  * server at once, so a search during the warm-up builds without the cache too. Once built, it imports
- * the snippet module (`search-snippet.ts`), which the first search would otherwise wait for. Never throws; a build
+ * the snippet module (`search-snippet.ts`) and starts the pool of `reading` that reads the files of a
+ * page (`body-pool.ts`), which the first search would otherwise wait for. Never throws; a build
  * that fails is reported by the first search. The timer does not keep the process alive.
  */
 export const warmSearchIndex = (
   workspace: Workspace,
   delayMs = SEARCH_WARM_DELAY_MS,
   after: Promise<unknown> = Promise.resolve(),
+  reading: BodyReading = processBodyReading,
 ): void => {
   servers.add(workspace);
   const start = (): void => {
     if (!workspace.closed) {
       // Then the snippet's module with its Markdown parser (SR-174), which `element.search` imports
-      // on its first call: so the first search does not pay for it.
+      // on its first call, and the worker threads that read the files of a page (`body-pool.ts`): so
+      // the first search does not pay for them.
       workspace
         .get(searchIndexState)
         .then(() => import("./search-snippet.js"))
+        .then(() => reading.pool())
         .catch(() => undefined);
     }
   };

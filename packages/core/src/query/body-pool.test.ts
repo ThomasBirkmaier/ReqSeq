@@ -112,6 +112,17 @@ describe("readBodies", () => {
     expect(closed).toBe(true);
   });
 
+  it("reads in this thread when the pool cannot be started", async () => {
+    const { reads } = await files(4);
+    // A worker entry Node refuses at once (no file or data URL): `new Worker` throws.
+    const refused = new URL("http://localhost/body-worker.js");
+    expect(() => openBodyPool(2, refused)).toThrow();
+    const pool = (): BodyPool => openBodyPool(2, refused);
+    expect(summary(await readBodies(reads, undefined, { pool, minimum: 1 }))).toEqual(
+      summary(readBodiesHere(reads)),
+    );
+  });
+
   it("rejects with the reason of an aborted signal, also when the pool fails", async () => {
     const { reads } = await files(4);
     const stop = AbortSignal.abort(new Error("stop"));

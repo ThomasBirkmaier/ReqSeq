@@ -1,7 +1,6 @@
 // The files of a page of search hits read again in worker threads (#2581, ADR-0008 "Search"): a page of
-// up to 500 hits reads up to 500 files for their snippets (SR-174), and on Windows each open of a file
-// costs several times what it costs on Linux, so one after the other they took a third of the page's
-// SR-098 budget. A server (`isServer`) sends them to a few worker threads in one batch per worker; each
+// up to 500 hits reads up to 500 files for their snippets (SR-174), and on a Windows runner the reads
+// one after the other took 33 to 69 ms of a page of 174 to 180 ms, against about 18 ms on Linux. A server (`isServer`) sends them to a few worker threads in one batch per worker; each
 // worker reads the bytes as `readElementBodySync` does (`readRawSync`: lstat, a regular file, its folder
 // inside the repository, the read) and answers with them in the order of the batch; the thread that
 // asked makes the same `BodyReadResult` of them (`bodyOf`: the SHA-256 against the record's snapshot,
@@ -136,7 +135,19 @@ const call = async (slot: Slot, job: BodyJob): Promise<BodyAnswer> => {
 
 /** Starts `size` worker threads (at least one) running `entry` (default: `body-worker.js`). */
 export const openBodyPool = (size: number, entry: URL = BODY_WORKER_ENTRY): BodyPool => {
-  const slots = Array.from({ length: Math.max(1, size) }, () => spawn(entry));
+  const slots: Slot[] = [];
+  const close = async (): Promise<void> => {
+    await Promise.all(slots.map((slot) => slot.worker.terminate()));
+  };
+  try {
+    for (let at = 0; at < Math.max(1, size); at += 1) {
+      slots.push(spawn(entry));
+    }
+  } catch (error) {
+    // A worker that cannot be created: the ones started before it are stopped.
+    void close();
+    throw error;
+  }
   let jobs = 0;
   return {
     size: slots.length,
@@ -152,9 +163,7 @@ export const openBodyPool = (size: number, entry: URL = BODY_WORKER_ENTRY): Body
       signal?.throwIfAborted();
       return answers.flatMap((answer) => answer.raws.map(([raw, sha256]) => bodyOf(raw, { sha256 })));
     },
-    close: async () => {
-      await Promise.all(slots.map((slot) => slot.worker.terminate()));
-    },
+    close,
   };
 };
 
@@ -188,15 +197,16 @@ export const readBodies = async (
   if (reads.length < reading.minimum) {
     return readBodiesHere(reads);
   }
-  const pool = reading.pool();
+  let pool: BodyPool | undefined;
   try {
+    pool = reading.pool();
     return await pool.read(reads, signal);
   } catch {
     signal?.throwIfAborted();
     if (shared === pool) {
       shared = undefined;
     }
-    void pool.close();
+    void pool?.close();
     // The page is read here, with the same result.
     return readBodiesHere(reads);
   }

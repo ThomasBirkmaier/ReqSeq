@@ -97,8 +97,8 @@ const STAT_WORKER_ENTRY = new URL("./stat-worker.js", import.meta.url);
 
 /**
  * The `lstat`s of the files of each of `requests` (`statFiles`), one array per request, from `size`
- * worker threads (at least one) running `entry` that take chunks of `STAT_CHUNK` files from one
- * queue. The workers are stopped once every chunk is answered, or at the first failure, which
+ * worker threads (at least one) running `entry`, each sent its share of the chunks of `STAT_CHUNK`
+ * files at once (round robin). The workers are stopped once every chunk is answered, or at the first failure, which
  * rejects. While it waits, the workers keep the process alive.
  */
 export const statInWorkers = async (
@@ -114,35 +114,39 @@ export const statInWorkers = async (
       jobs.push({ job, into: results[request] as BigInt64Array, at: at * STAT_SLOTS });
     }
   });
-  const workers = Array.from(
-    { length: Math.max(1, size) },
-    () => new Worker(entry, { workerData: STAT_WORKER }),
-  );
-  let next = 0;
+  const workers: Worker[] = [];
   try {
+    // Created one by one inside `try`, so that one that cannot start stops those started before it.
+    for (let at = 0; at < Math.max(1, size); at += 1) {
+      workers.push(new Worker(entry, { workerData: STAT_WORKER }));
+    }
+    // Every chunk is sent at once, round robin: the workers go on while this thread is busy (parsing
+    // the cache) and handles no answer.
     await Promise.all(
       workers.map(
-        (worker) =>
+        (worker, at) =>
           new Promise<void>((resolve, reject) => {
-            const send = (): void => {
-              const taken = jobs[next];
-              next += 1;
-              if (taken === undefined) {
-                resolve();
-              } else {
-                worker.postMessage(taken.job);
-              }
-            };
+            const mine = jobs.filter((_, id) => id % workers.length === at);
+            const pending = new Set(mine.map(({ job }) => job.id));
             worker.on("message", ({ id, stats }: StatAnswer) => {
               const answered = jobs[id];
-              answered?.into.set(stats, answered.at);
-              send();
+              if (answered !== undefined && pending.delete(id)) {
+                answered.into.set(stats, answered.at);
+              }
+              if (pending.size === 0) {
+                resolve();
+              }
             });
             worker.on("error", reject);
             worker.on("exit", (code) => {
               reject(new Error(`A stat worker stopped with exit code ${String(code)}`));
             });
-            send();
+            if (pending.size === 0) {
+              resolve();
+            }
+            for (const { job } of mine) {
+              worker.postMessage(job);
+            }
           }),
       ),
     );

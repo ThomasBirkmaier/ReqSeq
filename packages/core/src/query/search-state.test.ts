@@ -17,6 +17,7 @@ import {
   searchIndexState,
   warmSearchIndex,
 } from "./search-state.js";
+import { openBodyPool } from "./body-pool.js";
 
 const N1 = "6adc6d88-2177-457b-959d-545b7b379da2";
 const N2 = "0b0e6f6c-3c1f-4c55-9d0e-0c1d2e3f4a5b";
@@ -101,8 +102,20 @@ describe("search index in the background (ADR-0008, SR-082)", () => {
       return walked;
     };
     const server = await loaded();
-    warmSearchIndex(server.workspace, 0);
+    // Once the index is built, the pool that reads the files of a page is started (#2581).
+    const started = new Promise<void>((resolve) => {
+      warmSearchIndex(server.workspace, 0, Promise.resolve(), {
+        pool: () => {
+          resolve();
+          const pool = openBodyPool(1);
+          onTestFinished(() => pool.close());
+          return pool;
+        },
+        minimum: 1,
+      });
+    });
     expect(walks(await searchIndex(server.workspace))).toBe(false);
+    await started;
     const other = await loaded();
     expect(walks(await searchIndex(other.workspace))).toBe(true);
   });

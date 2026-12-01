@@ -24,8 +24,8 @@ import {
   inoKey,
   loadThroughCache,
   parseModelCache,
+  type StatReading,
   workerStatReading,
-  readModelCache,
   serializeModelCache,
   statKeys,
 } from "./model-cache.js";
@@ -124,6 +124,7 @@ const loadOnce = async (
   root: string,
   cache: string,
   now: () => number = settled,
+  stats: StatReading = workerStatReading,
 ): Promise<{ readonly store: LoadedStore; readonly read: readonly string[] }> => {
   const workspace = new Workspace(root, { cacheFolder: cache });
   const read: string[] = [];
@@ -145,6 +146,7 @@ const loadOnce = async (
         return loadElements(layout, undefined, observed === undefined ? {} : { reuse: observed });
       },
       now,
+      stats,
     );
     return { store, read };
   } finally {
@@ -173,6 +175,15 @@ const tamper = async (file: string, from: string, to: string): Promise<void> => 
 
 const cacheFile = (cache: string): string => path.join(cache, MODEL_CACHE_FILE);
 const cacheText = (cache: string): Promise<string> => fs.readFile(cacheFile(cache), "utf8");
+
+/** The model cache in `cache` as a start reads it; undefined when there is none or it cannot be read or used. */
+const readModelCache = async (cache: string, root: string): Promise<ModelCache | undefined> => {
+  try {
+    return parseModelCache(await cacheText(cache), root);
+  } catch {
+    return undefined;
+  }
+};
 
 const titles = (store: LoadedStore): unknown[] => store.elements.map((e) => e.data["title"]);
 
@@ -394,6 +405,33 @@ describe("model cache of the element store (ADR-0008, SR-082)", () => {
     expect(await readModelCache(cache, canonicalRoot(ws.root))).toBeUndefined();
     expect(await readModelCache(await tempFolder(), canonicalRoot(ws.root))).toBeUndefined();
     expect((await loadOnce(ws.root, cache)).store).toStrictEqual(await fullRead(ws.root));
+  });
+
+  it("stats the listed files in workers while it parses a cache of this code, and waits for them only when it is usable", async () => {
+    const ws = await fixture();
+    await age(ws);
+    const cache = await tempFolder();
+    const first = await loadOnce(ws.root, cache);
+    let stated = 0;
+    const counting: StatReading = {
+      stat: (requests) => {
+        stated += 1;
+        return workerStatReading.stat(requests);
+      },
+      minimum: 0,
+    };
+    const second = await loadOnce(ws.root, cache, settled, counting);
+    expect(stated).toBe(1);
+    expect([...second.read].sort()).toEqual(ALWAYS_READ);
+    expect(second.store).toStrictEqual(first.store);
+    // The header fits, an entry does not: the cache is discarded and every file read.
+    const good = JSON.parse(await cacheText(cache)) as { repositories: { files: unknown[] }[] };
+    good.repositories[0]?.files.push(["broken.md", "no entry"]);
+    await fs.writeFile(cacheFile(cache), JSON.stringify(good));
+    const third = await loadOnce(ws.root, cache, settled, counting);
+    expect(stated).toBe(2);
+    expect(third.read).toHaveLength(7);
+    expect(third.store).toStrictEqual(await fullRead(ws.root));
   });
 
   it("loads the files when the cache cannot be written", async () => {

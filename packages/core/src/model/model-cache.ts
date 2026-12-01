@@ -7,7 +7,7 @@
 // every entry is checked against its file before it is used. The cache is read while the
 // repositories are listed; from `STAT_POOL_MINIMUM` listed files on, and when its header fits this
 // code and root, worker threads `lstat` the files while this thread parses it (`stat-pool.ts`,
-// #2581): on Windows the `lstat`s of 50,000 files cost several times what they cost on Linux.
+// #2581): before, the read, the parse, the listing and the `lstat`s ran one after the other.
 import { createHash } from "node:crypto";
 import type { BigIntStats } from "node:fs";
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
@@ -722,7 +722,8 @@ class CacheUse {
             .catch(() => undefined)
         : undefined;
     this.#cache = text === undefined ? undefined : parseModelCache(text, this.#root, this.#code);
-    const stated = await stats;
+    // A cache that cannot be used needs no `lstat`: the workers end on their own.
+    const stated = this.#cache === undefined ? undefined : await stats;
     const splits: Split[] = [];
     for (const [at, { repository, files }] of listings.entries()) {
       const these = stated?.[at];
@@ -820,17 +821,6 @@ const save = async (folder: string, root: string, store: LoadedStore, startedAt:
   } catch {
     // A folder that cannot be written (read-only, full): the next start reads the files again.
   }
-};
-
-/** Reads the model cache in `folder`; undefined when there is none or it cannot be read or used. */
-export const readModelCache = async (folder: string, root: string): Promise<ModelCache | undefined> => {
-  let text: string | undefined;
-  try {
-    text = await readCacheFile(folder, MODEL_CACHE_FILE);
-  } catch {
-    return undefined;
-  }
-  return text === undefined ? undefined : parseModelCache(text, root);
 };
 
 /**
