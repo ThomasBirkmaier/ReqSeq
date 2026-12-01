@@ -23,6 +23,7 @@ import {
   measure,
   noParentHints,
   perfSize,
+  recordValue,
   thresholdLimit,
   thresholdMessage,
   withoutNoParent,
@@ -123,11 +124,19 @@ interface Started {
   readonly endpoint: Endpoint;
   /** The answer to `element.list` without input: the first page of all elements and their number. */
   readonly list: { status: number; body: unknown };
+  /**
+   * Milliseconds from the spawn until the server wrote "Loading the workspace..." (the CLI and the API package
+   * loaded, the folders watched, no other API running), until it wrote its address (the model loaded, listening),
+   * and until `element.list` answered (#2581).
+   */
+  readonly steps: { readonly loading: number; readonly listening: number; readonly answered: number };
 }
 
 /** Spawns `reqseq serve api` and resolves once it answered the first page of `element.list`. */
 const startApi = (cwd: string, home: string): Promise<Started> =>
   new Promise((resolve, reject) => {
+    const spawned = performance.now();
+    let loading = Number.NaN;
     const child = spawn(process.execPath, ["--import", blockNetwork, bin, "serve", "api"], {
       cwd,
       stdio: "pipe",
@@ -135,7 +144,12 @@ const startApi = (cwd: string, home: string): Promise<Started> =>
     });
     let out = "";
     let err = "";
-    child.stderr.on("data", (chunk: Buffer) => (err += chunk.toString("utf8")));
+    child.stderr.on("data", (chunk: Buffer) => {
+      err += chunk.toString("utf8");
+      if (Number.isNaN(loading) && err.includes("Loading the workspace...")) {
+        loading = performance.now() - spawned;
+      }
+    });
     child.on("exit", (code) => {
       reject(new Error(`reqseq serve api ended with ${String(code)}: ${out}${err}`));
     });
@@ -143,10 +157,12 @@ const startApi = (cwd: string, home: string): Promise<Started> =>
       out += chunk.toString("utf8");
       const endpointFile = /^Port and token: (.+)$/m.exec(out)?.[1];
       if (endpointFile !== undefined && out.includes("Stop with Ctrl-C.\n")) {
+        const listening = performance.now() - spawned;
         void (async () => {
           const endpoint = JSON.parse(await fs.readFile(endpointFile, "utf8")) as Endpoint;
           const list = await post(endpoint.urls[0] ?? "", endpoint.token, "element.list");
-          resolve({ child, endpointFile, endpoint, list });
+          const steps = { loading, listening, answered: performance.now() - spawned };
+          resolve({ child, endpointFile, endpoint, list, steps });
         })().catch(reject);
       }
     });
@@ -282,6 +298,31 @@ describe("start with 50,000 elements and 200,000 relations (SR-082, N-036)", () 
     );
     children.push(started.child);
     expectFirstPage(started);
+    // The steps of this start, recorded only (#2581): where a slower system (Windows) spends the time.
+    const { loading, listening, answered } = started.steps;
+    const step = "reqseq serve api with cache, step";
+    const basis = "SR-082 AK1: steps of the start, recorded only (#2581)";
+    await recordValue(
+      `${step}: spawn until "Loading the workspace..." (code loaded, folders watched)`,
+      loading,
+      {
+        basis,
+      },
+    );
+    await recordValue(
+      `${step}: "Loading the workspace..." until listening (model loaded)`,
+      listening - loading,
+      {
+        basis,
+      },
+    );
+    await recordValue(
+      `${step}: listening until the first page of element.list answers`,
+      answered - listening,
+      {
+        basis,
+      },
+    );
     const check = await post(started.endpoint.urls[0] ?? "", started.endpoint.token, "workspace.check");
     expectComplete(check.body);
     await stop(started.child);

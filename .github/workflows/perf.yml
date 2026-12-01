@@ -136,10 +136,13 @@ jobs:
       - name: Report
         id: report
         if: always() && hashFiles('test-results/perf.jsonl') != ''
-        run: >-
-          node scripts/perf/report.mjs --results test-results/perf.jsonl --out verification/performance.md
-          --commit "$GITHUB_SHA" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          --summary "$GITHUB_STEP_SUMMARY" --github-output "$GITHUB_OUTPUT" --junit test-results/junit-perf.xml
+        # The record is printed to the job log as well, so its rows can be read through the API without the
+        # artifact (#2581).
+        run: |
+          node scripts/perf/report.mjs --results test-results/perf.jsonl --out verification/performance.md \
+            --commit "$GITHUB_SHA" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --summary "$GITHUB_STEP_SUMMARY" --github-output "$GITHUB_OUTPUT" --junit test-results/junit-perf.xml
+          cat verification/performance.md
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -62,8 +62,10 @@ import { findType, metamodelState } from "../../src/metamodel/index.js";
 import type { ElementRecord, ElementStore } from "../../src/model/index.js";
 import { elementStoreState } from "../../src/model/index.js";
 import { keyedRecords } from "../../src/query/search-criteria.js";
+import { readElementBodySync } from "../../src/files/read.js";
 import { designationTable } from "../../src/query/search-designations.js";
-import { WORD_FIELDS, scoringOf } from "../../src/query/search-index.js";
+import { WORD_FIELDS, scoringOf, searchElements } from "../../src/query/search-index.js";
+import { searchSnippet } from "../../src/query/search-snippet.js";
 import { documentKeys, scoreWords, searchOptionsOf } from "../../src/query/search-scoring.js";
 import { searchIndex } from "../../src/query/search-state.js";
 import { vocabularyOf } from "../../src/query/search-vocabulary.js";
@@ -384,6 +386,47 @@ describe("search with 50,000 elements and 200,000 relations (SR-098, N-036)", ()
     }
     for (const measurement of measurements) {
       expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(SEARCH_MS));
+    }
+  });
+
+  it("records where the time of a page of 500 hits with snippets goes: ranking, reads of the hits' files, snippets (#2581, median of 7 runs)", async () => {
+    // Untagged rows, for comparison only: the page of 500 of the test above split into its steps, so that
+    // a slower system (Windows) shows which step costs it. The snippets row includes the reads.
+    if (workspace === undefined) {
+      throw new Error("no workspace");
+    }
+    const index = await searchIndex(workspace);
+    for (const word of [LONG_WORD, WRAPPED_WORD]) {
+      const name = `element.search steps of a page of 500 with snippets (${JSON.stringify(word)})`;
+      const options = {
+        basis: "SR-098 AK1, SR-174: steps of the page of 500, recorded only (#2581; median of 7 runs)",
+        runs: RUNS,
+      };
+      const { result: ranked } = await measureMedian(
+        `${name}: ranking without snippets`,
+        () => searchElements(index, word, { limit: 500 }),
+        options,
+      );
+      expect(ranked.hits).toHaveLength(Math.min(500, ELEMENTS / LONG_EVERY));
+      const { result: read } = await measureMedian(
+        `${name}: reads of the hits' files alone`,
+        () =>
+          ranked.hits.filter((hit) => {
+            const folder = index.layout.repositories.find((r) => r.name === hit.element.repository)?.folder;
+            return (
+              folder !== undefined &&
+              readElementBodySync(folder, hit.element.file, hit.element.snapshot).kind === "same"
+            );
+          }).length,
+        options,
+      );
+      expect(read).toBe(ranked.hits.length);
+      const { result: snippets } = await measureMedian(
+        `${name}: snippets of the hits, reads included`,
+        () => ranked.hits.map((hit) => searchSnippet(index, hit)),
+        options,
+      );
+      expect(snippets.every((snippet) => snippet?.text.includes(`the ${word} holds`) === true)).toBe(true);
     }
   });
 
