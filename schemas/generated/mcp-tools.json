@@ -4756,7 +4756,7 @@
                   "macos-linux",
                   "windows"
                 ],
-                "description": "The systems the written file holds for, the system ReqSeq runs on; left out when no file was written."
+                "description": "The operating systems the written file holds for, the operating system ReqSeq runs on; left out when no file was written."
               },
               "entries": {
                 "title": "Entries",
@@ -4770,7 +4770,7 @@
                         "macos-linux",
                         "windows"
                       ],
-                      "description": "The systems the entry is for."
+                      "description": "The operating systems the entry is for."
                     },
                     "title": {
                       "title": "For",
@@ -4778,7 +4778,7 @@
                         "macOS and Linux",
                         "Windows"
                       ],
-                      "description": "The systems by name."
+                      "description": "The operating systems by name."
                     },
                     "text": {
                       "title": "Entry",
@@ -4794,7 +4794,7 @@
                     "text"
                   ]
                 },
-                "description": "The entries for the systems the written file does not hold for, or, when no file was written, every entry there is; empty when there is none."
+                "description": "The entries for the operating systems the written file does not hold for, or, when no file was written, every entry there is; empty when there is none."
               },
               "windowsMissing": {
                 "title": "No Windows entry",

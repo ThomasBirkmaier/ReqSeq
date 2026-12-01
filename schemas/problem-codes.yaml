@@ -333,7 +333,7 @@ problems:
     remedy: Create the folder `evidence` with an empty `.gitkeep`, so that Git keeps it, or record the first evidence there; `evidence.record` creates the folder.
   workspace.mcp-json-not-written:
     title: Project MCP entry not written
-    cause: "`workspace.init` with `mcpJson` created the workspace but not the file `.mcp.json`: something is already at its path, there is no entry for this system (a character `cmd` reads in the workspace path on Windows, or the app running from a temporary place on macOS), through the API, the MCP server or the web UI it lies outside the repositories of the workspace, or the write failed. The message says where and why."
+    cause: "`workspace.init` with `mcpJson` created the workspace but not the file `.mcp.json`: something is already at its path, there is no entry for this operating system (a character `cmd` reads in the workspace path on Windows, or the app running from a temporary place on macOS), through the API, the MCP server or the web UI it lies outside the repositories of the workspace, or the write failed. The message says where and why."
     remedy: Add an entry from the output's `mcpJson` to the file by hand, or connect Claude Code with `reqseq workspace connect-agent --client claude-code`.
   workspace.skill-older-version:
     title: Skill file of an older ReqSeq version

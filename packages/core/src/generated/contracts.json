@@ -5038,7 +5038,7 @@
         "name": "workspace.init",
         "title": "Create workspace",
         "summary": "Create a workspace in a folder, created when only it is missing, with the standard model unless its metamodel folder holds one, with the folder `evidence` as its evidence location, and write the skill file for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.",
-        "details": "The workspace file names the ReqSeq version as its pinned ReqSeq version (`reqseq-version`) when it has the form `x.y.z`; otherwise it names none, and the answer says so. The standard model is written as `standard-model.yaml` into the metamodel folder in the main repository. When that folder already holds a file read as a metamodel file (`*.yaml`, not hidden), no standard model is written and no file there is changed except `.gitignore`: the workspace takes that metamodel, `existingMetamodel` gives the number of its files, and its problems go into `existingMetamodel` instead of `problems`, so they do not change the exit code. A metamodel in another repository is listed in the workspace file and nothing is written into that repository. The skill file is written as `tool.guide` with `skill` and `write` writes it, without `replace`, at each of its places: `.claude/skills/managing-requirements/SKILL.md` and `.agents/skills/managing-requirements/SKILL.md` in the root of the Git repository of the folder, or in the folder without Git. Each place written is listed in `files`. ReqSeq's own unchanged file of another version is left as it is and not listed. A file at a place that ReqSeq did not write, or that was changed since, is kept, and one problem `workspace.skill-not-written` per place not written says where and why; the other place is written all the same, and the workspace is created all the same. `skill: false` writes no skill file. The folder `evidence` is created with an empty `.gitkeep`, so that Git keeps it, when nothing is at its path; a folder, file or link already there is left as it is; when the folder or `.gitkeep` cannot be created, the workspace is created all the same and the problem `workspace.evidence-folder-not-created` says why. With `mcpJson`, the file `.mcp.json` is written in the root of the Git repository of the folder, or in the folder without Git, only when nothing is at that path, not even a link: its content is the entry `workspace.connectAgent` gives Claude Code for this system (`mcpJson` of its output), with a line ending at the end, and it is listed in `files`. The output `mcpJson` says for which systems the file holds and gives the entries for the others. No file is written, and one problem `workspace.mcp-json-not-written` says where and why, while the output `mcpJson` gives the entries there are, when something is at that path, when there is no entry for this system (a character `cmd` reads in the workspace path on Windows, or the app running from a temporary place on macOS), when through the API, the MCP server or the web UI the file lies outside the repositories of the workspace, or when it cannot be written; the workspace is created all the same. When the file is written and no folder of the PATH of the process holds `reqseq` (on Windows `reqseq.cmd`), `pathNote` says that the server of the file does not start for this PATH and gives the command of `workspace.connectAgent` for Claude Code; PATH entries starting with `//` or `\\\\` are not looked at.",
+        "details": "The workspace file names the ReqSeq version as its pinned ReqSeq version (`reqseq-version`) when it has the form `x.y.z`; otherwise it names none, and the answer says so. The standard model is written as `standard-model.yaml` into the metamodel folder in the main repository. When that folder already holds a file read as a metamodel file (`*.yaml`, not hidden), no standard model is written and no file there is changed except `.gitignore`: the workspace takes that metamodel, `existingMetamodel` gives the number of its files, and its problems go into `existingMetamodel` instead of `problems`, so they do not change the exit code. A metamodel in another repository is listed in the workspace file and nothing is written into that repository. The skill file is written as `tool.guide` with `skill` and `write` writes it, without `replace`, at each of its places: `.claude/skills/managing-requirements/SKILL.md` and `.agents/skills/managing-requirements/SKILL.md` in the root of the Git repository of the folder, or in the folder without Git. Each place written is listed in `files`. ReqSeq's own unchanged file of another version is left as it is and not listed. A file at a place that ReqSeq did not write, or that was changed since, is kept, and one problem `workspace.skill-not-written` per place not written says where and why; the other place is written all the same, and the workspace is created all the same. `skill: false` writes no skill file. The folder `evidence` is created with an empty `.gitkeep`, so that Git keeps it, when nothing is at its path; a folder, file or link already there is left as it is; when the folder or `.gitkeep` cannot be created, the workspace is created all the same and the problem `workspace.evidence-folder-not-created` says why. With `mcpJson`, the file `.mcp.json` is written in the root of the Git repository of the folder, or in the folder without Git, only when nothing is at that path, not even a link: its content is the entry `workspace.connectAgent` gives Claude Code for this operating system (`mcpJson` of its output), with a line ending at the end, and it is listed in `files`. The output `mcpJson` says for which operating systems the file holds and gives the entries for the others. No file is written, and one problem `workspace.mcp-json-not-written` says where and why, while the output `mcpJson` gives the entries there are, when something is at that path, when there is no entry for this operating system (a character `cmd` reads in the workspace path on Windows, or the app running from a temporary place on macOS), when through the API, the MCP server or the web UI the file lies outside the repositories of the workspace, or when it cannot be written; the workspace is created all the same. When the file is written and no folder of the PATH of the process holds `reqseq` (on Windows `reqseq.cmd`), `pathNote` says that the server of the file does not start for this PATH and gives the command of `workspace.connectAgent` for Claude Code; PATH entries starting with `//` or `\\\\` are not looked at.",
         "effect": "write-files",
         "whileReadOnly": "allow",
         "whileReadOnlyReason": "Creates the workspace, so there is no metamodel yet that could make it read-only.",
@@ -5177,7 +5177,7 @@
                     "macos-linux",
                     "windows"
                   ],
-                  "description": "The systems the written file holds for, the system ReqSeq runs on; left out when no file was written."
+                  "description": "The operating systems the written file holds for, the operating system ReqSeq runs on; left out when no file was written."
                 },
                 "entries": {
                   "title": "Entries",
@@ -5191,7 +5191,7 @@
                           "macos-linux",
                           "windows"
                         ],
-                        "description": "The systems the entry is for."
+                        "description": "The operating systems the entry is for."
                       },
                       "title": {
                         "title": "For",
@@ -5199,7 +5199,7 @@
                           "macOS and Linux",
                           "Windows"
                         ],
-                        "description": "The systems by name."
+                        "description": "The operating systems by name."
                       },
                       "text": {
                         "title": "Entry",
@@ -5215,7 +5215,7 @@
                       "text"
                     ]
                   },
-                  "description": "The entries for the systems the written file does not hold for, or, when no file was written, every entry there is; empty when there is none."
+                  "description": "The entries for the operating systems the written file does not hold for, or, when no file was written, every entry there is; empty when there is none."
                 },
                 "windowsMissing": {
                   "title": "No Windows entry",

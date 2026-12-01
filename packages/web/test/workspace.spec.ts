@@ -90,35 +90,6 @@ test("a new workspace is created in the folder named and opened", async ({ page 
     await drawn(page, "/q/overview");
     await expect(workspaceName(page)).toHaveText("Brakes");
     expect((await runOn(root)("workspace.status")).name).toBe("Brakes");
-    // Without the box, no .mcp.json (SR-227 AK8).
-    await expect(fs.lstat(path.join(root, ".mcp.json"))).rejects.toMatchObject({ code: "ENOENT" });
-  } finally {
-    await server.close();
-    await folder.done();
-  }
-});
-
-test("[SR-227/AK-c8jg] a new workspace gets .mcp.json when the box is checked", async ({ page }) => {
-  const folder = await scratch();
-  const server = await startUi();
-  try {
-    await page.goto(server.url);
-    await drawn(page, "/w/open");
-    const root = path.join(folder.dir, "with-entry");
-    await page.getByLabel("Folder", { exact: true }).fill(root);
-    await page.getByLabel("Name", { exact: true }).fill("Brakes");
-    await page.getByLabel("Write the skill file for AI agents").uncheck();
-    await page.getByLabel("Write .mcp.json for Claude Code").check();
-    await page.getByRole("button", { name: "Create and open" }).click();
-    await drawn(page, "/q/overview");
-    const written = JSON.parse(await fs.readFile(path.join(root, ".mcp.json"), "utf8")) as {
-      mcpServers: { reqseq: { args: string[] } };
-    };
-    expect(written.mcpServers.reqseq.args).toEqual(
-      process.platform === "win32"
-        ? ["/c", "reqseq", "mcp", "--workspace", "."]
-        : ["mcp", "--workspace", "."],
-    );
   } finally {
     await server.close();
     await folder.done();

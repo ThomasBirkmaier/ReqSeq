@@ -2286,13 +2286,13 @@ export interface WorkspaceInitOutput {
   readonly mcpJson?: {
     /** The file `.mcp.json`, relative to the workspace root; `../.mcp.json` when the root of its Git repository lies above the workspace folder. */
     readonly path: OutputPath;
-    /** The systems the written file holds for, the system ReqSeq runs on; left out when no file was written. */
+    /** The operating systems the written file holds for, the operating system ReqSeq runs on; left out when no file was written. */
     readonly written?: "macos-linux" | "windows";
-    /** The entries for the systems the written file does not hold for, or, when no file was written, every entry there is; empty when there is none. */
+    /** The entries for the operating systems the written file does not hold for, or, when no file was written, every entry there is; empty when there is none. */
     readonly entries: readonly {
-      /** The systems the entry is for. */
+      /** The operating systems the entry is for. */
       readonly systems: "macos-linux" | "windows";
-      /** The systems by name. */
+      /** The operating systems by name. */
       readonly title: "macOS and Linux" | "Windows";
       /** The whole JSON object with `mcpServers` and in it `reqseq`, as `workspace.connectAgent` gives it. */
       readonly text: string;
