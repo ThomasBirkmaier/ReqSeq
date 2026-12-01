@@ -178,8 +178,9 @@ test("a new workspace is created in the folder named and opened", async ({ page 
     await page.getByLabel("Name", { exact: true }).fill("Brakes");
     await page.getByLabel("Write the skill file for AI agents").uncheck();
     await page.getByRole("button", { name: "Create and open" }).click();
-    await drawn(page, "/q/overview");
+    // The page stays, in the frame of the new workspace, to show what was written.
     await expect(workspaceName(page)).toHaveText("Brakes");
+    await drawn(page, "/w/open");
     expect((await runOn(root)("workspace.status")).name).toBe("Brakes");
   } finally {
     await server.close();
@@ -605,7 +606,7 @@ test("the settings show the workspace, its metamodel, the agent setup and the ve
   await expect(workspace).toContainText(info.workspace.path);
   const types = page.getByRole("region", { name: "Metamodel" }).locator("table").first();
   await expect(types.locator("tbody tr")).toHaveCount(mm.types.filter((t) => !t.abstract).length);
-  await expect(page.getByRole("region", { name: "Version" })).toContainText(info.versions.cli);
+  await expect(page.getByRole("region", { name: "ReqSeq version" })).toContainText(info.versions.cli);
 
   const agents = page.getByRole("region", { name: "AI agents" });
   await agents.getByLabel("Program").selectOption("claude-code");

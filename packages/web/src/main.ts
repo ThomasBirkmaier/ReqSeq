@@ -259,10 +259,15 @@ function boot(): void {
       root.querySelector<HTMLElement>("[data-view]")?.focus();
     })();
   });
-  // The page opened a workspace and read it: its overview is drawn.
-  window.addEventListener(WORKSPACE_OPENED, () => {
+  // The page opened a workspace and read it: its overview is drawn, or with `stay` the page of the address again.
+  window.addEventListener(WORKSPACE_OPENED, (event) => {
     setWorkspaceOpen(true);
-    if (parseHash(location.hash).hash === HOME) {
+    const stay = event instanceof CustomEvent && (event.detail as { stay?: unknown } | null)?.stay === true;
+    if (stay) {
+      // Drawn anew, also when the opened workspace has the name of the one before.
+      delete root.dataset["route"];
+    }
+    if (stay || parseHash(location.hash).hash === HOME) {
       void route();
     } else {
       location.hash = `#${HOME}`;

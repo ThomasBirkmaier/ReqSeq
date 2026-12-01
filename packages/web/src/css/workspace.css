@@ -402,3 +402,48 @@
     gap: 4px;
   }
 }
+
+/* The pinned ReqSeq version (SR-255): a warning on it, the button and its confirmation. */
+.notice.wwarn {
+  background: var(--warn-soft);
+  border-color: var(--warn-border);
+}
+.wpin .notice p + .pinrow {
+  margin-top: 10px;
+}
+.wpin {
+  display: grid;
+  gap: 8px;
+}
+.wpin:empty {
+  display: none;
+}
+.pinrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fhelp.inl {
+  display: inline;
+}
+
+/* The result of creating a workspace: the files written, .mcp.json and the next steps. */
+.wfiles {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.wmcp {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.wmcp > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.wmcp .btn {
+  justify-self: start;
+}
