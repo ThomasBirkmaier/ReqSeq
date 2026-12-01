@@ -3,6 +3,7 @@
 // acceptance-criteria, packages, validity, verification-method; derivation, replacement, succession, exclusion) and
 // the status marks initial and invalid, so any workspace with any keys works. Pure functions over the output.
 import type { MetamodelGetOutput } from "@reqseq/core";
+import { noteKeys } from "@reqseq/core/displays";
 
 export type Metamodel = Pick<MetamodelGetOutput, "types" | "properties" | "relations" | "statuses">;
 type TypeMeaning = NonNullable<Metamodel["types"][number]["meaning"]>;
@@ -102,12 +103,8 @@ export const kindProps = (mm: Metamodel, type: string | undefined): string[] =>
     const d = propDef(mm, key);
     return d?.kind === "choice" && d.many !== true && d.meaning === undefined;
   });
-/** Notes of a type (rationale, definition…): single Markdown text properties without a built-in meaning. */
-export const noteProps = (mm: Metamodel, type: string | undefined): string[] =>
-  propsOf(mm, type).filter((key) => {
-    const d = propDef(mm, key);
-    return d?.kind === "text" && d.markdown === true && d.many !== true && d.meaning === undefined;
-  });
+/** Notes of a type (rationale, definition…): the rule the HTML export shares (`noteKeys`, SR-232 AK10). */
+export const noteProps = (mm: Metamodel, type: string | undefined): string[] => noteKeys(mm, type);
 /** Numbered lists of a type (validation criteria…): text lists without a built-in meaning. */
 export const listProps = (mm: Metamodel, type: string | undefined): string[] =>
   propsOf(mm, type).filter((key) => {

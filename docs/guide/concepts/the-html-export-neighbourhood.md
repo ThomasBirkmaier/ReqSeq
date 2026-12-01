@@ -2,7 +2,7 @@
 title: The neighbourhood in the HTML export
 description: What the neighbourhood section of an element's page in an HTML export shows, also when a repository is not on this computer.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 The page of an element in an [HTML export](/concepts/the-html-export/) has a section Neighbourhood: first the parents up to the topmost, indented per level, then the children as an indented tree, a child with several parents marked as repeated, then the incoming relations and references grouped by kind. Each row names the short ID, identifier, title and status and links the element's page; an outdated relation is marked. Of more than 100 parents or children, only the nearest 100 each stand there, with a line that says so (SR-232 AK5). A parent or child with an invalid status stands without a link, and its parents or children follow (SR-232 AK6, D-044).

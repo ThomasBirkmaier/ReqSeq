@@ -52,7 +52,7 @@ describe("html.export with images and Markdown properties", () => {
       `<img src="../images/${WIND}-0.png" alt="ok"> <img src="../images/${WIND}-0.png" alt="ok again"> ![gone](img/gone.png) ![text](img/notes.png) ![link](img/link.png) ![trap](img/trap.svg) <img src="../images/${WIND}-5.svg" alt="plain"> doc ![dir](img/)`,
     );
     expect(page).toContain(
-      `<dt>Rationale</dt><dd><p>Seen on the mast. &lt;b&gt;bold&lt;/b&gt; <img src="../images/${WIND}-0.png" alt="m"></p></dd>`,
+      `<h2 id="note-rationale">Rationale</h2><p>Seen on the mast. &lt;b&gt;bold&lt;/b&gt; <img src="../images/${WIND}-0.png" alt="m"></p></section>`,
     );
     expect(await fs.readFile(fixture.path(`site/images/${WIND}-0.png`))).toEqual(PNG);
     expect((await fs.readdir(fixture.path("site/images"))).sort()).toEqual([

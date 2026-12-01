@@ -2,7 +2,7 @@
 title: The desktop shell
 description: How the desktop shell of the release shows the web UI in a window of its own, starts its server and ends it.
 sidebar:
-  order: 7
+  order: 8
 ---
 
 The desktop shell is a program of the release that shows the web UI in a window of the operating system instead of the browser. It uses the system's web engine: WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux (ADR-0021). It has no logic of its own: what you do in its window, the web UI and its server do.
