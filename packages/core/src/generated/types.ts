@@ -487,6 +487,7 @@ export type ProblemCode =
   | "workspace.not-watched"
   | "workspace.skill-not-written"
   | "workspace.evidence-folder-not-created"
+  | "workspace.mcp-json-not-written"
   | "workspace.skill-older-version"
   | "workspace.skill-missing"
   | "git.unavailable"
@@ -2261,6 +2262,8 @@ export interface WorkspaceInitInput {
   };
   /** Write the skill file for AI agents (`tool.guide` with `skill`). `false`: write none. */
   readonly skill: boolean;
+  /** Write the file `.mcp.json` with the entry that starts the MCP server of the workspace in Claude Code, when none is there. */
+  readonly mcpJson: boolean;
 }
 
 /**
@@ -2278,6 +2281,26 @@ export interface WorkspaceInitOutput {
     readonly files: number;
     /** The problems of this metamodel (SR-011 AK3); an error makes the new workspace read-only, but is not a problem of the call. */
     readonly problems: readonly Problem[];
+  };
+  /** The file `.mcp.json` and its entries (SR-227 AK8); only with the input `mcpJson`. */
+  readonly mcpJson?: {
+    /** The file `.mcp.json`, relative to the workspace root; `../.mcp.json` when the root of its Git repository lies above the workspace folder. */
+    readonly path: OutputPath;
+    /** The systems the written file holds for, the system ReqSeq runs on; left out when no file was written. */
+    readonly written?: "macos-linux" | "windows";
+    /** The entries for the systems the written file does not hold for, or, when no file was written, every entry there is; empty when there is none. */
+    readonly entries: readonly {
+      /** The systems the entry is for. */
+      readonly systems: "macos-linux" | "windows";
+      /** The systems by name. */
+      readonly title: "macOS and Linux" | "Windows";
+      /** The whole JSON object with `mcpServers` and in it `reqseq`, as `workspace.connectAgent` gives it. */
+      readonly text: string;
+    }[];
+    /** Why there is no entry for Windows: the workspace path relative to the folder of the file holds a character `cmd` would read. Only then. */
+    readonly windowsMissing?: string;
+    /** That no folder of the PATH of this process holds `reqseq` (on Windows `reqseq.cmd`), so the server of the written file does not start for this PATH, with the command that connects Claude Code on this machine. Only after a write. */
+    readonly pathNote?: string;
   };
   readonly problems?: readonly Problem[];
 }
@@ -4606,7 +4629,7 @@ export interface HintConfirmInput {
   readonly ref?: ElementRef;
   /** Confirm the open confirmable hints on relations and inline references that point at this element. */
   readonly target?: ElementRef;
-  /** Select the open confirmable hints of the whole workspace with a code of `kind`, as hint.list gives them with a hintId for that `kind` alone. Needs `kind` with confirmable codes only (see `kind`; a since-baseline code is refused with its reason, other codes are `input.invalid`) and `expected`; not with `ref` or `target`. */
+  /** Select the open confirmable hints of the whole workspace with a code of `kind`, as hint.list gives them with a hintId for that `kind` alone. Needs `kind` with confirmable codes only (see `kind`; other codes are `input.invalid`) and `expected`; not with `ref` or `target`. */
   readonly all: boolean;
   /** Only selected hints with one of these codes; the confirmable codes are `relation.outdated` and `variant.core-changed`; a since-baseline code gives `hint.not-confirmable` (see `ref`). */
   readonly kind?: readonly ProblemCode[];

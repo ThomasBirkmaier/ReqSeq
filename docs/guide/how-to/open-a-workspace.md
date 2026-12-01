@@ -11,7 +11,7 @@ A workspace is a folder with a `reqseq-workspace.yaml`, often the folder `spec/`
 
 - **Recently opened** lists the workspaces you opened, the most recent first; **Open** opens one.
 - **Open a workspace** takes the full path of the folder that holds `reqseq-workspace.yaml`; `~` stands for your home folder.
-- **Create a workspace** takes the full path of a new folder, or of one without a workspace yet, and a name; **Create and open** creates the folder when it is missing, writes the workspace and opens it.
+- **Create a workspace** takes the full path of a new folder, or of one without a workspace yet, and a name; **Create and open** creates the folder when it is missing, writes the workspace and opens it. **Write .mcp.json for Claude Code** writes that file too (see CLI).
 
 The chosen workspace replaces the open one in every tab.
 
@@ -32,6 +32,8 @@ name: Weather station
 ...
 No problems.
 ```
+
+With `--mcp-json`, `workspace init` also writes `.mcp.json`, the entry that starts the MCP server in Claude Code ([Connect an AI agent](/how-to/connect-an-ai-agent/)), for the system it runs on and only when nothing is at its path; the output gives the entry for the other systems and says when no folder of the PATH holds `reqseq`. Where it writes no file, a warning says why.
 
 Without a workspace, a command that needs one exits with code 2 and [workspace.not-found](/reference/problem-codes/#error-workspace-not-found); one level above a workspace, the message names it. Otherwise, and after `workspace init`, the lines under `next:` name the next calls; API and MCP return them as `next`.
 

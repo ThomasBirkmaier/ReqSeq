@@ -988,6 +988,7 @@
             "workspace.not-watched",
             "workspace.skill-not-written",
             "workspace.evidence-folder-not-created",
+            "workspace.mcp-json-not-written",
             "workspace.skill-older-version",
             "workspace.skill-missing",
             "git.unavailable",
@@ -4678,6 +4679,11 @@
             "type": "boolean",
             "default": true,
             "description": "Write the skill file for AI agents (`tool.guide` with `skill`). `false`: write none."
+          },
+          "mcpJson": {
+            "type": "boolean",
+            "default": false,
+            "description": "Write the file `.mcp.json` with the entry that starts the MCP server of the workspace in Claude Code, when none is there."
           }
         },
         "additionalProperties": false,
@@ -4732,6 +4738,81 @@
             "required": [
               "files",
               "problems"
+            ]
+          },
+          "mcpJson": {
+            "title": "Project MCP entry",
+            "description": "The file `.mcp.json` and its entries; only with the input `mcpJson`.",
+            "type": "object",
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/common/$defs/outputPath",
+                "title": "File",
+                "description": "The file `.mcp.json`, relative to the workspace root; `../.mcp.json` when the root of its Git repository lies above the workspace folder."
+              },
+              "written": {
+                "title": "Written for",
+                "enum": [
+                  "macos-linux",
+                  "windows"
+                ],
+                "description": "The systems the written file holds for, the system ReqSeq runs on; left out when no file was written."
+              },
+              "entries": {
+                "title": "Entries",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "systems": {
+                      "title": "Systems",
+                      "enum": [
+                        "macos-linux",
+                        "windows"
+                      ],
+                      "description": "The systems the entry is for."
+                    },
+                    "title": {
+                      "title": "For",
+                      "enum": [
+                        "macOS and Linux",
+                        "Windows"
+                      ],
+                      "description": "The systems by name."
+                    },
+                    "text": {
+                      "title": "Entry",
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The whole JSON object with `mcpServers` and in it `reqseq`, as `workspace.connectAgent` gives it."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "systems",
+                    "title",
+                    "text"
+                  ]
+                },
+                "description": "The entries for the systems the written file does not hold for, or, when no file was written, every entry there is; empty when there is none."
+              },
+              "windowsMissing": {
+                "title": "No Windows entry",
+                "type": "string",
+                "minLength": 1,
+                "description": "Why there is no entry for Windows: the workspace path relative to the folder of the file holds a character `cmd` would read. Only then."
+              },
+              "pathNote": {
+                "title": "Not on the PATH",
+                "type": "string",
+                "minLength": 1,
+                "description": "That no folder of the PATH of this process holds `reqseq` (on Windows `reqseq.cmd`), so the server of the written file does not start for this PATH, with the command that connects Claude Code on this machine. Only after a write."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "entries"
             ]
           },
           "problems": {
@@ -12214,7 +12295,7 @@
           "all": {
             "type": "boolean",
             "default": false,
-            "description": "Select the open confirmable hints of the whole workspace with a code of `kind`, as hint.list gives them with a hintId for that `kind` alone. Needs `kind` with confirmable codes only (see `kind`; a since-baseline code is refused with its reason, other codes are `input.invalid`) and `expected`; not with `ref` or `target`."
+            "description": "Select the open confirmable hints of the whole workspace with a code of `kind`, as hint.list gives them with a hintId for that `kind` alone. Needs `kind` with confirmable codes only (see `kind`; other codes are `input.invalid`) and `expected`; not with `ref` or `target`."
           },
           "kind": {
             "type": "array",

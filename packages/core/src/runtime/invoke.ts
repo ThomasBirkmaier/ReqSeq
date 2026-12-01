@@ -85,6 +85,19 @@ const unconfinedLocalPaths = (access: AccessName | undefined): LocalPaths =>
   access === "app" ? appLocalPaths() : OPEN_LOCAL_PATHS;
 
 /**
+ * The rule of a call that `confines` does not confine: that of `unconfinedLocalPaths`, and, for a command of
+ * `UNCONFINED_COMMANDS` through an access that confines the others, the confined rule of that access for the
+ * workspace the command creates (`LocalPaths.confinedTo`).
+ */
+const exempted = (access: AccessName | undefined, name: string): LocalPaths =>
+  access !== undefined && UNCONFINED_COMMANDS[access]?.includes(name) === true
+    ? {
+        ...unconfinedLocalPaths(access),
+        confinedTo: (workspace) => confinedLocalPaths(workspace, name, { webUi: access === "ui" }),
+      }
+    : unconfinedLocalPaths(access);
+
+/**
  * `input` with a leading `~` of its local path `fields` as `home` (the app), so the command reads and
  * writes where the completion of the app's prompt listed (`workspace.listFolder`); without a home as it is.
  */
@@ -391,7 +404,7 @@ export function createCommandRuntime(options: CommandRuntimeOptions = {}): Comma
     const confined = confines(access, name);
     const localPaths = confined
       ? confinedLocalPaths(ctx.workspace, name, { webUi: access === "ui" })
-      : unconfinedLocalPaths(access);
+      : exempted(access, name);
     const fields = pathFields.get(name);
     const input = withHome(checked, fields, localPaths.home);
     return {

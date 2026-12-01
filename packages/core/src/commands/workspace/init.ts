@@ -7,7 +7,9 @@
 // `replace`, at each place of D-079 (SR-229 AK9, `writeSkillFiles`): each place written is listed among the files; an
 // existing own file is left and not listed (SR-014 AK1); each place refused is one problem
 // `workspace.skill-not-written` with the place and the reason, and the workspace stays created. An error that is
-// no refusal (a bug) stops at its place and is one such problem without a place, with only its code.
+// no refusal (a bug) stops at its place and is one such problem without a place, with only its code. With `mcpJson`,
+// it then writes `.mcp.json` with the entry of `workspace.connectAgent` for Claude Code, only where nothing is
+// (SR-227 AK8, `writeMcpJson`): listed among the files, or one warning `workspace.mcp-json-not-written`.
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { CommandOutput, LocalPaths } from "../../catalog.js";
@@ -27,6 +29,7 @@ import { createWorkspace, workspaceLayoutState } from "../../workspace/index.js"
 import { counted, filesNote, problemsNote, sentence } from "../answer.js";
 import { afterInitSteps } from "../../next-steps.js";
 import { writeSkillFiles } from "../tool/guide/skill-file.js";
+import { writeMcpJson } from "./init/mcp-json.js";
 
 /** The catalog commands of this version, which the skill file names. */
 const ENTRIES = (contractsBundle.catalog as CommandCatalog).commands;
@@ -86,6 +89,13 @@ const unpinnedNote = (created: boolean): string =>
     ? ""
     : `wrote no pinned ReqSeq version, as the ReqSeq version ${PRODUCT_VERSION} does not have the form x.y.z`;
 
+/** The systems of an entry of `.mcp.json` by name, as `workspace.connectAgent` titles them (SR-227 AK7). */
+const SYSTEMS = { "macos-linux": "macOS and Linux", windows: "Windows" } as const;
+
+/** The note on the written `.mcp.json` and the systems it holds for (SR-227 AK8); "" without one. */
+const mcpJsonNote = (mcpJson: CommandOutput<"workspace.init">["mcpJson"]): string =>
+  mcpJson?.written === undefined ? "" : `wrote ${mcpJson.path} for ${SYSTEMS[mcpJson.written]}`;
+
 /** The path with links resolved, so two spellings of one folder compare equal; the path itself when it does not exist. */
 const realPath = async (folder: string): Promise<string> => fs.realpath(folder).catch(() => folder);
 
@@ -96,6 +106,7 @@ export default defineCommand({
       output.files.length === 0 ? `Created no workspace ${input.name}` : `Created workspace ${input.name}`,
       existingNote(output.existingMetamodel),
       unpinnedNote(output.files.length > 0),
+      mcpJsonNote(output.mcpJson),
       filesNote(output.files),
       problemsNote(output.problems),
     ),
@@ -120,8 +131,9 @@ export default defineCommand({
       const layout = await created.get(workspaceLayoutState);
       const metamodel = await created.get(metamodelState);
       const skill = input.skill ? await writeSkill(created, ctx.localPaths) : { files: [], problems: [] };
+      const mcpJson = input.mcpJson ? await writeMcpJson(ctx, created, layout.name) : undefined;
       return {
-        files: [...files, ...skill.files],
+        files: [...files, ...skill.files, ...(mcpJson?.file === undefined ? [] : [mcpJson.file])],
         // An existing metamodel keeps its problems apart (SR-014 AK1).
         ...(existingMetamodelFiles === undefined
           ? {}
@@ -134,7 +146,9 @@ export default defineCommand({
           ...layout.problems,
           ...(existingMetamodelFiles === undefined ? metamodel.problems : []),
           ...skill.problems,
+          ...(mcpJson?.problems ?? []),
         ],
+        ...(mcpJson === undefined ? {} : { mcpJson: mcpJson.output }),
       };
     } finally {
       await created.close();

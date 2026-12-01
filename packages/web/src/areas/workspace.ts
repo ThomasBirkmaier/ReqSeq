@@ -376,6 +376,8 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
   });
   const nameField = textField("Name", "init-name");
   const skill = h("input", { type: "checkbox", id: "init-skill", checked: true });
+  // Off by default: `.mcp.json` only on request (SR-227 AK8).
+  const mcpJson = h("input", { type: "checkbox", id: "init-mcp-json" });
   const createButton = button("Create and open");
   onPress(createButton, out, async () => {
     const folder = await absoluteFolder(newField.input.value);
@@ -383,6 +385,7 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
       path: folder,
       name: nameField.input.value.trim(),
       skill: skill.checked,
+      mcpJson: mcpJson.checked,
     });
     announce(created.answer);
     await openAt(folder);
@@ -408,6 +411,12 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
         { class: "fld check" },
         skill,
         h("label", { for: "init-skill" }, "Write the skill file for AI agents"),
+      ),
+      h(
+        "div",
+        { class: "fld check" },
+        mcpJson,
+        h("label", { for: "init-mcp-json" }, "Write .mcp.json for Claude Code"),
       ),
       createButton,
     ),

@@ -200,6 +200,12 @@ export interface LocalPaths {
    * without it `~` is an ordinary name (the command line, whose shell expands it, and API and MCP).
    */
   readonly home?: string;
+  /**
+   * Set only for a command that takes every local path through an access that confines the others (the web UI's
+   * `workspace.init`, `UNCONFINED_COMMANDS` of `invoke`): the rule of that access for the workspace the command
+   * creates, which a further file it writes beside that workspace passes (SR-227 AK8, SR-248 AK4).
+   */
+  readonly confinedTo?: (workspace: Workspace) => LocalPaths;
 }
 
 /**
