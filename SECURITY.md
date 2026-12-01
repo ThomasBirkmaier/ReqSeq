@@ -14,4 +14,4 @@ You get an answer within 14 days. When the report is confirmed, the fix goes int
 
 ## Scope
 
-ReqSeq is an offline tool: it opens no network connections, and it reads Git but never writes to it. Of particular interest are reports where ReqSeq reads or writes files outside its workspace, where its local web server can be reached by other users or machines, or where a workspace file makes it run code.
+ReqSeq is an offline tool: it opens no connections to other machines, and it reads Git but never writes to it. Of particular interest are reports where ReqSeq reads or writes files outside its workspace and the folders the user names, where its local web server or the desktop app can be reached by other users or machines, or where a workspace file makes it run code.
