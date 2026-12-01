@@ -491,13 +491,6 @@ jobs:
             exit 0
           fi
           repo="$GITHUB_REPOSITORY"
-          # Older evidence pull requests of the same source (a kind; for perf a kind and system, #2469) edit the same
-          # files; this one replaces them. Those of another source edit other files and stay.
-          bot="$APP_SLUG[bot]"
-          for n in $(gh api "repos/$repo/pulls?state=open&per_page=100" --jq ".[] | select(.head.repo.full_name == \"$repo\" and .user.login == \"$bot\" and (.head.ref | startswith(\"evidence/$ORIGIN-run-\"))) | .number"); do
-            gh api -X PATCH "repos/$repo/pulls/$n" -f state=closed > /dev/null
-            gh api -X POST "repos/$repo/issues/$n/comments" -f body="Replaced by the evidence of $WORKFLOW run $RUN." > /dev/null
-          done
           branch="evidence/$ORIGIN-run-$RUN"
           # main requires signed commits, and GitHub signs only a commit made through its API with the App token; a
           # local `git commit` stays unsigned and blocks the merge. So the changed files go up as blobs into a tree
@@ -505,6 +498,8 @@ jobs:
           entries="$RUNNER_TEMP/entries.jsonl"
           : > "$entries"
           git add -A spec/evidence/ci
+          # Without renames, so that a removed file is listed by its own path and gets its `sha: null`.
+          git diff --cached --no-renames --name-only -z -- spec/evidence/ci > "$RUNNER_TEMP/changed"
           while IFS= read -r -d '' path; do
             if [ -f "$path" ]; then
               blob="$(base64 -w0 "$path" | jq -Rs '{content: ., encoding: "base64"}' \
@@ -513,7 +508,8 @@ jobs:
             else
               jq -nc --arg path "$path" '{path: $path, mode: "100644", type: "blob", sha: null}' >> "$entries"
             fi
-          done < <(git diff --cached --name-only -z -- spec/evidence/ci)
+          done < "$RUNNER_TEMP/changed"
+          [ -s "$entries" ] || { echo "::error::No changed evidence file to commit."; exit 1; }
           parent="$(git rev-parse HEAD)"
           tree="$(jq -s --arg base "$(git rev-parse 'HEAD^{tree}')" '{base_tree: $base, tree: .}' "$entries" \
             | gh api "repos/$repo/git/trees" --input - --jq .sha)"
@@ -521,7 +517,12 @@ jobs:
             --arg message "$(printf 'chore(evidence): %s test results of main@%s\n\nEnriched JUnit files of %s run %s on %s (evidence.yml).\n\nRefs #946' "$KIND" "${SHA:0:7}" "$WORKFLOW" "$RUN" "$SHA")" \
             '{message: $message, tree: $tree, parents: [$parent]}' \
             | gh api "repos/$repo/git/commits" --input - --jq .sha)"
-          gh api "repos/$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$commit" > /dev/null
+          # A re-run of this job finds the branch of its first attempt and moves it.
+          if gh api "repos/$repo/git/ref/heads/$branch" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$repo/git/refs/heads/$branch" -f sha="$commit" -F force=true > /dev/null
+          else
+            gh api "repos/$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$commit" > /dev/null
+          fi
           {
             echo "## Summary"
             echo
@@ -541,4 +542,11 @@ jobs:
             -F body=@"$RUNNER_TEMP/body.md" --jq .number)"
           gh api -X POST "repos/$repo/issues/$number/labels" -f 'labels[]=task' -f 'labels[]=dev' > /dev/null
           gh pr merge "$number" --repo "$repo" --auto --squash
+          # Older evidence pull requests of the same source (a kind; for perf a kind and system, #2469) edit the same
+          # files; this one replaces them, once it exists. Those of another source edit other files and stay.
+          bot="$APP_SLUG[bot]"
+          for n in $(gh api "repos/$repo/pulls?state=open&per_page=100" --jq ".[] | select(.head.repo.full_name == \"$repo\" and .user.login == \"$bot\" and (.head.ref | startswith(\"evidence/$ORIGIN-run-\")) and .number != $number) | .number"); do
+            gh api -X PATCH "repos/$repo/pulls/$n" -f state=closed > /dev/null
+            gh api -X POST "repos/$repo/issues/$n/comments" -f body="Replaced by the evidence of $WORKFLOW run $RUN." > /dev/null
+          done
           echo "Pull request #$number" >> "$GITHUB_STEP_SUMMARY"
