@@ -439,7 +439,16 @@ function facetsOf(main: Facets, own: ReadonlyMap<FacetKey, Facets>, state: ListS
   );
   out.push({ key: "status", name: "Status", options: statuses });
   const skip = new Set([propKey(store.mm, "title"), propKey(store.mm, "identifier")]);
-  for (const p of main.properties) {
+  // A picked property that no selected type has (as "No value" can leave it) still gets its facet, so its pick
+  // shows by name and can be taken away; it comes from the counts without its own pick, in metamodel order.
+  const picked = [...state.picks.keys()]
+    .filter((key): key is `p.${string}` => key.startsWith("p."))
+    .map((key) => key.slice(2))
+    .filter((key) => !main.properties.some((p) => p.key === key))
+    .flatMap((key) => of(`p.${key}`).properties.filter((p) => p.key === key));
+  const order = (key: string): number => store.mm.properties.findIndex((p) => p.key === key);
+  const properties = [...main.properties, ...picked].sort((a, b) => order(a.key) - order(b.key));
+  for (const p of properties) {
     if (skip.has(p.key) || p.values === undefined) {
       continue;
     }
