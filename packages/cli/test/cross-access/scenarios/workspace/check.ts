@@ -15,6 +15,7 @@ import {
   OBSOLETE_SOURCE,
   ORPHANED_CHAIN,
   VARIANT_EVIDENCE,
+  pinOther,
   replaceOnce,
 } from "../../fixtures.js";
 
@@ -150,6 +151,27 @@ scenariosOf("workspace.check", [
           "`reqseq tool guide --skill --write` creates it",
         ],
       ]);
+    },
+  },
+  {
+    name: "an older skill file of ReqSeq gives no skill finding while the workspace file pins another ReqSeq version",
+    fixture: {
+      fixture: "SR-001/two-elements",
+      files: { ".claude/skills/managing-requirements/SKILL.md": OLD_SKILL },
+    },
+    input: {},
+    tag: "[SR-229/AK-gmk1]",
+    expect: "output",
+    prepare: (copy) => pinOther(copy.root),
+    check: (results) => {
+      for (const [access, { outcome }] of Object.entries(results)) {
+        const { problems } = (outcome as { output: { problems: Record<string, unknown>[] } }).output;
+        const codes = problems.map((p) => String(p["code"]));
+        expect(
+          codes.filter((code) => code.startsWith("workspace.skill-")),
+          access,
+        ).toEqual([]);
+      }
     },
   },
   {

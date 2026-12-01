@@ -8,7 +8,7 @@ import type { CommandOutput } from "../../catalog.js";
 import { CommandError } from "../../catalog.js";
 import type { CommandCatalog } from "../../generated/types.js";
 import { STANDARD_MODEL_TEXT } from "../../metamodel/index.js";
-import { PRODUCT_VERSION } from "../../product.js";
+import { PRODUCT_VERSION, RELEASES } from "../../product.js";
 import { contractsBundle } from "../../runtime/contracts.js";
 import { getCommandRuntime, invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
@@ -179,7 +179,7 @@ relations:
 `;
 
 describe("tool.guide with skill", () => {
-  it("[SR-229/AK-nrf2] gives the skill file managing-requirements with its description, the guide step, the five workflows as numbered steps, version and checksum", async () => {
+  it("[SR-229/AK-nrf2] gives the skill file managing-requirements with its description, the guide step, the six workflows as numbered steps, version and checksum", async () => {
     const text = (await run(await folder(), { skill: true })).guide;
     expect(text).toBe(skillFile(ENTRIES));
     // Agent Skills frontmatter: name, a description of at most 1,024 characters, metadata.
@@ -188,7 +188,7 @@ describe("tool.guide with skill", () => {
     ).toBe(true);
     expect(SKILL_NAME).toBe("managing-requirements");
     expect(SKILL_DESCRIPTION.length).toBeLessThanOrEqual(1024);
-    expect(SKILL_DESCRIPTION).toMatch(/^Works with .*\. Use when /);
+    expect(SKILL_DESCRIPTION).toMatch(/^Works with .*\. Use when setting up a workspace, /);
     expect(text).toContain(`  generator: "ReqSeq"\n  reqseq-version: "${PRODUCT_VERSION}"\n`);
     const { stated, actual } = skillChecksum(text);
     expect(stated).toMatch(/^[0-9a-f]{64}$/);
@@ -204,6 +204,7 @@ describe("tool.guide with skill", () => {
     const sections = workflows(text);
     expect(sections.map((s) => s.heading)).toEqual(["First", ...SKILL_WORKFLOWS]);
     expect(SKILL_WORKFLOWS).toEqual([
+      "Set up the workspace",
       "Create a requirement",
       "Implement a requirement up to its evidence",
       "Check before finishing",
@@ -220,9 +221,14 @@ describe("tool.guide with skill", () => {
     const [first] = sections[0]?.steps ?? [];
     expect(first).toContain("`tool_guide` or `reqseq tool guide`");
     expect(first).toContain("If neither is reachable");
+    // There it names the releases as text, and where the workspace file pins the ReqSeq version to install.
+    expect(first).toContain(`ReqSeq is released at ${RELEASES};`);
+    expect(first).toContain(
+      "the ReqSeq version to install is the one under `reqseq-version` in the workspace file `reqseq-workspace.yaml`, where it pins one.",
+    );
     // Step 1 of three workflows is the impact check with the commands of AK12, both ways.
     const byHeading = new Map(sections.map((s) => [s.heading, s.steps]));
-    for (const heading of [SKILL_WORKFLOWS[0], SKILL_WORKFLOWS[1], SKILL_WORKFLOWS[3]]) {
+    for (const heading of [SKILL_WORKFLOWS[1], SKILL_WORKFLOWS[2], SKILL_WORKFLOWS[4]]) {
       const step = byHeading.get(heading)?.[0] ?? "";
       expect(step).toContain("Check the impact first");
       for (const command of [
@@ -236,17 +242,17 @@ describe("tool.guide with skill", () => {
         expect(step).toContain(`\`${commandLineName(command)}`);
       }
     }
-    expect(byHeading.get(SKILL_WORKFLOWS[0])?.[0]).toContain(
+    expect(byHeading.get(SKILL_WORKFLOWS[1])?.[0]).toContain(
       "each element the new requirement will point to",
     );
     // In the change workflow, the question to the person comes after the check and names both ways.
-    const ask = byHeading.get(SKILL_WORKFLOWS[3])?.[1] ?? "";
+    const ask = byHeading.get(SKILL_WORKFLOWS[4])?.[1] ?? "";
     expect(ask).toContain("Ask the person");
     expect(ask).toContain("`element_update`");
     expect(ask).toContain("`element_supersede`");
     expect(ask).toContain("`reqseq element supersede ");
     expect(ask).toContain("the rules of the agent guide");
-    const finish = (byHeading.get(SKILL_WORKFLOWS[2]) ?? []).join("\n");
+    const finish = (byHeading.get(SKILL_WORKFLOWS[3]) ?? []).join("\n");
     for (const command of ["workspace.check", "evidence.degree", "evidence.withoutPassedTest"]) {
       expect(finish).toContain(`\`${mcpToolName(command)}\` or \`${commandLineName(command)}\``);
     }
@@ -262,6 +268,38 @@ describe("tool.guide with skill", () => {
     expect(body.indexOf(SKILL_PRECEDENCE, at + 1)).toBe(-1);
     // It is the rule of AK5 that project rules go first, extended to the skill: the one rule the skill states.
     expect(GUIDE_RULES).toContain("Project rules take precedence over the agent guide.");
+  });
+
+  it("[SR-229/AK-whh6] has set up the workspace as its first workflow: when it applies, then read, ask, propose, wait, change, check, read the guide again", async () => {
+    const text = (await run(await folder(), { skill: true })).guide;
+    const [first, set] = workflows(text);
+    expect(first?.heading).toBe("First");
+    expect(set?.heading).toBe("Set up the workspace");
+    const section = text.slice(
+      text.indexOf("## Set up the workspace"),
+      text.indexOf("## Create a requirement"),
+    );
+    expect(section).toContain(
+      "This workflow applies while the workspace has no element yet, which About ReqSeq shows with the number of elements (`tool_info` or `reqseq tool info`). After that, a definition of the metamodel can be removed only while no element uses it.",
+    );
+    expect(section.indexOf("This workflow applies")).toBeLessThan(section.indexOf("1. "));
+    const steps = set?.steps ?? [];
+    expect(steps).toHaveLength(7);
+    const [read, ask, propose, decide, carry, check, again] = steps;
+    expect(read).toBe("1. Read the metamodel: `metamodel_get` or `reqseq metamodel get`.");
+    expect(ask).toBe(
+      "2. Ask the person what kind of project it is, and which elements it needs besides needs and requirements.",
+    );
+    expect(propose).toBe(
+      "3. Propose a change of the metamodel with its rationale, or say that the metamodel fits.",
+    );
+    expect(decide).toBe("4. Wait for the person's explicit decision, as the rules of the agent guide say.");
+    for (const command of METAMODEL_CHANGES) {
+      expect(carry).toContain(`\`${mcpToolName(command)}\` with `);
+      expect(carry).toContain(`\`${commandLineName(command)} `);
+    }
+    expect(check).toBe("6. Check the workspace: `workspace_check` or `reqseq workspace check`.");
+    expect(again).toContain("7. Read the agent guide again (`tool_guide` or `reqseq tool guide`)");
   });
 
   it("[SR-229/AK-qdn4] has the workflow to change the metamodel: propose, wait for the decision, run the command, check, read the guide again", async () => {
@@ -308,6 +346,7 @@ describe("tool.guide with skill", () => {
       names: "cli",
       call: () => "",
       cli: () => "",
+      version: "",
     }).join("\n");
     expect(text).not.toContain(pipeline.slice(0, 60));
     expect(text).not.toContain("pipeline");

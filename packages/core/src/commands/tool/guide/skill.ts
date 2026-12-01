@@ -5,11 +5,13 @@
 // the MCP tool and as the command-line call (`renderCall`). The rules of AK5 and AK13 and the pipeline
 // paragraph of AK11 stay in the agent guide; the skill points to it. The one exception is the rule that
 // project rules go first (`SKILL_PRECEDENCE`), which the skill states at its start, before the first workflow.
+// The first workflow sets up the workspace (AK17), with a paragraph on when it applies; the first step names the
+// releases as text and the key `reqseq-version` of the workspace file, never its value (AK7).
 //
 // The frontmatter carries the version of the tool and a checksum over the file (`skillChecksum`), so
 // ReqSeq replaces only a file it wrote itself that nobody changed (AK8).
 import { createHash } from "node:crypto";
-import { PRODUCT_VERSION } from "../../../product.js";
+import { PRODUCT_VERSION, RELEASES } from "../../../product.js";
 import type { CommandName } from "../../../catalog.js";
 import type { CatalogEntry } from "../../../runtime/contracts.js";
 import type { GuideCall } from "./calls.js";
@@ -30,10 +32,11 @@ export const SKILL_FILES = [
 
 /** What the skill does and when it applies, in third person (AK7: at most 1,024 characters). */
 export const SKILL_DESCRIPTION =
-  "Works with needs, requirements, acceptance criteria, tests and evidence in a ReqSeq workspace. Use when creating a requirement, implementing a requirement up to its evidence, changing an element whose status is not the initial status, changing the metamodel, or checking the workspace before finishing a piece of work.";
+  "Works with needs, requirements, acceptance criteria, tests and evidence in a ReqSeq workspace. Use when setting up a workspace, creating a requirement, implementing a requirement up to its evidence, changing an element whose status is not the initial status, changing the metamodel, or checking the workspace before finishing a piece of work.";
 
 /** The headings of the workflows of AK7, in their order. */
 export const SKILL_WORKFLOWS = [
+  "Set up the workspace",
   "Create a requirement",
   "Implement a requirement up to its evidence",
   "Check before finishing",
@@ -164,6 +167,13 @@ const requiredPlaceholders = (
       }),
   );
 
+/** The paragraph before the steps of a workflow, where it has one: when "Set up the workspace" applies (AK17). */
+const intro = (
+  both: (call: GuideCall) => string,
+): Partial<Record<(typeof SKILL_WORKFLOWS)[number], string>> => ({
+  "Set up the workspace": `This workflow applies while the workspace has no element yet, which About ReqSeq shows with the number of elements (${both({ command: "tool.info" })}). After that, a definition of the metamodel can be removed only while no element uses it.`,
+});
+
 /** The body of the skill: its first step, then the workflows of AK7, each as numbered steps. */
 const skillBody = (
   both: (call: GuideCall) => string,
@@ -172,7 +182,21 @@ const skillBody = (
   const guide = { command: "tool.guide" } as const;
   const check = both({ command: "workspace.check" });
   const degree = both({ command: "evidence.degree" });
+  const changes = METAMODEL_CHANGES.map((command) =>
+    both({ command, input: requiredPlaceholders(command, entries) }),
+  ).join("; ");
+  const again = `Read the agent guide again (${both(guide)}), because it names the types and statuses of the changed metamodel.`;
+  const intros = intro(both);
   const steps: Readonly<Record<(typeof SKILL_WORKFLOWS)[number], readonly string[]>> = {
+    "Set up the workspace": [
+      `Read the metamodel: ${both({ command: "metamodel.get" })}.`,
+      "Ask the person what kind of project it is, and which elements it needs besides needs and requirements.",
+      "Propose a change of the metamodel with its rationale, or say that the metamodel fits.",
+      "Wait for the person's explicit decision, as the rules of the agent guide say.",
+      `Carry out the decision with the commands for it: ${changes}.`,
+      `Check the workspace: ${check}.`,
+      again,
+    ],
     "Create a requirement": [
       impactCheck(both, "each element the new requirement will point to, such as its need"),
       `Create the need if it is missing, then the requirement with its acceptance criteria and its verification method: ${both({ command: "element.create", input: { type: "<type>", title: "<title>" } })}.`,
@@ -201,9 +225,9 @@ const skillBody = (
     "Change the metamodel": [
       `Read the metamodel (${both({ command: "metamodel.get" })}), then propose the change with its rationale to the person.`,
       "Wait for the person's explicit decision, as the rules of the agent guide say.",
-      `Carry out the decision with the command for it: ${METAMODEL_CHANGES.map((command) => both({ command, input: requiredPlaceholders(command, entries) })).join("; ")}.`,
+      `Carry out the decision with the command for it: ${changes}.`,
       `Check the workspace: ${check}.`,
-      `Read the agent guide again (${both(guide)}), because it names the types and statuses of the changed metamodel.`,
+      again,
     ],
   };
   return [
@@ -213,11 +237,12 @@ const skillBody = (
     "",
     "## First",
     "",
-    `1. Read the agent guide: ${renderCall(guide, "mcp", entries)} or ${renderCall(guide, "cli", entries)}. It names the types, statuses and evidence locations of this workspace and the rules. If neither is reachable, tell the person that ReqSeq is not connected and ask them to install it or to connect it (${both({ command: "workspace.connectAgent" })}); do not work on the requirements without the guide.`,
+    `1. Read the agent guide: ${renderCall(guide, "mcp", entries)} or ${renderCall(guide, "cli", entries)}. It names the types, statuses and evidence locations of this workspace and the rules. If neither is reachable, tell the person that ReqSeq is not connected and ask them to install it or to connect it (${both({ command: "workspace.connectAgent" })}); do not work on the requirements without the guide. ReqSeq is released at ${RELEASES}; the ReqSeq version to install is the one under \`reqseq-version\` in the workspace file \`reqseq-workspace.yaml\`, where it pins one.`,
     ...SKILL_WORKFLOWS.flatMap((heading) => [
       "",
       `## ${heading}`,
       "",
+      ...(intros[heading] === undefined ? [] : [intros[heading], ""]),
       ...steps[heading].map((step, index) => `${String(index + 1)}. ${step}`),
     ]),
   ];
