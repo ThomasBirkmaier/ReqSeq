@@ -181,6 +181,26 @@ test("a list sorts and groups as element.list does", async ({ page, open, ui }) 
   expect(page.url()).toContain("group=status");
 });
 
+test("[SR-149/AK-yrzz] grouped by a property, the elements whose type does not have it stand in a last group of their own", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const listed = await ui.run("element.list", {
+    selection: await viewOf(ui.run),
+    limit: 1,
+    fields: ["title"],
+    group: "requirement-type",
+  });
+  const last = listed.groups?.at(-1);
+  expect(last?.notOfType).toBe(true);
+  await open("/l/all?group=requirement-type");
+  const heads = page.locator(".lscroll h2.group");
+  await expect(heads).toHaveCount(listed.groups?.length ?? 0);
+  await expect(heads.last()).toContainText("Not a property of the type");
+  await expect(heads.last().locator("b")).toHaveText(String(last?.count ?? 0));
+});
+
 test("a list is saved as a filter, renamed and deleted", async ({ page, open, ui }) => {
   const { type, status } = await typeAndStatus(ui.run);
   await open(`/l/type/${encodeURIComponent(type)}?status=${encodeURIComponent(status)}`);

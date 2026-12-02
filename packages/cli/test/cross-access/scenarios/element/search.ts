@@ -195,12 +195,12 @@ scenariosOf("element.search", [
       const outcome = first?.outcome;
       const output = (outcome !== undefined && "output" in outcome ? outcome.output : {}) as {
         hits: { shortId: string }[];
-        groups: { value?: string; count: number; offset: number }[];
+        groups: { value?: string; notOfType?: true; count: number; offset: number }[];
       };
       expect(
         output.groups.map(
-          ({ value, count, offset }) =>
-            `${value ?? "-"}: ${output.hits
+          ({ value, notOfType, count, offset }) =>
+            `${notOfType === true ? "other" : (value ?? "-")}: ${output.hits
               .slice(offset, offset + count)
               .map((hit) => hit.shortId)
               .join(" ")}`,
@@ -208,7 +208,8 @@ scenariosOf("element.search", [
       ).toEqual([
         "PKG-0000d2: SR-0000b1",
         "PKG-0000d1: SR-0000b2 SR-0000b1",
-        "-: PKG-0000d1 N-0000a1 SR-0000b3",
+        "-: SR-0000b3",
+        "other: PKG-0000d1 N-0000a1",
       ]);
     },
   },

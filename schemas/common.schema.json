@@ -732,7 +732,7 @@
         "value": {
           "title": "Value",
           "type": ["string", "number", "boolean"],
-          "description": "Left out for the last group, the elements without a value. The type key, the status, the short ID of the package or target, the choice key, else the value as written. With a filter on it (`type` with subtypes false, `status`, `package`, a property condition with op eq) it selects the group's elements, except those that write a choice by its display name."
+          "description": "Left out for the groups without a value (`notOfType` too). The type key, the status, the short ID of the package or target, the choice key, else the value as written. With a filter on it (`type` with subtypes false, `status`, `package`, a property condition with op eq) it selects the group's elements, except those that write a choice by its display name."
         },
         "name": {
           "title": "Name",
@@ -749,12 +749,18 @@
           "type": "string",
           "description": "Identifier of a package or target, when it has one."
         },
+        "notOfType": {
+          "title": "Not a property of the type",
+          "type": "boolean",
+          "const": true,
+          "description": "Only in the last group of a grouping by a property: the elements without a value whose type lacks the property, as `unfilled` decides it."
+        },
         "unavailable": {
           "x-elements": "selection",
           "title": "Unavailable targets",
           "type": "integer",
           "minimum": 1,
-          "description": "Only in the last group of a grouping by package or another relation property: its elements that name targets, none of them available (not on this machine or not in the workspace)."
+          "description": "Only in a group without `value` of a grouping by a relation property: its elements that name targets, none of them available (not on this machine or not in the workspace)."
         },
         "count": {
           "x-elements": "selection",

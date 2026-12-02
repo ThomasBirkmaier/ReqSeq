@@ -411,20 +411,27 @@ const isListGroup = (value: unknown): value is ListGroup =>
  * The heading of a group: `Draft (draft) · 2`, a package `PKG-0000d1 (R1)  Wind · 2`, the last group
  * `(no value) · 4`; `, continued` when it started on an earlier page.
  */
+/**
+ * The label of a group without a value: the elements without one, or, grouped by a property, the last
+ * group of those whose type does not have the property (`notOfType`, SR-149 AK1).
+ */
+const noValueLabel = (group: ListGroup): string =>
+  group["notOfType"] === true ? "(not a property of the type)" : "(no value)";
+
 const groupHeading = (group: ListGroup, continued: boolean): string => {
   // A value is a text, a number or a boolean; numbers and booleans as JSON writes them.
   const value = typeof group["value"] === "string" ? group["value"] : JSON.stringify(group["value"]);
   const name = text(group["name"]);
   const label =
     group["value"] === undefined
-      ? "(no value)"
+      ? noValueLabel(group)
       : typeof group["title"] === "string" || typeof group["identifier"] === "string"
         ? join(withIdentifier(value, group["identifier"]), text(group["title"]))
         : name === ""
           ? value
           : `${name} (${value})`;
-  // The last group of a grouping by package or another relation property counts the elements whose
-  // targets are all not available (not on this machine or not in the workspace, spec-frage #978).
+  // A group without a value of a grouping by package or another relation property counts the elements
+  // whose targets are all not available (not on this machine or not in the workspace, spec-frage #978).
   const unavailable = group["unavailable"];
   const missing =
     typeof unavailable === "number" ? `, ${String(unavailable)} with targets not available` : "";
@@ -442,7 +449,7 @@ const terminalGroupHeading = (group: ListGroup, continued: boolean, style: Style
   const name = text(group["name"]);
   const [main, aside] =
     group["value"] === undefined
-      ? ["(no value)", ""]
+      ? [noValueLabel(group), ""]
       : title !== ""
         ? [title, withIdentifier(value, group["identifier"])]
         : typeof group["identifier"] === "string"

@@ -1,9 +1,11 @@
 // The elements behind the numbers of a list of element.list and element.search (SR-224 AK4, #1915), for
 // `selection.output.count`: the rows of every page, not of the page the input names.
 //
-// - `groups[].count`: the rows of the group the key names by its `value` (`{}` the last group), as
-//   `groupsOf` deals them; `groups[].unavailable`: the elements of the last group that name only targets
-//   not available (`Grouping.unavailable`). Without grouping, or for a group without rows, none.
+// - `groups[].count`: the rows of the group the key names by its `value` and `notOfType` (`{}` the group
+//   without a value, `{ notOfType: true }` the group of the elements whose type does not have the
+//   property), as `groupsOf` deals them; `groups[].unavailable`: the elements of that group that name
+//   only targets not available (`Grouping.unavailable`). Without grouping, or for a group without rows,
+//   none.
 // - `rowVerification[].degree.*`: with `withVerification`, the derivation children of the row's element
 //   that its degree counts (`needDegreeElements`, the rule of the node in trace.graph), in the view of the
 //   list; the key names the row by `id`, `repository` and `file`, and a row of any page counts. None for an
@@ -37,16 +39,15 @@ export const listCountElements = async (
   const [key = {}] = count.key;
   const { grouping, records, incomplete } = rows;
   if (count.field.startsWith("groups[].")) {
-    const at = grouping?.heads.findIndex((head) => matchesKey(head, key, ["value"])) ?? -1;
-    const last = grouping !== undefined && at === grouping.heads.length - 1;
+    const at = grouping?.heads.findIndex((head) => matchesKey(head, key, ["value", "notOfType"])) ?? -1;
+    const unavailable = count.field === "groups[].unavailable";
     const elements =
       grouping === undefined || at < 0
         ? []
-        : count.field === "groups[].unavailable"
-          ? last
-            ? records.filter((record) => grouping.unavailable(record))
-            : []
-          : records.filter((record) => grouping.groupsOf(record).includes(at));
+        : records.filter(
+            (record) =>
+              grouping.groupsOf(record).includes(at) && (!unavailable || grouping.unavailable(record)),
+          );
     return { elements, incomplete };
   }
   const view = rows.views[0] ?? CORE;

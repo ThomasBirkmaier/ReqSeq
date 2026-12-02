@@ -546,12 +546,16 @@ function rowItem(row: Row, from: string, mixed: boolean): HTMLElement {
   return h("div", { role: "listitem" }, a);
 }
 
+// The last group of a grouping by a property, the elements whose type does not have it (SR-149 AK1),
+// keeps its label when it counts elements whose targets are not available.
 const groupLabel = (g: Group): string =>
-  g.value === undefined
-    ? g.unavailable === undefined
-      ? "No value"
-      : "No value, or not available"
-    : valueLabel({ ...g, value: g.value });
+  g.notOfType === true
+    ? "Not a property of the type"
+    : g.value === undefined
+      ? g.unavailable === undefined
+        ? "No value"
+        : "No value, or not available"
+      : valueLabel({ ...g, value: g.value });
 
 function rowsBlock(rows: Rows, from: string): Child {
   const mixed = new Set(rows.rows.map((r) => r.type)).size > 1;

@@ -73,6 +73,8 @@ interface Grouped {
   readonly elements: readonly { readonly shortId: string }[];
   readonly groups: readonly {
     readonly value?: string | number | boolean;
+    readonly notOfType?: true;
+    readonly unavailable?: number;
     readonly count: number;
     readonly offset: number;
   }[];
@@ -81,11 +83,11 @@ interface Grouped {
 }
 const grouped = (results: Readonly<Record<string, Result>>): Grouped =>
   (results["core"]?.outcome as { output: Grouped }).output;
-/** The groups as `value: short IDs` lines, `-` for the last group. */
+/** The groups as `value: short IDs` lines, `-` for the group without a value, `other` for the elements whose type lacks the property. */
 const groupLines = ({ elements, groups }: Grouped): string[] =>
   groups.map(
-    ({ value, count, offset }) =>
-      `${value === undefined ? "-" : String(value)}: ${elements
+    ({ value, notOfType, count, offset }) =>
+      `${notOfType === true ? "other" : value === undefined ? "-" : String(value)}: ${elements
         .slice(offset, offset + count)
         .map((e) => e.shortId)
         .join(" ")}`,
@@ -318,19 +320,40 @@ scenariosOf("element.list", [
   },
   {
     tag: "[SR-149/AK-yrzz]",
-    name: "grouped by a choice property: the choices in metamodel order, the elements without a value last",
+    name: "grouped by a choice property: the choices in metamodel order, the elements whose type lacks the property last",
     fixture: GROUP,
     input: { group: "requirement-type", sort: BY_TITLE },
     expect: "output",
     check: (results) => {
       const output = grouped(results);
-      expect(output.groups.map((g) => [g.value, g.count])).toEqual([
-        ["functional", 1],
-        ["quality", 1],
-        ["performance", 1],
-        ["custom", 1],
-        [undefined, 3],
+      expect(output.groups.map((g) => [g.value, g.notOfType, g.count])).toEqual([
+        ["functional", undefined, 1],
+        ["quality", undefined, 1],
+        ["performance", undefined, 1],
+        ["custom", undefined, 1],
+        [undefined, true, 3],
       ]);
+    },
+  },
+  {
+    tag: "[SR-149/AK-yrzz]",
+    name: "grouped by package: the group without a value holds the elements whose type has the property, a last group the others",
+    fixture: {
+      ...GROUP,
+      files: {
+        "needs/N-0000000000f3.md": `---\nid: 14914914-0000-4000-8000-0000000000f3\ntype: need\nstatus: draft\ntitle: Hear the wind\npackages:\n  - { id: 14914914-0000-4000-8000-0000000000d9 }\n---\n`,
+        "requirements/SR-0000000000f4.md": `---\nid: 14914914-0000-4000-8000-0000000000f4\ntype: system-requirement\nstatus: draft\ntitle: Odd\nrequirement-type: functional\nacceptance-criteria: [Given x, then y.]\n---\n`,
+      },
+    },
+    input: { group: "package", sort: BY_TITLE },
+    expect: "output",
+    check: (results) => {
+      const output = grouped(results);
+      expect(groupLines(output).slice(2)).toEqual([
+        "-: SR-0000b3 SR-0000f4",
+        "other: PKG-0000d2 N-0000f3 N-0000a1 PKG-0000d1",
+      ]);
+      expect(output.groups.slice(2).map((g) => g.unavailable)).toEqual([1, 1]);
     },
   },
   {
@@ -344,7 +367,8 @@ scenariosOf("element.list", [
       expect(groupLines(output)).toEqual([
         "PKG-0000d2: SR-0000b4 SR-0000b1",
         "PKG-0000d1: SR-0000b1 SR-0000b2",
-        "-: PKG-0000d2 SR-0000b3 N-0000a1 PKG-0000d1",
+        "-: SR-0000b3",
+        "other: PKG-0000d2 N-0000a1 PKG-0000d1",
       ]);
       expect([output.rows, output.total]).toEqual([8, 7]);
     },
