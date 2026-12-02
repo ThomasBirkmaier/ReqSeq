@@ -25,7 +25,7 @@ flowchart LR
 | Moment | What happens |
 | --- | --- |
 | Spec PR merged | The issues of the approved cut are created, never before the merge (`spec-change` step 8). |
-| Issue check posted | Implementation starts at once, also at night; issues whose order allows it run in parallel, each in a PR of its own. `agent:working` follows the check (step 9). |
+| Issue check posted | Implementation starts at once, also at night; issues whose order allows it run in parallel, each in a PR of its own, after the check (step 9). |
 | Question on an AK in implementation or review | A `question` issue; the PR carries the assumption (CLAUDE.md). The answer goes into a follow-up spec PR by the steps of `spec-change`, and the issues it adds or changes get their own check before work on them. |
 | Red CI job the PR did not cause, red nightly run | A `bug` issue first; a flake seen again becomes `P1` and is fixed, and a red nightly run is the first work of the morning (`merge`). |
 
@@ -60,9 +60,9 @@ Exactly one type, area and priority per open issue; `scripts/labels.sh` holds th
 | Area | `core`, `cli`, `api`, `mcp`, `app` (web UI and desktop shell), `spec`, `dev` | exactly one, where the main change is |
 | Priority | `P1` must, `P2` should, `P3` could | exactly one |
 | Waiting | `needs-human` | while it waits for the product owner |
-| Structure | `epic`, `agent:working` | when it applies |
+| Structure | `epic` | when it applies |
 
-`nightly-check` opens an issue when a nightly run of CI or Performance is red. `evidence` opens one when the verification degree of a view falls. Workflows set `main-red`, `perf`, `dependencies` and `github_actions`; `issue-working` also sets `agent:working` on the issues a PR closes and removes it when the PR is closed. The board (`project-sync`) shows Category (type, or Epic), Area, Priority, Agent state and Status from these labels; its old fields Stage, Kind, Thema and SR are no longer written.
+`nightly-check` opens an issue when a nightly run of CI or Performance is red. `evidence` opens one when the verification degree of a view falls. Workflows set `main-red`, `perf`, `dependencies` and `github_actions`. An open PR with `Closes #` shows that an issue is being worked on.
 
 ## Skills
 
