@@ -24,6 +24,7 @@ based-on:
   - { id: 6adc78cf-bdda-461d-9245-ee53800698fb, version: n2:3bcd34b03d5f6b06, title: Aufbau der Dateien mit fester Länge des Dateinamens }
   - { id: e4ccf89c-0e6f-4cd4-8632-c1c8d8e2f80c, version: n2:af355f34c41afbd7, title: Frühere Dateiformate werden nicht gelesen }
 rationale: "Unbekannte Formatnummer (AK4): Annahme bestätigt; so ist es für Arbeitsbereich, Filter, Metamodell, Zuordnung und Datensatz gebaut. Import nur nach fehlerhafter Element-Datei abgelehnt (AK3, #1457): Annahme bestätigt; die Sperre verhindert, dass Elemente einer früheren Lieferung ein zweites Mal entstehen, und andere Dateien gefährden das nicht."
+explanation: Wer eine Datei von Hand bearbeitet oder beim Zusammenführen in Git einen Konflikt bekommt, hat danach vielleicht eine Datei, die das Tool nicht lesen kann. Das Tool zeigt dann, welche Datei es ist und warum, und arbeitet mit allen anderen Elementen weiter, sodass man den Fehler in Ruhe beheben kann.
 ---
 
 Wenn eine Datei nicht gelesen werden kann, muss das Tool sie mit Grund melden und mit allen anderen Elementen weiterarbeiten.
