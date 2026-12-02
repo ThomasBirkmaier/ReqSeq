@@ -20,6 +20,7 @@ derives-from:
 based-on:
   - { id: 6ad39064-0c17-44eb-b1b3-069ebda57ac6, version: n1:9c540adec22e0e1f, title: Jeder arbeitet auf einer lokalen Kopie }
   - { id: 6adc4eb0-23e6-4e81-9ae8-e964fba47a8d, version: n2:882381883f0fb18e, title: Zusammenarbeit liegt außerhalb des Tools }
+explanation: Wer mehrere Agenten gleichzeitig arbeiten lässt, jeden auf einer eigenen Kopie des Repositories, bekommt in jeder Kopie nur die Änderungen ihres Agenten. Das Tool hält die Kopien auseinander, sodass kein Agent einen anderen stört und sich die Änderungen danach mit Git zusammenführen lassen.
 ---
 
 Das Tool muss mehrere Instanzen auf getrennten lokalen Kopien gleichzeitig laufen lassen, ohne dass sie sich gegenseitig beeinflussen.

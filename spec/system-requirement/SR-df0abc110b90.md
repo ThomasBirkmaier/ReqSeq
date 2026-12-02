@@ -20,6 +20,7 @@ derives-from:
   - { id: 6adc676b-fe66-4306-a6f2-3689d63c8400, version: n2:20d807fdfaa9cb3b, title: Mehrere Agenten parallel }
 based-on:
   - { id: 6adc5c64-fe36-4191-85d8-c57756a89310, version: n2:b68c1780920b121b, title: API und MCP-Server neben Kommandozeile und Web-Oberfläche }
+explanation: Wer einen Agenten mehrere Änderungen zugleich an dieselbe Kopie schicken lässt, verliert keine, die das Tool als gelungen meldet. Das Tool führt sie dafür nacheinander aus. Hat inzwischen ein anderes Programm eine Datei geändert, überschreibt das Tool sie nicht, sondern meldet einen Fehler.
 ---
 
 Das Tool muss gleichzeitige Schreibaufrufe auf dieselbe lokale Kopie innerhalb eines Prozesses so ausführen, als liefen sie nacheinander, sodass keine Änderung eines Aufrufs verloren geht, der Erfolg meldet. Hat ein anderer Prozess eine Datei geändert, seit ein Schreibbefehl sie gelesen hat, schreibt das Tool sie nicht.
