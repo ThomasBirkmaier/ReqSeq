@@ -1,12 +1,14 @@
-// The skill file of SR-229 AK7: an Agent Skills file named `managing-requirements` with the workflows of
-// AK7 as numbered steps, written by `tool.guide` with `skill` (and at the place of D-079 with `write`,
-// guide/skill-file.ts, at each place of D-079). It is built from the catalog only, never from a workspace, so it holds no name of a
+// The skill file `managing-requirements` of SR-229 AK7: an Agent Skills file with the workflows of AK7 as numbered
+// steps, written by `tool.guide` with `skill` (and with `write` at its places of D-079, guide/skill-file.ts). It is
+// built from the catalog only, never from a workspace, so it holds no name of a
 // metamodel and is the same for every workspace of one ReqSeq version. Every command appears both ways, as
 // the MCP tool and as the command-line call (`renderCall`). The rules of AK5 and AK13 and the pipeline
 // paragraph of AK11 stay in the agent guide; the skill points to it. The one exception is the rule that
 // project rules go first (`SKILL_PRECEDENCE`), which the skill states at its start, before the first workflow.
 // The first workflow sets up the workspace (AK17), with a paragraph on when it applies; the first step names the
 // releases as text and the key `reqseq-version` of the workspace file, never its value (AK7).
+// The second skill file, `following-practices` (SR-257), has a fixed text (guide/practices.ts); both share the
+// frontmatter of this file (`withFrontmatter`) and its places (`SKILL_PLACES`, D-079).
 //
 // The frontmatter carries the version of the tool and a checksum over the file (`skillChecksum`), so
 // ReqSeq replaces only a file it wrote itself that nobody changed (AK8).
@@ -18,16 +20,45 @@ import type { GuideCall } from "./calls.js";
 import { renderCall } from "./calls.js";
 import { METAMODEL_CHANGES } from "./text.js";
 
-/** The name of the skill (AK7), which is also the name of its folder (D-079). */
+/** The name of the skill of AK7, which is also the name of its folder (D-079). */
 export const SKILL_NAME = "managing-requirements";
 
+/** The name of the skill of SR-257, which is also the name of its folder (D-079). */
+export const PRACTICES_SKILL_NAME = "following-practices";
+
+/** The skill files of D-079, by name. */
+export type SkillName = typeof SKILL_NAME | typeof PRACTICES_SKILL_NAME;
+
+/** One place of D-079: the skill file that belongs there, and the file relative to the root, with `/`. */
+export interface SkillPlace {
+  readonly skill: SkillName;
+  readonly file: string;
+}
+
+/** The place of `skill` in the skills folder of `client` (D-079). */
+const place = (skill: SkillName, client: ".claude" | ".agents"): SkillPlace => ({
+  skill,
+  file: `${client}/skills/${skill}/SKILL.md`,
+});
+
 /**
- * The places of the skill file relative to the Git root, or to the workspace folder without Git, with `/`, in the
- * order of D-079: where Claude Code looks, then where other clients look. Each gets the same content.
+ * The places of the skill files relative to the Git root, or to the workspace folder without Git, in the order of
+ * D-079: each skill file where Claude Code looks, then where other clients look. Both places of one skill file get
+ * the same content.
  */
+export const SKILL_PLACES = [
+  place(SKILL_NAME, ".claude"),
+  place(SKILL_NAME, ".agents"),
+  place(PRACTICES_SKILL_NAME, ".claude"),
+  place(PRACTICES_SKILL_NAME, ".agents"),
+] as const;
+
+/** The files of `SKILL_PLACES`, in their order. */
 export const SKILL_FILES = [
-  `.claude/skills/${SKILL_NAME}/SKILL.md`,
-  `.agents/skills/${SKILL_NAME}/SKILL.md`,
+  SKILL_PLACES[0].file,
+  SKILL_PLACES[1].file,
+  SKILL_PLACES[2].file,
+  SKILL_PLACES[3].file,
 ] as const;
 
 /** What the skill does and when it applies, in third person (AK7: at most 1,024 characters). */
@@ -248,22 +279,35 @@ const skillBody = (
   ];
 };
 
-/** The skill file as Markdown (AK7): LF line endings, a final newline, version and checksum in its frontmatter. */
-export const skillFile = (entries: readonly CatalogEntry[], version: string = PRODUCT_VERSION): string => {
-  const both = (call: GuideCall): string =>
-    `${renderCall(call, "mcp", entries)} or ${renderCall(call, "cli", entries)}`;
+/**
+ * A skill file as Markdown with `body`: LF line endings, a final newline, and the frontmatter with its name, its
+ * description, the version of the tool and the checksum over the file (AK7, SR-257 AK4).
+ */
+export const withFrontmatter = (
+  name: SkillName,
+  description: string,
+  version: string,
+  body: readonly string[],
+): string => {
   const text = [
     "---",
-    `name: ${SKILL_NAME}`,
-    `description: ${JSON.stringify(SKILL_DESCRIPTION)}`,
+    `name: ${name}`,
+    `description: ${JSON.stringify(description)}`,
     "metadata:",
     GENERATOR_LINE,
     `  reqseq-version: ${JSON.stringify(version)}`,
     BLANK_CHECKSUM,
     "---",
     "",
-    ...skillBody(both, entries),
+    ...body,
   ].join("\n");
   const blank = `${text}\n`;
   return blank.replace(BLANK_CHECKSUM, `  reqseq-checksum: "sha256:${skillChecksum(blank).actual}"`);
+};
+
+/** The skill file `managing-requirements` as Markdown (AK7). */
+export const skillFile = (entries: readonly CatalogEntry[], version: string = PRODUCT_VERSION): string => {
+  const both = (call: GuideCall): string =>
+    `${renderCall(call, "mcp", entries)} or ${renderCall(call, "cli", entries)}`;
+  return withFrontmatter(SKILL_NAME, SKILL_DESCRIPTION, version, skillBody(both, entries));
 };

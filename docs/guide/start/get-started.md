@@ -22,7 +22,7 @@ reqseq workspace init . "Weather station"
 ```
 
 ```text title="Output"
-Created workspace Weather station; 6 files written.
+Created workspace Weather station; 8 files written.
 files:
   metamodel/standard-model.yaml
   reqseq-workspace.yaml
@@ -30,6 +30,8 @@ files:
   .gitignore
   .claude/skills/managing-requirements/SKILL.md
   .agents/skills/managing-requirements/SKILL.md
+  .claude/skills/following-practices/SKILL.md
+  .agents/skills/following-practices/SKILL.md
 No problems.
 next:
   reqseq metamodel get                              Show metamodel

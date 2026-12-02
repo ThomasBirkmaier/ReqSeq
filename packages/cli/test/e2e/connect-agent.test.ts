@@ -6,7 +6,7 @@
 // the JSON block, is started, and its MCP server answers `initialize` for this workspace. The `.mcp.json` entry of
 // Claude Code is started as Claude Code starts it, in its folder with `reqseq` on the PATH (AK7; the hand check
 // of #2537 found that Claude Code starts it in the folder where it starts). The call under the setup of every
-// client but Claude Desktop is run the same way and writes the skill file.
+// client but Claude Desktop is run the same way and writes the skill files.
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -332,7 +332,7 @@ describe("reqseq workspace connect-agent", () => {
     expect([await snapshot(ws.root), await snapshot(home)]).toEqual(before);
   });
 
-  it("[SR-227/AK-fx6t] the call under the setup of every client but Claude Desktop, run as pasted, writes the skill file into the workspace", async () => {
+  it("[SR-227/AK-fx6t] the call under the setup of every client but Claude Desktop, run as pasted, writes the skill files into the workspace", async () => {
     const outputs = await Promise.all(CLIENTS.map((client) => connectAgent(client)));
     const calls = new Map<string, string>(
       CLIENTS.map((client, i) => [client, /`([^`]+)`\.$/.exec(outputs[i]?.next ?? "")?.[1] ?? ""]),
@@ -345,7 +345,7 @@ describe("reqseq workspace connect-agent", () => {
     for (const [client, other] of calls) {
       expect(other, client).toBe(call);
     }
-    // Both places of the skill file (D-079).
+    // Every place of the skill files (D-079).
     const places = [".claude", ".agents"];
     try {
       for (const shell of shells()) {
@@ -358,10 +358,12 @@ describe("reqseq workspace connect-agent", () => {
         const result = await run(command, args, { NODE_OPTIONS: `--import=${blockNetwork}` });
         expect(result.code, `${shell.name}: ${result.stderr}`).toBe(0);
         for (const folder of places) {
-          const skill = path.join(ws.root, folder, "skills", "managing-requirements", "SKILL.md");
-          expect(await fs.readFile(skill, "utf8"), `${shell.name}: ${folder}`).toMatch(
-            /^---\nname: managing-requirements\n/,
-          );
+          for (const name of ["managing-requirements", "following-practices"]) {
+            const skill = path.join(ws.root, folder, "skills", name, "SKILL.md");
+            expect(await fs.readFile(skill, "utf8"), `${shell.name}: ${folder}`).toMatch(
+              new RegExp(`^---\nname: ${name}\n`),
+            );
+          }
         }
       }
     } finally {

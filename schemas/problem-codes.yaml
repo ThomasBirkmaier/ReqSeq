@@ -325,8 +325,8 @@ problems:
     remedy: Raise the limit (on Linux `fs.inotify.max_user_watches`) or restart ReqSeq after changes in that folder.
   workspace.skill-not-written:
     title: Skill file not written
-    cause: "`workspace.init` created the workspace but did not write the skill file at one of its places, `.claude/skills/managing-requirements/SKILL.md` or `.agents/skills/managing-requirements/SKILL.md`: a file there was not written by ReqSeq or was changed since, the place is a link, a file is in the way of its folders, it meets Git, the write failed, or, through the API and the MCP server, it lies outside the repositories of the workspace. Each place not written is one problem; the message says which and why."
-    remedy: Keep the file, or write the skill file with `reqseq tool guide --skill --write`, with `--replace` to replace a file ReqSeq did not write.
+    cause: "`workspace.init` created the workspace but did not write a skill file at one of the places of the skill files, `.claude/skills/managing-requirements/SKILL.md`, `.agents/skills/managing-requirements/SKILL.md`, `.claude/skills/following-practices/SKILL.md` or `.agents/skills/following-practices/SKILL.md`: a file there was not written by ReqSeq or was changed since, the place is a link, a file is in the way of its folders, it meets Git, the write failed, or, through the API and the MCP server, it lies outside the repositories of the workspace. Each place not written is one problem; the message says which and why."
+    remedy: Keep the file, or write the skill files with `reqseq tool guide --skill --write`, with `--replace` to replace a file ReqSeq did not write.
   workspace.evidence-folder-not-created:
     title: Evidence folder not created
     cause: "`workspace.init` created the workspace but not its evidence folder `evidence` with the empty file `.gitkeep`, for example because the folder cannot be written or something is already at `evidence/.gitkeep`. The message gives the reason. When only `.gitkeep` failed, the folder `evidence` can be left empty and is not listed."
@@ -337,12 +337,12 @@ problems:
     remedy: Add an entry from the output's `mcpJson` to the file by hand, or connect Claude Code with `reqseq workspace connect-agent --client claude-code`.
   workspace.skill-older-version:
     title: Skill file of an older ReqSeq version
-    cause: The skill file for AI agents at one of its places (`.claude/skills/managing-requirements/SKILL.md` and `.agents/skills/managing-requirements/SKILL.md` in the root of the Git repository, or in the workspace folder without Git) was written by an older ReqSeq version, and its content differs from what this ReqSeq version writes. Each such place is one problem. A file that differs only in its ReqSeq version, one written by a newer ReqSeq version, and one ReqSeq did not write are not reported. A full workspace check reports it; a check restricted to changed elements does not.
-    remedy: Run the call the message gives (`reqseq tool guide --skill --write`). It adds `--replace` when the file was changed since ReqSeq wrote it, which drops those changes. The message also says when the call would replace or not write a file at the other place.
+    cause: A skill file for AI agents at one of the places of the skill files (`.claude/skills/managing-requirements/SKILL.md`, `.agents/skills/managing-requirements/SKILL.md`, `.claude/skills/following-practices/SKILL.md` and `.agents/skills/following-practices/SKILL.md` in the root of the Git repository, or in the workspace folder without Git) was written by an older ReqSeq version, and its content differs from what this ReqSeq version writes at that place. Each such place is one problem. A file that differs only in its ReqSeq version, one written by a newer ReqSeq version, and one ReqSeq did not write are not reported. A full workspace check reports it; a check restricted to changed elements does not.
+    remedy: Run the call the message gives (`reqseq tool guide --skill --write`). It adds `--replace` when the file was changed since ReqSeq wrote it, which drops those changes. The message also says when the call would replace or not write a file at another place of the skill files.
   workspace.skill-missing:
     title: Skill file missing at a place
-    cause: One place of the skill file for AI agents (`.claude/skills/managing-requirements/SKILL.md` or `.agents/skills/managing-requirements/SKILL.md`) holds a skill file ReqSeq wrote, of any version, and the other holds nothing, so the agents that look only there do not find the skill. A place where something else is in the way, such as a link or a file, is not reported. A full workspace check reports it; a check restricted to changed elements does not.
-    remedy: Run the call the message gives (`reqseq tool guide --skill --write`), which creates the file there. The message also says when the call would not write the file at the other place.
+    cause: One of the two places of a skill file for AI agents (`.claude/skills/managing-requirements/SKILL.md` and `.agents/skills/managing-requirements/SKILL.md`, or `.claude/skills/following-practices/SKILL.md` and `.agents/skills/following-practices/SKILL.md`) holds a file ReqSeq wrote, of any version, and the other holds nothing, so the agents that look only there do not find the skill. When neither place of a skill file holds anything, it is not reported. A place where something else is in the way, such as a link or a file, is not reported. A full workspace check reports it; a check restricted to changed elements does not.
+    remedy: Run the call the message gives (`reqseq tool guide --skill --write`), which creates the file there. The message also says when the call would not write a file at another place of the skill files.
   workspace.pinned-version-mismatch:
     title: Other ReqSeq version than pinned
     cause: "The workspace file pins a ReqSeq version (`reqseq-version`) that is not the ReqSeq version running. Files this ReqSeq version writes may be reported as faulty by the pinned one. The message names both ReqSeq versions, says whether the running one is older or newer, and gives the release page of the pinned one. A workspace check reports it, also restricted to changed elements, and so does `workspace.status`."
@@ -451,7 +451,7 @@ errors:
     cause: A baseline with this name exists, ignoring case and Unicode normal form; the error names its file and nothing was written.
     remedy: Choose another name. ReqSeq never replaces a baseline.
   file.exists:
-    cause: A file is at the place the command writes to that ReqSeq did not write, or that was changed since ReqSeq wrote it (`details.reason`, `foreign` or `changed`); nothing was written. Raised by `tool.guide` with `write` for the skill file.
+    cause: A file is at the place the command writes to that ReqSeq did not write, or that was changed since ReqSeq wrote it (`details.reason`, `foreign` or `changed`); nothing was written. Raised by `tool.guide` with `write` for a place of the skill files.
     remedy: Keep the file, or replace it with `replace` (`reqseq tool guide --skill --write --replace`).
   reqif.invalid:
     cause: The ReqIF file cannot be read or does not match the ReqIF format.

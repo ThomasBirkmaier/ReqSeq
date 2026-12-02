@@ -2,10 +2,12 @@
 import { PRODUCT_VERSION } from "@reqseq/core";
 import { scenariosOf } from "../../scenario.js";
 
-/** The places of the skill file (D-079). */
+/** The places of the skill files (D-079). */
 const SKILLS = [
   ".claude/skills/managing-requirements/SKILL.md",
   ".agents/skills/managing-requirements/SKILL.md",
+  ".claude/skills/following-practices/SKILL.md",
+  ".agents/skills/following-practices/SKILL.md",
 ];
 
 /** The empty file that keeps the new evidence folder in Git (SR-230 AK4). */
@@ -29,9 +31,9 @@ scenariosOf("workspace.init", [
     expect: "output",
   },
   {
-    name: "skill file and evidence location",
-    // The same skill file at both places and the evidence folder, each listed among the files, and the evidence location `evidence` in every access.
-    tag: "[SR-229/AK-x7d8] [SR-230/AK-x4g5]",
+    name: "skill files and evidence location",
+    // The same skill files at their four places and the evidence folder, each listed among the files, and the evidence location `evidence` in every access.
+    tag: "[SR-229/AK-x7d8] [SR-014/AK-yh7s] [SR-230/AK-x4g5]",
     fixture: { files: { "new/.keep": "" } },
     input: { path: "new", name: "New" },
     expect: "output",

@@ -1,13 +1,16 @@
-// The skill file findings of a full workspace check (SR-229 AK10, #1920), per place of D-079 (`readSkillFiles`):
+// The skill file findings of a full workspace check (SR-229 AK10, #1920), per place of D-079 (`readSkillFiles`), each
+// against the skill file of that place (`managing-requirements` or `following-practices`, SR-257):
 // - `workspace.skill-older-version`: ReqSeq's own skill file at a place whose version is older than this version of
-//   the tool (`compareVersions`) and whose content differs from what this version writes apart from that version
-//   (`sameContent`), so a file that differs only in its version line is not reported. One info at that file, with
+//   the tool (`compareVersions`) and whose content differs from what this version writes at that place apart from
+//   that version (`sameContent`), so a file that differs only in its version line is not reported. One info at that file, with
 //   the command-line call that renews it: `tool.guide` with `skill` and `write`, plus `replace` when the file was
 //   changed since ReqSeq wrote it (AK8 replaces such a file only on request).
-// - `workspace.skill-missing`: a place where nothing lies, while another place holds ReqSeq's own file of any
-//   version, changed or not. One info naming that place, with the call that creates it, without `replace`.
-// Each finding also says what its call does at every other place where it would not just create, replace or leave
-// ReqSeq's own unchanged file (AK10, last sentence): with `replace` it replaces a file ReqSeq did not write or that
+// - `workspace.skill-missing`: a place where nothing lies, while the other place of the same skill file holds
+//   ReqSeq's own file of any version, changed or not. One info naming that place, with the call that creates it,
+//   without `replace`. A skill file with nothing at either place gets no finding, so a workspace without
+//   `following-practices` has none for it.
+// Each finding also says what its call does at every other place of D-079, of either skill file, where it would not
+// just create, replace or leave ReqSeq's own unchanged file (AK10, last sentence): with `replace` it replaces a file ReqSeq did not write or that
 // was changed since; without, it writes nothing there and fails (AK8); at a `blocked` place it writes nothing and
 // fails either way. The command line, since it writes at every place of D-079, while the API and the MCP server
 // refuse one outside the repositories (AK8).
@@ -34,7 +37,7 @@ import { compareVersions } from "./skill.js";
 /** The catalog commands of this version, which the skill file and the call name. */
 const ENTRIES = (contractsBundle.catalog as CommandCatalog).commands;
 
-/** The command-line call that writes the skill file, with `replace` or without. */
+/** The command-line call that writes the skill files, with `replace` or without. */
 const writeCall = (replace: boolean): string =>
   renderCall(
     { command: "tool.guide", input: { skill: true, write: true, ...(replace ? { replace: true } : {}) } },
@@ -91,7 +94,6 @@ export const skillProblems = async (
     return [];
   }
   const places = await readSkillFiles(workspace, ENTRIES);
-  const holder = places.find((place) => place.state === "own");
   const problems: Problem[] = [];
   for (const place of places) {
     if (olderOwn(place)) {
@@ -106,6 +108,10 @@ export const skillProblems = async (
         message: `The skill file ${place.path} was written by ReqSeq ${place.version}, and ReqSeq ${PRODUCT_VERSION} writes another; ${renew}${others(places, place, !place.intact)}`,
       });
     }
+    // The other place of the same skill file, when it holds ReqSeq's own file.
+    const holder = places.find(
+      (other) => other !== place && other.skill === place.skill && other.state === "own",
+    );
     if (place.state === "missing" && holder !== undefined) {
       problems.push({
         code: "workspace.skill-missing",

@@ -698,7 +698,7 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
         "div",
         { class: "fld check" },
         skill,
-        h("label", { for: "init-skill" }, "Write the skill file for AI agents"),
+        h("label", { for: "init-skill" }, "Write the skill files for AI agents"),
       ),
       h(
         "div",

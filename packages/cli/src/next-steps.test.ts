@@ -100,7 +100,7 @@ describe("next steps on the command line (SR-226)", () => {
     const result = await run(["workspace", "init", ".", "W"], ws.root);
     expect(result.code).toBe(EXIT.ok);
     expect(result.stdout).toMatch(
-      /^Created workspace W; took the existing metamodel of 1 file with 1 problem; 5 files written\.\n/,
+      /^Created workspace W; took the existing metamodel of 1 file with 1 problem; 7 files written\.\n/,
     );
     expect(result.stdout).toContain(
       "existingMetamodel:\n  files: 1\n  problems:\n    - code: file.invalid-yaml\n      severity: error\n      file: metamodel/tool.yaml\n",

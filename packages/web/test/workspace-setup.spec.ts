@@ -70,7 +70,7 @@ async function create(
   if (fields.metamodel !== undefined) {
     await card.getByLabel("Metamodel folder").fill(fields.metamodel);
   }
-  await card.getByLabel("Write the skill file for AI agents").uncheck();
+  await card.getByLabel("Write the skill files for AI agents").uncheck();
   if (fields.mcpJson === true) {
     await card.getByLabel("Write .mcp.json for Claude Code").check();
   }

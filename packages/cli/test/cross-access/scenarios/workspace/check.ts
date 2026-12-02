@@ -165,7 +165,7 @@ scenariosOf("workspace.check", [
           ".claude/skills/managing-requirements/SKILL.md",
           "`reqseq tool guide --skill --write` renews it",
         ],
-        // The other place holds nothing (SR-229 AK10).
+        // The other place holds nothing (SR-229 AK10); nor do the places of following-practices, so they get none.
         [
           "workspace.skill-missing",
           "info",

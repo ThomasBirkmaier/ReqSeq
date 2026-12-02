@@ -2,9 +2,10 @@
 // with the facts of the workspace metamodel or the reason they are missing (AK2, AK4). The text is
 // guide/text.ts. With `instructions` the output is the MCP server instructions instead (AK17), which the MCP
 // server sends in its `initialize` result.
-// With `skill` the output is the skill file instead (AK7, guide/skill.ts), which `write` also writes at each
-// place of D-079 (AK8, guide/skill-file.ts), listed in `places` in its order; `replace` replaces a file that is not
-// ReqSeq's own at every place. A refused place makes the call fail after the other places were written, with one
+// With `skill` the output is the skill file `managing-requirements` instead (AK7, guide/skill.ts); `write` writes
+// both skill files of D-079, `managing-requirements` and `following-practices` (SR-257, guide/practices.ts), each at
+// its places (AK8, guide/skill-file.ts), listed in `places` in the order of D-079, while the output stays the skill
+// file `managing-requirements`; `replace` replaces a file that is not ReqSeq's own at every place. A refused place makes the call fail after the other places were written, with one
 // error that names each place with its result (`writtenOrThrow`).
 import type { CommandOutput } from "../../catalog.js";
 import { CommandError, defineCommand } from "../../catalog.js";

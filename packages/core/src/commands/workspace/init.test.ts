@@ -11,15 +11,18 @@ import { contractsBundle } from "../../runtime/contracts.js";
 import { invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
 import { WORKSPACE_FILE } from "../../workspace/index.js";
+import { practicesSkillFile } from "../tool/guide/practices.js";
 import { skillFile } from "../tool/guide/skill.js";
 
 type Output = CommandOutput<"workspace.init">;
 
-/** The skill file in a workspace folder without Git (D-079). */
+/** The skill files in a workspace folder without Git (D-079). */
 const SKILL = ".claude/skills/managing-requirements/SKILL.md";
 const AGENTS = ".agents/skills/managing-requirements/SKILL.md";
-/** The places of the skill file, in the order of D-079. */
-const SKILLS = [SKILL, AGENTS];
+const PRACTICES = ".claude/skills/following-practices/SKILL.md";
+const AGENTS_PRACTICES = ".agents/skills/following-practices/SKILL.md";
+/** The places of the skill files, in the order of D-079. */
+const SKILLS = [SKILL, AGENTS, PRACTICES, AGENTS_PRACTICES];
 
 /** The empty file that keeps the new evidence folder in Git (SR-230 AK4). */
 const KEEP = "evidence/.gitkeep";
@@ -68,13 +71,15 @@ describe("workspace.init", () => {
     const ws = await emptyFolder();
     const out = await init(open(ws.root), { path: ws.root, name: "Weather station" });
     expect(out).toEqual({
-      answer: "Created workspace Weather station; 6 files written.",
+      answer: "Created workspace Weather station; 8 files written.",
       files: ["metamodel/standard-model.yaml", WORKSPACE_FILE, KEEP, ".gitignore", ...SKILLS],
       next: nextIn(ws.root),
       problems: [],
     });
     expect(await listFiles(ws.root)).toEqual([
+      AGENTS_PRACTICES,
       AGENTS,
+      PRACTICES,
       SKILL,
       ".gitignore",
       KEEP,
@@ -193,6 +198,9 @@ describe("workspace.init", () => {
     const ENTRIES = (contractsBundle.catalog as CommandCatalog).commands;
     expect(await fs.readFile(ws.path(SKILL), "utf8")).toBe(skillFile(ENTRIES));
     expect(await fs.readFile(ws.path(AGENTS), "utf8")).toBe(skillFile(ENTRIES));
+    // Each place gets the content of its skill file (D-079).
+    expect(await fs.readFile(ws.path(PRACTICES), "utf8")).toBe(practicesSkillFile());
+    expect(await fs.readFile(ws.path(AGENTS_PRACTICES), "utf8")).toBe(practicesSkillFile());
     // A second workspace in the same repository finds ReqSeq's own file the same and does not list it.
     const again = await init(workspace, { path: "other", name: "O" });
     expect(again.files).toEqual(["metamodel/standard-model.yaml", WORKSPACE_FILE, KEEP, ".gitignore"]);
@@ -209,8 +217,16 @@ describe("workspace.init", () => {
     const ws = await createFixtureWorkspace({ files: { [SKILL]: "my own skill\n" } });
     onTestFinished(() => ws.cleanup());
     const out = await init(open(ws.root), { path: ws.root, name: "W" });
-    expect(out).toMatchObject({ answer: "Created workspace W; 5 files written; 1 problem." });
-    expect(out.files).toEqual(["metamodel/standard-model.yaml", WORKSPACE_FILE, KEEP, ".gitignore", AGENTS]);
+    expect(out).toMatchObject({ answer: "Created workspace W; 7 files written; 1 problem." });
+    expect(out.files).toEqual([
+      "metamodel/standard-model.yaml",
+      WORKSPACE_FILE,
+      KEEP,
+      ".gitignore",
+      AGENTS,
+      PRACTICES,
+      AGENTS_PRACTICES,
+    ]);
     expect(out.problems).toEqual([
       {
         code: "workspace.skill-not-written",
@@ -226,13 +242,18 @@ describe("workspace.init", () => {
     const ENTRIES = (contractsBundle.catalog as CommandCatalog).commands;
     for (const version of ["0.0.1", "99.0.0"]) {
       const own = skillFile(ENTRIES, version);
-      const ws = await createFixtureWorkspace({ files: { [SKILL]: own, [AGENTS]: own } });
+      const practices = practicesSkillFile(version);
+      const ws = await createFixtureWorkspace({
+        files: { [SKILL]: own, [AGENTS]: own, [PRACTICES]: practices, [AGENTS_PRACTICES]: practices },
+      });
       onTestFinished(() => ws.cleanup());
       const out = await init(open(ws.root), { path: ws.root, name: "W" });
       expect(out.files).toEqual(["metamodel/standard-model.yaml", WORKSPACE_FILE, KEEP, ".gitignore"]);
       expect(out.problems).toEqual([]);
       expect(await fs.readFile(ws.path(SKILL), "utf8")).toBe(own);
       expect(await fs.readFile(ws.path(AGENTS), "utf8")).toBe(own);
+      expect(await fs.readFile(ws.path(PRACTICES), "utf8")).toBe(practices);
+      expect(await fs.readFile(ws.path(AGENTS_PRACTICES), "utf8")).toBe(practices);
     }
   });
 
@@ -240,7 +261,10 @@ describe("workspace.init", () => {
     const ENTRIES = (contractsBundle.catalog as CommandCatalog).commands;
     // The checksum in the frontmatter no longer matches the content.
     const edited = `${skillFile(ENTRIES)}One more line of our own.\n`;
-    const ws = await createFixtureWorkspace({ files: { [SKILL]: edited, [AGENTS]: edited } });
+    const practices = `${practicesSkillFile()}One more line of our own.\n`;
+    const ws = await createFixtureWorkspace({
+      files: { [SKILL]: edited, [AGENTS]: edited, [PRACTICES]: practices, [AGENTS_PRACTICES]: practices },
+    });
     onTestFinished(() => ws.cleanup());
     const out = await init(open(ws.root), { path: ws.root, name: "W" });
     expect(out.files).toEqual(["metamodel/standard-model.yaml", WORKSPACE_FILE, KEEP, ".gitignore"]);
@@ -255,6 +279,7 @@ describe("workspace.init", () => {
     );
     expect(await fs.readFile(ws.path(SKILL), "utf8")).toBe(edited);
     expect(await fs.readFile(ws.path(AGENTS), "utf8")).toBe(edited);
+    expect(await fs.readFile(ws.path(PRACTICES), "utf8")).toBe(practices);
   });
 
   it("resets the workspace of the call when the new folder is its root under another spelling", async () => {
@@ -293,7 +318,9 @@ describe("workspace.init", () => {
       ...SKILLS,
     ]);
     expect(await listFiles(ws.root)).toEqual([
+      `new/${AGENTS_PRACTICES}`,
       `new/${AGENTS}`,
+      `new/${PRACTICES}`,
       `new/${SKILL}`,
       "new/.gitignore",
       "new/.keep",
@@ -339,7 +366,7 @@ describe("workspace.init", () => {
     const ws = await emptyFolder();
     const out = await init(open(ws.root), { path: ws.root, name: "W", metamodel: { path: "model/std" } });
     expect(out).toEqual({
-      answer: "Created workspace W; 6 files written.",
+      answer: "Created workspace W; 8 files written.",
       files: ["model/std/standard-model.yaml", WORKSPACE_FILE, KEEP, ".gitignore", ...SKILLS],
       next: nextIn(ws.root),
       problems: [],
@@ -348,7 +375,7 @@ describe("workspace.init", () => {
     const root = await emptyFolder();
     const atRoot = await init(open(root.root), { path: root.root, name: "W", metamodel: { path: "." } });
     expect(atRoot).toEqual({
-      answer: "Created workspace W; 6 files written.",
+      answer: "Created workspace W; 8 files written.",
       files: ["standard-model.yaml", WORKSPACE_FILE, KEEP, ".gitignore", ...SKILLS],
       next: nextIn(root.root),
       problems: [],
@@ -489,7 +516,7 @@ describe("workspace.init", () => {
     const workspace = open(ws.root);
     const out = await init(workspace, { path: ws.root, name: "W" });
     expect(out).toEqual({
-      answer: "Created workspace W; took the existing metamodel of 1 file; 5 files written.",
+      answer: "Created workspace W; took the existing metamodel of 1 file; 7 files written.",
       files: [WORKSPACE_FILE, KEEP, ".gitignore", ...SKILLS],
       existingMetamodel: { files: 1, problems: [] },
       next: nextIn(ws.root),
@@ -515,7 +542,7 @@ describe("workspace.init", () => {
     const out = await init(workspace, { path: ws.root, name: "W", metamodel: { path: "." } });
     expect(out).toMatchObject({
       answer: expect.stringMatching(
-        /^Created workspace W; took the existing metamodel of 2 files with \d+ problems; 5 files written\.$/,
+        /^Created workspace W; took the existing metamodel of 2 files with \d+ problems; 7 files written\.$/,
       ) as string,
     });
     expect(out.files).toEqual([WORKSPACE_FILE, KEEP, ".gitignore", ...SKILLS]);
@@ -543,7 +570,9 @@ describe("workspace.init", () => {
     const ws = await emptyFolder();
     await init(open(ws.root), { path: "spec", name: "W" });
     expect(await listFiles(ws.root)).toEqual([
+      `spec/${AGENTS_PRACTICES}`,
       `spec/${AGENTS}`,
+      `spec/${PRACTICES}`,
       `spec/${SKILL}`,
       "spec/.gitignore",
       `spec/${KEEP}`,

@@ -545,7 +545,7 @@ export interface CommandErrorObject {
     | "internal";
   /** What went wrong, for people. */
   readonly message: string;
-  /** Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there (SR-226 AK1). For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version (SR-255 AK5); when `workspace.pinVersion` refuses a line of the workspace file instead, `file` and `line` (SR-255 AK4). For `tool.guide` with `write` when a place of the skill file was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`. */
+  /** Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there (SR-226 AK1). For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version (SR-255 AK5); when `workspace.pinVersion` refuses a line of the workspace file instead, `file` and `line` (SR-255 AK4). For `tool.guide` with `write` when a place of the skill files was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`. */
   readonly details?: Readonly<Record<string, unknown>>;
 }
 
@@ -2247,7 +2247,7 @@ export interface CommandCatalog {
 }
 
 /**
- * Input of `workspace.init` as `run` gets it: validated, properties with a `default` filled in. Create a workspace in a folder, created when only it is missing, with the standard model unless its metamodel folder holds one, with the folder `evidence` as its evidence location, and write the skill file for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.
+ * Input of `workspace.init` as `run` gets it: validated, properties with a `default` filled in. Create a workspace in a folder, created when only it is missing, with the standard model unless its metamodel folder holds one, with the folder `evidence` as its evidence location, and write the skill files for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.
  * Schema: `schemas/commands/workspace.init.json input`.
  */
 export interface WorkspaceInitInput {
@@ -2262,14 +2262,14 @@ export interface WorkspaceInitInput {
     /** Folder of the metamodel, relative to that repository. Default: `metamodel`. */
     readonly path?: string;
   };
-  /** Write the skill file for AI agents (`tool.guide` with `skill`). `false`: write none. */
+  /** Write the skill files for AI agents (`tool.guide` with `skill` and `write`). `false`: write none. */
   readonly skill: boolean;
   /** Write the file `.mcp.json` with the entry that starts the MCP server of the workspace in Claude Code, when none is there. */
   readonly mcpJson: boolean;
 }
 
 /**
- * Output of `workspace.init`. Create a workspace in a folder, created when only it is missing, with the standard model unless its metamodel folder holds one, with the folder `evidence` as its evidence location, and write the skill file for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.
+ * Output of `workspace.init`. Create a workspace in a folder, created when only it is missing, with the standard model unless its metamodel folder holds one, with the folder `evidence` as its evidence location, and write the skill files for AI agents. Adds `*.reqseq-tmp` (temp files of an interrupted write) to the folder's `.gitignore`.
  * Schema: `schemas/commands/workspace.init.json output`.
  */
 export interface WorkspaceInitOutput {
@@ -2599,7 +2599,7 @@ export interface WorkspaceConnectAgentOutput {
   };
   /** That the setup holds as long as ReqSeq stays where it is, with that place. Only with a client. */
   readonly valid?: string;
-  /** How to go on after pasting the setup; for every client but Claude Desktop also the command-line call, with the program of the setup, that writes the skill file, as a command for the terminal (PowerShell on Windows). Only with a client. */
+  /** How to go on after pasting the setup; for every client but Claude Desktop also the command-line call, with the program of the setup, that writes the skill files, as a command for the terminal (PowerShell on Windows). Only with a client. */
   readonly next?: string;
   /** The entry for the file `.mcp.json` of the Git repository, without absolute paths. Only for Claude Code. */
   readonly mcpJson?: {
@@ -2718,13 +2718,13 @@ export interface ToolInfoOutput {
 export interface ToolGuideInput {
   /** How the guide names a command: `cli` as a call of the command line (`reqseq element create`), `mcp` as the name of the MCP tool (`element_create`). The calls for a pipeline stay command-line calls. Ignored with `skill`, which names every command both ways, and with `instructions`, which names every command as MCP tool. */
   readonly names: "cli" | "mcp";
-  /** Give the skill file instead of the agent guide. It reads nothing from the workspace, so it works without one. */
+  /** Give the skill file `managing-requirements` instead of the agent guide. It reads nothing from the workspace, so it works without one. */
   readonly skill: boolean;
   /** Give the MCP server instructions instead of the agent guide: only the rules, and the call that reads the guide. It reads nothing from the workspace, so it works without one. Not together with `skill`. */
   readonly instructions: boolean;
-  /** Also write the skill file at each of its places in the repository (needs `skill`): created, replaced when ReqSeq wrote it and nobody changed it, or left when it is the same. */
+  /** Also write the skill files `managing-requirements` and `following-practices` at each of their places in the repository (needs `skill`): created, replaced when ReqSeq wrote it and nobody changed it, or left when it is the skill file of that place in this version. */
   readonly write: boolean;
-  /** Replace a skill file that ReqSeq did not write or that was changed since, at every place (needs `write`). */
+  /** Replace a file that ReqSeq did not write or that was changed since, at every place of the skill files (needs `write`). */
   readonly replace: boolean;
 }
 
@@ -2734,13 +2734,13 @@ export interface ToolGuideInput {
  */
 export interface ToolGuideOutput {
   readonly answer: Answer;
-  /** The agent guide, with `skill` the skill file, or with `instructions` the MCP server instructions, as Markdown, LF line endings and a final newline. */
+  /** The agent guide, with `skill` the skill file `managing-requirements`, or with `instructions` the MCP server instructions, as Markdown, LF line endings and a final newline. */
   readonly guide: string;
-  /** Each place of the skill file with what `write` did there, in the order `.claude/…`, then `.agents/…`; only with `write`. */
+  /** Each place of the skill files with what `write` did there, in the order `.claude/…` and `.agents/…` of `managing-requirements`, then of `following-practices`; only with `write`. */
   readonly places?: readonly {
     /** The skill file at this place, relative to the workspace root, with `/`. */
     readonly path: OutputPath;
-    /** `created`: there was no file; `replaced`: the file was replaced; `unchanged`: it was already the file of this version. */
+    /** `created`: there was no file; `replaced`: the file was replaced; `unchanged`: it was already the skill file of this place in this version. */
     readonly action: "created" | "replaced" | "unchanged";
     /** The ReqSeq version that wrote the replaced file. */
     readonly previousVersion?: string;

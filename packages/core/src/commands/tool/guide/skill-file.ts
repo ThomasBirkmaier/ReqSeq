@@ -1,6 +1,9 @@
-// The skill file at the places of D-079 (SR-229 AK8), in its order: `.claude/skills/managing-requirements/SKILL.md`,
-// then `.agents/skills/managing-requirements/SKILL.md` (`SKILL_FILES`), both in the root of the Git repository the
-// workspace folder lies in (`gitRootOf`, no process), else in the workspace folder. Several workspaces in one
+// The skill files at the places of D-079 (SR-229 AK8), in its order: `managing-requirements` at
+// `.claude/skills/managing-requirements/SKILL.md` and `.agents/skills/managing-requirements/SKILL.md`, then
+// `following-practices` (SR-257) at `.claude/skills/following-practices/SKILL.md` and
+// `.agents/skills/following-practices/SKILL.md` (`SKILL_PLACES`), all in the root of the Git repository the
+// workspace folder lies in (`gitRootOf`, no process), else in the workspace folder. Each place gets the content of
+// its skill file (`skillText`), and each place is compared with that content. Several workspaces in one
 // repository share the files; since they hold no name of a metamodel, the second write finds them unchanged.
 // `readSkillFiles` tells what is at each place (#1920, AK10), `writeSkillFiles` writes each place on its own
 // (`tool.guide` with `write`, and `workspace.init`, #1919, AK9) and returns a refusal of a place as a value, so a
@@ -13,7 +16,8 @@
 //    command-line call instead; no message or detail holds an absolute path (ADR-0009);
 // 2. the file is looked at without following a link: a link or a folder there is `file.not-regular`, and so is a
 //    file in the way of its folders (`.agents` as a file), on every system;
-// 3. ReqSeq's own unchanged file (checksum, guide/skill.ts) is replaced, or left when it is the same; any
+// 3. ReqSeq's own unchanged file (checksum, guide/skill.ts), of either skill file, is replaced, or left when it is
+//    the skill file of this place in this version; any
 //    other file only with `replace`, else `file.exists`;
 // 4. the folder must not meet Git (`gitPlaceOf`, and `refuseGitAt` for its real folder, D-036), then the
 //    folders are created and the file is written atomically: `createFolder` and `writeFileAtomic` refuse
@@ -36,13 +40,24 @@ import {
   workspaceLayoutState,
 } from "../../../workspace/index.js";
 import { renderCall } from "./calls.js";
-import { SKILL_FILES, identifySkill, skillFile } from "./skill.js";
+import { practicesSkillFile } from "./practices.js";
+import type { SkillName } from "./skill.js";
+import { SKILL_NAME, SKILL_PLACES, identifySkill, skillFile } from "./skill.js";
 
 /** The largest file at the place of the skill that is read; a larger one counts as another file. */
 export const SKILL_READ_MAX = 64 * 1024;
 
-/** One place of the skill file: the root it lies in, the file below it, and its path relative to the workspace root. */
+/** The skill file `skill` as this version writes it, with `version` in its frontmatter. */
+export const skillText = (skill: SkillName, entries: readonly CatalogEntry[], version?: string): string =>
+  skill === SKILL_NAME ? skillFile(entries, version) : practicesSkillFile(version);
+
+/**
+ * One place of a skill file: the skill file that belongs there, the root it lies in, the file below it, and its path
+ * relative to the workspace root.
+ */
 export interface SkillLocation {
+  /** The skill file of this place (D-079). */
+  readonly skill: SkillName;
   /** The Git root, or the workspace folder without Git; links resolved. */
   readonly root: string;
   /** The file relative to `root`, with `/` (one of `SKILL_FILES`). */
@@ -57,20 +72,21 @@ export interface SkillLocation {
 export const skillLocations = async (workspace: Workspace): Promise<readonly SkillLocation[]> => {
   const real = await fs.realpath(workspace.root).catch(() => workspace.root);
   const root = (await gitRootOf(real)) ?? real;
-  return SKILL_FILES.map((file) => {
+  return SKILL_PLACES.map(({ skill, file }) => {
     const absolute = path.join(root, ...file.split("/"));
-    return { root, file, absolute, path: path.relative(real, absolute).split(path.sep).join("/") };
+    return { skill, root, file, absolute, path: path.relative(real, absolute).split(path.sep).join("/") };
   });
 };
 
-/** What lies at one place of the skill (AK8, AK10). */
+/** What lies at one place of a skill file (AK8, AK10). */
 export type SkillFileState =
   | { readonly state: "missing" }
   | { readonly state: "foreign" }
   /**
    * Written by ReqSeq: its `version`, whether its checksum still matches (`intact`), whether it is what this
-   * version writes (`current`), and whether it is what this version writes with the version it carries
-   * (`sameContent`, AK10: only the version differs); compared in the canonical form, so line endings do not count.
+   * version writes at this place (`current`), and whether it is what this version writes at this place with the
+   * version it carries (`sameContent`, AK10: only the version differs); compared in the canonical form, so line
+   * endings do not count.
    */
   | {
       readonly state: "own";
@@ -196,8 +212,8 @@ const look = async (location: SkillLocation, entries: readonly CatalogEntry[]): 
     return { found: { state: "foreign" }, snapshot: read.snapshot };
   }
   const lf = canonical(text);
-  const current = lf === skillFile(entries);
-  const sameContent = current || lf === skillFile(entries, identity.version);
+  const current = lf === skillText(location.skill, entries);
+  const sameContent = current || lf === skillText(location.skill, entries, identity.version);
   return {
     found: { state: "own", version: identity.version, intact: identity.intact, current, sameContent },
     snapshot: read.snapshot,
@@ -225,11 +241,14 @@ const refusalOr = async <T>(run: () => Promise<T>): Promise<T | CommandError> =>
   }
 };
 
-/** What lies at one place, or `blocked` when nothing can be written there (step 2 or, unless ReqSeq's own unchanged file of this version is there, the Git check refuses it). */
-export type SkillPlaceState = (SkillFileState | { readonly state: "blocked" }) & { readonly path: string };
+/** What lies at one place, with its skill file, or `blocked` when nothing can be written there (step 2 or, unless ReqSeq's own unchanged file of this version is there, the Git check refuses it). */
+export type SkillPlaceState = (SkillFileState | { readonly state: "blocked" }) & {
+  readonly path: string;
+  readonly skill: SkillName;
+};
 
 /**
- * What lies at each place of the skill of `workspace`, in the order of D-079 (#1920, AK10). Only reads: the look of
+ * What lies at each place of the skill files of `workspace`, in the order of D-079 (#1920, AK10). Only reads: the look of
  * step 2 and the Git check of step 4; a place either refuses is `blocked`.
  */
 export const readSkillFiles = async (
@@ -249,8 +268,8 @@ export const readSkillFiles = async (
     });
     places.push(
       found instanceof CommandError
-        ? { state: "blocked", path: location.path }
-        : { ...found, path: location.path },
+        ? { state: "blocked", path: location.path, skill: location.skill }
+        : { ...found, path: location.path, skill: location.skill },
     );
   }
   return places;
@@ -279,7 +298,7 @@ export interface SkillWriteOptions {
   readonly keepOwn?: boolean;
 }
 
-/** The command-line call that writes the skill file, which a refusal through API and MCP names (AK8). */
+/** The command-line call that writes the skill files, which a refusal through API and MCP names (AK8). */
 const writeCall = (entries: readonly CatalogEntry[], replace: boolean): string =>
   renderCall(
     { command: "tool.guide", input: { skill: true, write: true, ...(replace ? { replace: true } : {}) } },
@@ -330,7 +349,7 @@ const refuseGitPlace = async (location: SkillLocation): Promise<void> => {
   await refuseGitAt(folder, location.file);
 };
 
-/** Writes the skill file at one place, or why not, in the order of the file comment. */
+/** Writes the skill file of one place, or why not, in the order of the file comment. */
 const write = async (
   location: SkillLocation,
   entries: readonly CatalogEntry[],
@@ -355,7 +374,9 @@ const write = async (
   await refuseGitPlace(location);
   const expected = found.state === "missing" ? null : (snapshot ?? (await snapshotOf(location)));
   await createFolder(location.root, path.posix.dirname(location.file));
-  await writeFileAtomic(location.root, location.file, skillFile(entries), expected, { kind: "copy" });
+  await writeFileAtomic(location.root, location.file, skillText(location.skill, entries), expected, {
+    kind: "copy",
+  });
   return {
     path: location.path,
     action: found.state === "missing" ? "created" : "replaced",
@@ -364,7 +385,7 @@ const write = async (
 };
 
 /**
- * Writes the skill file of `workspace` at each place of D-079, in its order (AK8): created, replaced, or left
+ * Writes the skill files of `workspace` at each place of D-079, in its order (AK8): created, replaced, or left
  * unchanged; a refusal of one place (`file.exists`, `input.invalid` through API and MCP outside the repositories or
  * in Git, `file.not-regular`, `file.read-only`, `file.changed-on-disk` for a change meanwhile) comes as a value, and
  * the next place is written all the same. No workspace file throws, before any place.
@@ -413,7 +434,7 @@ export const writtenOrThrow = (results: readonly SkillPlaceResult[]): readonly S
     reasons.push(same);
     return `${result.path}: not written: ${reason}`;
   });
-  throw new CommandError(first.code, `Not written at every place of the skill file: ${parts.join("; ")}`, {
+  throw new CommandError(first.code, `Not written at every place of the skill files: ${parts.join("; ")}`, {
     command: "tool.guide",
     places: results.map((result) =>
       "refused" in result ? { path: result.path, error: result.refused.toJSON() } : result,
