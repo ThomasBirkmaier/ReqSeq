@@ -189,7 +189,7 @@ export const renderYaml = (output: unknown): string => [...yamlOutput(output)].j
 
 /**
  * The message of an `input.invalid` with each field named as it is typed on this command line (ThomasBirkmaier/ReqSeq-archive#309):
- * `<path>` for an argument, `--package` for a flag. Core names fields by their input name and starts
+ * `<path>` for an argument, `--package` for a flag, `--x or --no-x` for a missing boolean flag (#2680). Core names fields by their input name and starts
  * each violation's message with it (`details.errors[].field`); only that name is respelled, the rest
  * of the text is core's (ADR-0002 rule 3). Fields only `--input` carries keep their input name, and so
  * does the whole value of a `key=value` flag: the flag always gives an object, so a wrong value there
@@ -238,7 +238,12 @@ export const spelledMessage = (
           : "";
       return `--${part.flag}${said.slice(atOf(part).length)}${form}`;
     }
-    return `${field.use === "positional" ? `<${field.flag}>` : `--${field.flag}`}${said.slice(top.length)}`;
+    // A missing boolean flag is given as `--x` or `--no-x` (#2680).
+    const flag =
+      field.kind === "boolean" && !field.array && v["keyword"] === "required"
+        ? `--${field.flag} or --no-${field.flag}`
+        : `--${field.flag}`;
+    return `${field.use === "positional" ? `<${field.flag}>` : flag}${said.slice(top.length)}`;
   });
   return `Invalid input for ${entry.name}: ${spelled.join("; ")}`;
 };

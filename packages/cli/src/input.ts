@@ -292,14 +292,18 @@ const withParts = async (
 
 /**
  * The form of a call: the positional fields, the other required fields as flags (`--refs <refs>...`
- * for a list), the optional element flags of the catalog (`[--successor <successor>]`), then
- * `[options]` (#449).
+ * for a list, `{--required|--no-required}` for a boolean, #2680), the optional element flags of the
+ * catalog (`[--successor <successor>]`), then `[options]` (#449).
  */
 const usageOf = (invocation: Invocation, command: string): string => {
   const elements = new Set(
     invocation.entry.arguments.filter((a) => a.complete === "element").map((a) => a.field),
   );
-  const flag = (f: InputField): string => `--${f.flag} <${f.flag}>${f.array ? "..." : ""}`;
+  // A boolean flag takes no value: `--x` or `--no-x` (#2680).
+  const flag = (f: InputField): string =>
+    f.kind === "boolean" && !f.array
+      ? `{--${f.flag}|--no-${f.flag}}`
+      : `--${f.flag} <${f.flag}>${f.array ? "..." : ""}`;
   const flags = invocation.fields.filter((f) => f.use === "flag");
   return [
     `reqseq ${command}`,

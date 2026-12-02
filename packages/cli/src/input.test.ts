@@ -286,6 +286,13 @@ describe("buildInput", () => {
         usage: "reqseq evidence record <ref> <kind> <result> [--variant <variant>] [options]",
       },
     });
+    // A required boolean flag takes no value (#2680).
+    expect(await refused("metamodel.addProperty", ["system-requirement", "false"])).toMatchObject({
+      details: {
+        argument: "false",
+        usage: "reqseq metamodel add-property <type> {--required|--no-required} [options]",
+      },
+    });
     const flagged = commandOf("element.setStatus").fields.find((f) => f.name === "refs");
     const given = await refused("element.setStatus", ["approved", "x"], {
       input: '{"status":"approved"}',

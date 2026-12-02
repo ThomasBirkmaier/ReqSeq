@@ -40,6 +40,10 @@ describe("next steps as calls (SR-226)", () => {
       "reqseq element create --title T",
     );
     expect(callOf({ command: "no.such", input: {}, open: [] }, site)).toBe("no.such");
+    // An open boolean takes no value (#2680).
+    expect(
+      callOf({ command: "metamodel.addProperty", input: { type: "need" }, open: ["required"] }, site),
+    ).toBe("reqseq metamodel add-property need {--required|--no-required}");
   });
 
   it("gives a known selection by its part flags, else as --input (SR-242 AK4)", () => {

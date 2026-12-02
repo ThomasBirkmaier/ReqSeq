@@ -121,7 +121,7 @@ export const callOf = (step: NextStep, site: CallSite): string => {
       asFlags.add(field.name);
     }
   }
-  /** The flags of a field given as flags: its value, its parts, or `<field>` when it is open. */
+  /** The flags of a field given as flags: its value, its parts, or `<field>` (`{--x|--no-x}`) when it is open. */
   const flagTokens = (field: InputField): string[] => {
     const value = valueOf(field);
     const known = step.input[field.name];
@@ -134,7 +134,13 @@ export const callOf = (step: NextStep, site: CallSite): string => {
     if (value !== undefined) {
       return [`--${field.flag}`, value];
     }
-    return step.open.includes(field.name) ? [`--${field.flag}`, `<${field.flag}>`] : [];
+    if (!step.open.includes(field.name)) {
+      return [];
+    }
+    // An open boolean takes no value: either flag (#2680).
+    return field.kind === "boolean" && !field.array
+      ? [`{--${field.flag}|--no-${field.flag}}`]
+      : [`--${field.flag}`, `<${field.flag}>`];
   };
   for (const field of fields.filter((f) => f.use !== "positional" || asFlags.has(f.name))) {
     tokens.push(...flagTokens(field));
