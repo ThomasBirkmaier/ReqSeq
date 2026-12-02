@@ -254,7 +254,7 @@ jobs:
             });
             const issue = open.find((i) => i.pull_request === undefined && i.title === title);
             if (issue === undefined) {
-              // Every open issue has a milestone: the lowest open version x.y; a P2 bug skips a fix-release milestone x.y.z (CLAUDE.md, Issues).
+              // Every open issue has a milestone: the lowest open version x.y (CLAUDE.md, Issues).
               const versions = (await github.paginate(github.rest.issues.listMilestones, { owner, repo, state: "open", per_page: 100 }))
                 .map((m) => ({ number: m.number, v: /^v(\d+)\.(\d+)(?![.\d])/.exec(m.title) }))
                 .filter((m) => m.v !== null)
