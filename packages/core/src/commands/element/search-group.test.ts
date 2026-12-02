@@ -73,11 +73,7 @@ describe("element.search grouped (SR-149)", () => {
     expect(order.map(tail)).toEqual(["b2", "b1", "d1", "a1", "b3"]);
     expect(groupLines(grouped)).toEqual(["PKG-0000d2: b1", "PKG-0000d1: b2 b1", "-: b3", "other: d1 a1"]);
     // b1 is in two packages; b3 names only d9, not in the workspace.
-    expect(
-      grouped.groups?.map(
-        (group) => group.value ?? `${headOf(group)} (${String(group.unavailable)} unavailable)`,
-      ),
-    ).toEqual(["PKG-0000d2", "PKG-0000d1", "- (1 unavailable)", "other (undefined unavailable)"]);
+    expect(grouped.groups?.map((group) => group.unavailable)).toEqual([undefined, undefined, 1, undefined]);
     expect(grouped.hits.filter((hit) => hit.id === B1)).toHaveLength(2);
     expect([grouped.total, grouped.rows, grouped.offset]).toEqual([plain.total, plain.total + 1, 0]);
     // Each row is the hit as the search without groups gives it.

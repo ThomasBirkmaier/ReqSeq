@@ -38,7 +38,8 @@
 //   SR-153), then per row the element line and one line of cells, `n: SHORT-ID, ...`, `–` for an
 //   empty cell, `[gap]` after a cell the row's `gaps` names (trace.matrix, #629).
 // - A grouped list (element.list `group`, SR-149): each group of the page under its heading, its name
-//   and value (a package by short ID and title, `(no value)` for the last group) and its count,
+//   and value (a package by short ID and title, `(no value)` for the group without a value,
+//   `(not a property of the type)` for the last group of a grouping by a property) and its count,
 //   `continued` when it began on an earlier page; its elements below it as in a plain or a tree
 //   list. The note on a short page counts the rows, an element once per group.
 // - A list of elements with a `tree` of their places (`depth`, `parent`; one per element, element.list

@@ -186,17 +186,27 @@ test("[SR-149/AK-yrzz] grouped by a property, the elements whose type does not h
   open,
   ui,
 }) => {
-  const listed = await ui.run("element.list", {
-    selection: await viewOf(ui.run),
-    limit: 1,
-    fields: ["title"],
-    group: "requirement-type",
-  });
-  const last = listed.groups?.at(-1);
-  expect(last?.notOfType).toBe(true);
-  await open("/l/all?group=requirement-type");
+  // The first choice property of the workspace's metamodel whose grouping has that group: each workspace has
+  // a choice property that some of its types lack.
+  const selection = await viewOf(ui.run);
+  const grouped = async (group: string) =>
+    ui.run("element.list", { selection, limit: 1, fields: ["title"], group });
+  const choices = (await ui.run("metamodel.get", {})).properties.filter((p) => p.kind === "choice");
+  let key: string | undefined;
+  let listed: Awaited<ReturnType<typeof grouped>> | undefined;
+  for (const property of choices) {
+    const output = await grouped(property.key);
+    if (output.groups?.at(-1)?.notOfType === true) {
+      key = property.key;
+      listed = output;
+      break;
+    }
+  }
+  expect(key).toBeDefined();
+  const last = listed?.groups?.at(-1);
+  await open(`/l/all?group=${encodeURIComponent(key ?? "")}`);
   const heads = page.locator(".lscroll h2.group");
-  await expect(heads).toHaveCount(listed.groups?.length ?? 0);
+  await expect(heads).toHaveCount(listed?.groups?.length ?? 0);
   await expect(heads.last()).toContainText("Not a property of the type");
   await expect(heads.last().locator("b")).toHaveText(String(last?.count ?? 0));
 });
