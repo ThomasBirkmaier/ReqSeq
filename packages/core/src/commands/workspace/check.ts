@@ -51,9 +51,10 @@
 //   and without the property of the acceptance criteria; computed per call after SR-103, only in a full check. The info gives only
 //   the number; the `element.list` call that lists them is the output's `next` (SR-226), there only while
 //   `problems` shows the info, so a severity selection that hides it (SR-019 AK5) drops the step too.
-// - The skill file (SR-229 AK10, `tool/guide/skill-check.ts`), per place of D-079: ReqSeq's own skill file with an
-//   older version and other content than this version writes (one info per place), and a place where nothing lies
-//   while another holds ReqSeq's own file (one info per such place); read per call after the gaps, only in a full check.
+// - The skill files (SR-229 AK10, `tool/guide/skill-check.ts`), per place of D-079: ReqSeq's own skill file with an
+//   older version and other content than this version writes at that place (one info per place), and a place where
+//   nothing lies while the other place of the same skill file holds ReqSeq's own file (one info per such place); read
+//   per call after the gaps, only in a full check.
 // - The pinned ReqSeq version (SR-255 AK2, AK3, `workspace/pinned-version.ts`), after the problems of the layout and
 //   the metamodel: a pinned ReqSeq version that is not the running one is a warning, kept in a restricted check too
 //   (SR-092 AK1); no pinned ReqSeq version is an info of a full check only. Its step "Pin ReqSeq version" goes into
