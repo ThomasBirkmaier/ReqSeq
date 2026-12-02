@@ -20,7 +20,7 @@
 // - A key that holds relations (a property of kind `relation`, such as validity and packages, or a
 //   relation kind): the values are element references (`resolveRef`, any case; product owner's note
 //   on ThomasBirkmaier/ReqSeq-archive#81), compared with the targets the items name (UUID and repository, D-058); only `eq`, `ne`,
-//   `in`, `exists`, `missing` and `unfilled` apply.
+//   `in`, `exists` and `missing` apply, and `unfilled` for a property.
 import type { FilterPropertyCondition } from "../generated/types.js";
 import type { Named } from "../metamodel/index.js";
 import { findNamed, keyDefinition, typesWithProperty } from "../metamodel/index.js";
@@ -109,10 +109,15 @@ const compileTargets = (
 ): Predicate => {
   const { property: key, op, value } = condition;
   if (op !== "eq" && op !== "ne" && op !== "in") {
+    // `unfilled` selects something only for a property (a relation kind is none).
+    const ops =
+      keyDefinition(context.metamodel, key)?.kind === "property"
+        ? "eq, ne, in, exists, missing or unfilled"
+        : "eq, ne, in, exists or missing";
     throw invalidAt(
       context,
       `${at}.op`,
-      `op ${op} does not apply to ${label}, which holds relations; use eq, ne, in, exists, missing or unfilled`,
+      `op ${op} does not apply to ${label}, which holds relations; use ${ops}`,
     );
   }
   const operands = operandsOf(context, op, value, at);

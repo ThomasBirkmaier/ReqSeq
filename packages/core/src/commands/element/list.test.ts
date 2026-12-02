@@ -296,6 +296,10 @@ describe("element.list (SR-069)", () => {
     expect((await refused(ws, { property: "packages", op: "contains", value: "x" })).message).toContain(
       "use eq, ne, in, exists, missing or unfilled",
     );
+    // A relation kind is no property: unfilled selects nothing there, so the refusal does not offer it.
+    expect((await refused(ws, { property: "derives-from", op: "contains", value: "x" })).message).toContain(
+      "which holds relations; use eq, ne, in, exists or missing",
+    );
 
     // The metamodel the call works with: a type that gets the property counts at once (SR-015 AK1).
     const model = await fs.readFile(STANDARD_MODEL_PATH, "utf8");

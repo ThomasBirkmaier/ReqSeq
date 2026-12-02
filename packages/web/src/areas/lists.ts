@@ -412,7 +412,10 @@ const valueLabel = (v: {
   // A package or another target by its title: its identifier is often only a short form of it.
   v.name ?? v.title ?? v.identifier ?? String(v.value);
 
-/** The values of a property facet with their counts, and "No value" when some of the elements have none. */
+/**
+ * The values of a property facet with their counts, and "No value" when some elements of a type that has the
+ * property have none (`missing`, the elements `unfilled` selects, SR-124 AK4).
+ */
 function propertyOptions(source: Facets["properties"][number] | undefined): Option[] {
   if (source === undefined) {
     return [];
