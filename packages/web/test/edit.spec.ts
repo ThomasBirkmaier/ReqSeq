@@ -497,6 +497,13 @@ test("an empty relation search lists the possible targets on focus, and typing n
   await page.waitForTimeout(300);
   await expect(page.locator(`#${(await text.getAttribute("aria-controls")) ?? ""}`)).toBeHidden();
   await expect(text).toHaveAttribute("aria-expanded", "false");
+  // A change on disk draws the form anew; the new text says just as well that its list is closed.
+  await text.evaluate((x: HTMLElement) => {
+    x.dataset["before"] = "yes";
+  });
+  await ui.run("element.create", { type: type.key, title: "Made while a link is typed" });
+  await expect.poll(() => text.evaluate((x: HTMLElement) => x.dataset["before"] ?? "")).toBe("");
+  await expect(text).toHaveAttribute("aria-expanded", "false");
 });
 
 test("the relation search of a new element lists the possible targets on focus", async ({
