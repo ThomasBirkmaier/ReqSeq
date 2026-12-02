@@ -47,7 +47,7 @@ Every spec change and every fix of a bug against an AK starts with a check of wh
 | Scope | One task that one PR finishes. Several PRs: an `epic` with sub-issues. |
 | Title | English, what is different afterwards or what is wrong, keyword first, about 70 characters, no prefix. |
 | Body | Opens with 1–3 sentences without jargon. `SR: SR-036 (AK1, AK2)` when it implements or breaks an AK. |
-| Milestone | Every open issue has one: a new issue gets the lowest open version x.y, also when a workflow opens it; a sub-issue gets its epic's. The product owner moves issues between milestones and opens them. |
+| Milestone | Every open issue has one: a new issue gets the lowest open version x.y, also when a workflow opens it; a sub-issue gets its epic's. The product owner moves issues between milestones and opens new milestones. |
 | Closing | The merged PR, with `Closes #`. Without a PR only with the product owner's approval. |
 
 ## Labels
