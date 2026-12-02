@@ -292,8 +292,8 @@ const withParts = async (
 
 /**
  * The form of a call: the positional fields, the other required fields as flags (`--refs <refs>...`
- * for a list, `{--required|--no-required}` for a boolean), the optional element flags of the catalog (`[--successor <successor>]`), then
- * `[options]` (#449).
+ * for a list, `{--required|--no-required}` for a boolean, #2680), the optional element flags of the
+ * catalog (`[--successor <successor>]`), then `[options]` (#449).
  */
 const usageOf = (invocation: Invocation, command: string): string => {
   const elements = new Set(
