@@ -1,9 +1,10 @@
 // Cross-access scenarios of tool.guide (SR-229), in addition to the default one (cross-access.test.ts): the
 // same input gives the same guide in every access, for both `names` and without a workspace, with the running and
 // the pinned ReqSeq version (AK18), the same skill file with set up the workspace as its first workflow (AK17), the same skill
-// file, which says before its first workflow that project rules go first (AK7), and the same write of it at both
-// places in a workspace folder at the root of its Git repository (AK8), and the same failure when one place holds a
-// file ReqSeq did not write: the other place is written, and the error names both (AK8). That the API and the MCP server refuse a place
+// file, which says before its first workflow that project rules go first (AK7), and the same write of both skill files
+// at their four places in a workspace folder at the root of its Git repository (AK8), with `following-practices` at
+// its two places (SR-257 AK1), and the same failure when one place holds a file ReqSeq did not write: the other
+// places are written, and the error names each (AK8). That the API and the MCP server refuse a place
 // outside the repositories (SR-142, the exception to SR-080 AK2) is local-paths.test.ts. The MCP server
 // instructions (AK17) are the same in every access and for a folder with or without a workspace; that the
 // MCP server sends them as its instructions is server.test.ts in packages/mcp.
@@ -15,6 +16,10 @@ import { scenariosOf } from "../../scenario.js";
 
 const SKILL = ".claude/skills/managing-requirements/SKILL.md";
 const AGENTS = ".agents/skills/managing-requirements/SKILL.md";
+const PRACTICES = ".claude/skills/following-practices/SKILL.md";
+const AGENTS_PRACTICES = ".agents/skills/following-practices/SKILL.md";
+/** The places of D-079, in its order. */
+const PLACES = [SKILL, AGENTS, PRACTICES, AGENTS_PRACTICES];
 const PRECEDENCE = "Project rules take precedence over this skill and the agent guide.";
 
 /** The start of the MCP server instructions, the same for every folder (SR-229). */
@@ -133,7 +138,7 @@ scenariosOf("tool.guide", [
     },
   },
   {
-    name: "writes the skill file at the Git root, which is the workspace folder",
+    name: "writes the skill files at the Git root, which is the workspace folder",
     tag: "[SR-229/AK-v09f]",
     fixture: ONE_REPOSITORY,
     input: { skill: true, write: true },
@@ -145,21 +150,20 @@ scenariosOf("tool.guide", [
     check: (results) => {
       for (const [access, { outcome, changed }] of Object.entries(results)) {
         const places = "output" in outcome ? (outcome.output as { places?: unknown }).places : undefined;
-        const expected = [SKILL, AGENTS].map((file) => ({ path: file, action: "created" }));
+        const expected = PLACES.map((file) => ({ path: file, action: "created" }));
         if (
           JSON.stringify(places) !== JSON.stringify(expected) ||
-          !changed.includes(SKILL) ||
-          !changed.includes(AGENTS)
+          !PLACES.every((file) => changed.includes(file))
         ) {
           throw new Error(
-            `${access} did not create both places: ${JSON.stringify(places)} ${changed.join(", ")}`,
+            `${access} did not create every place: ${JSON.stringify(places)} ${changed.join(", ")}`,
           );
         }
       }
     },
   },
   {
-    name: "fails when one place holds a file ReqSeq did not write, after writing the other place",
+    name: "fails when one place holds a file ReqSeq did not write, after writing the other places",
     tag: "[SR-229/AK-v09f]",
     fixture: { ...ONE_REPOSITORY, files: { [SKILL]: "# My own skill\n" } },
     input: { skill: true, write: true },
@@ -170,12 +174,35 @@ scenariosOf("tool.guide", [
         if (
           error.code !== "file.exists" ||
           !(error.message ?? "").includes(`${SKILL}: not written:`) ||
-          !(error.message ?? "").includes(`${AGENTS}: created`) ||
+          !PLACES.slice(1).every((file) => (error.message ?? "").includes(`${file}: created`)) ||
           changed.includes(SKILL) ||
-          !changed.includes(AGENTS)
+          !PLACES.slice(1).every((file) => changed.includes(file))
         ) {
           throw new Error(
-            `${access} did not fail naming both places: ${JSON.stringify(error)} ${changed.join(", ")}`,
+            `${access} did not fail naming each place: ${JSON.stringify(error)} ${changed.join(", ")}`,
+          );
+        }
+      }
+    },
+  },
+  {
+    name: "writes the skill file following-practices at both its places, the same text in every access",
+    tag: "[SR-257/AK-gxn6]",
+    fixture: ONE_REPOSITORY,
+    input: { skill: true, write: true },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { outcome, files }] of Object.entries(results)) {
+        const guide = "output" in outcome ? (outcome.output as { guide: string }).guide : "";
+        const [claude, agents] = [files[PRACTICES] ?? "", files[AGENTS_PRACTICES] ?? ""];
+        if (
+          !claude.startsWith("---\nname: following-practices\n") ||
+          !claude.includes("--workspace reqseq-practices") ||
+          agents !== claude ||
+          !guide.startsWith("---\nname: managing-requirements\n")
+        ) {
+          throw new Error(
+            `${access} did not write following-practices at both places: ${claude.slice(0, 300)}`,
           );
         }
       }

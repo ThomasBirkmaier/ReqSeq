@@ -3,8 +3,8 @@
 // holds already, which it takes as it is (AK1: `existingMetamodel`, its problems there and not in `problems`, so they
 // keep the exit code), then open it once and return its problems (none for a new standard
 // workspace; the warning that the evidence folder was not created comes first, SR-230 AK4; an own metamodel repository that is not there yet shows up here, SR-018), with the next steps
-// (SR-226 AK2), without those the new workspace refuses while it is read-only (AK6). Unless `skill` is false, it also writes the skill file as `tool.guide` with `write` does, without
-// `replace`, at each place of D-079 (SR-229 AK9, `writeSkillFiles`): each place written is listed among the files; an
+// (SR-226 AK2), without those the new workspace refuses while it is read-only (AK6). Unless `skill` is false, it also writes the skill files as `tool.guide` with `write` does,
+// without `replace`, at each place of D-079 (SR-229 AK9, `writeSkillFiles`): each place written is listed among the files; an
 // existing own file is left and not listed (SR-014 AK1); each place refused is one problem
 // `workspace.skill-not-written` with the place and the reason, and the workspace stays created. An error that is
 // no refusal (a bug) stops at its place and is one such problem without a place, with only its code. With `mcpJson`,
@@ -31,10 +31,10 @@ import { afterInitSteps } from "../../next-steps.js";
 import { writeSkillFiles } from "../tool/guide/skill-file.js";
 import { writeMcpJson } from "./init/mcp-json.js";
 
-/** The catalog commands of this version, which the skill file names. */
+/** The catalog commands of this version, which the skill file `managing-requirements` names. */
 const ENTRIES = (contractsBundle.catalog as CommandCatalog).commands;
 
-/** The warning that the skill file was not written at a place, with its message and, when known, the place. */
+/** The warning that a skill file was not written at a place, with its message and, when known, the place. */
 const notWritten = (message: string, file: string | undefined): Problem => ({
   code: "workspace.skill-not-written",
   severity: "warning",
@@ -43,7 +43,7 @@ const notWritten = (message: string, file: string | undefined): Problem => ({
 });
 
 /**
- * The skill file of the new workspace (SR-229 AK9), written without `replace` and leaving ReqSeq's own file of
+ * The skill files of the new workspace (SR-229 AK9), written without `replace` and leaving ReqSeq's own file of
  * another version in place (SR-014 AK1, SR-229 AK9): the places written, and one warning per place not written. The
  * workspace is complete here, so no failure of this step fails the call.
  */
@@ -59,7 +59,7 @@ const writeSkill = async (
     const code = (places.failed as NodeJS.ErrnoException | undefined)?.code ?? "unknown";
     return {
       files: [],
-      problems: [notWritten(`Not written: the skill file cannot be written (${code})`, undefined)],
+      problems: [notWritten(`Not written: the skill files cannot be written (${code})`, undefined)],
     };
   }
   return {

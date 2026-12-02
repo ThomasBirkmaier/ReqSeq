@@ -263,7 +263,7 @@ export default defineCommand({
       ...(await olderCriterionProblems(ctx.workspace)),
       ...(await sinceBaselineOf(ctx.workspace, { layout, metamodel, store })),
       ...gaps.problems,
-      // SR-229 AK10: only in a full check, at the places of the skill file.
+      // SR-229 AK10: only in a full check, at the places of the skill files.
       ...(await skillProblems(ctx.workspace, { restricted: changed !== undefined })),
     ];
     for (const problem of perCall.filter(keeps)) {

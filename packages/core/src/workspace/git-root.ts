@@ -1,4 +1,4 @@
-// The root of the Git repository a folder lies in, for the place of the skill file (D-079, SR-229 AK8):
+// The root of the Git repository a folder lies in, for the places of the skill files (D-079, SR-229 AK8):
 // the nearest folder at or above it with a `.git` entry that git accepts (`workTreeOf`, no process).
 import { workTreeOf } from "../git/reader.js";
 

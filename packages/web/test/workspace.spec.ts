@@ -176,7 +176,7 @@ test("a new workspace is created in the folder named and opened", async ({ page 
     const root = path.join(folder.dir, "new-space");
     await page.getByLabel("Folder", { exact: true }).fill(root);
     await page.getByLabel("Name", { exact: true }).fill("Brakes");
-    await page.getByLabel("Write the skill file for AI agents").uncheck();
+    await page.getByLabel("Write the skill files for AI agents").uncheck();
     await page.getByRole("button", { name: "Create and open" }).click();
     // The page stays, in the frame of the new workspace, to show what was written.
     await expect(workspaceName(page)).toHaveText("Brakes");

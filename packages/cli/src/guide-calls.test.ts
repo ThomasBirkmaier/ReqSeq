@@ -167,6 +167,52 @@ describe("the command-line calls of the agent guide", () => {
     );
   });
 
+  it("[SR-229/AK-j7mz] give each command of the skill file following-practices its input on the workspace reqseq-practices", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-practices-cli-"));
+    onTestFinished(() => fs.rm(root, { recursive: true, force: true }));
+    // workspace.init writes the skill files (SR-229 AK9).
+    const init = new Workspace(root);
+    await getCommandRuntime().invoke("workspace.init", { path: root, name: "Station" }, { workspace: init });
+    await init.close();
+    await fs.mkdir(path.join(root, "reqseq-practices"));
+    const skill = await fs.readFile(
+      path.join(root, ".claude", "skills", "following-practices", "SKILL.md"),
+      "utf8",
+    );
+    const calls = [...skill.matchAll(/`(reqseq [^`]+)`/g)].map((m) => m[1] ?? "");
+    const received: { command: string; input: unknown; workspace: string }[] = [];
+    const recording = {
+      ...getCommandRuntime(),
+      invoke: (command: string, input: unknown, context: { workspace: Workspace }) => {
+        received.push({ command, input, workspace: path.basename(context.workspace.root) });
+        return Promise.resolve({});
+      },
+    } as CommandRuntime;
+    for (const call of calls) {
+      await runCli({
+        argv: shellWords(call).slice(1),
+        cwd: root,
+        stdin: Readable.from([]),
+        stdout: sink(),
+        stderr: sink(),
+        runtime: recording,
+      });
+    }
+    expect(received).toEqual([
+      {
+        command: "element.list",
+        input: { selection: { where: { type: ["moment"] } } },
+        workspace: "reqseq-practices",
+      },
+      {
+        command: "trace.related",
+        input: { direction: "children", refs: ["<moment>"] },
+        workspace: "reqseq-practices",
+      },
+      { command: "element.get", input: { ref: "<rule>" }, workspace: "reqseq-practices" },
+    ]);
+  });
+
   it("[SR-229/AK-j7mz] give each command of the MCP server instructions an input its schema takes, only commands of the catalog", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-instructions-cli-"));
     onTestFinished(() => fs.rm(root, { recursive: true, force: true }));

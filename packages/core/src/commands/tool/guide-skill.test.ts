@@ -26,6 +26,7 @@ import {
   skillChecksum,
   skillFile,
 } from "./guide/skill.js";
+import { practicesSkillFile } from "./guide/practices.js";
 import {
   SKILL_READ_MAX,
   readSkillFiles,
@@ -98,7 +99,10 @@ const refusal = async (
 };
 
 const WRITE = { skill: true, write: true } as const;
-const [CLAUDE, AGENTS] = SKILL_FILES;
+const [CLAUDE, AGENTS, PRACTICES, AGENTS_PRACTICES] = SKILL_FILES;
+/** The two places of the skill file `following-practices`, with the same action (D-079). */
+const practices = (action: string, prefix = ""): unknown[] =>
+  [PRACTICES, AGENTS_PRACTICES].map((file) => ({ path: `${prefix}${file}`, action }));
 const skillAt = (root: string, file: string = CLAUDE): string => path.join(root, ...file.split("/"));
 const read = (root: string, file: string = CLAUDE): Promise<string> =>
   fs.readFile(skillAt(root, file), "utf8");
@@ -107,7 +111,7 @@ const put = async (root: string, text: string, file: string = CLAUDE): Promise<v
   await fs.mkdir(path.dirname(skillAt(root, file)), { recursive: true });
   await fs.writeFile(skillAt(root, file), text);
 };
-/** Both places with the same action. */
+/** Every place with the same action. */
 const both = (action: string, previousVersion?: string): unknown[] =>
   SKILL_FILES.map((file) => ({
     path: file,
@@ -414,13 +418,18 @@ describe("tool.guide with write", () => {
     const root = await folder(workspaceFiles());
     const created = await run(root, WRITE);
     expect(created.places).toEqual(both("created"));
-    expect(created.answer).toBe(`Created the skill file ${CLAUDE}, and created the skill file ${AGENTS}.`);
+    expect(created.answer).toBe(
+      `Created the skill file ${CLAUDE}, and created the skill file ${AGENTS}, and created the skill file ${PRACTICES}, and created the skill file ${AGENTS_PRACTICES}.`,
+    );
     expect(await read(root)).toBe(created.guide);
     expect(await read(root, AGENTS)).toBe(created.guide);
+    // Each place gets the content of its skill file; the output stays `managing-requirements`.
+    expect(await read(root, PRACTICES)).toBe(practicesSkillFile());
+    expect(await read(root, AGENTS_PRACTICES)).toBe(practicesSkillFile());
     const again = await run(root, WRITE);
     expect(again.places).toEqual(both("unchanged"));
     expect(again.answer).toBe(
-      `Left the skill file ${CLAUDE} unchanged, and left the skill file ${AGENTS} unchanged.`,
+      `Left the skill file ${CLAUDE} unchanged, and left the skill file ${AGENTS} unchanged, and left the skill file ${PRACTICES} unchanged, and left the skill file ${AGENTS_PRACTICES} unchanged.`,
     );
     // A copy with CRLF line endings (a Git checkout on Windows) is still the file of this version.
     await fs.writeFile(skillAt(root), created.guide.replaceAll("\n", "\r\n"));
@@ -432,9 +441,10 @@ describe("tool.guide with write", () => {
       expect(replaced.places).toEqual([
         { path: CLAUDE, action: "replaced", previousVersion: version },
         { path: AGENTS, action: "unchanged" },
+        ...practices("unchanged"),
       ]);
-      expect(replaced.answer).toBe(
-        `Replaced the skill file ${CLAUDE}, and left the skill file ${AGENTS} unchanged.`,
+      expect(replaced.answer).toMatch(
+        `Replaced the skill file ${CLAUDE}, and left the skill file ${AGENTS} unchanged, and left`,
       );
       expect(await read(root)).toBe(created.guide);
     }
@@ -445,6 +455,7 @@ describe("tool.guide with write", () => {
     expect((await run(root, WRITE)).places).toEqual([
       { path: CLAUDE, action: "unchanged" },
       { path: AGENTS, action: "replaced", previousVersion: "0.0.1" },
+      ...practices("unchanged"),
     ]);
     // The written files are no elements, and the workspace check stays clean (SR-003 AK2), but for the info that no
     // ReqSeq version is pinned (SR-255 AK3).
@@ -469,7 +480,7 @@ describe("tool.guide with write", () => {
       const why = `the skill file ${CLAUDE} ${what}; ReqSeq replaces it only on request: \`reqseq tool guide --skill --write --replace\``;
       expect(error.code).toBe("file.exists");
       expect(error.message).toBe(
-        `Not written at every place of the skill file: ${CLAUDE}: not written: ${why}; ${AGENTS}: created`,
+        `Not written at every place of the skill files: ${CLAUDE}: not written: ${why}; ${AGENTS}: created; ${PRACTICES}: created; ${AGENTS_PRACTICES}: created`,
       );
       expect(error.details).toEqual({
         command: "tool.guide",
@@ -479,6 +490,7 @@ describe("tool.guide with write", () => {
             error: { code: "file.exists", message: `Not written: ${why}`, details: { path: CLAUDE, reason } },
           },
           { path: AGENTS, action: "created" },
+          ...practices("created"),
         ],
       });
       expect(await read(root)).toBe(text);
@@ -491,19 +503,22 @@ describe("tool.guide with write", () => {
           ...(reason === "changed" ? { previousVersion: "0.0.1" } : {}),
         },
         { path: AGENTS, action: "unchanged" },
+        ...practices("unchanged"),
       ]);
       expect(await read(root)).toBe(replaced.guide);
     }
     // `replace` holds for every place; the code of a failed call is that of the first place not written.
     const root = await folder(workspaceFiles());
-    await put(root, "# Mine\n", AGENTS);
-    await put(root, "# Mine too\n");
+    for (const file of SKILL_FILES) {
+      await put(root, `# Mine at ${file}\n`, file);
+    }
     const failed = await refusal(root, WRITE);
     expect([failed.code, placesOf(failed).map((place) => place.error?.code)]).toEqual([
       "file.exists",
-      ["file.exists", "file.exists"],
+      ["file.exists", "file.exists", "file.exists", "file.exists"],
     ]);
     expect((await run(root, { ...WRITE, replace: true })).places).toEqual(both("replaced"));
+    expect(await read(root, AGENTS_PRACTICES)).toBe(practicesSkillFile());
   });
 
   it("[SR-229/AK-v09f] writes both places at the Git root above the workspace folder, shared by several workspaces, also through a linked workspace root", async () => {
@@ -527,6 +542,8 @@ describe("tool.guide with write", () => {
     expect((await skillLocations(open(path.join(links, "spec")))).map((place) => place.root)).toEqual([
       top,
       top,
+      top,
+      top,
     ]);
     // The workspace folder at the Git root: the same places as without Git.
     const atRoot = await folder(workspaceFiles());
@@ -546,7 +563,7 @@ describe("tool.guide with write", () => {
       const error = await refusal(path.join(top, "spec"), WRITE, access);
       expect(error.code).toBe("input.invalid");
       expect(error.message).toBe(
-        `Not written at every place of the skill file: ../${CLAUDE}: not written: ${outside(CLAUDE)}; ../${AGENTS}: not written, for the same reason`,
+        `Not written at every place of the skill files: ../${CLAUDE}: not written: ${outside(CLAUDE)}; ${[AGENTS, PRACTICES, AGENTS_PRACTICES].map((file) => `../${file}: not written, for the same reason`).join("; ")}`,
       );
       expect(placesOf(error).map((place) => [place.path, place.error?.details])).toEqual(
         SKILL_FILES.map((file) => [
@@ -563,6 +580,8 @@ describe("tool.guide with write", () => {
     expect((await run(path.join(top, "spec"), WRITE, "cli")).places?.map((place) => place.action)).toEqual([
       "created",
       "created",
+      "created",
+      "created",
     ]);
     // Once a file is there, API and MCP still refuse before they look at it: nothing outside is read.
     for (const text of [undefined, "# Mine\n"]) {
@@ -572,10 +591,7 @@ describe("tool.guide with write", () => {
       for (const access of ["api", "mcp"] as const) {
         const error = await refusal(path.join(top, "spec"), WRITE, access);
         expect(placesOf(error).map((place) => [place.error?.code, place.error?.details?.["reason"]])).toEqual(
-          [
-            ["input.invalid", "outside-repositories"],
-            ["input.invalid", "outside-repositories"],
-          ],
+          SKILL_FILES.map(() => ["input.invalid", "outside-repositories"]),
         );
       }
     }
@@ -589,7 +605,7 @@ describe("tool.guide with write", () => {
         { path: AGENTS, refused },
       ]),
     ).toThrow(
-      `Not written at every place of the skill file: ${CLAUDE}: not written: the place cannot be checked; ${AGENTS}: not written, for the same reason`,
+      `Not written at every place of the skill files: ${CLAUDE}: not written: the place cannot be checked; ${AGENTS}: not written, for the same reason`,
     );
     const written = [
       { path: CLAUDE, action: "created" },
@@ -670,18 +686,21 @@ describe("tool.guide with write", () => {
     const root = await folder(workspaceFiles());
     await fs.writeFile(path.join(root, ".agents"), "my own notes\n");
     const error = await refusal(root, WRITE);
+    const inTheWay = (file: string): Place => ({
+      path: file,
+      error: {
+        code: "file.not-regular",
+        message: `Not written: a path above the skill file ${file} is a file, not a folder`,
+        details: { path: file, reason: "file-in-the-way" },
+      },
+    });
     expect([error.code, placesOf(error)]).toEqual([
       "file.not-regular",
       [
         { path: CLAUDE, action: "created" },
-        {
-          path: AGENTS,
-          error: {
-            code: "file.not-regular",
-            message: `Not written: a path above the skill file ${AGENTS} is a file, not a folder`,
-            details: { path: AGENTS, reason: "file-in-the-way" },
-          },
-        },
+        inTheWay(AGENTS),
+        { path: PRACTICES, action: "created" },
+        inTheWay(AGENTS_PRACTICES),
       ],
     ]);
     expect(await fs.readFile(path.join(root, ".agents"), "utf8")).toBe("my own notes\n");
@@ -693,6 +712,8 @@ describe("tool.guide with write", () => {
     expect((await run(linked, WRITE)).places).toEqual([
       { path: CLAUDE, action: "created" },
       { path: AGENTS, action: "unchanged" },
+      { path: PRACTICES, action: "created" },
+      { path: AGENTS_PRACTICES, action: "unchanged" },
     ]);
   });
 
@@ -777,10 +798,9 @@ describe("tool.guide with write", () => {
     }
     await gitEntry(root);
     const error = await refusal(root, WRITE);
-    expect(placesOf(error).map((place) => [place.error?.code, place.error?.details?.["reason"]])).toEqual([
-      ["input.invalid", "git-folder"],
-      ["input.invalid", "git-folder"],
-    ]);
+    expect(placesOf(error).map((place) => [place.error?.code, place.error?.details?.["reason"]])).toEqual(
+      SKILL_FILES.map(() => ["input.invalid", "git-folder"]),
+    );
     await expect(fs.stat(path.join(root, ".claude"))).rejects.toMatchObject({ code: "ENOENT" });
     await expect(fs.stat(path.join(root, ".agents"))).rejects.toMatchObject({ code: "ENOENT" });
   });
@@ -841,11 +861,18 @@ describe("tool.guide with write", () => {
 });
 
 describe("the skill file's helpers", () => {
-  it("reads what lies at each place of the skill, for the workspace check of a later version", async () => {
+  it("reads what lies at each place of the skill files, for the workspace check of a later version", async () => {
     const root = await folder(workspaceFiles());
     const workspace = open(root);
+    /** The skill file of each place, in the order of D-079. */
+    const skills = [
+      "managing-requirements",
+      "managing-requirements",
+      "following-practices",
+      "following-practices",
+    ];
     expect(await readSkillFiles(workspace, ENTRIES)).toEqual(
-      SKILL_FILES.map((file) => ({ state: "missing", path: file })),
+      SKILL_FILES.map((file, i) => ({ state: "missing", path: file, skill: skills[i] })),
     );
     await run(root, WRITE);
     const own = {
@@ -856,8 +883,22 @@ describe("the skill file's helpers", () => {
       sameContent: true,
     };
     expect(await readSkillFiles(workspace, ENTRIES)).toEqual(
-      SKILL_FILES.map((file) => ({ ...own, path: file })),
+      SKILL_FILES.map((file, i) => ({ ...own, path: file, skill: skills[i] })),
     );
+    // Each place is compared with the content of its own skill file.
+    await fs.writeFile(skillAt(root, PRACTICES), practicesSkillFile("0.0.1"));
+    await fs.writeFile(skillAt(root, AGENTS_PRACTICES), skillFile(ENTRIES, "0.0.1"));
+    expect((await readSkillFiles(workspace, ENTRIES)).slice(2)).toEqual([
+      { ...own, version: "0.0.1", current: false, sameContent: true, path: PRACTICES, skill: skills[2] },
+      {
+        ...own,
+        version: "0.0.1",
+        current: false,
+        sameContent: false,
+        path: AGENTS_PRACTICES,
+        skill: skills[3],
+      },
+    ]);
     await fs.writeFile(skillAt(root), skillFile(ENTRIES, "0.0.1"));
     expect((await readSkillFiles(workspace, ENTRIES))[0]).toMatchObject({
       state: "own",
@@ -869,19 +910,28 @@ describe("the skill file's helpers", () => {
     // A link at the file is a place nothing can be written at.
     await fs.rm(skillAt(root, AGENTS));
     await fs.symlink("../../../reqseq-workspace.yaml", skillAt(root, AGENTS));
-    expect(await readSkillFiles(workspace, ENTRIES)).toEqual([
-      { state: "foreign", path: CLAUDE },
-      { state: "blocked", path: AGENTS },
+    expect((await readSkillFiles(workspace, ENTRIES)).slice(0, 2)).toEqual([
+      { state: "foreign", path: CLAUDE, skill: skills[0] },
+      { state: "blocked", path: AGENTS, skill: skills[1] },
     ]);
     // So is a place that meets Git, unless it holds ReqSeq's own unchanged file of this version, which a write leaves.
     await gitEntry(path.join(root, ".claude"));
-    expect((await readSkillFiles(workspace, ENTRIES))[0]).toEqual({ state: "blocked", path: CLAUDE });
+    expect((await readSkillFiles(workspace, ENTRIES))[0]).toEqual({
+      state: "blocked",
+      path: CLAUDE,
+      skill: skills[0],
+    });
     await fs.writeFile(skillAt(root), skillFile(ENTRIES));
-    expect((await readSkillFiles(workspace, ENTRIES))[0]).toEqual({ ...own, path: CLAUDE });
+    expect((await readSkillFiles(workspace, ENTRIES))[0]).toEqual({ ...own, path: CLAUDE, skill: skills[0] });
     expect(placesOf(await refusal(root, WRITE))[0]).toEqual({ path: CLAUDE, action: "unchanged" });
     // A root that does not exist is taken as given.
     const gone = path.join(root, "gone");
-    expect((await skillLocations(new Workspace(gone))).map((place) => place.root)).toEqual([gone, gone]);
+    expect((await skillLocations(new Workspace(gone))).map((place) => place.root)).toEqual([
+      gone,
+      gone,
+      gone,
+      gone,
+    ]);
   });
 
   it("returns a refusal of a place as a value, and passes on an error that is not ReqSeq's", async () => {

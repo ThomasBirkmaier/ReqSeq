@@ -1,4 +1,4 @@
-// workspace.init when writing the skill file fails with an error that is no refusal: the workspace stays created,
+// workspace.init when writing the skill files fails with an error that is no refusal: the workspace stays created,
 // and the failure is the warning `workspace.skill-not-written` with only the error code (SR-229 AK9).
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -15,7 +15,7 @@ vi.mock("../tool/guide/skill-file.js", async (actual) => ({
   writeSkillFiles: () => Promise.reject(failure.error),
 }));
 
-describe("workspace.init when the skill file cannot be written", () => {
+describe("workspace.init when the skill files cannot be written", () => {
   it("[SR-229/AK-x7d8] creates the workspace and names only the code of the failure", async () => {
     for (const [code, shown] of [
       ["EIO", "EIO"],
@@ -41,7 +41,7 @@ describe("workspace.init when the skill file cannot be written", () => {
         {
           code: "workspace.skill-not-written",
           severity: "warning",
-          message: `Not written: the skill file cannot be written (${shown})`,
+          message: `Not written: the skill files cannot be written (${shown})`,
         },
       ]);
     }

@@ -26,7 +26,7 @@ const exists = async (file: string | undefined): Promise<boolean> =>
 
 /**
  * The folder of `.mcp.json` (AK7): the Git root the workspace folder lies in, else that folder, as D-079 finds
- * the folder of the skill file; and the workspace relative to it, with `/`, `.` for the folder itself.
+ * the folder of the skill files; and the workspace relative to it, with `/`, `.` for the folder itself.
  */
 export const repositoryOf = async (root: string): Promise<{ folder: string; workspace: string }> => {
   const real = await realpath(root);

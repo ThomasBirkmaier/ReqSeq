@@ -134,10 +134,10 @@ describe("setupOf", () => {
     expect(setup("vscode", windowsNode).setup.text).toBe(
       String.raw`code --% --add-mcp "{\"name\":\"reqseq\",\"type\":\"stdio\",\"command\":\"C:\\Program Files\\nodejs\\node.exe\",\"args\":[\"C:\\npm\\reqseq\\dist\\bin.js\",\"mcp\",\"--workspace\",\"C:\\Work\\station\"]}"`,
     );
-    // Under the setup of every client but Claude Desktop, the call that writes the skill file, for a terminal
+    // Under the setup of every client but Claude Desktop, the call that writes the skill files, for a terminal
     // (PowerShell on Windows), started as the setup starts the server.
     expect(setup("claude-code", mac).next).toMatch(
-      /To give Claude Code the skill file, run this in a terminal: `\/Applications\/ReqSeq\.app\/Contents\/Resources\/bin\/reqseq tool guide --skill --write --workspace \/Users\/ann\/Projects\/station`\.$/,
+      /To give Claude Code the skill files, run this in a terminal: `\/Applications\/ReqSeq\.app\/Contents\/Resources\/bin\/reqseq tool guide --skill --write --workspace \/Users\/ann\/Projects\/station`\.$/,
     );
     expect(skillCall({ ...linux, workspace: "/home/ann/my station" })).toBe(
       "/home/ann/ReqSeq/bin/reqseq tool guide --skill --write --workspace '/home/ann/my station'",
@@ -161,11 +161,11 @@ describe("setupOf", () => {
     };
     for (const [client, name] of Object.entries(who) as [keyof typeof who, string][]) {
       expect(setup(client, linux).next, client).toMatch(
-        new RegExp(` To give ${name} the skill file, run this in a terminal: \`[^\`]+\`\\.$`),
+        new RegExp(` To give ${name} the skill files, run this in a terminal: \`[^\`]+\`\\.$`),
       );
       expect(setup(client, linux).next, client).toContain(`\`${skillCall(linux)}\`.`);
       expect(setup(client, windows).next, client).toContain(
-        `To give ${name} the skill file, run this in PowerShell: \`${skillCall(windows)}\`.`,
+        `To give ${name} the skill files, run this in PowerShell: \`${skillCall(windows)}\`.`,
       );
     }
     for (const facts of [linux, windows, mac]) {

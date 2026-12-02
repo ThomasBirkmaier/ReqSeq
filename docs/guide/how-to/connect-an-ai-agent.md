@@ -14,7 +14,7 @@ An agent works with ReqSeq through its client, which starts the MCP server (`req
 | Cursor | `cursor` | a JSON block and the file on this system it belongs in |
 | Other | `other` | a JSON block in the common `mcpServers` form |
 
-Run Claude Code's command in the folder where you start Claude Code. For every client but Claude Desktop, the output also names a terminal command with the same absolute paths, `tool guide --skill --write` for the workspace, which writes the skill file `managing-requirements`. On Windows each command is for PowerShell. A file there that ReqSeq did not write, or that was changed since, is overwritten only with `--replace`. Add a JSON block under `mcpServers` of the file, keeping the other entries, and restart the client.
+Run Claude Code's command in the folder where you start Claude Code. For every client but Claude Desktop, the output also names a terminal command with the same absolute paths, `tool guide --skill --write` for the workspace, which writes the skill files `managing-requirements` and `following-practices`. On Windows each command is for PowerShell. A file there that ReqSeq did not write, or that was changed since, is overwritten only with `--replace`. Add a JSON block under `mcpServers` of the file, keeping the other entries, and restart the client.
 
 The setup holds as long as ReqSeq stays where it is: after a move, print it again. The server is named `reqseq`, so a second workspace in the same client needs another name.
 
@@ -36,7 +36,7 @@ Open **Settings** in the rail. Under **AI agents**, choose the program and click
 
 The card also says whether an agent is connected through the MCP server now, and since when.
 
-Without an open workspace, open or create one first ([Open or create a workspace](/how-to/open-a-workspace/)). **Create a workspace** writes the skill file `managing-requirements` too, unless you clear **Write the skill file for AI agents**.
+Without an open workspace, open or create one first ([Open or create a workspace](/how-to/open-a-workspace/)). **Create a workspace** writes the skill files too, unless you clear **Write the skill files for AI agents**.
 
 ## CLI
 

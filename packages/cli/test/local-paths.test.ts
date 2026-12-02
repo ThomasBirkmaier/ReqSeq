@@ -316,15 +316,15 @@ describe("local paths through API and MCP only inside the repositories (SR-142)"
   });
 });
 
-describe("the skill file through API and MCP only inside the repositories (SR-229 AK8, SR-142)", () => {
-  /** A Git repository whose workspace lies in `spec/`, so the skill file belongs above it, at the Git root. */
+describe("the skill files through API and MCP only inside the repositories (SR-229 AK8, SR-142)", () => {
+  /** A Git repository whose workspace lies in `spec/`, so the skill files belong above it, at the Git root. */
   const below = async (): Promise<FixtureWorkspace> => {
     const ws = await createFixtureWorkspace({ files: { "README.md": "# Repository\n" }, git: true });
     fixtures.push(ws);
     await fs.access(ws.path(".git/HEAD"));
     await fs.mkdir(ws.path("spec"));
     const init = new Workspace(ws.path("spec"));
-    // Without the skill file, which is what the test writes (SR-229 AK9 is init.test.ts in core).
+    // Without the skill files, which is what the test writes (SR-229 AK9 is init.test.ts in core).
     await runtime.invoke(
       "workspace.init",
       { path: ws.path("spec"), name: "Station", skill: false },
@@ -335,6 +335,13 @@ describe("the skill file through API and MCP only inside the repositories (SR-22
   };
   const SKILL = ".claude/skills/managing-requirements/SKILL.md";
   const AGENTS = ".agents/skills/managing-requirements/SKILL.md";
+  /** The places of D-079, in its order. */
+  const PLACES = [
+    SKILL,
+    AGENTS,
+    ".claude/skills/following-practices/SKILL.md",
+    ".agents/skills/following-practices/SKILL.md",
+  ];
   /** The refusal of one place outside the repositories, which names the place and the command line. */
   const outside = (file: string): { message: string; details: Record<string, unknown> } => ({
     message: `Not written: the skill file ../${file} lies outside the repositories of the workspace, and through the API and the MCP server ReqSeq writes only inside them; run \`reqseq tool guide --skill --write\` in the workspace folder`,
@@ -348,18 +355,22 @@ describe("the skill file through API and MCP only inside the repositories (SR-22
   /** The error of tool.guide with write: each place with its result (SR-229 AK8). */
   const refused = {
     code: "input.invalid",
-    // The reason is the same at both places, so it is given once.
-    message: `Not written at every place of the skill file: ../${SKILL}: not written: ${outside(SKILL).message.replace(/^Not written: /, "")}; ../${AGENTS}: not written, for the same reason`,
+    // The reason is the same at every place, so it is given once.
+    message: `Not written at every place of the skill files: ../${SKILL}: not written: ${outside(SKILL).message.replace(/^Not written: /, "")}; ${PLACES.slice(
+      1,
+    )
+      .map((file) => `../${file}: not written, for the same reason`)
+      .join("; ")}`,
     details: {
       command: "tool.guide",
-      places: [SKILL, AGENTS].map((file) => ({
+      places: PLACES.map((file) => ({
         path: `../${file}`,
         error: { code: "input.invalid", ...outside(file) },
       })),
     },
   };
 
-  it("[SR-229/AK-x7d8] workspace init through the MCP server and the API creates the workspace below a Git root and warns that the skill file lies outside, also when ReqSeq's own file is there", async () => {
+  it("[SR-229/AK-x7d8] workspace init through the MCP server and the API creates the workspace below a Git root and warns that the skill files lie outside, also when ReqSeq's own file is there", async () => {
     // The place is checked before anything is read there (SR-142), so ReqSeq's own unchanged file gets the same warning.
     const none = new Workspace(os.tmpdir());
     const own = (
@@ -390,14 +401,16 @@ describe("the skill file through API and MCP only inside the repositories (SR-22
             ".gitignore",
           ],
           // One warning per place, each with the place and the reason.
-          problems: [SKILL, AGENTS].map((file) => ({
+          problems: PLACES.map((file) => ({
             code: "workspace.skill-not-written",
             severity: "warning",
             message: outside(file).message,
             file: `../${file}`,
           })),
         });
-        await expect(fs.access(ws.path(AGENTS))).rejects.toMatchObject({ code: "ENOENT" });
+        for (const file of PLACES.slice(1)) {
+          await expect(fs.access(ws.path(file))).rejects.toMatchObject({ code: "ENOENT" });
+        }
         if (present === undefined) {
           await expect(fs.access(ws.path(SKILL))).rejects.toMatchObject({ code: "ENOENT" });
         } else {
@@ -432,7 +445,7 @@ describe("the skill file through API and MCP only inside the repositories (SR-22
     expect([plain.code, warned.code]).toEqual([EXIT.ok, EXIT.ok]);
   });
 
-  it("[SR-229/AK-v09f] the API and the MCP server write at neither place at a Git root above the workspace, fail naming both and the command line; the command line writes both", async () => {
+  it("[SR-229/AK-v09f] the API and the MCP server write at no place at a Git root above the workspace, fail naming each and the command line; the command line writes each", async () => {
     const ws = await below();
     const reply = await mcp(ws, "tool.guide", { skill: true, write: true }, "spec");
     expect(reply).toEqual({ isError: true, body: refused });
@@ -445,17 +458,26 @@ describe("the skill file through API and MCP only inside the repositories (SR-22
       },
       "spec",
     );
-    await expect(fs.access(ws.path(SKILL))).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(fs.access(ws.path(AGENTS))).rejects.toMatchObject({ code: "ENOENT" });
+    for (const file of PLACES) {
+      await expect(fs.access(ws.path(file))).rejects.toMatchObject({ code: "ENOENT" });
+    }
     const written = await cli(ws, ["tool", "guide", "--skill", "--write"], "spec");
     expect(written.code).toBe(EXIT.ok);
     // Standard output is the skill file alone; standard error names each place with its result.
     expect(written.out.startsWith("---\nname: managing-requirements\n")).toBe(true);
     expect(
-      written.out.endsWith(`Created the skill file ../${SKILL}, and created the skill file ../${AGENTS}.\n`),
+      written.out.endsWith(
+        `${PLACES.map((file) => `created the skill file ../${file}`)
+          .join(", and ")
+          .replace(/^c/, "C")}.\n`,
+      ),
     ).toBe(true);
-    for (const file of [SKILL, AGENTS]) {
-      expect(await fs.readFile(ws.path(file), "utf8")).toMatch(/^---\nname: managing-requirements\n/);
+    for (const file of PLACES) {
+      expect(await fs.readFile(ws.path(file), "utf8")).toMatch(
+        file.includes("following-practices")
+          ? /^---\nname: following-practices\n/
+          : /^---\nname: managing-requirements\n/,
+      );
     }
   });
 });

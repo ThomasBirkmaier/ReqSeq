@@ -228,11 +228,11 @@ const NEXT: Readonly<Record<Client, string>> = {
     "Add the entry to your client's MCP configuration; a client with another form takes the same command, args and env.",
 };
 
-/** The words of the command line's call that writes the skill file, before the workspace (SR-229 AK8). */
+/** The words of the command line's call that writes the skill files, before the workspace (SR-229 AK8). */
 const SKILL_WORDS = ["tool", "guide", "--skill", "--write", "--workspace"] as const;
 
 /**
- * The call that writes the skill file into the workspace's repository (AK2, SR-229 AK8), for a terminal,
+ * The call that writes the skill files into the workspace's repository (AK2, SR-229 AK8), for a terminal,
  * PowerShell on Windows: the program of this installation with absolute paths, as the setup starts it
  * (AK3), so it needs no `reqseq` on the PATH and, on Windows, no `reqseq.cmd`, which cmd.exe would read.
  */
@@ -255,7 +255,7 @@ const skillSentence = (client: Client, facts: SetupFacts): string => {
   }
   const who = client === "other" ? "your agent" : TITLES[client];
   const shell = facts.platform === "win32" ? "PowerShell" : "a terminal";
-  return ` To give ${who} the skill file, run this in ${shell}: \`${skillCall(facts)}\`.`;
+  return ` To give ${who} the skill files, run this in ${shell}: \`${skillCall(facts)}\`.`;
 };
 
 /**

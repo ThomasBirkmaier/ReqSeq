@@ -1,7 +1,8 @@
 // The skill file findings of workspace.check (SR-229 AK10, `tool/guide/skill-check.ts`), per place of D-079: ReqSeq's own
-// skill file with an older version and other content than this version writes is one info with the call that
-// renews it; a newer version, only another version line, and a restricted check report none. A place with nothing,
-// while another holds ReqSeq's own file, is one info with the call that creates it. Each says what its call does at
+// skill file with an older version and other content than this version writes at that place is one info with the call
+// that renews it; a newer version, only another version line, and a restricted check report none. A place with
+// nothing, while the other place of the same skill file holds ReqSeq's own file, is one info with the call that
+// creates it; a skill file with nothing at either place gets none. Each says what its call does at
 // the other place when it would replace a file ReqSeq did not write or one changed since, or not write there.
 // Cross-access: packages/cli/test/cross-access/scenarios/workspace/check.ts.
 import fs from "node:fs/promises";
@@ -16,10 +17,26 @@ import { contractsBundle } from "../../runtime/contracts.js";
 import { invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
 import { skillProblems } from "../tool/guide/skill-check.js";
+import { practicesSkillFile } from "../tool/guide/practices.js";
 import { SKILL_FILES, skillChecksum, skillFile } from "../tool/guide/skill.js";
 
 const ENTRIES = (contractsBundle.catalog as CommandCatalog).commands;
-const [CLAUDE, AGENTS] = SKILL_FILES;
+const [CLAUDE, AGENTS, PRACTICES, AGENTS_PRACTICES] = SKILL_FILES;
+
+/** Writes `text` at the place `file` of `workspace`, with its folders. */
+const put = async (workspace: Workspace, file: string, text: string): Promise<void> => {
+  await fs.mkdir(path.dirname(path.join(workspace.root, file)), { recursive: true });
+  await fs.writeFile(path.join(workspace.root, file), text);
+};
+
+/** The skill file following-practices of `version` with another first line of its body, its checksum intact. */
+const otherPractices = (version: string): string => {
+  const text = practicesSkillFile(version).replace("# Following practices", "# Following the practices");
+  return text.replace(
+    /reqseq-checksum: "sha256:[0-9a-f]*"/,
+    `reqseq-checksum: "sha256:${skillChecksum(text).actual}"`,
+  );
+};
 
 const WORKSPACE_FILE =
   "reqseq-workspace: 1\nname: Station\nrepositories:\n  - { name: main, url: '', main: true }\nmetamodel: { repository: main, path: metamodel }\n";
@@ -167,6 +184,44 @@ describe("workspace.check: the skill file of an older ReqSeq version", () => {
     const [failing] = await findings(blocked);
     expect(failing?.message.split("; ").slice(2)).toEqual([
       `the call writes nothing at ${AGENTS}, where it cannot write, and so fails`,
+    ]);
+  });
+
+  it("[SR-229/AK-gmk1] checks each skill file on its own: against the content of its place, and a missing place only beside its own skill file", async () => {
+    // managing-requirements at both places, nothing of following-practices: no finding (a workspace of an earlier version).
+    const earlier = await workspaceWith(CURRENT, CURRENT);
+    expect(await findings(earlier)).toEqual([]);
+    expect(await findings(earlier, "workspace.skill-missing")).toEqual([]);
+    // An older following-practices at one place: one info against its own content, and one for its other place only.
+    const older = await workspaceWith();
+    await put(older, PRACTICES, otherPractices("0.0.1"));
+    expect(await findings(older)).toEqual([
+      {
+        code: "workspace.skill-older-version",
+        severity: "info",
+        file: PRACTICES,
+        message: `The skill file ${PRACTICES} was written by ReqSeq 0.0.1, and ReqSeq ${PRODUCT_VERSION} writes another; ${CALL} renews it`,
+      },
+    ]);
+    expect(
+      (await findings(older, "workspace.skill-missing")).map((p) => [p.file, p.message.split("; ")[0]]),
+    ).toEqual([
+      [
+        AGENTS_PRACTICES,
+        `The skill file ${AGENTS_PRACTICES} is missing, while ${PRACTICES} is ReqSeq's skill file`,
+      ],
+    ]);
+    // following-practices of an older version that differs only in its version line is not reported; managing-requirements
+    // at a place of following-practices differs from what belongs there and is.
+    const places = await workspaceWith();
+    await put(places, PRACTICES, practicesSkillFile("0.0.1"));
+    await put(places, AGENTS_PRACTICES, skillFile(ENTRIES, "0.0.1"));
+    expect((await findings(places)).map((p) => p.file)).toEqual([AGENTS_PRACTICES]);
+    // The sentence on the other places covers every place of D-079, of either skill file.
+    await put(places, CLAUDE, "# Mine\n");
+    const [other] = await findings(places);
+    expect(other?.message.split("; ").slice(2)).toEqual([
+      `the call writes nothing at ${CLAUDE}, which ReqSeq did not write, and so fails`,
     ]);
   });
 
