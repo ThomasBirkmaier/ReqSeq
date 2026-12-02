@@ -8694,7 +8694,7 @@
                       ],
                       "title": "Properties",
                       "type": "array",
-                      "description": "Every property that a type of a selected element has, in the order of the property definitions of the metamodel. Keys no type has are not listed. The counts and values are those of all selected elements, as the filter conditions read them (any type): an element whose type lacks the property counts by the value its file holds (usually none).",
+                      "description": "Every property that a type of a selected element has, in the order of the property definitions of the metamodel. Keys no type has are not listed. The counts and values are those of all selected elements, as the filter conditions read them (any type): an element whose type lacks the property counts by the value its file holds; without a value it counts in neither `count` nor `missing`.",
                       "items": {
                         "type": "object",
                         "properties": {
@@ -8723,14 +8723,14 @@
                             "title": "Elements with a value",
                             "type": "integer",
                             "minimum": 0,
-                            "description": "Selected elements that have some value."
+                            "description": "Selected elements that have some value, of any type."
                           },
                           "missing": {
                             "x-elements": "selection",
                             "title": "Elements without a value",
                             "type": "integer",
                             "minimum": 0,
-                            "description": "Selected elements that have no value (absent, null or []); the elements `{ property, op: \"missing\" }` selects."
+                            "description": "Selected elements of a type that has the property, also inherited, that have no value (absent, null or []); the elements `{ property, op: \"unfilled\" }` selects. `count + missing` is at most `total`."
                           },
                           "distinct": {
                             "title": "Distinct values",
@@ -25382,7 +25382,7 @@
             }
           },
           "propertyCondition": {
-            "description": "Condition on the values of any property: none when it is absent, `null` or `[]`, else the items of a list or the one value. `exists`: some value, `missing`: none (both without `value`). `eq`: some value equals `value` (1 is not \"1\"), `ne`: not `eq`, `in`: some value equals an item of the list `value`. `contains`: some text contains `value`, ignoring case. `lt`, `le`, `gt`, `ge`: numbers with numbers, texts with texts by code units (ISO dates compare as dates). `matches`: some text matches the JavaScript regular expression `value` (flag u). A choice may be given by its display name. A key that holds relations takes element references, with `eq`, `ne`, `in`, `exists` and `missing` only.",
+            "description": "Condition on the values of any property: none when it is absent, `null` or `[]`, else the items of a list or the one value. `exists`: some value, `missing`: none; `unfilled`: none, where the type has the property, also inherited (current metamodel; no such type: nothing, not refused); all three without `value`. `eq`: some value equals `value` (1 is not \"1\"), `ne`: not `eq`, `in`: some value equals an item of the list `value`. `contains`: some text contains `value`, ignoring case. `lt`, `le`, `gt`, `ge`: numbers with numbers, texts with texts by code units (ISO dates compare as dates). `matches`: some text matches the JavaScript regular expression `value` (flag u). A choice may be given by its display name. A key that holds relations takes element references, with `eq`, `ne`, `in`, `exists`, `missing` only, and `unfilled` for a property.",
             "type": "object",
             "required": [
               "property",
@@ -25407,12 +25407,13 @@
                   "ge",
                   "exists",
                   "missing",
+                  "unfilled",
                   "matches"
                 ]
               },
               "value": {
                 "title": "Value",
-                "description": "The value to compare with; a list for `in`; none for `exists` and `missing`."
+                "description": "The value to compare with; a list for `in`; none for `exists`, `missing`, `unfilled`."
               }
             },
             "additionalProperties": false

@@ -15,6 +15,26 @@ scenariosOf("element.facets", [
     expect: "output",
   },
   {
+    tag: "[SR-124/AK-drkh]",
+    name: "a list of mixed types counts without a topic only the elements of a type that has it",
+    fixture: FILTER,
+    input: {},
+    expect: "output",
+    check: (results) => {
+      for (const result of Object.values(results)) {
+        const output = (
+          result.outcome as {
+            output: { total: number; properties: { key: string; count: number; missing: number }[] };
+          }
+        ).output;
+        // 14 elements; b1 and b2 have a topic, the two needs and five requirements lack it, the
+        // decision, the packages and the variants have no topic.
+        expect(output.total).toBe(14);
+        expect(output.properties.find((p) => p.key === "topic")).toMatchObject({ count: 2, missing: 7 });
+      }
+    },
+  },
+  {
     name: "free text with a low maxValues (ThomasBirkmaier/ReqSeq-archive#425)",
     fixture: FILTER,
     input: { maxValues: 1 },

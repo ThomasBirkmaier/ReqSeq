@@ -1485,7 +1485,7 @@ export type FilterConditionStub = Readonly<Record<string, unknown>>;
 export type FilterKeys = readonly Key[];
 
 /**
- * Condition on the values of any property: none when it is absent, `null` or `[]`, else the items of a list or the one value. `exists`: some value, `missing`: none (both without `value`). `eq`: some value equals `value` (1 is not "1"), `ne`: not `eq`, `in`: some value equals an item of the list `value`. `contains`: some text contains `value`, ignoring case. `lt`, `le`, `gt`, `ge`: numbers with numbers, texts with texts by code units (ISO dates compare as dates). `matches`: some text matches the JavaScript regular expression `value` (flag u). A choice may be given by its display name. A key that holds relations takes element references, with `eq`, `ne`, `in`, `exists` and `missing` only.
+ * Condition on the values of any property: none when it is absent, `null` or `[]`, else the items of a list or the one value. `exists`: some value, `missing`: none; `unfilled`: none, where the type has the property, also inherited (current metamodel; no such type: nothing, not refused); all three without `value`. `eq`: some value equals `value` (1 is not "1"), `ne`: not `eq`, `in`: some value equals an item of the list `value`. `contains`: some text contains `value`, ignoring case. `lt`, `le`, `gt`, `ge`: numbers with numbers, texts with texts by code units (ISO dates compare as dates). `matches`: some text matches the JavaScript regular expression `value` (flag u). A choice may be given by its display name. A key that holds relations takes element references, with `eq`, `ne`, `in`, `exists`, `missing` only, and `unfilled` for a property.
  * Schema: `schemas/filter.schema.json#/$defs/propertyCondition`.
  */
 export interface FilterPropertyCondition {
@@ -1502,8 +1502,9 @@ export interface FilterPropertyCondition {
     | "ge"
     | "exists"
     | "missing"
+    | "unfilled"
     | "matches";
-  /** The value to compare with; a list for `in`; none for `exists` and `missing`. */
+  /** The value to compare with; a list for `in`; none for `exists`, `missing`, `unfilled`. */
   readonly value?: unknown;
 }
 
@@ -3659,16 +3660,16 @@ export interface ElementFacetsOutput {
     /** Selected elements with this status. */
     readonly count: number;
   }[];
-  /** Every property that a type of a selected element has, in the order of the property definitions of the metamodel. Keys no type has (SR-016) are not listed. The counts and values are those of all selected elements, as the filter conditions read them (any type, SR-069): an element whose type lacks the property counts by the value its file holds (usually none). */
+  /** Every property that a type of a selected element has, in the order of the property definitions of the metamodel. Keys no type has (SR-016) are not listed. The counts and values are those of all selected elements, as the filter conditions read them (any type, SR-069): an element whose type lacks the property counts by the value its file holds; without a value it counts in neither `count` nor `missing`. */
   readonly properties: readonly {
     readonly key: Key;
     /** Display name of the property. */
     readonly name: string;
     /** Value kind of the property. */
     readonly kind: "text" | "number" | "date" | "choice" | "relation";
-    /** Selected elements that have some value. */
+    /** Selected elements that have some value, of any type. */
     readonly count: number;
-    /** Selected elements that have no value (absent, null or []); the elements `{ property, op: "missing" }` selects. */
+    /** Selected elements of a type that has the property, also inherited, that have no value (absent, null or []); the elements `{ property, op: "unfilled" }` selects (SR-124 AK4). `count + missing` is at most `total`. */
     readonly missing: number;
     /** Distinct values the property can be filtered on (for a relation property: distinct available targets). Free text without values counts only up to maxValues + 1, see distinctCapped. */
     readonly distinct: number;

@@ -114,7 +114,7 @@
         "x-key": ["key"],
         "title": "Properties",
         "type": "array",
-        "description": "Every property that a type of a selected element has, in the order of the property definitions of the metamodel. Keys no type has (SR-016) are not listed. The counts and values are those of all selected elements, as the filter conditions read them (any type, SR-069): an element whose type lacks the property counts by the value its file holds (usually none).",
+        "description": "Every property that a type of a selected element has, in the order of the property definitions of the metamodel. Keys no type has (SR-016) are not listed. The counts and values are those of all selected elements, as the filter conditions read them (any type, SR-069): an element whose type lacks the property counts by the value its file holds; without a value it counts in neither `count` nor `missing`.",
         "items": {
           "type": "object",
           "properties": {
@@ -130,14 +130,14 @@
               "title": "Elements with a value",
               "type": "integer",
               "minimum": 0,
-              "description": "Selected elements that have some value."
+              "description": "Selected elements that have some value, of any type."
             },
             "missing": {
               "x-elements": "selection",
               "title": "Elements without a value",
               "type": "integer",
               "minimum": 0,
-              "description": "Selected elements that have no value (absent, null or []); the elements `{ property, op: \"missing\" }` selects."
+              "description": "Selected elements of a type that has the property, also inherited, that have no value (absent, null or []); the elements `{ property, op: \"unfilled\" }` selects (SR-124 AK4). `count + missing` is at most `total`."
             },
             "distinct": {
               "title": "Distinct values",

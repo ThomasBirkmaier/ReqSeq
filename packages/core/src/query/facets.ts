@@ -4,9 +4,12 @@
 //
 // - Counted exactly as the filter conditions read the elements (condition.ts, property.ts): the
 //   status as written; a property's values are `valuesOf` the frontmatter value of ANY element, of
-//   whatever type (`eq` and `missing` do not look at the type); an element counts a value once.
-//   The properties listed are those a type of a selected element has (metamodel order of the
-//   definitions); an element of a type without it counts by the value its file holds (usually none).
+//   whatever type (`eq` does not look at the type); an element counts a value once. The properties
+//   listed are those a type of a selected element has (metamodel order of the definitions); an
+//   element of a type without it counts by the value its file holds. `missing` counts the elements
+//   `unfilled` selects (SR-124 AK4): without a value, of a type that has the property, also
+//   inherited (`typesWithProperty`); an element of a type without it and without a value is counted
+//   nowhere, so `count + missing` may be less than `total`.
 // - The types are counted as written in the file, exactly: `element.type`, an element of a subtype is
 //   not counted under its parent, so the type counts add up to the total. A type the
 //   metamodel does not know is counted like any other, under its key as written (name = key).
@@ -29,7 +32,7 @@ import { matchesKey } from "../catalog.js";
 import type { ElementFacetsOutput, MetamodelProperty } from "../generated/types.js";
 import { inTypeOrder } from "../type-order.js";
 import type { Metamodel } from "../metamodel/index.js";
-import { findNamed, findType } from "../metamodel/index.js";
+import { findNamed, findType, typesWithProperty } from "../metamodel/index.js";
 import type { ElementRecord } from "../model/index.js";
 import { identifierField, resolveTarget, titleKeyOf } from "../model/index.js";
 import { validityTarget } from "../variants/index.js";
@@ -50,6 +53,8 @@ const once = (values: readonly unknown[]): Iterable<unknown> =>
 /** What is counted for one property. */
 interface Tally {
   readonly definition: MetamodelProperty;
+  /** The types that have the property: only their elements without a value count as `missing`. */
+  readonly types: ReadonlySet<string>;
   count: number;
   missing: number;
   /** Scalar values (choice; text, number and date when `counted`) by value. */
@@ -184,6 +189,7 @@ const tally = (
   const statuses = new Map<string, number>();
   const tallies: Tally[] = properties.map((definition) => ({
     definition,
+    types: typesWithProperty(selected.metamodel, definition.key),
     count: 0,
     missing: 0,
     scalars: new Map(),
@@ -200,7 +206,7 @@ const tally = (
     for (const t of tallies) {
       const stored = valuesOf(element.data[t.definition.key]);
       if (stored.length === 0) {
-        t.missing += 1;
+        t.missing += Number(t.types.has(element.type));
         continue;
       }
       t.count += 1;
@@ -322,9 +328,9 @@ export const facetsOf = (
 
 /**
  * The elements behind a number of element.facets (SR-224 AK4, #1915), counted as `tally` counts them:
- * `total`, the elements of a type or status by its `key`, of a listed property with or without a value, and
- * of one of its values; an entry the output does not have (a property no type has, a value not offered)
- * gives none.
+ * `total`, the elements of a type or status by its `key`, of a listed property with a value or without
+ * one where their type has it (`unfilled`), and of one of its values; an entry the output does not have
+ * (a property no type has, a value not offered) gives none.
  */
 export const facetElements = (
   selected: Selected,
@@ -350,9 +356,12 @@ export const facetElements = (
     return [];
   }
   const stored = (element: ElementRecord): readonly unknown[] => valuesOf(element.data[definition.key]);
-  if (count.field === "properties[].count" || count.field === "properties[].missing") {
-    const withValue = count.field === "properties[].count";
-    return elements.filter((element) => stored(element).length > 0 === withValue);
+  if (count.field === "properties[].count") {
+    return elements.filter((element) => stored(element).length > 0);
+  }
+  if (count.field === "properties[].missing") {
+    const types = typesWithProperty(selected.metamodel, definition.key);
+    return elements.filter((element) => types.has(element.type) && stored(element).length === 0);
   }
   const value = facet.values?.find((v) => matchesKey(v, second, ["value"]))?.value;
   if (value === undefined) {

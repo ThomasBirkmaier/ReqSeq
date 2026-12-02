@@ -407,17 +407,102 @@ describe("element.facets (ThomasBirkmaier/ReqSeq-archive#425)", () => {
       }
       for (const property of out.properties) {
         const key = property.key;
-        expect([key, property.count + property.missing]).toEqual([key, out.total]);
-        expect([key, await total(selection, { property: key, op: "missing" })]).toEqual([
+        expect([key, await total(selection, { property: key, op: "exists" })]).toEqual([key, property.count]);
+        expect([key, await total(selection, { property: key, op: "unfilled" })]).toEqual([
           key,
           property.missing,
         ]);
+        expect(property.count + property.missing).toBeLessThanOrEqual(out.total);
         for (const { value, count } of property.values ?? []) {
           const eq = { property: key, op: "eq", value };
           expect([key, value, await total(selection, eq)]).toEqual([key, value, count]);
         }
       }
     }
+  });
+
+  it("[SR-124/AK-drkh] counts as without a value only the elements of a type that has the property, which unfilled selects", async () => {
+    const ws = await open(WITH_ODD);
+    const shortIds = async (where: unknown): Promise<string[]> =>
+      (
+        (await invoke("element.list", { selection: { where }, limit: 5000 }, { workspace: ws })) as FullList
+      ).elements.map((e) => e.shortId);
+    // A list of mixed types: needs and requirements have the topic (software requirements inherit it),
+    // a decision, a variant, a package and the unknown type mystery do not.
+    const out = await facets(ws);
+    const topic = facet(out, "topic");
+    const unfilled = await shortIds({ property: "topic", op: "unfilled" });
+    expect(topic.missing).toBe(unfilled.length);
+    expect(unfilled).toEqual(expect.arrayContaining(["N-0000a1", "SR-0000b3", "SWR-0000f1"]));
+    for (const without of ["D-0000e1", "VAR-0000c1", "PKG-0000d1", "MYS-0000e9"]) {
+      expect([without, unfilled.includes(without)]).toEqual([without, false]);
+    }
+    expect(topic.count + topic.missing).toBeLessThan(out.total);
+    // Package P3 holds a topic its type does not have: counted with that value like any other element.
+    expect(
+      await shortIds({ all: [{ type: ["package"] }, { property: "topic", op: "eq", value: "Timing" }] }),
+    ).toEqual(["PKG-0000d3"]);
+    const packages = await facets(ws, { selection: { where: { type: ["package"] } } });
+    expect(facet(packages, "title")).toMatchObject({ count: 3, missing: 1 });
+    expect(packages.properties.map((p) => p.key)).not.toContain("topic");
+    const mixed = await facets(ws, { selection: { ids: ["PKG-0000d3", "N-0000a1", "D-0000e1"] } });
+    expect(facet(mixed, "topic")).toMatchObject({
+      count: 1,
+      missing: 1,
+      values: [{ value: "Timing", count: 1 }],
+    });
+    // The elements behind the number without a value are exactly those (SR-224 AK4).
+    const behind = (
+      (await invoke(
+        "element.list",
+        {
+          selection: {
+            output: {
+              command: "element.facets",
+              input: {},
+              count: { field: "properties[].missing", key: [{ key: "topic" }] },
+            },
+          },
+          limit: 5000,
+        },
+        { workspace: ws },
+      )) as FullList
+    ).elements.map((e) => e.shortId);
+    expect(behind).toEqual(unfilled);
+  });
+
+  it("[SR-224/AK-h9kx] lists the elements behind the number without a value of a property in a list of mixed types", async () => {
+    const ws = await open(WITH_ODD);
+    const behind = async (field: string, key: string): Promise<string[]> =>
+      (
+        (await invoke(
+          "element.list",
+          {
+            selection: {
+              output: {
+                command: "element.facets",
+                input: { selection: {} },
+                count: { field, key: [{ key }] },
+              },
+            },
+            limit: 5000,
+          },
+          { workspace: ws },
+        )) as FullList
+      ).elements.map((e) => e.shortId);
+    const out = await facets(ws, { selection: {} });
+    for (const key of ["topic", "packages", "priority", "rationale"]) {
+      const property = facet(out, key);
+      const missing = await behind("properties[].missing", key);
+      const count = await behind("properties[].count", key);
+      expect([key, missing.length, count.length]).toEqual([key, property.missing, property.count]);
+      expect(missing.filter((m) => count.includes(m))).toEqual([]);
+      expect(missing.length + count.length).toBeLessThan(out.total);
+    }
+    // priority: only software requirements have it, so no system requirement lacks it.
+    expect((await behind("properties[].missing", "priority")).every((id) => id.startsWith("SWR-"))).toBe(
+      true,
+    );
   });
 
   it("[SR-124/AK-hxcz] offers for a list of one element each of its properties with selectable values: a fixed value, a package and a shared topic, each value selecting with eq the elements that have it", async () => {

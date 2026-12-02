@@ -64,10 +64,10 @@ describe("list state", () => {
       {
         any: [
           { property: "k", op: "in", value: [1] },
-          { property: "k", op: "missing" },
+          { property: "k", op: "unfilled" },
         ],
       },
-      { property: "m", op: "missing" },
+      { property: "m", op: "unfilled" },
       { property: "n", op: "in", value: ["x"] },
     ]);
     expect(pickConditions(state, "status")).toHaveLength(4);

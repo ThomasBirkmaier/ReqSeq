@@ -28,6 +28,7 @@ export {
   markdownKeysOf,
   typeForNewElement,
   typeStatuses,
+  typesWithProperty,
 } from "./lookup.js";
 export { findNamed, listNamed } from "./named.js";
 export { relationKindFor, relationOptions } from "./relation-options.js";
