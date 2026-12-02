@@ -4,7 +4,10 @@
 //
 // - The values: none when the key is absent, `null` or an empty list (the same, as for the version,
 //   ADR-0005), the items of a list, else the one value (`valuesOf`). `exists` holds with some value,
-//   `missing` with none; both take no `value`.
+//   `missing` with none, of any type; `unfilled` (SR-069 AK5) with none where the element's type has
+//   the property, also inherited, by the metamodel of this run (`typesWithProperty`): a type the
+//   metamodel does not know has none, and a key that is no property (a relation kind, an unknown
+//   key) or that no type has gives no element, without an error. The three take no `value`.
 // - `eq`: some value equals `value` (a text, number or boolean; `===`, so `1` is not `"1"`); `ne`
 //   holds where `eq` does not, also without a value. `in`: some value equals an item of the list.
 //   `contains`: some text value contains the text, ignoring case (and Unicode normal form).
@@ -17,10 +20,10 @@
 // - A key that holds relations (a property of kind `relation`, such as validity and packages, or a
 //   relation kind): the values are element references (`resolveRef`, any case; product owner's note
 //   on ThomasBirkmaier/ReqSeq-archive#81), compared with the targets the items name (UUID and repository, D-058); only `eq`, `ne`,
-//   `in`, `exists` and `missing` apply.
+//   `in`, `exists`, `missing` and `unfilled` apply.
 import type { FilterPropertyCondition } from "../generated/types.js";
 import type { Named } from "../metamodel/index.js";
-import { findNamed, keyDefinition } from "../metamodel/index.js";
+import { findNamed, keyDefinition, typesWithProperty } from "../metamodel/index.js";
 import { relationKey, resolveRef } from "../model/index.js";
 import { validityTarget } from "../variants/index.js";
 import type { CompileContext, Predicate } from "./context.js";
@@ -109,7 +112,7 @@ const compileTargets = (
     throw invalidAt(
       context,
       `${at}.op`,
-      `op ${op} does not apply to ${label}, which holds relations; use eq, ne, in, exists or missing`,
+      `op ${op} does not apply to ${label}, which holds relations; use eq, ne, in, exists, missing or unfilled`,
     );
   }
   const operands = operandsOf(context, op, value, at);
@@ -184,9 +187,13 @@ export const compileProperty = (
   at: string,
 ): Predicate => {
   const { property: key, op, value } = condition;
-  if (op === "exists" || op === "missing") {
+  if (op === "exists" || op === "missing" || op === "unfilled") {
     if (value !== undefined) {
       throw invalidAt(context, `${at}.value`, `op ${op} takes no value`);
+    }
+    if (op === "unfilled") {
+      const types = typesWithProperty(context.metamodel, key);
+      return (element) => types.has(element.type) && valuesOf(element.data[key]).length === 0;
     }
     const wanted = op === "exists";
     return (element) => valuesOf(element.data[key]).length > 0 === wanted;

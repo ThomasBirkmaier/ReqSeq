@@ -114,7 +114,7 @@ export function toggle(state: ListState, key: FacetKey, value: FacetValue): List
 /** `state` without any picks. */
 export const withoutPicks = (state: ListState): ListState => ({ ...state, picks: new Map() });
 
-/** The condition of one facet's picks: one of the picked values (or no value, for `null`). */
+/** The condition of one facet's picks: one of the picked values (or, for `null`, no value where the type has the property: `unfilled`, SR-124 AK4). */
 function facetCondition(key: FacetKey, values: readonly FacetValue[]): Condition {
   if (key === "type") {
     // A facet counts the elements of exactly a type, so it selects them the same way.
@@ -127,7 +127,7 @@ function facetCondition(key: FacetKey, values: readonly FacetValue[]): Condition
   const given = values.filter((v): v is string | number | boolean => v !== null);
   const parts: Condition[] = [
     ...(given.length === 0 ? [] : [{ property, op: "in" as const, value: given }]),
-    ...(values.includes(null) ? [{ property, op: "missing" as const }] : []),
+    ...(values.includes(null) ? [{ property, op: "unfilled" as const }] : []),
   ];
   return parts.length === 1 && parts[0] !== undefined ? parts[0] : { any: parts };
 }

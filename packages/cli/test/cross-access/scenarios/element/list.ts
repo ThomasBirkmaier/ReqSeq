@@ -451,6 +451,71 @@ scenariosOf("element.list", [
     },
   },
   {
+    tag: "[SR-069/AK-jw04]",
+    name: "elements without a topic: unfilled only where the type has it",
+    fixture: FILTER,
+    input: {
+      selection: {
+        where: {
+          any: [
+            { property: "topic", op: "unfilled" },
+            { property: "derives-from", op: "unfilled" },
+          ],
+        },
+      },
+      fields: ["type"],
+      limit: 100,
+    },
+    expect: "output",
+    check: (results) => {
+      for (const result of Object.values(results)) {
+        const output = (result.outcome as { output: { partial: { shortId: string }[] } }).output;
+        // Needs and requirements (software requirements inherit the topic); no decision, package or
+        // variant, which have no topic; a relation kind is no property and selects nothing.
+        expect(output.partial.map((e) => e.shortId)).toEqual([
+          "N-0000a1",
+          "N-0000a2",
+          "SR-0000b3",
+          "SR-0000b4",
+          "SR-0000b5",
+          "SWR-0000f1",
+          "SWR-0000f2",
+        ]);
+      }
+    },
+  },
+  {
+    tag: "[SR-124/AK-drkh]",
+    name: "the elements element.facets counts without a topic in a list of mixed types (SR-224 AK4)",
+    fixture: FILTER,
+    input: {
+      selection: {
+        output: {
+          command: "element.facets",
+          input: {},
+          count: { field: "properties[].missing", key: [{ key: "topic" }] },
+        },
+      },
+      fields: ["type"],
+      limit: 100,
+    },
+    expect: "output",
+    check: (results) => {
+      for (const result of Object.values(results)) {
+        const output = (result.outcome as { output: { partial: { shortId: string }[] } }).output;
+        expect(output.partial.map((e) => e.shortId)).toEqual([
+          "N-0000a1",
+          "N-0000a2",
+          "SR-0000b3",
+          "SR-0000b4",
+          "SR-0000b5",
+          "SWR-0000f1",
+          "SWR-0000f2",
+        ]);
+      }
+    },
+  },
+  {
     name: "requirements without child, combined, one page with text (SR-069 AK1 to AK3)",
     fixture: FILTER,
     input: {

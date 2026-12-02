@@ -102,48 +102,54 @@ test("a type lists its elements, and a facet narrows them by ReqSeq's counts", a
   await expect(rows(page)).toHaveCount(count);
 });
 
-test("a pick of No value that leaves no type with the property still shows by name", async ({
+test("a pick of No value lists the elements of a type that has the property, and shows by name", async ({
   page,
   open,
   ui,
 }) => {
   const view = await viewOf(ui.run);
   const all = await ui.run("element.facets", { selection: view });
-  // The test workspaces have a property that only some types have (in spec/, for example the verification method).
+  // The test workspaces have a property with values that some types lack (in spec/, for example the verification method).
   let key: string | undefined;
   let type: string | undefined;
-  for (const p of all.properties) {
-    if (p.values === undefined || p.missing === 0 || p.count === 0) {
-      continue;
-    }
-    const without = await ui.run("element.facets", {
-      selection: { ...view, where: { property: p.key, op: "missing" } },
+  for (const t of all.types) {
+    const own = await ui.run("element.facets", {
+      selection: { ...view, where: { type: [t.key], subtypes: false } },
     });
-    if (!without.properties.some((x) => x.key === p.key)) {
+    const p = all.properties.find(
+      (x) => x.values !== undefined && x.count > 0 && !own.properties.some((o) => o.key === x.key),
+    );
+    if (p !== undefined) {
       key = p.key;
-      type = without.types[0]?.key;
+      type = t.key;
       break;
     }
   }
   if (key === undefined || type === undefined) {
     throw new Error("No property that some types lack");
   }
+  const property = all.properties.find((x) => x.key === key);
+  // Elements of a type without the property count in neither number.
+  expect((property?.count ?? 0) + (property?.missing ?? 0)).toBeLessThan(all.total);
   await open(`/l/all?${new URLSearchParams({ [`p.${key}`]: "null" }).toString()}`);
   const chip = page.locator(".chips .chip");
   await expect(chip).toHaveCount(1);
   await expect(chip).toContainText("No value");
   await expect(chip).not.toContainText(`p.${key}`);
   await expect(page.locator(`[data-facet="p.${key}"][data-value="null"]`)).toBeChecked();
+  // The pick lists exactly the elements the facet counted without a value (`unfilled`).
+  await expect(page.locator(".count")).toHaveAttribute("data-count", String(property?.missing));
   await chip.click();
   await settle(page);
   await expect(page.locator(".count")).toHaveAttribute("data-count", String(all.total));
 
-  // Also when a type without the property is picked as well, so no count lists the property at all.
+  // A type without the property picked as well: no element, and no count lists the property at all.
   await open(`/l/all?${new URLSearchParams({ type, [`p.${key}`]: "null" }).toString()}`);
   const propertyChip = page.locator(".chips .chip", { hasText: "No value" });
   await expect(propertyChip).toHaveCount(1);
   await expect(page.locator(".chips")).not.toContainText(`p.${key}`);
   await expect(page.locator(`[data-facet="p.${key}"][data-value="null"]`)).toBeChecked();
+  await expect(page.locator(".count")).toHaveAttribute("data-count", "0");
 });
 
 test("a list sorts and groups as element.list does", async ({ page, open, ui }) => {

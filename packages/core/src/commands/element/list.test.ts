@@ -14,6 +14,7 @@
 // The evidence conditions (AK1 "Nachweisstatus", AK3 "ohne Nachweis") are tested through the
 // evidence provider (decision on ThomasBirkmaier/ReqSeq-archive#127, option 1); AK4 at the end runs on real records (SR-037/degree).
 import fs from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { FixtureOptions } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -67,6 +68,9 @@ const ALL = [D1, N1, N2, P1, P2, B1, B2, B3, B4, B5, F1, F2, V1, V2];
 const but = (...left: readonly string[]): string[] => ALL.filter((e) => !left.includes(e));
 
 const FILTER: FixtureOptions = { fixture: "SR-069/filter" };
+const STANDARD_MODEL_PATH = fileURLToPath(
+  new URL("../../../../../fixtures/SR-069/filter/metamodel/standard-model.yaml", import.meta.url),
+);
 
 const open = async (options: FixtureOptions = FILTER): Promise<Workspace> => {
   const fixture = await createFixtureWorkspace(options);
@@ -237,6 +241,83 @@ describe("element.list (SR-069)", () => {
       V1,
       V2,
     ]);
+  });
+
+  it("[SR-069/AK-jw04] selects elements without a value: missing of any type, unfilled only of a type that has the property", async () => {
+    const extra = (tail: string, line: string): string =>
+      `---\nid: ${id(tail)}\ntype: system-requirement\nstatus: draft\ntitle: Extra ${tail}\n${line}\n---\n`;
+    const [B6, B7, B8, E9] = ["b6", "b7", "b8", "e9"].map(id) as [string, string, string, string];
+    const files = {
+      // An empty text is a value; an empty list and a key without a value are none.
+      "requirements/SR-0000000000b6.md": extra("b6", 'topic: ""'),
+      "requirements/SR-0000000000b7.md": extra("b7", "topic: []"),
+      "requirements/SR-0000000000b8.md": extra("b8", "topic:"),
+      // A type the metamodel does not know has no property.
+      "requirements/MYS-0000000000e9.md": `---\nid: ${E9}\ntype: mystery\ntitle: Unknown type\n---\n`,
+      // A property that no type has.
+      "metamodel/orphan.yaml":
+        "reqseq-metamodel: 1\nproperties:\n  - { key: orphan, name: Orphan, kind: text }\n",
+    };
+    const ws = await open({ ...FILTER, files });
+    // topic: need and system-requirement have it, software-requirement inherits it (SR-012 AK2).
+    const unfilled = [N1, N2, B3, B4, B5, B7, B8, F1, F2];
+    expect(await where(ws, { property: "topic", op: "unfilled" })).toEqual(unfilled);
+    expect(await where(ws, { property: "topic", op: "missing" })).toEqual([
+      D1,
+      N1,
+      N2,
+      P1,
+      P2,
+      E9,
+      B3,
+      B4,
+      B5,
+      B7,
+      B8,
+      F1,
+      F2,
+      V1,
+      V2,
+    ]);
+    expect(await where(ws, { property: "topic", op: "unfilled" })).not.toContain(B6);
+    // A property that holds relations.
+    expect(await where(ws, { property: "packages", op: "unfilled" })).toEqual([B3, B5, B6, B7, B8, F1, F2]);
+    // No type has the key as a property: a relation kind, an unknown key, a property no type has. Not refused.
+    for (const key of ["derives-from", "owner", "orphan", "nothing"]) {
+      expect([key, await where(ws, { property: key, op: "unfilled" })]).toEqual([key, []]);
+    }
+    expect(await where(ws, { not: { property: "derives-from", op: "unfilled" } })).toHaveLength(
+      ALL.length + 4,
+    );
+    expect(await refused(ws, { property: "topic", op: "unfilled", value: "x" })).toMatchObject({
+      code: "input.invalid",
+      fields: ["selection.where.value"],
+    });
+    expect((await refused(ws, { property: "packages", op: "contains", value: "x" })).message).toContain(
+      "use eq, ne, in, exists, missing or unfilled",
+    );
+
+    // The metamodel the call works with: a type that gets the property counts at once (SR-015 AK1).
+    const model = await fs.readFile(STANDARD_MODEL_PATH, "utf8");
+    const withTopic = model.replace(
+      /(- key: decision\n(?: {4}.*\n)*? {4}properties: \[title, rationale)\]/u,
+      "$1, topic]",
+    );
+    expect(withTopic).not.toBe(model);
+    const changed = await open({
+      ...FILTER,
+      files: { ...files, "metamodel/standard-model.yaml": withTopic },
+    });
+    expect(await where(changed, { property: "topic", op: "unfilled" })).toEqual([D1, ...unfilled]);
+
+    // While a metamodel file is faulty, a type only it would define has no property (SR-011 AK3, AK4).
+    const broken = "reqseq-metamodel: 1\ntypes:\n  - { key: mystery, name: Mystery, properties: [topic]\n";
+    const faulty = await open({ ...FILTER, files: { ...files, "metamodel/broken.yaml": broken } });
+    const problems = (
+      (await invoke("metamodel.get", {}, { workspace: faulty })) as { problems: { code: string }[] }
+    ).problems;
+    expect(problems.map((p) => p.code)).toContain("file.invalid-yaml");
+    expect(await where(faulty, { property: "topic", op: "unfilled" })).toEqual(unfilled);
   });
 
   it("[SR-069/AK-f54m] filters on the verification status per view and the validation status, through the evidence provider", async () => {
@@ -595,7 +676,7 @@ describe("element.list refuses unknown names and wrong conditions", () => {
       "selection.where.value: op lt takes a number or a text",
     );
     expect(await message({ property: "packages", op: "gt", value: P1 })).toBe(
-      "selection.where.op: op gt does not apply to Property Package (packages), which holds relations; use eq, ne, in, exists or missing",
+      "selection.where.op: op gt does not apply to Property Package (packages), which holds relations; use eq, ne, in, exists, missing or unfilled",
     );
     expect(await message({ property: "packages", op: "in", value: [P1, 3] })).toBe(
       "selection.where.value: Property Package (packages) holds relations: give element references",

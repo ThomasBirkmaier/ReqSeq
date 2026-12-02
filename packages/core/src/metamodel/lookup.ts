@@ -101,6 +101,31 @@ export const keyDefinition = (metamodel: Metamodel, key: string): KeyDefinition 
   return index.get(key);
 };
 
+const typeSets = new WeakMap<Metamodel, Map<string, ReadonlySet<MetamodelKey>>>();
+
+/**
+ * The keys of the types that have the property `key`, also inherited (SR-012 AK2), from the
+ * effective types of `metamodel` (SR-069 AK5, the condition `unfilled`). Empty when `key` is no
+ * property of the metamodel, such as a relation kind or an unknown key; a type the metamodel does
+ * not know is never in it, also while a metamodel file is faulty. Kept per metamodel object.
+ */
+export const typesWithProperty = (metamodel: Metamodel, key: string): ReadonlySet<MetamodelKey> => {
+  let byKey = typeSets.get(metamodel);
+  if (byKey === undefined) {
+    byKey = new Map();
+    typeSets.set(metamodel, byKey);
+  }
+  let types = byKey.get(key);
+  if (types === undefined) {
+    types =
+      keyDefinition(metamodel, key)?.kind === "property"
+        ? new Set(metamodel.effectiveTypes.filter((t) => t.properties.includes(key)).map((t) => t.key))
+        : new Set<MetamodelKey>();
+    byKey.set(key, types);
+  }
+  return types;
+};
+
 const markdownSets = new WeakMap<Metamodel, ReadonlySet<string>>();
 
 /**

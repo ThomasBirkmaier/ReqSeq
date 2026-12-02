@@ -160,7 +160,7 @@ describe("filter.list (SR-070)", () => {
         code: "filter.invalid",
         severity: "error",
         message:
-          'Invalid saved filter filters/a-op.yaml: where.op "nope" is not one of: eq, ne, in, contains, lt, le, gt, ge, exists, missing, matches',
+          'Invalid saved filter filters/a-op.yaml: where.op "nope" is not one of: eq, ne, in, contains, lt, le, gt, ge, exists, missing, unfilled, matches',
         repository: "system",
         file: "filters/a-op.yaml",
         line: 5,

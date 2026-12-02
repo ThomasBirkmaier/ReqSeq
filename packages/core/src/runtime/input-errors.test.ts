@@ -281,7 +281,7 @@ describe("readable messages of an input that fails its schema (ThomasBirkmaier/R
     const where = (condition: unknown): string[] =>
       messages(product, "element.list", { selection: { where: condition } });
     expect(where({ property: "topic", op: "nope", value: 1 })).toEqual([
-      'selection.where.op "nope" is not one of: eq, ne, in, contains, lt, le, gt, ge, exists, missing, matches',
+      'selection.where.op "nope" is not one of: eq, ne, in, contains, lt, le, gt, ge, exists, missing, unfilled, matches',
     ]);
     expect(where({ all: [{ type: ["need"] }, { status: "draft" }] })).toEqual([
       'selection.where.all[1].status must be a list, not "draft"',
