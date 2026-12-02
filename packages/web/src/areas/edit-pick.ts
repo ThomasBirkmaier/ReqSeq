@@ -178,7 +178,6 @@ export function picker(options: PickerOptions): Picker {
           class: "pick-input",
           role: "combobox",
           "aria-autocomplete": "list",
-          "aria-expanded": "false",
           "aria-controls": `${id}-list`,
           "aria-label": options.label,
           placeholder: placeholderOf(store.mm, options.types),
@@ -195,6 +194,8 @@ export function picker(options: PickerOptions): Picker {
   let timer: ReturnType<typeof setTimeout> | undefined;
   // One of the two is given: the field of its own, or the text it searches in.
   const owner: HTMLElement = input ?? options.field ?? h("textarea");
+  // Closed from the start: a text drawn anew, after a change on disk, says so before anything is typed into it.
+  owner.setAttribute("aria-expanded", "false");
 
   /** Hides the hits. */
   const hide = (): void => {

@@ -25,7 +25,7 @@ flowchart LR
 | Moment | What happens |
 | --- | --- |
 | Spec PR merged | The issues of the approved cut are created, never before the merge (`spec-change` step 8). |
-| Issue check posted | Implementation starts at once, also at night; issues whose order allows it run in parallel, each in a PR of its own. `agent:working` follows the check (step 9). |
+| Issue check posted | Implementation starts at once, also at night; issues whose order allows it run in parallel, each in a PR of its own, after the check (step 9). |
 | Question on an AK in implementation or review | A `question` issue; the PR carries the assumption (CLAUDE.md). The answer goes into a follow-up spec PR by the steps of `spec-change`, and the issues it adds or changes get their own check before work on them. |
 | Red CI job the PR did not cause, red nightly run | A `bug` issue first; a flake seen again becomes `P1` and is fixed, and a red nightly run is the first work of the morning (`merge`). |
 
@@ -47,7 +47,7 @@ Every spec change and every fix of a bug against an AK starts with a check of wh
 | Scope | One task that one PR finishes. Several PRs: an `epic` with sub-issues. |
 | Title | English, what is different afterwards or what is wrong, keyword first, about 70 characters, no prefix. |
 | Body | Opens with 1–3 sentences without jargon. `SR: SR-036 (AK1, AK2)` when it implements or breaks an AK. |
-| Milestone | Every open issue has one; the workflows that open issues give them the lowest open version (a P2 bug skips a fix release x.y.z). A step of an open epic: its sub-issue, with the epic's milestone. A P1 bug: the lowest open version, a fix release x.y.z included; any other bug or flake: the lowest open version x.y; v1.0 takes no bugs; any other issue: the version whose goal it serves, else the lowest open one. The product owner moves issues between milestones and opens the next milestone with its goal and exit criterion when a version x.y is released. |
+| Milestone | Every open issue has one: a new issue gets the lowest open version x.y, also when a workflow opens it; a sub-issue gets its epic's. The product owner moves issues between milestones and opens new milestones. |
 | Closing | The merged PR, with `Closes #`. Without a PR only with the product owner's approval. |
 
 ## Labels
@@ -60,9 +60,9 @@ Exactly one type, area and priority per open issue; `scripts/labels.sh` holds th
 | Area | `core`, `cli`, `api`, `mcp`, `app` (web UI and desktop shell), `spec`, `dev` | exactly one, where the main change is |
 | Priority | `P1` must, `P2` should, `P3` could | exactly one |
 | Waiting | `needs-human` | while it waits for the product owner |
-| Structure | `epic`, `agent:working` | when it applies |
+| Structure | `epic` | when it applies |
 
-`nightly-check` opens an issue when a nightly run of CI or Performance is red. `evidence` opens one when the verification degree of a view falls. Workflows set `main-red`, `perf`, `dependencies` and `github_actions`; `issue-working` also sets `agent:working` on the issues a PR closes and removes it when the PR is closed. The board (`project-sync`) shows Category (type, or Epic), Area, Priority, Agent state and Status from these labels; its old fields Stage, Kind, Thema and SR are no longer written.
+`nightly-check` opens an issue when a nightly run of CI or Performance is red. `evidence` opens one when the verification degree of a view falls. Workflows set `main-red`, `perf`, `dependencies` and `github_actions`. An open PR with `Closes #` shows that an issue is being worked on.
 
 ## Skills
 
