@@ -73,6 +73,7 @@ const catalog = {
     entry("test.root", { properties: {} }),
     entry("test.closeFails", { properties: { fail: { type: "boolean" } } }),
     entry("test.wait", { properties: {} }),
+    entry("test.toggle", { properties: { on: { type: "boolean" } }, required: ["on"] }),
     entry("test.large", { properties: {} }),
     entry("test.setStatus", { properties: {} }, "Planned, never implemented in this test."),
     entry("other.ping", { properties: {} }),
@@ -109,6 +110,7 @@ const LARGE = {
 
 const testCommands = [
   defineTestCommand({ name: "test.large", run: () => Promise.resolve(LARGE) }),
+  defineTestCommand({ name: "test.toggle", run: (_ctx, input) => Promise.resolve({ input }) }),
   defineTestCommand({
     name: "test.echo",
     run: (_ctx, input: Record<string, unknown>) => Promise.resolve({ input }),
@@ -740,6 +742,15 @@ describe("reqseq <group> <action>", () => {
       message:
         "Input from --input is not valid JSON (if the shell removed the quotes, as PowerShell and cmd.exe do, use --input @file or --input -)",
     });
+  });
+
+  it("names a missing required boolean flag as --x or --no-x (#2680)", async () => {
+    const missing = await run(["test", "toggle"]);
+    expect(missing.code).toBe(EXIT.usage);
+    expect(missing.stderr).toBe(
+      "error input.invalid: Invalid input for test.toggle: --on or --no-on is required\n",
+    );
+    expect((await run(["test", "toggle", "--no-on"])).code).toBe(0);
   });
 
   it("names each field of an invalid input as it is typed: <argument>, --flag, or its input name (ThomasBirkmaier/ReqSeq-archive#309)", async () => {

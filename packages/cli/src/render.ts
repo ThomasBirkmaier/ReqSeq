@@ -238,7 +238,12 @@ export const spelledMessage = (
           : "";
       return `--${part.flag}${said.slice(atOf(part).length)}${form}`;
     }
-    return `${field.use === "positional" ? `<${field.flag}>` : `--${field.flag}`}${said.slice(top.length)}`;
+    // A missing boolean flag is given as `--x` or `--no-x` (#2680).
+    const flag =
+      field.kind === "boolean" && !field.array && v["keyword"] === "required"
+        ? `--${field.flag} or --no-${field.flag}`
+        : `--${field.flag}`;
+    return `${field.use === "positional" ? `<${field.flag}>` : flag}${said.slice(top.length)}`;
   });
   return `Invalid input for ${entry.name}: ${spelled.join("; ")}`;
 };
