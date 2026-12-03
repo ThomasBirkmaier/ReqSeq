@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { isolation, shuffle } from "../../scripts/test-support/isolation.mjs";
 
 // The e2e suite of the desktop shell (ADR-0021, Test seam): it starts the e2e build of `reqseq-shell`
 // (`pnpm --filter @reqseq/shell build:e2e`) with the CLI built from the checkout (`pnpm build`). On Linux CI it runs
@@ -12,6 +13,9 @@ export default defineConfig({
   test: {
     root: fileURLToPath(new URL(".", import.meta.url)),
     include: ["e2e/**/*.test.ts"],
+    // #2707: random order, no state left by an earlier test, and an assertion in every test (isolation.mjs).
+    ...isolation,
+    sequence: shuffle,
     // One shell at a time: each starts a window, a server and the engine's processes.
     fileParallelism: false,
     testTimeout: 90_000,

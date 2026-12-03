@@ -842,7 +842,9 @@ const contents = async (
 
 const OBJECT_ID = expect.stringMatching(/^[0-9a-f]{40}$/) as string;
 
-describe("object reader", () => {
+// In written order, although tests run shuffled elsewhere (#2707): the last test teaches the module that git knows no
+// `cat-file --batch-command`, and the module keeps that for the rest of the file. Only this block reads objects.
+describe("object reader", { shuffle: false }, () => {
   it("tells ID, type and size of objects by commit and path or by ID; null for what is not there", async () => {
     const h = await madeHistory();
     const at = (name: string, file: string): string => `${id(h, name)}:${file}`;
@@ -1076,8 +1078,8 @@ describe("object reader", () => {
   });
 
   it("reads with one process per round from a git before 2.36", async () => {
-    // Last in this file: the reader keeps the answer for the module (another module instance would
-    // split its coverage).
+    // Last in its block, which keeps its order: the reader keeps the answer for the module (another module instance
+    // would split its coverage).
     const h = await madeHistory();
     // Such a git refuses `--batch-command` with its usage.
     mock.process = (args) =>

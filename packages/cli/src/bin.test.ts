@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => {
       order.push(`cache ${folder}`);
       return { status: 1 };
     }),
+    compileCacheFolder: vi.fn((): string => "/cache/reqseq/node-compile-cache"),
     runCli: vi.fn<(options: RunCliOptions) => Promise<number>>(() => Promise.resolve(1)),
     connectProcess: vi.fn(() => io),
     release: vi.fn(),
@@ -23,12 +24,13 @@ const mocks = vi.hoisted(() => {
   };
 });
 vi.mock("node:module", () => ({ enableCompileCache: mocks.enableCompileCache }));
-vi.mock("@reqseq/core/os-cache", () => ({ compileCacheFolder: () => "/cache/reqseq/node-compile-cache" }));
+vi.mock("@reqseq/core/os-cache", () => ({ compileCacheFolder: mocks.compileCacheFolder }));
 vi.mock("./main.js", () => ({ EXIT: { internal: 3 }, runCli: mocks.runCli }));
 vi.mock("./process.js", () => ({ connectProcess: mocks.connectProcess, inputEnded: mocks.inputEnded }));
 
 afterEach(() => {
   process.exitCode = undefined;
+  mocks.io.writeFailed = false;
   mocks.order.length = 0;
   mocks.enableCompileCache.mockClear();
   vi.resetModules();
@@ -65,11 +67,10 @@ describe("bin", () => {
   });
 
   it("runs without the cache when its folder cannot be found (#178)", async () => {
-    vi.doMock("@reqseq/core/os-cache", () => ({
-      compileCacheFolder: () => {
-        throw new Error("uv_os_homedir returned ENOENT");
-      },
-    }));
+    // A mock implementation, not vi.doMock: a module mock outlives the test, and the next test would find no folder.
+    mocks.compileCacheFolder.mockImplementation(() => {
+      throw new Error("uv_os_homedir returned ENOENT");
+    });
     await import("./bin.js");
     expect(mocks.enableCompileCache).not.toHaveBeenCalled();
     expect(process.exitCode).toBe(1);

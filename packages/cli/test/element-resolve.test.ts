@@ -13,7 +13,7 @@ import { LineTransport, serveMcp } from "@reqseq/mcp";
 import type { FixtureWorkspace } from "@reqseq/testkit";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import { Client } from "@modelcontextprotocol/client";
-import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { EXIT, runCli } from "../src/index.js";
 
 const runtime = createCommandRuntime();
@@ -41,6 +41,12 @@ beforeAll(async () => {
   fixture = await createFixtureWorkspace({ fixture: "SR-001/two-elements" });
   // The CLI writes its model cache to the OS cache folder (SR-082): keep it in a temporary folder.
   home = await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-resolve-home-"));
+  for (const name of ["HOME", "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA"]) {
+    vi.stubEnv(name, home);
+  }
+});
+// The setting unstubEnvs undoes every stub before each test (#2707): each test sets the folder again.
+beforeEach(() => {
   for (const name of ["HOME", "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA"]) {
     vi.stubEnv(name, home);
   }

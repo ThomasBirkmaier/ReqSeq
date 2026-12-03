@@ -437,13 +437,16 @@ describe("serveMcp", () => {
     const controller = new AbortController();
     controller.abort();
     const toServer = new PassThrough();
-    await serveMcp({
-      runtime,
-      workspace,
-      input: toServer,
-      output: { write: () => true },
-      signal: controller.signal,
-    });
+    // It ends without waiting for the input to end.
+    await expect(
+      serveMcp({
+        runtime,
+        workspace,
+        input: toServer,
+        output: { write: () => true },
+        signal: controller.signal,
+      }),
+    ).resolves.toBeUndefined();
     toServer.end();
   });
 });

@@ -273,6 +273,8 @@ describe("built-in meanings", () => {
     expectTypeOf<TypeMeaning & RelationMeaning>().toBeNever();
     expectTypeOf<PropertyMeaning & RelationMeaning>().toBeNever();
     expectTypeOf<MeaningList<"derivation">>().toEqualTypeOf<"relations">();
+    // The checks above hold at compile time (`pnpm typecheck`); at run time, the list the map names.
+    expect(MEANINGS.derivation).toBe("relations");
   });
 
   it("counts an inherited meaning for the type, but not as a second assignment", async () => {

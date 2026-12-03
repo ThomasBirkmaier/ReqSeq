@@ -27,7 +27,7 @@ import { LineTransport, serveMcp, toolName } from "@reqseq/mcp";
 import type { FixtureOptions, FixtureWorkspace } from "@reqseq/testkit";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import { Client } from "@modelcontextprotocol/client";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { stringify } from "yaml";
 import { EXIT, argvFor, runCli } from "../src/index.js";
 import { YAML_OPTIONS, outcomeExitCode, renderProblem, yamlPieces } from "../src/render.js";
@@ -251,6 +251,12 @@ beforeAll(async () => {
     vi.stubEnv(name, cacheHome);
   }
   await rememberWorkspace(path.join(cacheHome, "opened-before"), { now: new Date(Date.UTC(2026, 9, 27, 9)) });
+});
+// The setting unstubEnvs undoes every stub before each test (#2707): each test sets the folder again.
+beforeEach(() => {
+  for (const name of ["HOME", "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA"]) {
+    vi.stubEnv(name, cacheHome);
+  }
 });
 
 /** The command that marks a workspace in the list of recent workspaces (SR-250). */

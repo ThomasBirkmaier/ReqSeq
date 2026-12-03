@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   CHANNEL_TOLERANCE,
   MAIN_SHOTS_DIR,
@@ -77,13 +77,24 @@ describe("checkImage", () => {
 });
 
 describe("checkGuideImages", () => {
+  // A folder of its own per test, so that no test depends on the files an earlier one wrote (#2707).
   let root: string;
-  beforeAll(async () => {
+  beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "reqseq-guide-images-"));
   });
-  afterAll(async () => {
+  afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   });
+
+  /** A run with the screenshots a.png and b.png, and main's a.png with the pixels of `mainA`. */
+  const shotsAndMain = async (mainA: Buffer): Promise<void> => {
+    await mkdir(join(root, SHOTS_DIR), { recursive: true });
+    await mkdir(join(root, MAIN_SHOTS_DIR), { recursive: true });
+    await writeFile(join(root, SHOTS_DIR, "b.png"), overview);
+    await writeFile(join(root, SHOTS_DIR, "a.png"), overview);
+    await writeFile(join(root, SHOTS_DIR, "notes.txt"), "not an image");
+    await writeFile(join(root, MAIN_SHOTS_DIR, "a.png"), mainA);
+  };
 
   it("says when the run made no screenshots or main's were not restored", async () => {
     expect(await checkGuideImages(root)).toBe("no-shots");
@@ -92,11 +103,7 @@ describe("checkGuideImages", () => {
   });
 
   it("compares each screenshot of the run with main's", async () => {
-    await mkdir(join(root, MAIN_SHOTS_DIR), { recursive: true });
-    await writeFile(join(root, SHOTS_DIR, "b.png"), overview);
-    await writeFile(join(root, SHOTS_DIR, "a.png"), overview);
-    await writeFile(join(root, SHOTS_DIR, "notes.txt"), "not an image");
-    await writeFile(join(root, MAIN_SHOTS_DIR, "a.png"), overview);
+    await shotsAndMain(overview);
     expect(await checkGuideImages(root)).toEqual([
       { name: "a.png", share: 0, problem: undefined },
       { name: "b.png", share: undefined, problem: "is new" },
@@ -104,7 +111,7 @@ describe("checkGuideImages", () => {
   });
 
   it("reports no image that differs from main when the pull request updated its copy", async () => {
-    await writeFile(join(root, MAIN_SHOTS_DIR, "a.png"), element);
+    await shotsAndMain(element);
     expect(await checkGuideImages(root, new Set(["a.png", "c.png"]))).toEqual([
       { name: "a.png", share: expect.any(Number) as number, problem: undefined, updated: true },
       { name: "b.png", share: undefined, problem: "is new" },
