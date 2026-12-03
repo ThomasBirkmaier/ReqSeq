@@ -20,3 +20,5 @@ pedantic = { level = "warn", priority = -1 }
 # A crash closes every handle at once, so the server's standard input ends and the server stops (ADR-0021, End; on
 # Linux the shell writes no core dump, which would hold the handles open while it is written).
 panic = "abort"
+# An integer overflow stops the shell, as in a debug build, instead of wrapping around silently.
+overflow-checks = true
