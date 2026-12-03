@@ -32,7 +32,10 @@ pub fn switch_off<R: Runtime>(window: &WebviewWindow<R>) {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code)] // ADR-0021, Quality gates: WKWebView's preferences are reached through Objective-C.
+#[expect(
+    unsafe_code,
+    reason = "ADR-0021, Quality gates: WKWebView's preferences are reached through Objective-C"
+)]
 mod macos {
     use objc2::msg_send;
     use objc2::runtime::AnyObject;
@@ -65,7 +68,7 @@ mod windows {
     use windows::core::Interface as _;
 
     /// Autofill and password saving off in the settings of the `WebView2` controller.
-    #[allow(unsafe_code)] // ADR-0021, Quality gates: the WebView2 COM interfaces.
+    #[expect(unsafe_code, reason = "ADR-0021, Quality gates: the WebView2 COM interfaces")]
     pub fn autofill_off(controller: &ICoreWebView2Controller) {
         // SAFETY: the controller is valid during `with_webview` on the UI thread; each call is a COM method of it or
         // of its settings, with plain BOOL arguments.

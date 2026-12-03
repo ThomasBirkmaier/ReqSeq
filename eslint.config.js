@@ -36,12 +36,15 @@ const testFiles = [
 export default tseslint.config(
   {
     ignores: [
+      // Build and coverage output, git-ignored.
       "**/dist/**",
       "**/out/**",
       "**/coverage/**",
       // Build output of scripts/build/html-export-vendor.mjs (mermaid.js), git-ignored like dist (#2249).
       "packages/core/vendor/**",
+      // The spec workspace holds no code.
       "spec/**",
+      // Local, git-ignored: the raw dumps of the spec export and the checkouts of other sessions.
       "scripts/spec-export/raw/**",
       ".claude/worktrees/**",
       // The sandbox of `pnpm mutate` (Stryker).

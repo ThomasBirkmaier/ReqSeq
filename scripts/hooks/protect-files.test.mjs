@@ -16,12 +16,16 @@ describe("protect-files hook", () => {
     );
     expect(protectedReason("packages/core/src/html-export/notices.generated.ts")).toMatch(/html-export\.mjs/);
     expect(protectedReason("spec/system-requirement/SR-036.md")).toMatch(/ReqSeq CLI/);
+    expect(protectedReason("reqseq-practices/code-quality/topic-rule/TR-0cb65741469d.md")).toMatch(/shelf/);
+    expect(protectedReason("reqseq-practices/metamodel/practices.yaml")).toMatch(/shelf/);
   });
 
   it("allows the hand-edited spec files and everything else", () => {
     expect(protectedReason("spec/metamodel/standard-model.yaml")).toBeUndefined();
     expect(protectedReason("spec/reqseq-workspace.yaml")).toBeUndefined();
     expect(protectedReason("spec/README.md")).toBeUndefined();
+    expect(protectedReason("reqseq-practices/reqseq-workspace.yaml")).toBeUndefined();
+    expect(protectedReason("reqseq-practices/README.md")).toBeUndefined();
     expect(protectedReason("fixtures/SR-062/subfolder/spec/requirements/SR-0000000000b1.md")).toBeUndefined();
     expect(protectedReason("packages/core/src/commands/x.ts")).toBeUndefined();
   });

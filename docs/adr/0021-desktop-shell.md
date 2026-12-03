@@ -186,8 +186,8 @@ Plus the **release tests** on the unpacked artifacts in the release workflow (AD
 
 ### Quality gates (changes ADR-0016)
 
-- **Lint.** `cargo fmt --check` and `cargo clippy --all-targets --all-features -- -D warnings -W clippy::pedantic`, so the `e2e` driver is linted too. A warning fails as in ESLint, and an `#[allow(clippy::…)]` needs a written reason, as `eslint-disable` does.
-- **Unsafe code.** `#![deny(unsafe_code)]` at each crate root, and `#[allow(unsafe_code)]` only on the platform modules (Job Object, process creation, `dlopen`, `exec`). Every `unsafe` block there has a `SAFETY:` comment.
+- **Lint.** `cargo fmt --check` and `cargo clippy --all-targets --all-features -- -D warnings -W clippy::pedantic`, so the `e2e` driver is linted too. A warning fails as in ESLint. A suppression is `#[expect(…, reason = "…")]`, never `#[allow]` (clippy's `allow_attributes` and `allow_attributes_without_reason`), so it needs a written reason, as `eslint-disable` does, and fails once it suppresses nothing.
+- **Unsafe code.** `#![deny(unsafe_code)]` at each crate root, and `#[expect(unsafe_code, reason = "…")]` only on the platform modules (Job Object, process creation, `dlopen`, `exec`). Every `unsafe` block there has a `SAFETY:` comment.
 - **Coverage.** The library of `shell` and the `launcher` crate are new packages, so the threshold of 100 % per file applies. `cargo llvm-cov` measures lines, functions and regions on Linux (`--fail-under-lines 100`, `--fail-under-functions 100`, `--fail-under-regions 100`), the regions standing in for branches and statements (A9).
   - Not measured that way: Rust branch coverage as such, which needs a nightly compiler; `main.rs`, the Tauri wiring that only the e2e and release tests run; and the Windows-only and macOS-only modules.
   - Before #2377 leaves any of these out, it opens the `task` issue ADR-0016 requires, and the product owner decides there. Until then the threshold is not lowered.

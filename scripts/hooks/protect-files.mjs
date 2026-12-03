@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // PreToolUse hook (.claude/settings.json): blocks Edit and Write on files that only tools write.
-// Generated files come from `pnpm contracts:generate`, spec elements from the ReqSeq CLI or MCP.
+// Generated files come from `pnpm contracts:generate`, spec elements from the ReqSeq CLI or MCP, the practices from
+// the practices shelf.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -20,6 +21,10 @@ const RULES = [
   {
     pattern: /^spec\/(?!metamodel\/|reqseq-workspace\.yaml$|README\.md$)/,
     fix: "use the ReqSeq CLI or MCP with `--workspace spec` (see the spec-change skill)",
+  },
+  {
+    pattern: /^reqseq-practices\/(?!reqseq-workspace\.yaml$|README\.md$)/,
+    fix: "the packages and the metamodel come unchanged from the practices shelf, which an update replaces, and evidence/ from ReqSeq (reqseq-practices/README.md)",
   },
 ];
 
