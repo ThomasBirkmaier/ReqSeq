@@ -686,19 +686,30 @@ test("the heading of the relations sits inside their box, and a text drawn small
 }) => {
   await withRequirement(ui.run, async (ref) => {
     await open(`/edit/${ref}`);
-    const group = page.locator("fieldset.ed-group");
-    const box = await group.boundingBox();
-    const heading = await group.locator("> legend").boundingBox();
-    expect(box).not.toBeNull();
-    expect(heading).not.toBeNull();
-    // Inside the box and below its top border, not drawn into it.
-    const border = await group.evaluate((e) => parseFloat(getComputedStyle(e).borderTopWidth));
-    expect(heading?.y ?? 0).toBeGreaterThanOrEqual((box?.y ?? 0) + border);
-    const text = page.locator("textarea.ed-text").first();
-    await text.evaluate((e) => {
-      e.style.height = "4px";
+    // An event of the server that arrives after the form is drawn (such as the change of the element just made)
+    // draws the form again, which replaces every node of it, also between two calls of a locator (#2734). So each
+    // measure finds its nodes and reads them in one script, where no redraw can come between.
+    await expect(page.locator("fieldset.ed-group > legend")).toBeVisible();
+    const placed = await page.evaluate(() => {
+      const group = document.querySelector("fieldset.ed-group");
+      const legend = group?.querySelector(":scope > legend");
+      return group === null || legend === null || legend === undefined
+        ? null
+        : {
+            box: group.getBoundingClientRect().top,
+            border: parseFloat(getComputedStyle(group).borderTopWidth),
+            heading: legend.getBoundingClientRect().top,
+          };
     });
-    const drawn = await text.evaluate((e) => {
+    expect(placed).not.toBeNull();
+    // Inside the box and below its top border, not drawn into it.
+    expect(placed?.heading).toBeGreaterThanOrEqual((placed?.box ?? 0) + (placed?.border ?? 0));
+    const drawn = await page.evaluate(() => {
+      const e = document.querySelector<HTMLTextAreaElement>("textarea.ed-text");
+      if (e === null) {
+        return null;
+      }
+      e.style.height = "4px";
       const s = getComputedStyle(e);
       const line = parseFloat(s.lineHeight);
       const frame = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"] as const;
@@ -707,6 +718,7 @@ test("the heading of the relations sits inside their box, and a text drawn small
         needed: line + frame.reduce((n, k) => n + parseFloat(s[k]), 0),
       };
     });
-    expect(drawn.height).toBeGreaterThanOrEqual(drawn.needed);
+    expect(drawn).not.toBeNull();
+    expect(drawn?.height).toBeGreaterThanOrEqual(drawn?.needed ?? 0);
   });
 });
