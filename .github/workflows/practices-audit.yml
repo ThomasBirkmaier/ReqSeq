@@ -58,7 +58,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: steps.token.outputs.present == 'true'
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - name: Install the ReqSeq CLI
         if: steps.token.outputs.present == 'true'
         # The tarball is a release asset of this repository, checked against its SHA-256. It bundles all
