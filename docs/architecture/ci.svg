@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3190 2402" width="3190" height="2402" role="img" aria-label="ReqSeq CI workflows">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3190 2258" width="3190" height="2258" role="img" aria-label="ReqSeq CI workflows">
 <style>
 svg { --bg: #ffffff; --fg: #18202b; --muted: #5a6575; --line: #c6ced9; --u: #c4521b; --m: #5d6c84; --w: #1c6db0; --o: #7a4fb0; --req: #0d8257; --req-fg: #ffffff; }
 @media (prefers-color-scheme: dark) { svg { --bg: #0d1117; --fg: #e2e7ee; --muted: #98a3b3; --line: #344050; --u: #ee7c45; --m: #a7b4c8; --w: #5ea8e8; --o: #b79cf0; --req: #3cc68e; --req-fg: #0c1a14; } }
@@ -21,7 +21,7 @@ text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(
 .req { fill: var(--req); } .reqt { fill: var(--req-fg); font-size: 9.5px; font-weight: 700; }
 </style>
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
-<rect class="bg" width="3190" height="2402"/>
+<rect class="bg" width="3190" height="2258"/>
 <text class="h" x="20" y="34">ReqSeq CI: workflows, triggers, jobs and required checks</text>
 <text class="s" x="20" y="52">Generated from .github/workflows/*.yml by pnpm docs:diagrams. Lanes are the runner systems.</text>
 <line class="sep" x1="20" y1="72" x2="3170" y2="72"/>
@@ -96,7 +96,7 @@ text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(
 <path class="arr" d="M718,967 L746,967 L746,967 L774,967" marker-end="url(#ah)"/>
 <line class="sep" x1="20" y1="1026" x2="3170" y2="1026"/>
 <text class="h" x="20" y="1048">nightly check · nightly-check.yml</text>
-<rect class="trig" x="20" y="1062" width="200" height="88" rx="5"/><text class="n" x="30" y="1081">workflow_run</text><text class="s" x="30" y="1097">workflows: CI, Performance,</text><text class="s" x="30" y="1111">Scorecard, Practices audit</text><text class="s" x="30" y="1125">completed</text><text class="s" x="30" y="1139">branches: main</text>
+<rect class="trig" x="20" y="1062" width="200" height="88" rx="5"/><text class="n" x="30" y="1081">workflow_run</text><text class="s" x="30" y="1097">workflows: CI, Performance,</text><text class="s" x="30" y="1111">Scorecard</text><text class="s" x="30" y="1125">completed</text><text class="s" x="30" y="1139">branches: main</text>
 <path class="arr" d="M220,1106 L244,1106"/>
 <rect class="lane u" x="274" y="1062" width="2896" height="84" rx="8"/>
 <text class="lh u" x="286" y="1079">UBUNTU-24.04</text>
@@ -123,80 +123,69 @@ text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(
 <path class="arr" d="M1206,1353 L1234,1353 L1234,1259 L1262,1259" marker-end="url(#ah)"/>
 <path class="arr" d="M718,1259 L746,1259 L746,1353 L774,1353" marker-end="url(#ah)"/>
 <line class="sep" x1="20" y1="1412" x2="3170" y2="1412"/>
-<text class="h" x="20" y="1434">Practices audit · practices-audit.yml</text>
-<rect class="trig" x="20" y="1448" width="200" height="46" rx="5"/><text class="n" x="30" y="1467">schedule</text><text class="s" x="30" y="1483">cron 43 4 * * * (UTC)</text>
+<text class="h" x="20" y="1434">Release texts · release-texts.yml</text>
+<rect class="trig" x="20" y="1448" width="200" height="46" rx="5"/><text class="n" x="30" y="1467">workflow_dispatch</text><text class="s" x="30" y="1483">inputs: tag</text>
 <path class="arr" d="M220,1471 L244,1471"/>
-<rect class="trig" x="20" y="1504" width="200" height="28" rx="5"/><text class="n" x="30" y="1523">workflow_dispatch</text>
-<path class="arr" d="M220,1518 L244,1518"/>
 <rect class="lane u" x="274" y="1448" width="2896" height="84" rx="8"/>
 <text class="lh u" x="286" y="1465">UBUNTU-24.04</text>
-<rect class="box u" x="286" y="1474" width="432" height="46" rx="5"/><text class="n" x="296" y="1493">practices audit</text><text class="s" x="296" y="1509">job audit</text>
+<rect class="box u" x="286" y="1474" width="432" height="46" rx="5"/><text class="n" x="296" y="1493">texts</text><text class="s" x="296" y="1509">job texts</text>
 <path class="arr" d="M244,1497 L286,1497" marker-end="url(#ah)"/>
-<path class="arr" d="M244,1471 L244,1518"/>
+<path class="arr" d="M244,1471 L244,1497"/>
 <line class="sep" x1="20" y1="1556" x2="3170" y2="1556"/>
-<text class="h" x="20" y="1578">Release texts · release-texts.yml</text>
-<rect class="trig" x="20" y="1592" width="200" height="46" rx="5"/><text class="n" x="30" y="1611">workflow_dispatch</text><text class="s" x="30" y="1627">inputs: tag</text>
+<text class="h" x="20" y="1578">Release · release.yml</text>
+<rect class="trig" x="20" y="1592" width="200" height="46" rx="5"/><text class="n" x="30" y="1611">push</text><text class="s" x="30" y="1627">tags: v*</text>
 <path class="arr" d="M220,1615 L244,1615"/>
-<rect class="lane u" x="274" y="1592" width="2896" height="84" rx="8"/>
+<rect class="trig" x="20" y="1648" width="200" height="28" rx="5"/><text class="n" x="30" y="1667">workflow_dispatch</text>
+<path class="arr" d="M220,1662 L244,1662"/>
+<rect class="lane u" x="274" y="1592" width="2896" height="140" rx="8"/>
 <text class="lh u" x="286" y="1609">UBUNTU-24.04</text>
-<rect class="box u" x="286" y="1618" width="432" height="46" rx="5"/><text class="n" x="296" y="1637">texts</text><text class="s" x="296" y="1653">job texts</text>
+<rect class="box u" x="286" y="1618" width="432" height="46" rx="5"/><text class="n" x="296" y="1637">docs site</text><text class="s" x="296" y="1653">job docs-site</text>
 <path class="arr" d="M244,1641 L286,1641" marker-end="url(#ah)"/>
-<path class="arr" d="M244,1615 L244,1641"/>
-<line class="sep" x1="20" y1="1700" x2="3170" y2="1700"/>
-<text class="h" x="20" y="1722">Release · release.yml</text>
-<rect class="trig" x="20" y="1736" width="200" height="46" rx="5"/><text class="n" x="30" y="1755">push</text><text class="s" x="30" y="1771">tags: v*</text>
-<path class="arr" d="M220,1759 L244,1759"/>
-<rect class="trig" x="20" y="1792" width="200" height="28" rx="5"/><text class="n" x="30" y="1811">workflow_dispatch</text>
-<path class="arr" d="M220,1806 L244,1806"/>
-<rect class="lane u" x="274" y="1736" width="2896" height="140" rx="8"/>
-<text class="lh u" x="286" y="1753">UBUNTU-24.04</text>
-<rect class="box u" x="286" y="1762" width="432" height="46" rx="5"/><text class="n" x="296" y="1781">docs site</text><text class="s" x="296" y="1797">job docs-site</text>
-<path class="arr" d="M244,1785 L286,1785" marker-end="url(#ah)"/>
-<rect class="box u" x="286" y="1818" width="432" height="46" rx="5"/><text class="n" x="296" y="1837">shell (ubuntu-24.04)</text><text class="s" x="296" y="1853">job shell</text>
-<path class="arr" d="M244,1841 L286,1841" marker-end="url(#ah)"/>
-<rect class="box u" x="774" y="1762" width="432" height="46" rx="5"/><text class="n" x="784" y="1781">build</text><text class="s" x="784" y="1797">job build</text>
-<rect class="box u" x="1750" y="1762" width="432" height="46" rx="5"/><text class="n" x="1760" y="1781">test (ubuntu-24.04)</text><text class="s" x="1760" y="1797">job test</text>
-<rect class="box u" x="2238" y="1762" width="432" height="46" rx="5"/><text class="n" x="2248" y="1781">release</text><text class="s" x="2248" y="1797">job release</text>
-<rect class="lane m" x="274" y="1886" width="2896" height="84" rx="8"/>
-<text class="lh m" x="286" y="1903">MACOS-26</text>
-<rect class="box m" x="286" y="1912" width="432" height="46" rx="5"/><text class="n" x="296" y="1931">shell (macos-26)</text><text class="s" x="296" y="1947">job shell</text>
-<path class="arr" d="M244,1935 L286,1935" marker-end="url(#ah)"/>
-<rect class="box m" x="1262" y="1912" width="432" height="46" rx="5"/><text class="n" x="1272" y="1931">seal (macos-26)</text><text class="s" x="1272" y="1947">job seal</text>
-<rect class="box m" x="1750" y="1912" width="432" height="46" rx="5"/><text class="n" x="1760" y="1931">test (macos-26)</text><text class="s" x="1760" y="1947">job test</text>
-<rect class="lane w" x="274" y="1980" width="2896" height="84" rx="8"/>
-<text class="lh w" x="286" y="1997">WINDOWS-2025</text>
-<rect class="box w" x="286" y="2006" width="432" height="46" rx="5"/><text class="n" x="296" y="2025">shell (windows-2025)</text><text class="s" x="296" y="2041">job shell</text>
-<path class="arr" d="M244,2029 L286,2029" marker-end="url(#ah)"/>
-<rect class="box w" x="1750" y="2006" width="432" height="46" rx="5"/><text class="n" x="1760" y="2025">test (windows-2025)</text><text class="s" x="1760" y="2041">job test</text>
-<rect class="lane o" x="274" y="2074" width="2896" height="84" rx="8"/>
-<text class="lh o" x="286" y="2091">REUSABLE WORKFLOW</text>
-<rect class="box o" x="2726" y="2100" width="432" height="46" rx="5"/><text class="n" x="2736" y="2119">docs</text><text class="s" x="2736" y="2135">calls ./.github/workflows/docs-pages.yml</text>
-<path class="arr" d="M244,1759 L244,2029"/>
-<path class="arr" d="M718,1785 L746,1785 L746,1785 L774,1785" marker-end="url(#ah)"/>
-<path class="arr" d="M718,1841 L746,1841 L746,1785 L774,1785" marker-end="url(#ah)"/>
-<path class="arr" d="M718,1935 L746,1935 L746,1785 L774,1785" marker-end="url(#ah)"/>
-<path class="arr" d="M718,2029 L746,2029 L746,1785 L774,1785" marker-end="url(#ah)"/>
-<path class="arr" d="M1694,1935 L1722,1935 L1722,1785 L1750,1785" marker-end="url(#ah)"/>
-<path class="arr" d="M1206,1785 L2210,1785 L2210,1785 L2238,1785" marker-end="url(#ah)"/>
-<path class="arr" d="M2182,1785 L2210,1785 L2210,1785 L2238,1785" marker-end="url(#ah)"/>
-<path class="arr" d="M1694,1935 L2210,1935 L2210,1785 L2238,1785" marker-end="url(#ah)"/>
-<path class="arr" d="M2182,1935 L2210,1935 L2210,1785 L2238,1785" marker-end="url(#ah)"/>
-<path class="arr" d="M2182,2029 L2210,2029 L2210,1785 L2238,1785" marker-end="url(#ah)"/>
-<path class="arr" d="M1206,1785 L1234,1785 L1234,1935 L1262,1935" marker-end="url(#ah)"/>
-<path class="arr" d="M1694,1935 L1722,1935 L1722,1935 L1750,1935" marker-end="url(#ah)"/>
-<path class="arr" d="M1694,1935 L1722,1935 L1722,2029 L1750,2029" marker-end="url(#ah)"/>
-<path class="arr" d="M2670,1785 L2698,1785 L2698,2123 L2726,2123" marker-end="url(#ah)"/>
-<line class="sep" x1="20" y1="2182" x2="3170" y2="2182"/>
-<text class="h" x="20" y="2204">Scorecard · scorecard.yml</text>
-<rect class="trig" x="20" y="2218" width="200" height="46" rx="5"/><text class="n" x="30" y="2237">push</text><text class="s" x="30" y="2253">branches: main</text>
-<path class="arr" d="M220,2241 L244,2241"/>
-<rect class="trig" x="20" y="2274" width="200" height="46" rx="5"/><text class="n" x="30" y="2293">schedule</text><text class="s" x="30" y="2309">cron 27 5 * * 1 (UTC)</text>
-<path class="arr" d="M220,2297 L244,2297"/>
-<rect class="trig" x="20" y="2330" width="200" height="28" rx="5"/><text class="n" x="30" y="2349">branch_protection_rule</text>
-<path class="arr" d="M220,2344 L244,2344"/>
-<rect class="lane u" x="274" y="2218" width="2896" height="84" rx="8"/>
-<text class="lh u" x="286" y="2235">UBUNTU-24.04</text>
-<rect class="box u" x="286" y="2244" width="432" height="46" rx="5"/><text class="n" x="296" y="2263">scorecard analysis</text><text class="s" x="296" y="2279">job analysis</text>
-<path class="arr" d="M244,2267 L286,2267" marker-end="url(#ah)"/>
-<path class="arr" d="M244,2241 L244,2344"/>
+<rect class="box u" x="286" y="1674" width="432" height="46" rx="5"/><text class="n" x="296" y="1693">shell (ubuntu-24.04)</text><text class="s" x="296" y="1709">job shell</text>
+<path class="arr" d="M244,1697 L286,1697" marker-end="url(#ah)"/>
+<rect class="box u" x="774" y="1618" width="432" height="46" rx="5"/><text class="n" x="784" y="1637">build</text><text class="s" x="784" y="1653">job build</text>
+<rect class="box u" x="1750" y="1618" width="432" height="46" rx="5"/><text class="n" x="1760" y="1637">test (ubuntu-24.04)</text><text class="s" x="1760" y="1653">job test</text>
+<rect class="box u" x="2238" y="1618" width="432" height="46" rx="5"/><text class="n" x="2248" y="1637">release</text><text class="s" x="2248" y="1653">job release</text>
+<rect class="lane m" x="274" y="1742" width="2896" height="84" rx="8"/>
+<text class="lh m" x="286" y="1759">MACOS-26</text>
+<rect class="box m" x="286" y="1768" width="432" height="46" rx="5"/><text class="n" x="296" y="1787">shell (macos-26)</text><text class="s" x="296" y="1803">job shell</text>
+<path class="arr" d="M244,1791 L286,1791" marker-end="url(#ah)"/>
+<rect class="box m" x="1262" y="1768" width="432" height="46" rx="5"/><text class="n" x="1272" y="1787">seal (macos-26)</text><text class="s" x="1272" y="1803">job seal</text>
+<rect class="box m" x="1750" y="1768" width="432" height="46" rx="5"/><text class="n" x="1760" y="1787">test (macos-26)</text><text class="s" x="1760" y="1803">job test</text>
+<rect class="lane w" x="274" y="1836" width="2896" height="84" rx="8"/>
+<text class="lh w" x="286" y="1853">WINDOWS-2025</text>
+<rect class="box w" x="286" y="1862" width="432" height="46" rx="5"/><text class="n" x="296" y="1881">shell (windows-2025)</text><text class="s" x="296" y="1897">job shell</text>
+<path class="arr" d="M244,1885 L286,1885" marker-end="url(#ah)"/>
+<rect class="box w" x="1750" y="1862" width="432" height="46" rx="5"/><text class="n" x="1760" y="1881">test (windows-2025)</text><text class="s" x="1760" y="1897">job test</text>
+<rect class="lane o" x="274" y="1930" width="2896" height="84" rx="8"/>
+<text class="lh o" x="286" y="1947">REUSABLE WORKFLOW</text>
+<rect class="box o" x="2726" y="1956" width="432" height="46" rx="5"/><text class="n" x="2736" y="1975">docs</text><text class="s" x="2736" y="1991">calls ./.github/workflows/docs-pages.yml</text>
+<path class="arr" d="M244,1615 L244,1885"/>
+<path class="arr" d="M718,1641 L746,1641 L746,1641 L774,1641" marker-end="url(#ah)"/>
+<path class="arr" d="M718,1697 L746,1697 L746,1641 L774,1641" marker-end="url(#ah)"/>
+<path class="arr" d="M718,1791 L746,1791 L746,1641 L774,1641" marker-end="url(#ah)"/>
+<path class="arr" d="M718,1885 L746,1885 L746,1641 L774,1641" marker-end="url(#ah)"/>
+<path class="arr" d="M1694,1791 L1722,1791 L1722,1641 L1750,1641" marker-end="url(#ah)"/>
+<path class="arr" d="M1206,1641 L2210,1641 L2210,1641 L2238,1641" marker-end="url(#ah)"/>
+<path class="arr" d="M2182,1641 L2210,1641 L2210,1641 L2238,1641" marker-end="url(#ah)"/>
+<path class="arr" d="M1694,1791 L2210,1791 L2210,1641 L2238,1641" marker-end="url(#ah)"/>
+<path class="arr" d="M2182,1791 L2210,1791 L2210,1641 L2238,1641" marker-end="url(#ah)"/>
+<path class="arr" d="M2182,1885 L2210,1885 L2210,1641 L2238,1641" marker-end="url(#ah)"/>
+<path class="arr" d="M1206,1641 L1234,1641 L1234,1791 L1262,1791" marker-end="url(#ah)"/>
+<path class="arr" d="M1694,1791 L1722,1791 L1722,1791 L1750,1791" marker-end="url(#ah)"/>
+<path class="arr" d="M1694,1791 L1722,1791 L1722,1885 L1750,1885" marker-end="url(#ah)"/>
+<path class="arr" d="M2670,1641 L2698,1641 L2698,1979 L2726,1979" marker-end="url(#ah)"/>
+<line class="sep" x1="20" y1="2038" x2="3170" y2="2038"/>
+<text class="h" x="20" y="2060">Scorecard · scorecard.yml</text>
+<rect class="trig" x="20" y="2074" width="200" height="46" rx="5"/><text class="n" x="30" y="2093">push</text><text class="s" x="30" y="2109">branches: main</text>
+<path class="arr" d="M220,2097 L244,2097"/>
+<rect class="trig" x="20" y="2130" width="200" height="46" rx="5"/><text class="n" x="30" y="2149">schedule</text><text class="s" x="30" y="2165">cron 27 5 * * 1 (UTC)</text>
+<path class="arr" d="M220,2153 L244,2153"/>
+<rect class="trig" x="20" y="2186" width="200" height="28" rx="5"/><text class="n" x="30" y="2205">branch_protection_rule</text>
+<path class="arr" d="M220,2200 L244,2200"/>
+<rect class="lane u" x="274" y="2074" width="2896" height="84" rx="8"/>
+<text class="lh u" x="286" y="2091">UBUNTU-24.04</text>
+<rect class="box u" x="286" y="2100" width="432" height="46" rx="5"/><text class="n" x="296" y="2119">scorecard analysis</text><text class="s" x="296" y="2135">job analysis</text>
+<path class="arr" d="M244,2123 L286,2123" marker-end="url(#ah)"/>
+<path class="arr" d="M244,2097 L244,2200"/>
 </svg>
