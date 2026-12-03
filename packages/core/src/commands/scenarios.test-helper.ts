@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, vi } from "vitest";
 
 /**
  * Puts the OS cache folder of this test file into a temporary folder (on every OS), so the scenarios
@@ -15,6 +15,12 @@ export const isolateOsCache = (): void => {
   let home = "";
   beforeAll(() => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), "reqseq-scenarios-home-"));
+    for (const name of ["HOME", "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA"]) {
+      vi.stubEnv(name, home);
+    }
+  });
+  // The setting unstubEnvs undoes every stub before each test (#2707): each test sets the folder again.
+  beforeEach(() => {
     for (const name of ["HOME", "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA"]) {
       vi.stubEnv(name, home);
     }

@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { isolation, shuffle } from "./scripts/test-support/isolation.mjs";
 
 // ADR-0020, ADR-0011 (ThomasBirkmaier/ReqSeq-archive#324): the delivery tests install the built artifacts (REQSEQ_DELIVERY_DIR) and inspect
 // and start them, the desktop shell included (packages/shell/test/delivery/). Only the release workflow runs them: `pnpm test:delivery`, on Linux inside a network
@@ -11,6 +12,9 @@ export default defineConfig({
   },
   test: {
     include: ["packages/*/test/delivery/**/*.test.ts"],
+    // #2707: random order, no state left by an earlier test, and an assertion in every test (isolation.mjs).
+    ...isolation,
+    sequence: shuffle,
     setupFiles: ["./scripts/test-support/block-network.mjs"],
     // One delivery at a time: each test unpacks an artifact of about 300 MB and may start the app.
     fileParallelism: false,

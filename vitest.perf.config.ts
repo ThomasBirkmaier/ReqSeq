@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { isolation } from "./scripts/test-support/isolation.mjs";
 import { perfSize } from "./packages/testkit/src/perf.js";
 
 // ADR-0011: the performance suite on the generated 50,000-element workspace (packages/testkit,
@@ -18,6 +19,9 @@ export default defineConfig({
   },
   test: {
     include: ["packages/*/test/perf/**/*.test.ts"],
+    // #2707: no state left by an earlier test, and an assertion in every test (isolation.mjs). The order stays fixed:
+    // the nightly times are compared run by run, and a shuffled order would move which test pays the warm-up.
+    ...isolation,
     // The vendor files of the HTML export, built when missing (scripts/test-support/html-export-vendor.mjs).
     globalSetup: ["./scripts/test-support/html-export-vendor.mjs"],
     setupFiles: ["./scripts/test-support/block-network.mjs"],

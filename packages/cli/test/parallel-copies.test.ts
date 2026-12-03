@@ -14,7 +14,7 @@ import { LineTransport, serveMcp } from "@reqseq/mcp";
 import type { FixtureWorkspace } from "@reqseq/testkit";
 import { cloneFixtureWorkspace, createFixtureWorkspace } from "@reqseq/testkit";
 import { Client } from "@modelcontextprotocol/client";
-import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { EXIT, runCli } from "../src/index.js";
 
 const runtime = createCommandRuntime();
@@ -35,6 +35,12 @@ const SEEN_LIMIT_MS = 10_000;
 let cacheHome = "";
 beforeAll(async () => {
   cacheHome = await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-cache-home-"));
+  for (const name of ["HOME", "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA"]) {
+    vi.stubEnv(name, cacheHome);
+  }
+});
+// The setting unstubEnvs undoes every stub before each test (#2707): each test sets the folder again.
+beforeEach(() => {
   for (const name of ["HOME", "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA"]) {
     vi.stubEnv(name, cacheHome);
   }

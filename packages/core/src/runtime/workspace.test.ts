@@ -331,13 +331,19 @@ describe("Workspace.writesSettled (#432)", () => {
     const first = write();
     const waiting = ws.writesSettled();
     const second = write();
+    let secondEnded = false;
+    void second.then(() => {
+      secondEnded = true;
+    });
     await started(ends, 1);
     ends[0]?.();
     await first;
     await waiting;
+    expect(secondEnded).toBe(false);
     await started(ends, 2);
     ends[1]?.();
     await second;
+    expect(ws.busy).toBe(false);
   });
 
   it("counts a write that fails as ended", async () => {

@@ -256,9 +256,15 @@ describe("search index with 50,000 elements and 200,000 relations (ADR-0008, N-0
         "while the search index builds",
         store.elements.slice(scaledCount(30_000), scaledCount(30_000) + 5).map((r) => r.id),
       );
-      await measure("search index: ready after the start (background build)", () => searchIndex(fresh), {
-        basis: "ADR-0008 (background build after the warm-up)",
-      });
+      const ready = await measure(
+        "search index: ready after the start (background build)",
+        () => searchIndex(fresh),
+        {
+          basis: "ADR-0008 (background build after the warm-up)",
+        },
+      );
+      // The background build ends with every element in the index.
+      expect(ready.result.engine.mini.documentCount).toBe(ELEMENTS);
     } finally {
       await fresh.close();
     }

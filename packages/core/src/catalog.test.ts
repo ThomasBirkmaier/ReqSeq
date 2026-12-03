@@ -94,6 +94,10 @@ describe("command definitions", () => {
     expectTypeOf<Parameters<CatalogCommand<"element.list">["run"]>>().toEqualTypeOf<
       [CommandContext, ElementListInput]
     >();
+    // The checks above hold at compile time (`pnpm typecheck`); at run time, the command files the types come from.
+    const commandFiles = fs.readdirSync(path.join(schemasDir, "commands"));
+    expect(commandFiles).toContain("element.list.json");
+    expect(commandFiles).not.toContain("test.echo.json");
   });
 });
 

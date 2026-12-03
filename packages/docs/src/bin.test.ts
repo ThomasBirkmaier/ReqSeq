@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getCommandRuntime } from "@reqseq/core";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Assemble from "./assemble.js";
 import type * as Citations from "./citations.js";
 import type * as Codes from "./codes.js";
@@ -76,10 +75,17 @@ vi.mock("./codes.js", async (importOriginal) => ({
 }));
 
 describe("bin", () => {
+  // Each test loads bin.js afresh: a load that threw stays cached, and tests run in any order (#2707).
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
   it("checks the word budget, runs the examples, and writes the guide and the reference into this package's site", async () => {
     vi.stubEnv("REQSEQ_DOCS_BASE", "/base");
     const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     await import("./bin.js");
+    // The runtime of the module instance bin.js loaded, after the reset of the modules.
+    const { getCommandRuntime } = await import("@reqseq/core");
     const { contentPaths } = await import("./assemble.js");
     const { runReqseq } = await import("./examples.js");
     const paths = contentPaths(fileURLToPath(new URL("../", import.meta.url)));

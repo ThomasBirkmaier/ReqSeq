@@ -18,13 +18,14 @@ describe("network guard", () => {
     const server = net.createServer((s) => s.end());
     await new Promise((r) => server.listen(0, "127.0.0.1", r));
     const { port } = server.address();
-    await new Promise((resolve, reject) => {
+    const remote = await new Promise((resolve, reject) => {
       const s = net.connect({ host: "127.0.0.1", port }, () => {
+        resolve(s.remoteAddress);
         s.destroy();
-        resolve();
       });
       s.on("error", reject);
     });
     server.close();
+    expect(remote).toBe("127.0.0.1");
   });
 });

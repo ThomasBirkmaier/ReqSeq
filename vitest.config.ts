@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { configDefaults, defineConfig } from "vitest/config";
+import { isolation, shuffle } from "./scripts/test-support/isolation.mjs";
 
 // The hosted windows-2025 runner of CI (4 vCPUs) stalls tests that take 0.1-1.6 s on Linux for more than 30 s,
 // in whole files at once and in files no change touched (#701). Only there, fewer test workers leave cores for the
@@ -23,6 +24,9 @@ export default defineConfig({
   },
   test: {
     include: ["packages/*/src/**/*.test.ts", "packages/*/test/**/*.test.ts", "scripts/**/*.test.mjs"],
+    // #2707: random order, no state left by an earlier test, and an assertion in every test (isolation.mjs).
+    ...isolation,
+    sequence: shuffle,
     // CLI end-to-end tests spawn the built binary: `pnpm test:e2e` after `pnpm build` (vitest.e2e.config.ts).
     // The performance suite runs apart, nightly and with label `perf`: `pnpm test:perf` (vitest.perf.config.ts).
     // The delivery tests run apart, only in the release workflow: `pnpm test:delivery` (vitest.delivery.config.ts).
