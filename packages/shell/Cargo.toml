@@ -15,6 +15,9 @@ unsafe_code = "deny"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
+# An `allow` stays silent when it suppresses nothing; `expect` reports that, so suppressions are `expect` with a reason.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
 
 [profile.release]
 # A crash closes every handle at once, so the server's standard input ends and the server stops (ADR-0021, End; on

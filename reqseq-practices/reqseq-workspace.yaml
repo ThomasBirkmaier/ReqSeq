@@ -1,0 +1,19 @@
+reqseq-workspace: 1
+reqseq-version: 0.16.1
+name: Practices of ReqSeq
+repositories:
+  - { name: practices, url: "", main: true }
+  - { name: moments, url: "", path: moments }
+  - { name: repository-language, url: "", path: repository-language }
+  - { name: neutral-text, url: "", path: neutral-text }
+  - { name: short-text, url: "", path: short-text }
+  - { name: toolchain, url: "", path: toolchain }
+  - { name: automation-security, url: "", path: automation-security }
+  - { name: secrets, url: "", path: secrets }
+  - { name: code-quality, url: "", path: code-quality }
+  - { name: current-documentation, url: "", path: current-documentation }
+  - { name: change-checks, url: "", path: change-checks }
+  - { name: shelf-metamodel, url: "", path: metamodel }
+metamodel: { repository: shelf-metamodel, path: "." }
+evidence:
+  - { repository: practices, path: evidence }

@@ -8,6 +8,7 @@ This file is the starting point. It holds the rules that apply to every change, 
 
 | Before … | read |
 | --- | --- |
+| every act in the repository | skill `following-practices` (the practices in `reqseq-practices/`) |
 | a change to `spec/` | skill `spec-change` |
 | a wish, a question or a bug that could change an element in `spec/`, before the first question, mockup or card | skill `spec-change` (its steps) and Issues below |
 | fixing a bug against an AK | Issues below (bugs take the short path) |
@@ -40,11 +41,10 @@ Skills are in `.claude/skills/<name>/SKILL.md`. A session that starts outside th
 
 - Everything in the repository and on GitHub is English: code, comments, commits, PRs, issues, ADRs, docs and UI texts (UI: D-019). Exceptions: `spec/`, proper names, a verbatim quote of the German spec where a question depends on its wording, and the German spec content the README animation shows (`docs/guide/images/ui-tour.gif`, ADR-0017).
 - Business-model topics (licensing terms, prices, revenue, customers, sponsoring, consulting, sales, marketing) never go into this repository, neither into `spec/` nor into issues, PRs, commits, ADRs or docs. A wish with a product function behind it is entered as that function only, worded for the user of the tool. The exception is the license itself: `LICENSE` and the License section of the README hold the terms the product owner gives, word for word, without the reasons or the model behind them.
-- State what applies and why, in neutral words: no person, no date of a decision, and no wording like "decided by" or "product owner decision" (in German text likewise no „Entscheidung des Produktverantwortlichen“). Give a reason only where a source states it. Where a reader needs the source, link the issue or PR that settled it; git history shows when. No verbatim chat quotes, no times of chat messages, no project or thread links and no names from the chat. Allowed are the session links in attribution lines and the attribution line the platform requires at the top of a PR body, "Requested by … · project thread" with its link; reviewers do not flag them.
+- Give a reason only where a source states it. Where a reader needs the source, link the issue or PR that settled it; git history shows when. No verbatim chat quotes, no times of chat messages, no project or thread links and no names from the chat. Allowed are the session links in attribution lines and the attribution line the platform requires at the top of a PR body, "Requested by … · project thread" with its link; reviewers do not flag them.
 - A bare `#N` is an issue or PR of this repository. A reference to an issue or PR of the repository before the move (2026-10-29 06:00 UTC; this repository starts at #1 then) carries its name, `ThomasBirkmaier/ReqSeq-archive#N` (#338).
 - User docs (`docs/guide/`, and the schema and metamodel descriptions the reference is generated from) state only what the spec (glossary, needs, SRs, decisions), an ADR or the code says. A term means what its glossary entry says; take no framing from an issue title or a plausible guess. An SR, decision or ADR cited in the docs says what it is cited for. A statement without such a source is left out, or the gap becomes a `question` issue; where the code contradicts the spec, the docs follow neither until a `bug` or `question` issue settles it.
 - English text (UI, commands, messages, docs, schema descriptions) names a glossary term by the `english-term` of its entry or its short form (metamodel), and uses no word that is another term's `english-term` for it (#1428).
-- Keep PR texts, issues, plans and docs short: the substance, no filler, no repeated summary.
 
 ## Issues
 
@@ -70,7 +70,7 @@ The way of working (picture in `docs/process.md`):
 
 ## Quality gates (ADR-0016)
 
-Strict typecheck, lint with zero warnings, format, workflow lint (actionlint with shellcheck, and zizmor, with no open finding), and unit test coverage of 100 % per file in every package except the adapters (`core`, `testkit`, new ones) and 80 % per adapter package (`cli`, `api`, `mcp`), the pages of the web UI (`packages/web`) without threshold. CLI e2e, trace-check, offline, cross-access and license and security audit run in CI, and performance at night. Never lower a threshold, switch off a lint rule or a compiler option, or add an ignore to get green. `eslint-disable`, `@ts-expect-error`, `v8 ignore`, `zizmor: ignore` and `shellcheck disable` need a written reason. Check while you work with `pnpm typecheck` and `pnpm vitest run <file> --reporter=dot`; the full list before a push is in `verify`.
+Strict typecheck, lint with zero warnings, format, workflow lint (actionlint with shellcheck, and zizmor, with no open finding), and unit test coverage of 100 % per file in every package except the adapters (`core`, `testkit`, new ones) and 80 % per adapter package (`cli`, `api`, `mcp`), the pages of the web UI (`packages/web`) without threshold. CLI e2e, trace-check, offline, cross-access and license and security audit run in CI, and performance at night. Never lower a threshold, switch off a lint rule or a compiler option, or add an ignore to get green. Check while you work with `pnpm typecheck` and `pnpm vitest run <file> --reporter=dot`; the full list before a push is in `verify`.
 
 ## Traps
 

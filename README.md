@@ -58,7 +58,7 @@ You can also work by hand, without an agent: `reqseq ui` in a workspace starts t
 
 ## More
 
-[Documentation](https://thomasbirkmaier.github.io/ReqSeq/) · [Report a bug](https://github.com/ThomasBirkmaier/ReqSeq/issues) · [How ReqSeq is built](CONTRIBUTING.md). A pilot built this way: [reqseq-weight-and-balance](https://github.com/ThomasBirkmaier/reqseq-weight-and-balance).
+[Documentation](https://thomasbirkmaier.github.io/ReqSeq/) · [Report a bug](https://github.com/ThomasBirkmaier/ReqSeq/issues) · [How ReqSeq is built](CONTRIBUTING.md). Its agents keep the ways of working of the [practices shelf](https://github.com/ThomasBirkmaier/ReqSeq-practices), taken into `reqseq-practices/`. A pilot built this way: [reqseq-weight-and-balance](https://github.com/ThomasBirkmaier/reqseq-weight-and-balance).
 
 ## License
 

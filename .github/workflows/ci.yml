@@ -136,6 +136,22 @@ jobs:
           "$dir/bin/actionlint" -shellcheck "$dir/venv/bin/shellcheck" || status=1
           "$dir/venv/bin/zizmor" --offline .github || status=1
           exit "$status"
+      # The format of the shell scripts: shfmt with the settings of .editorconfig, the release binary checked by the
+      # SHA-256 of the release's sha256sums.txt. It needs no pnpm install.
+      - name: Shell format
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        shell: bash
+        env:
+          SHFMT_VERSION: 3.12.0
+          SHFMT_SHA256: d9fbb2a9c33d13f47e7618cf362a914d029d02a6df124064fff04fd688a745ea
+        run: |
+          file="$RUNNER_TEMP/shfmt"
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 -o "$file" \
+            "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${SHFMT_VERSION}_linux_amd64"
+          echo "${SHFMT_SHA256}  $file" | sha256sum --check
+          chmod +x "$file"
+          git ls-files -z '*.sh' | xargs -0 "$file" --diff
 
   # Whether the steps of the desktop shell run in `checks` (ADR-0021, Lean CI): `.github/scripts/tests-needed.sh shell`,
   # the base branch's copy, on a pull request. A job of its own, because the time bounds of `checks` grow only when

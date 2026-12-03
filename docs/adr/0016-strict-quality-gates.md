@@ -22,7 +22,9 @@ Agents write almost all of the code and merge on their own (D-051). Gates that a
 
 **Workflows.** actionlint (with shellcheck on every bash `run:` script) and zizmor (offline) check `.github/` with no open finding (#2608; pins in ADR-0015). A finding is fixed, or suppressed in place with a written reason: an actionlint ignore in `.github/actionlint.yaml`, a `# zizmor: ignore[<audit>]` or `# shellcheck disable=` comment.
 
-**Gate.** All of this runs in the required checks `static` (typecheck, lint, format, workflow lint) and `checks` (unit tests with coverage) of ADR-0011 (#303; from ThomasBirkmaier/ReqSeq-archive#566 to #303 both in `checks`). Agents never lower a threshold, disable a rule globally or add an ignore pattern to get green; such a change is an ADR change announced to the product owner.
+**Format.** One formatter per language: Prettier for TypeScript, JavaScript, JSON and YAML, rustfmt for Rust (ADR-0021), shfmt for the shell scripts (#2730).
+
+**Gate.** All of this runs in the required checks `static` (typecheck, lint, format, workflow lint, shell format) and `checks` (unit tests with coverage) of ADR-0011 (#303; from ThomasBirkmaier/ReqSeq-archive#566 to #303 both in `checks`). Agents never lower a threshold, disable a rule globally or add an ignore pattern to get green; such a change is an ADR change announced to the product owner.
 
 ## Consequences
 

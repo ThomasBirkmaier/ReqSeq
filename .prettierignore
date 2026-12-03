@@ -1,16 +1,21 @@
+# Files in .gitignore are skipped by Prettier without an entry here.
 # Element files in spec/ are written by ReqSeq; its YAML files are checked like any other.
 spec/**
 !spec/metamodel/
 !spec/metamodel/*.yaml
 !spec/reqseq-workspace.yaml
+# Written by pnpm.
 pnpm-lock.yaml
-scripts/spec-export/raw/
+# Written by `pnpm contracts:generate`, `pnpm docs:export-theme` and scripts/licenses/html-export.mjs.
 schemas/generated/
 packages/core/src/generated/
-**/*.md
-.claude/
-test-results/
 packages/core/src/html-export/*.generated.ts
+# Markdown is prose, and ReqSeq writes part of it (element files, the agent skills) in a layout Prettier would rewrite.
+**/*.md
+# Claude Code writes .claude/settings.json itself when a setting changes, in a JSON layout Prettier would rewrite.
+.claude/
+# The shelf's metamodel, copied unchanged; an update of the practices replaces it (reqseq-practices/README.md).
+reqseq-practices/metamodel/
 # Cargo's build folder of the desktop shell and what tauri-build writes next to its crate (ADR-0021).
 packages/shell/target/
 packages/shell/shell/gen/

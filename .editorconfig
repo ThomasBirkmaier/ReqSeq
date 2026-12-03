@@ -1,0 +1,5 @@
+# The settings of shfmt, the formatter of the shell scripts (step `Shell format` of ci.yml); other files: Prettier.
+[*.sh]
+indent_style = space
+indent_size = 2
+switch_case_indent = true

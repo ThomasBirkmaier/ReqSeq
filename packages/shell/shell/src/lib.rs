@@ -12,12 +12,17 @@ pub mod start;
 pub mod tail;
 
 #[cfg(unix)]
-#[allow(unsafe_code)] // ADR-0021, Quality gates: process groups, descriptors and signals need libc.
+#[expect(
+    unsafe_code,
+    reason = "ADR-0021, Quality gates: process groups, descriptors and signals need libc"
+)]
 pub mod unix;
 
 #[cfg(windows)]
-#[allow(unsafe_code)]
-// ADR-0021, Quality gates: process creation, the Job Object, standard handles and the opener.
+#[expect(
+    unsafe_code,
+    reason = "ADR-0021, Quality gates: process creation, the Job Object, standard handles and the opener"
+)]
 pub mod windows;
 
 /// The commands the pages may call, each behind a permission of the app manifest (ADR-0021, Capabilities).
