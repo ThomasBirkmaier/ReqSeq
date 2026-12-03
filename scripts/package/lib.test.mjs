@@ -534,23 +534,25 @@ describe("archives and the Node runtime (ADR-0020)", () => {
   });
 
   it("accepts an exact pin of the major version of .nvmrc with an archive and a SHA-256 per system", () => {
-    expect(nodePinProblems(pin, "22\n")).toEqual([]);
+    expect(nodePinProblems(pin, "22.9.0\n")).toEqual([]);
+    expect(nodePinProblems(pin, "22\n")).toEqual(['.nvmrc: "22" is not an exact version']);
     expect(nodePinProblems({ ...pin, version: "22" }, "22")).toEqual([
+      '.nvmrc: "22" is not an exact version',
       'node.json: version "22" is not an exact version',
     ]);
-    expect(nodePinProblems({ version: undefined }, "22")).toEqual([
+    expect(nodePinProblems({ version: undefined }, "22.9.0")).toEqual([
       "node.json: version undefined is not an exact version",
     ]);
     const wrong = {
       ...pin,
       archives: { ...pin.archives, mac: { file: "node-v22.1.2-darwin-x64.tar.gz", sha256: "x" } },
     };
-    expect(nodePinProblems(wrong, "24")).toEqual([
+    expect(nodePinProblems(wrong, "24.0.0")).toEqual([
       "node.json: Node 22.1.2 is not of the major version 24 of .nvmrc",
       "node.json: the mac archive is not node-v22.1.2-darwin-arm64.tar.gz",
       "node.json: the mac archive has no SHA-256",
     ]);
-    expect(nodePinProblems({ version: "22.1.2" }, "22")).toHaveLength(6);
+    expect(nodePinProblems({ version: "22.1.2" }, "22.9.0")).toHaveLength(6);
   });
 
   it("gives the download address and the members it takes, without npm", () => {
