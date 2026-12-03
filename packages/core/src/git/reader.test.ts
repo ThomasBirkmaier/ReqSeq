@@ -843,7 +843,8 @@ const contents = async (
 const OBJECT_ID = expect.stringMatching(/^[0-9a-f]{40}$/) as string;
 
 // In written order, although tests run shuffled elsewhere (#2707): the last test teaches the module that git knows no
-// `cat-file --batch-command`, and the module keeps that for the rest of the file. Only this block reads objects.
+// `cat-file --batch-command`, and the module keeps that for the rest of the file. The other tests that read objects
+// assert no git arguments, so they pass on either path.
 describe("object reader", { shuffle: false }, () => {
   it("tells ID, type and size of objects by commit and path or by ID; null for what is not there", async () => {
     const h = await madeHistory();
