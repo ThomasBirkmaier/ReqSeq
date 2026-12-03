@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // PreToolUse hook on Bash (.claude/settings.json): cloud sessions have no GitHub GraphQL, so `gh issue` and `gh pr`
-// fail there with 403. The hook stops them early and names the REST route (CLAUDE.md, Traps).
+// fail there with 403. The hook stops them early and names the REST route.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 

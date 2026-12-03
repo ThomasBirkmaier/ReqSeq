@@ -465,17 +465,21 @@ export const deliveryArtifactName = (names, system, version) =>
 
 /**
  * Why `pin` (toolchain/packaging/node.json) is not a usable pin of Node (empty: it is): an exact version whose major
- * is the one of `.nvmrc` (`nvmrc`, the Node CI runs on), and for each system an archive of that version for the
- * system's CPU with a SHA-256.
+ * is the one of the exact version in `.nvmrc` (`nvmrc`, the Node CI runs on), and for each system an archive of that
+ * version for the system's CPU with a SHA-256.
  */
 export function nodePinProblems(pin, nvmrc) {
   const problems = [];
+  const ci = /^(\d+)\.\d+\.\d+$/.exec(nvmrc.trim());
+  if (ci === null) {
+    problems.push(`.nvmrc: ${JSON.stringify(nvmrc.trim())} is not an exact version`);
+  }
   const version = /^(\d+)\.\d+\.\d+$/.exec(pin.version ?? "");
   if (version === null) {
-    return [`node.json: version ${JSON.stringify(pin.version)} is not an exact version`];
+    return [...problems, `node.json: version ${JSON.stringify(pin.version)} is not an exact version`];
   }
-  if (version[1] !== nvmrc.trim()) {
-    problems.push(`node.json: Node ${pin.version} is not of the major version ${nvmrc.trim()} of .nvmrc`);
+  if (ci !== null && version[1] !== ci[1]) {
+    problems.push(`node.json: Node ${pin.version} is not of the major version ${ci[1]} of .nvmrc`);
   }
   const platforms = { mac: "darwin", linux: "linux", win: "win" };
   for (const [system, { arch }] of Object.entries(DELIVERY_SYSTEMS)) {
