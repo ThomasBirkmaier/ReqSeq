@@ -4,7 +4,7 @@ Status: Accepted · Based on: D-002, D-014 · SRs: SR-003, SR-007, SR-015, SR-02
 
 ## Context
 
-Targets at 50,000 elements and 200,000 relations on 4 cores and 16 GB: start ≤ 3 s with cache, ≤ 30 s without; open element ≤ 200 ms; filter or chain ≤ 500 ms; search ≤ 300 ms; full check ≤ 60 s; external change visible ≤ 2 s; pull with 1,000 files ≤ 10 s. On Windows each target is 1.5 times its value, the bounds of SR-258, SR-259 and SR-260 for start, open, filter or chain, search and check (D-086); the performance run applies the factor (ADR-0011).
+Targets at 50,000 elements and 200,000 relations on 4 cores and 16 GB: start ≤ 3 s with cache, ≤ 30 s without; open element ≤ 200 ms; filter or chain ≤ 500 ms; search ≤ 300 ms; full check ≤ 60 s; external change visible ≤ 2 s; pull with 1,000 files ≤ 10 s. On Windows the targets for start, open, filter or chain, search and check are 1.5 times their value, the bounds of SR-258, SR-259 and SR-260 (D-086); the performance run applies the factor (ADR-0011). The targets for an external change and a pull (SR-007) stay the same on every system.
 
 ## Decision
 

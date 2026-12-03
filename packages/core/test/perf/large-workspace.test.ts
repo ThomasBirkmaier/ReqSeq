@@ -95,7 +95,7 @@ describe("workspace with 50,000 elements and 200,000 relations (N-036)", () => {
     ).toBe(tree.digest);
   }, 300_000);
 
-  it("loads every element cold, without cache (N-036, SR-082 AK2: 30 s)", async () => {
+  it("loads every element cold, without cache (N-036, compare SR-082 AK2)", async () => {
     const { result: store } = await measure(
       "cold load of the element store",
       () => workspace.get(elementStoreState),
@@ -108,7 +108,7 @@ describe("workspace with 50,000 elements and 200,000 relations (N-036)", () => {
     expect(store.problems).toEqual([]);
   }, 600_000);
 
-  it("runs workspace.check, finding only the hints of requirements without a parent (SR-020: 60 s)", async () => {
+  it("runs workspace.check, finding only the hints of requirements without a parent (compare SR-020)", async () => {
     await workspace.get(elementStoreState);
     const { result: findings } = await measure(
       "workspace.check (every finding state, with the current versions of SR-025)",
@@ -193,7 +193,7 @@ describe("workspace with 50,000 elements and 200,000 relations (N-036)", () => {
     expect(carried.byRecord.size).toBe(ELEMENTS);
   }, 600_000);
 
-  it("finds the hints on the relations to one element (ADR-0008: 200 ms)", async () => {
+  it("finds the hints on the relations to one element within the open bound of ADR-0008", async () => {
     const context = {
       store: await workspace.get(elementStoreState),
       metamodel: await workspace.get(metamodelState),
@@ -210,7 +210,7 @@ describe("workspace with 50,000 elements and 200,000 relations (N-036)", () => {
     expect(findings).toEqual([]);
   }, 600_000);
 
-  it("builds the successions once per store and looks up the successors of a superseded element (ADR-0008: 200 ms)", async () => {
+  it("builds the successions once per store and looks up the successors of a superseded element within the open bound of ADR-0008", async () => {
     const store = await workspace.get(elementStoreState);
     const metamodel = await workspace.get(metamodelState);
     const { result: index } = await measure(

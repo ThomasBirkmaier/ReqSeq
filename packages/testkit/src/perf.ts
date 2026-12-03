@@ -1,7 +1,8 @@
 // Measurements of the performance suite (ADR-0011): `pnpm test:perf` sets REQSEQ_PERF_RESULTS, each
 // measurement appends one JSON line there, and `scripts/perf/report.mjs` turns them into the analysis
 // record `verification/performance.md`. `measure` itself never fails: a test tagged `[SR-xxx/AK-<key>]`
-// asserts its threshold (see `thresholdMessage`), an untagged measurement only records its time.
+// asserts its threshold (see `thresholdMessage`), and so do some untagged ones (bounds of an ADR or an issue);
+// the other untagged measurements only record their time.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { DEFAULT_ELEMENTS, DEFAULT_RELATIONS } from "./large-workspace.js";
