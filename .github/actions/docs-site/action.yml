@@ -21,7 +21,7 @@ runs:
         fi
     # The web UI's screenshots and the README animation are the committed copies in docs/guide/images/, which
     # `pnpm docs:screenshots` makes (ADR-0017): the build runs no browser.
-    # The audit sees only the site's lockfile; `pnpm audit --prod` and `licenses:check` of the workspace do not.
+    # The audit sees only the site's lockfile; the audit and `licenses:check` of the workspace do not.
     # The page "What's new" needs the release tags (#1259): the callers check out the whole history, and
     # REQSEQ_DOCS_RELEASES=1 stops a build in a shallow clone or without a release tag.
     - name: Generate, install and audit the site

@@ -98,13 +98,9 @@ jobs:
       - name: Licenses
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm licenses:check
+      # Dev packages included: they run on the build machine too (vite, Playwright; #938, #2721).
       - name: Audit
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm audit --prod --audit-level high
-      # The dev packages run on the build machine too (vite, Playwright),
-      # so the nightly and the manual run audit them as well (#938). Pull requests keep the production audit only.
-      - name: Audit, dev packages included
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name != 'pull_request' }}
         run: pnpm audit --audit-level high
       # trace-check reads the ReqSeq workspace in spec/ with the `yaml` package (ThomasBirkmaier/ReqSeq-archive#326) and the test names; no PR text.
       - name: Trace check
@@ -319,7 +315,7 @@ jobs:
         id: docs-install
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux' }}
         run: pnpm docs:install
-      # `pnpm audit --prod` above sees only the workspace; the site's dev packages are audited here.
+      # `pnpm audit` above sees only the workspace lockfile; the site's dev packages are audited here.
       # Without `--ignore-workspace`, so that the site's own `pnpm-workspace.yaml` and its audit exceptions apply (#1820).
       - name: Docs - audit the site's dependencies
         if: ${{ !cancelled() && steps.docs-install.outcome == 'success' }}
