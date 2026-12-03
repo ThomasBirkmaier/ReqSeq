@@ -38,7 +38,7 @@ Every spec change and every fix of a bug against an AK starts with a check of wh
 | New or changed requirement, decision or glossary term | `trace affected`, `hint list`, one `element search` per term and synonym (`spec-change`) | The numbered steps of `spec-change`: for a content change questions, mockup, concept and its review, approval of the wording and the issue cut, spec PR, issues and their check; for confirming relations, a status or a typo the spec PR, which names each touchpoint. |
 | Bug against an AK | `trace related` parents and children, one `element search` per term of the AK (CLAUDE.md, Issues) | Fix it. A fix that needs an interpretation of the AK wording becomes a `question`. |
 | Bug without an SR | none | Fix it. |
-| Spec review, only when the product owner asks | `fable-reviewer` (prompt: `Case: spec review`, the packages, the result file) reads them and writes a finding list | An Opus agent at effort high checks each finding against code and tests; decision cards; one spec PR, whose content changes follow the numbered steps of `spec-change`; implementation gaps become `bug` issues (#1298). |
+| Spec review, only when the product owner asks | `fable-reviewer` (prompt: `Case: spec review`, the packages, the result file) reads them and writes a finding list | A second agent checks each finding against code and tests; decision cards; one spec PR, whose content changes follow the numbered steps of `spec-change`; implementation gaps become `bug` issues (#1298). |
 
 ## Issues
 
