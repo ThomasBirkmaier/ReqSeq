@@ -25,6 +25,7 @@ import {
  */
 export const REQUIRED_CHECKS: readonly string[] = [
   "static",
+  "web (ubuntu-24.04)",
   ...["ubuntu-24.04", "macos-26", "windows-2025"].map((os) => `checks (${os})`),
 ];
 

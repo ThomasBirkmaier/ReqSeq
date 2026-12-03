@@ -30,7 +30,7 @@ concurrency:
 
 # Runners: every job runs on GitHub's hosted runners, never on a self-hosted one (a public repository must not
 # run code from pull requests on a machine of its own).
-# Two lanes (#303, #412): every push starts the Ubuntu lane (`static` and `checks` on ubuntu-24.04). A draft
+# Two lanes (#303, #412): every push starts the Ubuntu lane (`static`, `checks` and `web` on ubuntu-24.04). A draft
 # pull request stops there, so the pushes while it is worked on cost a few runner minutes each. On a pull request that
 # is not a draft (marking it ready included), the nightly and the manual run the platform lane runs at the same time:
 # `checks` on macos-26 and windows-2025.
@@ -658,8 +658,8 @@ jobs:
 
   # The UI tests of the web UI (ADR-0020, Tests): Playwright drives Chromium against the UI server, which the tests
   # start on generated workspaces (packages/web/test/); the contract tests (SR-248, SR-078 AK3) run in Firefox and
-  # WebKit too. Ubuntu only, in the Ubuntu lane, without network. Their JUnit file is evidence: the artifact
-  # junit-web-ubuntu-24.04 (evidence.yml).
+  # WebKit too. Ubuntu only, in the Ubuntu lane, without network; a required check of main (#2710). Their JUnit file is
+  # evidence: the artifact junit-web-ubuntu-24.04 (evidence.yml).
   web:
     name: web (ubuntu-24.04)
     # Every run installs the system libraries of Firefox and WebKit and runs the contract tests in the three browsers,
