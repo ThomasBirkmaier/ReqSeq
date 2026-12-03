@@ -8,7 +8,9 @@ name: Performance
 # verification/performance.md, and a time over a threshold that is not for comparison only opens or updates
 # an issue labelled `perf`.
 # A test tagged `[SR-xxx/AK-<key>]` asserts its threshold and fails the run (ADR-0011: a pass on a runner at
-# or below the reference machine of 4 cores and 16 GB is evidence); untagged measurements only record. Failing
+# or below the reference machine of 4 cores and 16 GB is evidence), and so do some untagged ones that assert a
+# bound of an ADR or an issue; the others only record. On Windows every threshold is 1.5 times the one a test
+# names (D-086): the testkit applies it, so the record and the issue show the bound of the run's system. Failing
 # correctness assertions (wrong counts, findings, versions) fail it too. On Linux the suite runs inside
 # `unshare -rn`, without network, like the CLI e2e suite (ci.yml).
 #

@@ -100,6 +100,23 @@ describe("perf report", () => {
     expect(duration(9999)).toBe("9999 ms");
     expect(duration(9999.1)).toBe("10.0 s");
     expect(duration(40867.9)).toBe("40.9 s");
+    expect(duration(60040)).toBe("60.1 s");
+    expect(duration(297.6, 1)).toBe("297.6 ms");
+    expect(duration(297.7, 1)).toBe("297.7 ms");
+    expect(duration(198.4 * 1.5, 1)).toBe("297.6 ms");
+  });
+
+  it("shows a threshold that is no whole millisecond and the time of its row to 0.1 ms (D-086, ADR-0018)", () => {
+    // A relative bound scaled for Windows: (median 123.4 ms + 75 ms) * 1.5 = 297.6 ms.
+    const over = { name: "save", basis: "ADR-0018", ms: 297.7, thresholdMs: 297.6 };
+    const at = { name: "save again", basis: "ADR-0018", ms: 297.6, thresholdMs: 297.6 };
+    expect(exceeded([over, at])).toEqual([over]);
+    const report = renderReport({ measurements: [over, at], machine: MACHINE, date: "2026-12-03" });
+    expect(report).toContain("| save | ADR-0018 | 297.7 ms | 297.6 ms | **exceeded** |");
+    expect(report).toContain("| save again | ADR-0018 | 297.6 ms | 297.6 ms | within |");
+    expect(report).toContain(
+      "The thresholds of a run on Windows are 1.5 times those the tests name (D-086).",
+    );
   });
 
   it("describes the machine it runs on", () => {

@@ -12,7 +12,7 @@ ReqSeq is a local requirements tool on plain files in Git: one Markdown file per
 |---|---|---|
 | 1 | **Readable, mergeable files.** Files make sense without ReqSeq; different elements never conflict. | SR-001, SR-009, SR-010, SR-102, D-015, D-056 |
 | 2 | **Same function everywhere.** App, CLI, API and MCP give the same result. | SR-080, D-029 |
-| 3 | **Large workspaces stay fluid.** 50,000 elements, 200,000 relations: start ≤ 3 s (cached) / ≤ 30 s, open ≤ 200 ms, filter or chain ≤ 500 ms, search ≤ 300 ms, check ≤ 60 s. | SR-020, SR-068, SR-082, N-036 |
+| 3 | **Large workspaces stay fluid.** 50,000 elements, 200,000 relations: start ≤ 3 s (cached) / ≤ 30 s, open ≤ 200 ms, filter or chain ≤ 500 ms, search ≤ 300 ms, check ≤ 60 s; on Windows 1.5 times these bounds (D-086). | SR-020, SR-068, SR-082, SR-098, SR-258, SR-259, SR-260, N-036 |
 | 4 | **Closed networks.** No outgoing connection, ever; API and MCP only on the local machine. | SR-077, SR-078, SR-079 |
 | 5 | **Trustworthy traceability.** Outdated relations and evidence are always detected; nothing changes status by itself. | SR-017, SR-021, SR-025, SR-031, D-013 |
 

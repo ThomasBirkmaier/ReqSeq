@@ -70,7 +70,7 @@ describe("trace.matrix with 50,000 elements and 200,000 relations (SR-125, N-036
 
   const basis = "SR-125, N-036 (recorded; compare SR-082 AK4, 500 ms)";
 
-  it("[SR-082/AK-h27y] gives the first page of all elements sorted by type and identifier within 500 ms", async () => {
+  it("[SR-082/AK-h27y] [SR-258/AK-jg42] gives the first page of all elements sorted by type and identifier within the bound of SR-082 AK4", async () => {
     // The incoming relation index and the short IDs are built once per store, not per call (ADR-0008).
     await matrix({ sort: TYPE_SORT });
     const { result, measurement } = await measureMedian(
@@ -91,7 +91,7 @@ describe("trace.matrix with 50,000 elements and 200,000 relations (SR-125, N-036
     expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(RESULT_MS));
   });
 
-  it("[SR-082/AK-h27y] gives the first page of all system requirements within 500 ms", async () => {
+  it("[SR-082/AK-h27y] [SR-258/AK-jg42] gives the first page of all system requirements within the bound of SR-082 AK4", async () => {
     const input = { selection: { where: { type: ["system-requirement"] } }, sort: TYPE_SORT };
     await matrix(input);
     const { result, measurement } = await measureMedian(
@@ -129,7 +129,7 @@ describe("trace.matrix with 50,000 elements and 200,000 relations (SR-125, N-036
   });
 
   // Last: it changes the metamodel of the generated workspace and puts it back afterwards.
-  it("[SR-082/AK-h27y] gives the first page of all system requirements with a minimum within 500 ms (SR-153)", async () => {
+  it("[SR-082/AK-h27y] [SR-258/AK-jg42] gives the first page of all system requirements with a minimum within the bound of SR-082 AK4 (SR-153)", async () => {
     const file = fixture?.path("system/metamodel/standard-model.yaml") ?? "";
     const model = await fs.readFile(file, "utf8");
     const kind = "    target-types: [need, use-case, system-requirement]\n    meaning: derivation\n";

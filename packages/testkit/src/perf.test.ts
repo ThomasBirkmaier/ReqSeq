@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_ELEMENTS,
   DEFAULT_RELATIONS,
@@ -9,6 +9,7 @@ import {
   PERF_ELEMENTS_ENV,
   PERF_RESULTS_ENV,
   THRESHOLD_FAILURE,
+  WINDOWS_THRESHOLD_FACTOR,
   measure,
   measureMedian,
   measurePeakMemory,
@@ -16,12 +17,72 @@ import {
   perfSize,
   recordValue,
   scaledCount,
+  systemThreshold,
   thresholdLimit,
   thresholdMessage,
 } from "./index.js";
 
+// The thresholds depend on the system (D-086): every test runs as on Linux unless it sets another one, so
+// both branches run on every system (ADR-0016).
+const PLATFORM = Object.getOwnPropertyDescriptor(process, "platform");
+const onPlatform = (platform: NodeJS.Platform): void => {
+  Object.defineProperty(process, "platform", { value: platform, configurable: true });
+};
+
+beforeEach(() => {
+  onPlatform("linux");
+});
+
 afterEach(() => {
   vi.unstubAllEnvs();
+  if (PLATFORM !== undefined) {
+    Object.defineProperty(process, "platform", PLATFORM);
+  }
+});
+
+describe("systemThreshold", () => {
+  it("is 1.5 times a threshold on Windows and the threshold elsewhere, at 0.1 ms (D-086)", () => {
+    expect(WINDOWS_THRESHOLD_FACTOR).toBe(1.5);
+    expect([3_000, 30_000, 200, 500, 1_000, 60_000, 300].map((ms) => systemThreshold(ms, "win32"))).toEqual([
+      4_500, 45_000, 300, 750, 1_500, 90_000, 450,
+    ]);
+    expect([
+      systemThreshold(300, "linux"),
+      systemThreshold(300, "darwin"),
+      systemThreshold(198.4, "linux"),
+    ]).toEqual([300, 300, 198.4]);
+    // A relative bound of ADR-0018 (median + 75 ms): 198.4 * 1.5 is 297.6, not 297.59999999999997, and
+    // 198.3 * 1.5 = 297.45 is rounded down to the resolution of the times.
+    expect([systemThreshold(198.4, "win32"), systemThreshold(198.3, "win32")]).toEqual([297.6, 297.4]);
+    expect(systemThreshold(300)).toBe(300);
+    onPlatform("win32");
+    expect(systemThreshold(300)).toBe(450);
+  });
+
+  it("is the threshold a run on Windows asserts and records, and a count keeps its threshold", async () => {
+    onPlatform("win32");
+    vi.stubEnv(PERF_ELEMENTS_ENV, undefined);
+    expect(thresholdLimit(300)).toBe(450);
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "reqseq-perf-"));
+    const file = path.join(folder, "perf.jsonl");
+    vi.stubEnv(PERF_RESULTS_ENV, file);
+    const { measurement } = await measure("search", () => undefined, {
+      basis: "SR-098 AK1",
+      thresholdMs: 300,
+    });
+    expect(measurement.thresholdMs).toBe(450);
+    await recordValue("splits", 2, { basis: "SR-211 AK1", thresholdMs: 3, unit: "count" });
+    expect(
+      fs
+        .readFileSync(file, "utf8")
+        .trimEnd()
+        .split("\n")
+        .map((line) => (JSON.parse(line) as { thresholdMs: number }).thresholdMs),
+    ).toEqual([450, 3]);
+    vi.stubEnv(PERF_ELEMENTS_ENV, "500");
+    expect(thresholdLimit(300)).toBe(Number.POSITIVE_INFINITY);
+    fs.rmSync(folder, { recursive: true, force: true });
+  });
 });
 
 describe("measure", () => {
