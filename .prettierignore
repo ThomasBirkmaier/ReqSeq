@@ -16,7 +16,3 @@ packages/core/src/html-export/*.generated.ts
 .claude/
 # The shelf's metamodel, copied unchanged; an update of the practices replaces it (reqseq-practices/README.md).
 reqseq-practices/metamodel/
-# Cargo's build folder of the desktop shell and what tauri-build writes next to its crate (ADR-0021).
-packages/shell/target/
-packages/shell/shell/gen/
-packages/shell/shell/permissions/
