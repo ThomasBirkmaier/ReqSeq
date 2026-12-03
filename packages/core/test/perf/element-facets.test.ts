@@ -55,7 +55,7 @@ describe("element.facets with 50,000 elements (ThomasBirkmaier/ReqSeq-archive#42
 
   const basis = "N-036, filter budget of SR-082 AK4 (recorded, enabler ThomasBirkmaier/ReqSeq-archive#425)";
 
-  it("gives the facets of all elements within 500 ms", async () => {
+  it("gives the facets of all elements within the bound of SR-082 AK4", async () => {
     await facets({});
     const { result, measurement } = await measureMedian("facets: all elements (warm)", () => facets({}), {
       basis,
@@ -68,7 +68,7 @@ describe("element.facets with 50,000 elements (ThomasBirkmaier/ReqSeq-archive#42
     expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(RESULT_MS));
   });
 
-  it("gives the facets of the system requirements within 500 ms", async () => {
+  it("gives the facets of the system requirements within the bound of SR-082 AK4", async () => {
     const input = { selection: { where: { type: ["system-requirement"] } } };
     await facets(input);
     const { result, measurement } = await measureMedian(

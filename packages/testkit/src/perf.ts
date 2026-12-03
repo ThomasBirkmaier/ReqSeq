@@ -1,7 +1,8 @@
 // Measurements of the performance suite (ADR-0011): `pnpm test:perf` sets REQSEQ_PERF_RESULTS, each
 // measurement appends one JSON line there, and `scripts/perf/report.mjs` turns them into the analysis
 // record `verification/performance.md`. `measure` itself never fails: a test tagged `[SR-xxx/AK-<key>]`
-// asserts its threshold (see `thresholdMessage`), an untagged measurement only records its time.
+// asserts its threshold (see `thresholdMessage`), and so do some untagged ones (bounds of an ADR or an issue);
+// the other untagged measurements only record their time.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { DEFAULT_ELEMENTS, DEFAULT_RELATIONS } from "./large-workspace.js";
@@ -56,16 +57,34 @@ export const perfSize = (minimum = MIN_PERF_ELEMENTS): PerfSize => {
 export const scaledCount = (count: number, size: PerfSize = perfSize()): number =>
   Math.max(1, Math.round((count * size.elements) / DEFAULT_ELEMENTS));
 
+/** The factor of every time threshold on Windows (D-086). */
+export const WINDOWS_THRESHOLD_FACTOR = 1.5;
+
 /**
- * The limit a test asserts a time against (ADR-0011): `ms` in a run at the N-036 size, none (infinity) in a
- * smaller run, whose times say nothing about the threshold.
+ * A time threshold of the system the run measures on (D-086): `ms` times `WINDOWS_THRESHOLD_FACTOR` on
+ * Windows (`win32`), else `ms`. Rounded down to 0.1 ms, the resolution of the times: a relative bound
+ * (ADR-0018) is no whole number, and the record compares and shows both at that resolution.
  */
-export const thresholdLimit = (ms: number): number => (perfSize().full ? ms : Number.POSITIVE_INFINITY);
+export const systemThreshold = (ms: number, platform: NodeJS.Platform = process.platform): number => {
+  const factor = platform === "win32" ? WINDOWS_THRESHOLD_FACTOR : 1;
+  // `toFixed` drops the binary noise of the product (198.4 * 1.5 is 297.59999999999997) before rounding down.
+  return Math.floor(Number((ms * factor * 10).toFixed(6))) / 10;
+};
+
+/**
+ * The limit a test asserts a time against (ADR-0011): the threshold of the system (`systemThreshold`) in a
+ * run at the N-036 size, none (infinity) in a smaller run, whose times say nothing about the threshold.
+ */
+export const thresholdLimit = (ms: number): number =>
+  perfSize().full ? systemThreshold(ms) : Number.POSITIVE_INFINITY;
 
 export interface MeasureOptions {
   /** What the threshold comes from, e.g. `N-036, SR-082 AK2`. */
   readonly basis: string;
-  /** The target time; a measurement above it is reported as exceeded. */
+  /**
+   * The target time as the test names it; the record holds the threshold of the system (`systemThreshold`),
+   * and a measurement above that is reported as exceeded. A count (`unit: "count"`) is not scaled.
+   */
   readonly thresholdMs?: number;
   /** The value is a count, not a time: the record writes it, and its threshold, without a unit. */
   readonly unit?: "count";
@@ -78,6 +97,7 @@ export interface PerfMeasurement {
   readonly basis: string;
   /** Wall-clock time, rounded to 0.1 ms; with `unit: "count"` a count; 0 when `failed`. */
   readonly ms: number;
+  /** The threshold of the system the run measured on (`systemThreshold`), or a count's threshold. */
   readonly thresholdMs?: number;
   readonly unit?: "count";
   readonly failed?: string;
@@ -148,7 +168,11 @@ const record = async (name: string, ms: number, options: MeasureOptions): Promis
     name,
     basis: options.basis,
     ms,
-    ...(options.thresholdMs === undefined ? {} : { thresholdMs: options.thresholdMs }),
+    ...(options.thresholdMs === undefined
+      ? {}
+      : {
+          thresholdMs: options.unit === "count" ? options.thresholdMs : systemThreshold(options.thresholdMs),
+        }),
     ...(options.unit === undefined ? {} : { unit: options.unit }),
     ...(options.failed === undefined ? {} : { failed: options.failed }),
   };

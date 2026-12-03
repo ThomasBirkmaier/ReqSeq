@@ -3,7 +3,8 @@
 // relations. The time is the whole process, from spawn to exit: Node start, reading every file, all
 // finding states of stage 1 and the JSON output. Runs with `pnpm test:perf` after `pnpm build`, nightly
 // and on pull requests labelled `perf` (.github/workflows/perf.yml), never in the required test run.
-// The test is tagged `[SR-020/AK-srb3]`, so it asserts its threshold (ADR-0011): a time over 60 s fails it,
+// The test is tagged `[SR-020/AK-srb3]` and, for Windows, `[SR-259/AK-yccc]`, so it asserts its threshold
+// (ADR-0011): a time over 60 s (90 s on Windows, D-086) fails it,
 // after `measure` has recorded the time for verification/performance.md. The ubuntu-24.04 runner of the
 // perf job has 4 vCPU and 16 GB, the machine of AK1. Exit code and output are asserted too.
 //
@@ -120,7 +121,7 @@ describe("reqseq workspace check with 50,000 elements and 200,000 relations (SR-
     }
   });
 
-  it("[SR-020/AK-srb3] checks the workspace from the command line in at most 60 s", async () => {
+  it("[SR-020/AK-srb3] [SR-259/AK-yccc] checks the workspace from the command line within the bound of SR-020 AK1", async () => {
     const root = fixture?.workspaceRoot ?? "";
     // An empty cache folder of its own, so that the ReqSeq cache is cold once the model cache exists
     // (SR-082). The page cache of the operating system is warm: the fixture was just written.
@@ -160,7 +161,7 @@ describe("reqseq workspace check with 50,000 elements and 200,000 relations (SR-
     expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(THRESHOLD_MS));
   }, 600_000);
 
-  it("[SR-020/AK-srb3] checks a workspace in which every relation is outdated in at most 60 s", async () => {
+  it("[SR-020/AK-srb3] [SR-259/AK-yccc] checks a workspace in which every relation is outdated within the bound of SR-020 AK1", async () => {
     const tree = generateLargeWorkspace({ version: OLD_VERSION, elements: ELEMENTS, relations: RELATIONS });
     const outdated = await writeLargeWorkspace(tree);
     const own = await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-sr-020-cache-"));
@@ -198,7 +199,7 @@ describe("reqseq workspace check with 50,000 elements and 200,000 relations (SR-
   // SR-230 AK2 on the same workspace with the evidence records of a project of its size (E4,
   // `withEvidenceRecords`: JUnit runs and Markdown records): the full check computes the verification
   // status of every requirement for its one info, so this is the check's worst case for that finding.
-  it("[SR-020/AK-srb3] checks the workspace with its evidence records in at most 60 s (SR-230 AK2)", async () => {
+  it("[SR-020/AK-srb3] [SR-259/AK-yccc] checks the workspace with its evidence records within the bound of SR-020 AK1 (SR-230 AK2)", async () => {
     const version = versionOf(await standardModel());
     const evidence = withEvidenceRecords(
       generateLargeWorkspace({ version, elements: ELEMENTS, relations: RELATIONS }),

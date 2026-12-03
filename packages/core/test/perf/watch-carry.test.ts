@@ -302,8 +302,9 @@ describe("the carry of one changed file in a server (N-036, #215)", () => {
     );
     await recordStats(`watcher: file write → every carried state settled, ${label} (N-036)`, settled);
     await recordStats(`watcher: CPU of the process from the write until settled, ${label} (N-036)`, cpu);
-    if (answer.thresholdMs !== undefined) {
-      expect(answer.ms, thresholdMessage(answer)).toBeLessThanOrEqual(thresholdLimit(answer.thresholdMs));
+    // The threshold the test names: the record already holds the system's (`thresholdLimit` applies it).
+    if (readMedian?.thresholdMs !== undefined) {
+      expect(answer.ms, thresholdMessage(answer)).toBeLessThanOrEqual(thresholdLimit(readMedian.thresholdMs));
     }
     return hooks;
   };

@@ -158,7 +158,7 @@ describe("hints since a variant's newest baseline with 50,000 elements (SR-103, 
     await fs.rm(cacheFolder, { recursive: true, force: true });
   });
 
-  it("lists the hints of one variant with the baseline files not read yet within 1 s", async () => {
+  it("lists the hints of one variant with the baseline files not read yet within the bound of ADR-0018", async () => {
     const { context } = await loaded();
     const { result, measurement } = await measure(
       "hint.list --variant A: since-baseline part, 118 baseline headers, the newest of A in full",
@@ -169,7 +169,7 @@ describe("hints since a variant's newest baseline with 50,000 elements (SR-103, 
     expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(LIST_MS));
   });
 
-  it("gives the since-baseline part of workspace.check for every variant within 10 s", async () => {
+  it("gives the since-baseline part of workspace.check for every variant within the bound of ADR-0018", async () => {
     const { context } = await loaded();
     const { result, measurement } = await measure(
       "workspace.check: since-baseline part, 50 variants with a newest baseline in full",
@@ -180,7 +180,7 @@ describe("hints since a variant's newest baseline with 50,000 elements (SR-103, 
     expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(CHECK_MS));
   });
 
-  it("shows variant A with 5,000 since-baseline hints in a running server within 200 ms (SR-082 AK3)", async () => {
+  it("shows variant A with 5,000 since-baseline hints in a running server within the bound of SR-082 AK3", async () => {
     const { workspace } = await loaded();
     const get = async (): Promise<CommandOutput<"element.get">> =>
       (await invoke("element.get", { ref: a.id }, { workspace })) as CommandOutput<"element.get">;
@@ -195,7 +195,7 @@ describe("hints since a variant's newest baseline with 50,000 elements (SR-103, 
     expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(GET_MS));
   });
 
-  it("keeps element.get of A within 200 ms after a save elsewhere, and saves A at most 75 ms slower than a variant without a baseline", async () => {
+  it("keeps element.get of A within the bound of SR-082 AK3 after a save elsewhere, and saves A within its bound relative to a variant without a baseline", async () => {
     const { workspace, context } = await loaded();
     const [other] = context.store.elements.filter((e) => e.type === "variant").slice(WITH_BASELINE) as [
       ElementRecord,
