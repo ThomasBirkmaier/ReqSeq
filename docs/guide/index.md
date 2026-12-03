@@ -19,6 +19,10 @@ The CLI, API and MCP run the same commands with the same result, and the web UI 
 
 [CLI, API and MCP](/concepts/cli-api-and-mcp/) explains the three ways in besides the web UI; [Install ReqSeq](/how-to/install-reqseq/) says how to start it.
 
+## Practices for your agent
+
+The skill file `following-practices` from `workspace init` has your agent keep the rules in `reqseq-practices/` when it changes the repository, your project's rules first. The [practices shelf](https://thomasbirkmaier.github.io/ReqSeq-practices/) offers such rules to download.
+
 ## What it does
 
 - **Plain files.** Each need, use case, system requirement, decision, variant and package is one Markdown file with its properties in the frontmatter, in folders you keep in Git. ReqSeq reads Git but never writes to it, and it never deletes an element: it supersedes it.
@@ -29,6 +33,6 @@ The CLI, API and MCP run the same commands with the same result, and the web UI 
 
 ## Where to read on
 
-New to ReqSeq? [Get started](/start/get-started/) takes you from an empty folder to a first traced requirement. The [command reference](/reference/commands/) shows every command with its input, its output and its call on the command line, in the API and in MCP. [The web UI](/concepts/the-web-ui/) explains how to start it and what its pages show. The how-to guides in the menu each show one task in every way in, such as [connecting an AI agent](/how-to/connect-an-ai-agent/) or [publishing the workspace as HTML](/how-to/publish-the-workspace-as-html/).
+New to ReqSeq? [Get started](/start/get-started/) takes you from an empty folder to a first traced requirement. The [command reference](/reference/commands/) shows every command with its input, its output and its call on the command line, in the API and in MCP. [The web UI](/concepts/the-web-ui/) explains how to start it and what its pages show.
 
 The source code, the releases and the issues are on [GitHub](https://github.com/ThomasBirkmaier/ReqSeq).

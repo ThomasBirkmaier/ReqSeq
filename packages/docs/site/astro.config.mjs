@@ -81,8 +81,8 @@ export default defineConfig({
       expressiveCode: { plugins: [focusableCodeBlocks()] },
       // The search (SR-141 AK1): MiniSearch over search-index.json instead of Pagefind, online and offline.
       pagefind: false,
-      // Online, the header links to the product page (src/components/SocialIcons.astro) and the footer to its legal
-      // pages (src/components/Footer.astro).
+      // Online, the header links to the product page and the practices shelf (src/components/SocialIcons.astro) and
+      // the footer to the legal pages of the product page (src/components/Footer.astro).
       components: {
         Search: "./src/components/Search.astro",
         SocialIcons: "./src/components/SocialIcons.astro",
