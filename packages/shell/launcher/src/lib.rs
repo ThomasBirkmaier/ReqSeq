@@ -34,7 +34,7 @@ pub fn shell_beside(exe: &Path) -> PathBuf {
 }
 
 #[cfg(target_os = "linux")]
-#[allow(unsafe_code)]
+#[allow(unsafe_code)] // ADR-0021, Quality gates: the engine library is looked up with `dlopen`.
 pub mod engine {
     //! The lookup of the engine with `dlopen`.
     use std::ffi::{CStr, CString};
