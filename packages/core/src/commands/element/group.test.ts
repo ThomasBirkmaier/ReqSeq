@@ -53,13 +53,16 @@ const failure = async (workspace: Workspace, input: Record<string, unknown>): Pr
   return error as CommandError;
 };
 
+/** The heading of a group: its value, `-` without one, `other` for the elements whose type lacks the property. */
+const headOf = (group: { readonly value?: string | number | boolean; readonly notOfType?: true }): string =>
+  group.notOfType === true ? "other" : group.value === undefined ? "-" : String(group.value);
+
 /** The groups as `heading: elements` lines, the elements named by the tail of their UUID. */
 const groupLines = (output: Output): string[] =>
   (output.groups ?? []).map((group) => {
     const start = group.offset - (output.offset ?? 0);
     const rows = output.elements.slice(start, start + group.count);
-    const head = group.value === undefined ? "-" : String(group.value);
-    return `${head}: ${rows.map((e) => e.id.slice(P.length)).join(" ")}`;
+    return `${headOf(group)}: ${rows.map((e) => e.id.slice(P.length)).join(" ")}`;
   });
 
 const filesOf = async (root: string): Promise<Map<string, string>> => {
@@ -96,7 +99,8 @@ describe("element.list grouped (SR-149 AK1)", () => {
       ["custom", undefined, 1],
       [undefined, undefined, 3],
     ]);
-    expect(groupLines(output).at(-1)).toBe("-: d2 a1 d1");
+    // Every system requirement has a type; the need and the packages lack the property.
+    expect(groupLines(output).at(-1)).toBe("other: d2 a1 d1");
   });
 
   it("[SR-149/AK-yrzz] groups by type in metamodel order, a subtype as a group of its own", async () => {
@@ -127,22 +131,33 @@ describe("element.list grouped (SR-149 AK1)", () => {
       { value: "PKG-0000d2", title: "alarms", count: 2, offset: 0 },
       { value: "PKG-0000d1", title: "Wind", count: 2, offset: 2 },
       // b3 names only d9, which is not in the workspace.
-      { unavailable: 1, count: 4, offset: 4 },
+      { unavailable: 1, count: 1, offset: 4 },
+      // The need and the packages, whose types do not have the property.
+      { notOfType: true, count: 3, offset: 5 },
     ]);
     // b3 names only the package d9, which is not in the workspace (spec-frage #978).
-    expect(groupLines(output)).toEqual(["PKG-0000d2: b4 b1", "PKG-0000d1: b1 b2", "-: d2 b3 a1 d1"]);
+    expect(groupLines(output)).toEqual([
+      "PKG-0000d2: b4 b1",
+      "PKG-0000d1: b1 b2",
+      "-: b3",
+      "other: d2 a1 d1",
+    ]);
     // The groups follow the titles of the packages, not their short IDs (d1 before d2) and not the
     // order of the elements: sorted by title descending, or not sorted, the groups stay as they are.
     for (const sort of [[{ by: "title", order: "desc" }], []]) {
       const other = await list(workspace, { group: "package", sort });
-      expect([sort, other.groups?.map((g) => g.title ?? null)]).toEqual([sort, ["alarms", "Wind", null]]);
+      expect([sort, other.groups?.map((g) => g.title ?? null)]).toEqual([
+        sort,
+        ["alarms", "Wind", null, null],
+      ]);
     }
   });
 
   it("puts a choice written by its display name in the group of that choice", async () => {
     const { workspace } = await open();
     const output = await list(workspace, { group: "area", sort: BY_TITLE });
-    expect(groupLines(output)).toEqual(["sensor: b1", "display: b4 b1 b2", "-: d2 b3 a1 d1"]);
+    // No type of the fixture has `area`: the elements without it stand in the last group.
+    expect(groupLines(output)).toEqual(["sensor: b1", "display: b4 b1 b2", "other: d2 b3 a1 d1"]);
     expect(output.groups?.[1]).toEqual({ value: "display", name: "Display", count: 3, offset: 1 });
   });
 
@@ -195,6 +210,107 @@ describe("element.list grouped (SR-149 AK1)", () => {
       sort: [{ by: "hierarchy" }],
     });
     expect(tree.tree).toEqual([]);
+  });
+});
+
+describe("element.list grouped: the elements whose type does not have the property (SR-149 AK1)", () => {
+  // Beside the fixture: a software requirement f1 (a subtype, so it has the properties of a system
+  // requirement) without requirement type or package; a gadget f2 (a type the metamodel does not
+  // know); a need f3 whose requirement type is a mapping, no value, and that names only the package d9,
+  // which is not in the workspace; a system requirement f4 whose requirement type is a list of a mapping.
+  const MIXED: FixtureOptions = {
+    ...GROUP,
+    files: {
+      "metamodel/software.yaml":
+        "reqseq-metamodel: 1\ntypes:\n  - { key: software-requirement, name: Software Requirement, prefix: SWR, extends: system-requirement }\n",
+      "requirements/SWR-0000000000f1.md": `---\nid: ${id("f1")}\ntype: software-requirement\nstatus: draft\ntitle: Filter the wind\n---\n`,
+      "requirements/X-0000000000f2.md": `---\nid: ${id("f2")}\ntype: gadget\nstatus: draft\ntitle: Gadget\n---\n`,
+      "needs/N-0000000000f3.md": `---\nid: ${id("f3")}\ntype: need\nstatus: draft\ntitle: Hear the wind\nrequirement-type: { a: 1 }\npackages:\n  - { id: ${id("d9")} }\n---\n`,
+      "requirements/SR-0000000000f4.md": `---\nid: ${id("f4")}\ntype: system-requirement\nstatus: draft\ntitle: Odd type\nrequirement-type: [{ a: 1 }]\npackages:\n  - { id: ${D1} }\n---\n`,
+    },
+  };
+
+  it("[SR-149/AK-yrzz] puts an element without a value in the group without a value when its type has the property, also inherited, else in a last group of its own", async () => {
+    const { workspace } = await open(MIXED);
+    const output = await list(workspace, { group: "requirement-type", sort: BY_TITLE });
+    expect(groupLines(output)).toEqual([
+      "functional: b1",
+      "quality: b4",
+      "performance: b2",
+      "custom: b3",
+      // A subtype has the property of its parent; a list of a mapping is no value.
+      "-: f1 f4",
+      // A mapping is no value either; the type decides the group, and an unknown type has no property.
+      "other: d2 f2 f3 a1 d1",
+    ]);
+    expect(output.groups?.slice(-2)).toEqual([
+      { count: 2, offset: 4 },
+      { notOfType: true, count: 5, offset: 6 },
+    ]);
+  });
+
+  it("[SR-149/AK-yrzz] counts the elements with only unavailable targets in both groups without a value", async () => {
+    const { workspace } = await open(MIXED);
+    const output = await list(workspace, { group: "package", sort: BY_TITLE });
+    expect(groupLines(output)).toEqual([
+      "PKG-0000d2: b4 b1",
+      "PKG-0000d1: b1 f4 b2",
+      "-: b3 f1",
+      "other: d2 f2 f3 a1 d1",
+    ]);
+    expect(output.groups?.slice(-2)).toEqual([
+      { unavailable: 1, count: 2, offset: 5 },
+      { notOfType: true, unavailable: 1, count: 5, offset: 7 },
+    ]);
+  });
+
+  it("[SR-149/AK-yrzz] gives no own last group by type or status, and no empty group", async () => {
+    const { workspace } = await open(MIXED);
+    for (const group of ["type", "status"]) {
+      const output = await list(workspace, { group });
+      expect(output.groups?.some((g) => g.notOfType === true || g.count === 0)).toBe(false);
+    }
+    // Only system requirements: every one has a requirement type, so neither group without a value is given.
+    const where = {
+      all: [{ type: ["system-requirement"], subtypes: false }, { status: ["approved", "obsolete"] }],
+    };
+    const output = await list(workspace, { group: "requirement-type", selection: { where } });
+    expect(groupLines(output)).toEqual(["quality: b4", "performance: b2"]);
+  });
+
+  it("[SR-224/AK-h9kx] lists the elements of each group without a value and of its unavailable count through element.list and element.search", async () => {
+    const { workspace } = await open(MIXED);
+    const behind = async (
+      command: string,
+      input: Record<string, unknown>,
+      field: string,
+      key: Record<string, unknown>,
+    ): Promise<string[]> =>
+      (
+        await list(workspace, {
+          selection: { output: { command, input, count: { field, key: [key] } } },
+          sort: BY_TITLE,
+        })
+      ).elements.map((e) => e.id.slice(P.length));
+    const inputs: [string, Record<string, unknown>][] = [
+      ["element.list", { group: "package", limit: 1 }],
+      ["element.search", { query: "wind", group: "package", limit: 1 }],
+    ];
+    const results = [];
+    for (const [command, input] of inputs) {
+      results.push([
+        command,
+        await behind(command, input, "groups[].count", {}),
+        await behind(command, input, "groups[].count", { notOfType: true }),
+        await behind(command, input, "groups[].unavailable", {}),
+        await behind(command, input, "groups[].unavailable", { notOfType: true }),
+        await behind(command, input, "groups[].unavailable", { value: "PKG-0000d1" }),
+      ]);
+    }
+    expect(results).toEqual([
+      ["element.list", ["b3", "f1"], ["d2", "f2", "f3", "a1", "d1"], ["b3"], ["f3"], []],
+      ["element.search", ["b3", "f1"], ["f3", "a1", "d1"], ["b3"], ["f3"], []],
+    ]);
   });
 });
 
@@ -343,7 +459,7 @@ describe("element.list grouped with several values (SR-149 AK2)", () => {
     expect(output.elements[0]).toEqual(output.elements[1]);
     expect(output.elements[0]?.title).toBe("Measure wind speed");
     // The headings cover the whole list; the page starts at row 1.
-    expect([output.offset, output.groups?.length, output.rows]).toEqual([1, 3, 8]);
+    expect([output.offset, output.groups?.length, output.rows]).toEqual([1, 4, 8]);
   });
 });
 
@@ -380,7 +496,7 @@ describe("element.list regrouped (SR-149 AK3)", () => {
   it("makes each group its own derivation tree under hierarchy", async () => {
     const { workspace } = await open();
     const output = await list(workspace, { group: "area", sort: [{ by: "hierarchy" }, { by: "title" }] });
-    expect(groupLines(output)).toEqual(["sensor: b1", "display: b1 b4 b2", "-: d2 b3 a1 d1"]);
+    expect(groupLines(output)).toEqual(["sensor: b1", "display: b1 b4 b2", "other: d2 b3 a1 d1"]);
     expect(output.tree?.map((p) => [p.id.slice(P.length), p.depth, p.parent?.id.slice(P.length)])).toEqual([
       ["b1", 0, undefined],
       ["b1", 0, undefined],

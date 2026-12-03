@@ -371,6 +371,26 @@ describe("renderHuman: values", () => {
     expect(
       renderHuman({ elements: [element("x", "X")], groups: [{ count: 1, offset: 0 }], offset: 0, rows: 1 }),
     ).toBe(lines("elements:", "  (no value) · 1", "    SR-x  draft  X"));
+    // Grouped by a property, the elements whose type does not have it come last, under their own heading.
+    expect(
+      renderHuman({
+        elements: [element("x", "X"), element("y", "Y")],
+        groups: [
+          { count: 1, offset: 0 },
+          { notOfType: true, count: 1, offset: 1 },
+        ],
+        offset: 0,
+        rows: 2,
+      }),
+    ).toBe(
+      lines(
+        "elements:",
+        "  (no value) · 1",
+        "    SR-x  draft  X",
+        "  (not a property of the type) · 1",
+        "    SR-y  draft  Y",
+      ),
+    );
   });
 
   it("shows the elements of a list narrowed by fields (#982) as elements, grouped and as a tree", () => {
@@ -1031,6 +1051,11 @@ describe("renderHuman: on a terminal (#988)", () => {
     );
     expect(seen(renderHuman({ elements: [element("b", "B")], groups, offset: 2 }, true, terminal))).toBe(
       lines("(no value)  2, 1 with targets not available, continued", "  SR-b  draft  B"),
+    );
+    // The last group of a grouping by a property (SR-149 AK1) keeps its label beside `unavailable`.
+    const other = [{ notOfType: true, unavailable: 1, count: 1, offset: 0 }];
+    expect(seen(renderHuman({ elements: [element("c", "C")], groups: other }, true, terminal))).toBe(
+      lines("(not a property of the type)  1, 1 with targets not available", "  SR-c  draft  C"),
     );
   });
 

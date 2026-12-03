@@ -28,12 +28,16 @@ const search = async (workspace: Workspace, input: Record<string, unknown>): Pro
 
 const tail = (id: string): string => id.slice(P.length);
 
+/** The heading of a group: its value, `-` without one, `other` for the elements whose type lacks the property. */
+const headOf = (group: { readonly value?: string | number | boolean; readonly notOfType?: true }): string =>
+  group.notOfType === true ? "other" : group.value === undefined ? "-" : String(group.value);
+
 /** The groups as `heading: hits` lines, the hits named by the tail of their UUID. */
 const groupLines = (output: Output): string[] =>
   (output.groups ?? []).map((group) => {
     const start = group.offset - (output.offset ?? 0);
     const rows = output.hits.slice(Math.max(0, start), Math.max(0, start + group.count));
-    return `${group.value === undefined ? "-" : String(group.value)}: ${rows.map((hit) => tail(hit.id)).join(" ")}`;
+    return `${headOf(group)}: ${rows.map((hit) => tail(hit.id)).join(" ")}`;
   });
 
 /**
@@ -54,7 +58,7 @@ const expected = async (
   return (listed.groups ?? []).map((head) => {
     const members = new Set(listed.elements.slice(head.offset, head.offset + head.count).map((e) => e.id));
     const hits = order.filter((id) => members.has(id)).map(tail);
-    return `${head.value === undefined ? "-" : String(head.value)}: ${hits.join(" ")}`;
+    return `${headOf(head)}: ${hits.join(" ")}`;
   });
 };
 
@@ -67,11 +71,9 @@ describe("element.search grouped (SR-149)", () => {
     expect(groupLines(grouped)).toEqual(await expected(workspace, order, "package"));
     // Relevance puts b2 ("Show the wind") before b1, against the store order b1, b2.
     expect(order.map(tail)).toEqual(["b2", "b1", "d1", "a1", "b3"]);
-    expect(groupLines(grouped)).toEqual(["PKG-0000d2: b1", "PKG-0000d1: b2 b1", "-: d1 a1 b3"]);
+    expect(groupLines(grouped)).toEqual(["PKG-0000d2: b1", "PKG-0000d1: b2 b1", "-: b3", "other: d1 a1"]);
     // b1 is in two packages; b3 names only d9, not in the workspace.
-    expect(
-      grouped.groups?.map((group) => group.value ?? `- (${String(group.unavailable)} unavailable)`),
-    ).toEqual(["PKG-0000d2", "PKG-0000d1", "- (1 unavailable)"]);
+    expect(grouped.groups?.map((group) => group.unavailable)).toEqual([undefined, undefined, 1, undefined]);
     expect(grouped.hits.filter((hit) => hit.id === B1)).toHaveLength(2);
     expect([grouped.total, grouped.rows, grouped.offset]).toEqual([plain.total, plain.total + 1, 0]);
     // Each row is the hit as the search without groups gives it.
