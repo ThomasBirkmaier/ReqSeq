@@ -12,6 +12,7 @@ The CLI, API and MCP run the same commands with the same result, and the web UI 
 [![License: free to try](https://img.shields.io/badge/license-free%20to%20try-lightgrey)](#license)
 [![Documentation](https://img.shields.io/badge/docs-thomasbirkmaier.github.io%2FReqSeq-blue)](https://thomasbirkmaier.github.io/ReqSeq/)
 [![Website](https://img.shields.io/badge/website-ReqSeq--web-blue)](https://thomasbirkmaier.github.io/ReqSeq-web/)
+[![Practices shelf](https://img.shields.io/badge/practices-shelf-0b6b61)](https://thomasbirkmaier.github.io/ReqSeq-practices/)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/guide/images/chain-dark.svg">
@@ -46,6 +47,10 @@ reqseq workspace check
 
 [Get started](https://thomasbirkmaier.github.io/ReqSeq/start/get-started/) explains each step. [Name the requirement in a test](https://thomasbirkmaier.github.io/ReqSeq/how-to/name-the-requirement-in-a-test/), [Check a workspace in CI](https://thomasbirkmaier.github.io/ReqSeq/how-to/check-a-workspace-in-ci/) and [Record test evidence](https://thomasbirkmaier.github.io/ReqSeq/how-to/record-test-evidence/) connect your tests and your pipeline.
 
+## Practices for your agent
+
+`workspace init` also writes a second skill file, `following-practices`. When your repository has a folder `reqseq-practices/` with a workspace of rules for your agents' work, the skill has your agent read the rules for what it is about to do before it changes the repository, with your project's own rules first. The [practices shelf](https://thomasbirkmaier.github.io/ReqSeq-practices/) offers such rules in packages by topic and tool, such as neutral text, secrets or code quality: pick them there and download them as the folder `reqseq-practices/`.
+
 ## The web UI
 
 ![The web UI on ReqSeq's own specification: a requirement found with Ctrl+K, a list narrowed, sorted and grouped, and the trace graph of a need.](docs/guide/images/ui-tour.gif)
@@ -58,7 +63,7 @@ You can also work by hand, without an agent: `reqseq ui` in a workspace starts t
 
 ## More
 
-[Documentation](https://thomasbirkmaier.github.io/ReqSeq/) · [Report a bug](https://github.com/ThomasBirkmaier/ReqSeq/issues) · [How ReqSeq is built](CONTRIBUTING.md). Its agents keep the ways of working of the [practices shelf](https://github.com/ThomasBirkmaier/ReqSeq-practices), taken into `reqseq-practices/`. A pilot built this way: [reqseq-weight-and-balance](https://github.com/ThomasBirkmaier/reqseq-weight-and-balance).
+[Documentation](https://thomasbirkmaier.github.io/ReqSeq/) · [Practices shelf](https://thomasbirkmaier.github.io/ReqSeq-practices/) · [Report a bug](https://github.com/ThomasBirkmaier/ReqSeq/issues) · [How ReqSeq is built](CONTRIBUTING.md). ReqSeq's own agents keep practices of the shelf in [`reqseq-practices/`](reqseq-practices/README.md). A pilot built this way: [reqseq-weight-and-balance](https://github.com/ThomasBirkmaier/reqseq-weight-and-balance).
 
 ## License
 
