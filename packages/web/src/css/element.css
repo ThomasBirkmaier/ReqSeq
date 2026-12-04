@@ -297,6 +297,37 @@ a.node:hover {
   gap: 8px;
   padding-top: 2px;
 }
+/* The own validity of an acceptance criterion under its text, and why it does not apply in the chosen view; a
+   criterion that does not apply there is greyed and shows no status. */
+.crit-val {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 12.5px;
+}
+.cv {
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 7px;
+  color: var(--dim);
+}
+.cv.only {
+  border-color: var(--pill-ok-border);
+  background: var(--pill-ok-bg);
+  color: var(--accent-ink);
+}
+.cv-why {
+  color: var(--faint);
+}
+.crit.na .ct,
+.crit.na .n {
+  color: var(--faint);
+}
+.crit-view {
+  margin: 4px 0 0;
+}
 /* The problems of the element: errors first, several of one kind folded into one row. */
 .probs ul {
   list-style: none;
@@ -434,7 +465,8 @@ svg.links path.warn {
     grid-template-columns: 30px minmax(0, 1fr);
     gap: 8px;
   }
-  .crit-end {
+  .crit-end,
+  .crit-val {
     grid-column: 2;
   }
 }
