@@ -15,10 +15,11 @@ import { viewName } from "./section-fields.js";
 
 /** The verification status of criterion `index` (from 0) as the page shows it (see the file comment). */
 const statusOf = (context: ElementPageContext, page: ElementPage, index: number): string => {
-  const views = (page.data.criterionStatuses ?? []).map((v) => ({
-    view: v.view,
-    status: String(v.statuses[index]),
-  }));
+  // Only the views the criterion holds in (D-020); how the page shows its validity is SR-232's (#2776).
+  const views = (page.data.criterionStatuses ?? []).flatMap((v) => {
+    const status = v.statuses[index];
+    return status === undefined ? [] : [{ view: v.view, status }];
+  });
   if (views.length === 0) {
     return "";
   }

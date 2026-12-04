@@ -4,7 +4,16 @@ import path from "node:path";
 import { expect } from "vitest";
 import type { Result } from "../../scenario.js";
 import { scenariosOf } from "../../scenario.js";
-import { CRITERIA, HINTS, IDENTIFIERS, IN_CRITERIA, MISSING_TARGETS, VARIANT_VIEWS } from "../../fixtures.js";
+import {
+  CRITERIA,
+  CRITERION_VARIANT,
+  CRITERION_VIEWS,
+  HINTS,
+  IDENTIFIERS,
+  IN_CRITERIA,
+  MISSING_TARGETS,
+  VARIANT_VIEWS,
+} from "../../fixtures.js";
 
 /** SR-254: the codes of the warnings on the version date in the element of the core output. */
 const dateWarnings = (results: Readonly<Record<string, Result>>): string[] =>
@@ -75,6 +84,7 @@ scenariosOf("element.get", [
         key: "kfro",
         text: "Given frost, then a mark shows.",
         reference: "[SR-0000e3/AK-kfro]",
+        views: ["core"],
       });
     },
   },
@@ -205,5 +215,24 @@ scenariosOf("element.get", [
     root: "system",
     input: { ref: "948a10f1-05c3-4212-bd19-00606ccf2661", file: "needs/N-00606ccf2661.md" },
     expect: "error",
+  },
+  {
+    tag: "[SR-261/AK-j5mf]",
+    name: "each acceptance criterion with the views it holds in by its own validity",
+    fixture: CRITERION_VIEWS,
+    input: { ref: "SR-0000d1" },
+    expect: "output",
+    check: (results) => {
+      const { output } = results["core"]?.outcome as {
+        output: { criterionReferences: { criteria: { views: string[] }[] } };
+      };
+      const coast = CRITERION_VARIANT("a1");
+      const mountain = CRITERION_VARIANT("b2");
+      expect(output.criterionReferences.criteria.map((c) => c.views)).toEqual([
+        ["core", coast, mountain],
+        [coast],
+        ["core", coast],
+      ]);
+    },
   },
 ]);

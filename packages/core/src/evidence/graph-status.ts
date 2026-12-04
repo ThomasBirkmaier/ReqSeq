@@ -29,7 +29,7 @@ import type { VerificationResult } from "./indirect.js";
 import { criterionNameAt } from "./criteria.js";
 import type { CriteriaCount, StatusSource, VerificationEntries } from "./status.js";
 import type { StateStatus } from "./verification.js";
-import { entryOf, verificationState } from "./verification.js";
+import { entryOf, notApplyingIn, verificationState } from "./verification.js";
 
 /** What a node of the graph shows of its verification (SR-136); empty for a node with nothing to show. */
 export interface NodeVerification {
@@ -48,17 +48,20 @@ export const shownCriteria = (
   source: Pick<StatusSource, "criteriaOf">,
   element: ElementRecord,
   result: VerificationResult,
+  view: View,
 ): CriteriaCount | undefined => {
   if (result.criteria !== undefined) {
     return result.criteria;
   }
-  const { count: total, items } = source.criteriaOf(element);
+  const criteria = source.criteriaOf(element);
+  // Only the criteria that hold in the view count (SR-136 AK2); none: no share (AK8).
+  const { count: total, positions } = criteria.inView(view);
   return result.status === "indirect" || total === 0
     ? undefined
     : {
         verified: 0,
         total,
-        notVerified: Array.from({ length: total }, (_, i) => criterionNameAt(items, i + 1)),
+        notVerified: positions.map((n) => criterionNameAt(criteria.items, n)),
       };
 };
 
@@ -95,9 +98,11 @@ export const graphVerification = async (
     if (result === undefined && counted === undefined) {
       return NOTHING;
     }
-    const criteria = result === undefined ? undefined : shownCriteria(source, element, result);
+    const criteria = result === undefined ? undefined : shownCriteria(source, element, result, view);
     return {
-      ...(result === undefined ? {} : { verification: [entryOf(id, result)] }),
+      ...(result === undefined
+        ? {}
+        : { verification: [entryOf(id, result, notApplyingIn(source, element, view))] }),
       ...(criteria === undefined ? {} : { criteria }),
       ...(counted === undefined ? {} : { degree: degreeOf(status, counted, view) }),
     };

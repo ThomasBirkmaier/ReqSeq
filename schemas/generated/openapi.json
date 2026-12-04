@@ -7981,7 +7981,8 @@
         "x-reqseq-stage": 2,
         "x-reqseq-implements": [
           "SR-060",
-          "SR-205"
+          "SR-205",
+          "SR-261"
         ],
         "requestBody": {
           "required": true,
@@ -14560,6 +14561,7 @@
           "SR-137",
           "SR-149",
           "SR-174",
+          "SR-205",
           "SR-216",
           "SR-220",
           "SR-221",
@@ -14751,7 +14753,7 @@
                                   "criterion": {
                                     "title": "Criterion",
                                     "type": "object",
-                                    "description": "When the value is an acceptance criterion: its number and criterion key, as element.resolve gives them in `criterion`; the snippet stands for its text.",
+                                    "description": "When the value is an acceptance criterion: its number, criterion key and own validity, as element.resolve gives them in `criterion`; the snippet stands for its text. It names no views and marks no criterion as not holding.",
                                     "properties": {
                                       "criterion": {
                                         "title": "Number",
@@ -14763,6 +14765,11 @@
                                         "title": "Criterion key",
                                         "$ref": "#/components/schemas/common/$defs/criterionKey",
                                         "description": "The criterion key; left out without one."
+                                      },
+                                      "validity": {
+                                        "title": "Validity",
+                                        "$ref": "#/components/schemas/data-export/$defs/criterionValidity",
+                                        "description": "Its own validity; left out without one."
                                       },
                                       "keyMarked": {
                                         "title": "Key marked",
@@ -16918,7 +16925,7 @@
                         "rows": {
                           "title": "Rows",
                           "type": "array",
-                          "description": "With a verification record, one row per acceptance criterion 1..n (one without `criterion` for a requirement without criteria); with a validation record of a need or a requirement, one validation row after them.",
+                          "description": "With a verification record, one row per acceptance criterion 1..n (one without `criterion` for a requirement without criteria), then one without `criterion` for the views in which none of the criteria holds, where the requirement counts as one without criteria; with a validation record of a need or a requirement, one validation row after them.",
                           "items": {
                             "type": "object",
                             "description": "One line of the Evidence section: an acceptance criterion, the whole requirement without criteria, or the validation.",
@@ -16935,7 +16942,7 @@
                                 "title": "Number",
                                 "type": "integer",
                                 "minimum": 1,
-                                "description": "The acceptance criterion, counted from 1; left out for a requirement without criteria and for the validation row."
+                                "description": "The acceptance criterion, counted from 1; left out for a requirement without criteria, for the row of the views where none holds and for the validation row."
                               },
                               "key": {
                                 "title": "Criterion key",
@@ -16947,6 +16954,11 @@
                                 "type": "string",
                                 "description": "The text of the row's criterion; left out for a row without `criterion`."
                               },
+                              "validity": {
+                                "title": "Validity",
+                                "$ref": "#/components/schemas/data-export/$defs/criterionValidity",
+                                "description": "The own validity of the row's criterion; left out without one."
+                              },
                               "status": {
                                 "title": "Verification status",
                                 "enum": [
@@ -16957,12 +16969,12 @@
                                   "validated",
                                   "inconclusive"
                                 ],
-                                "description": "Verification: the worst status of `views` (failed before outdated before open before verified). Validation: the validation status."
+                                "description": "Verification: the worst status of `views` (failed before outdated before open before verified); left out for a criterion that holds in none of them by its own validity. Validation: the validation status."
                               },
                               "views": {
                                 "title": "Views",
                                 "type": "array",
-                                "description": "Verification only: the status of the criterion in each view the element applies in, without that of a variant whose status the metamodel marks invalid (with `view`, that view alone, also such a variant's), the core first. While the metamodel is not valid the status shows every requirement open, but these statuses still compare the records.",
+                                "description": "Verification only: the status of the criterion in each view the element applies in and the criterion holds in by its own validity, without that of a variant whose status the metamodel marks invalid (with `view`, that view alone, also such a variant's), the core first. While the metamodel is not valid the status shows every requirement open, but these statuses still compare the records.",
                                 "items": {
                                   "type": "object",
                                   "properties": {
@@ -17045,7 +17057,6 @@
                             "additionalProperties": false,
                             "required": [
                               "kind",
-                              "status",
                               "cases"
                             ]
                           }
@@ -17371,7 +17382,7 @@
                     "criteria": {
                       "title": "Acceptance criteria",
                       "type": "array",
-                      "description": "With `criteria`: each criterion the record holds for, in the order of the criteria, with its number, its criterion key and the first 60 characters of its text.",
+                      "description": "With `criteria`: each criterion the record holds for, in the order of the criteria, with its number, its criterion key, the first 60 characters of its text and its own validity.",
                       "items": {
                         "type": "object",
                         "properties": {
@@ -17389,6 +17400,11 @@
                             "title": "Criterion text",
                             "type": "string",
                             "description": "The first 60 characters of its text."
+                          },
+                          "validity": {
+                            "title": "Validity",
+                            "$ref": "#/components/schemas/data-export/$defs/criterionValidity",
+                            "description": "Its own validity; left out without one."
                           }
                         },
                         "required": [
@@ -17810,7 +17826,9 @@
           "SR-038",
           "SR-047",
           "SR-093",
-          "SR-173"
+          "SR-173",
+          "SR-205",
+          "SR-261"
         ],
         "requestBody": {
           "required": true,
@@ -18656,7 +18674,9 @@
         "x-reqseq-stage": 4,
         "x-reqseq-implements": [
           "SR-061",
-          "SR-101"
+          "SR-101",
+          "SR-205",
+          "SR-261"
         ],
         "requestBody": {
           "required": true,
@@ -23918,8 +23938,8 @@
           },
           "reqseq-data": {
             "title": "Format version",
-            "const": 5,
-            "description": "The version of this format. 2: with `commit` and `dirty` at the top level and the JSON Lines form (`$defs/line`). 3: a successor's relation has the meaning `succession` instead of `replacement`. 4: every line of the JSON Lines form also carries `repositories` and `incomplete`. 5: a record names a criterion by key or number, and `notVerified` names each criterion with number, key and text."
+            "const": 6,
+            "description": "The version of this format. 2: with `commit` and `dirty` at the top level and the JSON Lines form (`$defs/line`). 3: a successor's relation has the meaning `succession` instead of `replacement`. 4: every line of the JSON Lines form also carries `repositories` and `incomplete`. 5: a record names a criterion by key or number, and `notVerified` names each criterion with number, key and text. 6: a criterion is named with its own validity, `verification` marks the criteria that do not hold in a view (`notApplying`), and `criterionViews` names their views."
           },
           "commit": {
             "title": "Commit",
@@ -24057,7 +24077,7 @@
             "properties": {
               "reqseq-data": {
                 "description": "Version of this file format.",
-                "const": 5
+                "const": 6
               },
               "commit": {
                 "$ref": "#/components/schemas/common/$defs/commit",
@@ -24202,6 +24222,39 @@
                   "$ref": "#/components/schemas/common/$defs/uuid"
                 },
                 "description": "The variants that exclude this core requirement. Left out when empty."
+              },
+              "criterionViews": {
+                "title": "Views of the acceptance criteria",
+                "type": "array",
+                "description": "Only data.export fills it: for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. Left out when no criterion carries a validity: each then holds in every view of `verification`. The validity itself is in `properties`.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "criterion",
+                    "views"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "criterion": {
+                      "title": "Number",
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "The number: the position in the current version, counted from 1."
+                    },
+                    "key": {
+                      "title": "Criterion key",
+                      "$ref": "#/components/schemas/common/$defs/criterionKey"
+                    },
+                    "views": {
+                      "title": "Views",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/common/$defs/viewId"
+                      },
+                      "description": "The views it holds in, as `views` of `$defs/criterionEntry`."
+                    }
+                  }
+                }
               },
               "emergent": {
                 "title": "Emergent",
@@ -24702,14 +24755,23 @@
               "criteria": {
                 "title": "Criteria",
                 "$ref": "#/components/schemas/data-export/$defs/criteriaCount",
-                "description": "How many of the requirement's acceptance criteria its own records in the view verify, for example 2 of 3. Only for a requirement whose status comes from its own records and whose current version has acceptance criteria (the property with the meaning `acceptance-criteria`); left out for a status from the children and without criteria."
+                "description": "How many of the requirement's acceptance criteria that hold in the view its own records there verify, for example 2 of 3. Only for a requirement whose status comes from its own records and whose current version has acceptance criteria (the property with the meaning `acceptance-criteria`); left out for a status from the children, without criteria and where none of them holds."
+              },
+              "notApplying": {
+                "title": "Criteria not holding",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/data-export/$defs/criterionName"
+                },
+                "description": "The acceptance criteria of the current version that do not hold in the view by their own validity, by number ascending, without status; left out when every criterion holds there."
               }
             },
             "additionalProperties": false
           },
           "criterionName": {
             "type": "object",
-            "description": "An acceptance criterion as an output names it: number, criterion key and text, each left out where it does not apply.",
+            "description": "An acceptance criterion as an output names it: number, criterion key, text and its own validity, each left out where it does not apply.",
             "properties": {
               "criterion": {
                 "title": "Number",
@@ -24725,9 +24787,42 @@
                 "title": "Text",
                 "type": "string",
                 "description": "The text of the acceptance criterion."
+              },
+              "validity": {
+                "title": "Validity",
+                "$ref": "#/components/schemas/data-export/$defs/criterionValidity",
+                "description": "Its own validity, from the same version as its text; left out without one."
               }
             },
             "additionalProperties": false
+          },
+          "criterionValidity": {
+            "type": "object",
+            "description": "The own validity of an acceptance criterion: it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each entry as the file stores it. Left out without one, or for one of another form.",
+            "required": [
+              "kind",
+              "variants"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "title": "Kind",
+                "description": "only-in or not-in, as the file stores it.",
+                "enum": [
+                  "only-in",
+                  "not-in"
+                ]
+              },
+              "variants": {
+                "title": "Variants",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "description": "An entry as the file stores it: id, version and title, or repository across repositories."
+                }
+              }
+            }
           },
           "criterionEntry": {
             "type": "object",
@@ -24755,32 +24850,15 @@
               },
               "validity": {
                 "title": "Validity",
-                "description": "Its own validity: it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each as the file stores it. Left out without one, or for one of another form.",
-                "type": "object",
-                "required": [
-                  "kind",
-                  "variants"
-                ],
-                "additionalProperties": false,
-                "properties": {
-                  "kind": {
-                    "title": "Kind",
-                    "description": "only-in or not-in, as the file stores it.",
-                    "enum": [
-                      "only-in",
-                      "not-in"
-                    ]
-                  },
-                  "variants": {
-                    "title": "Variants",
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                      "type": "object",
-                      "description": "An entry as the file stores it: id, version and title, or repository across repositories."
-                    }
-                  }
-                }
+                "$ref": "#/components/schemas/data-export/$defs/criterionValidity"
+              },
+              "views": {
+                "title": "Views",
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/common/$defs/viewId"
+                },
+                "description": "The views it holds in: of the views the requirement is in by the view rule, the core first, then each variant in store order, also a variant whose status the metamodel marks invalid (its view stays selectable), those its validity leaves in; empty when it holds in none. Given by element.get and element.resolve."
               },
               "reference": {
                 "title": "Test name reference",

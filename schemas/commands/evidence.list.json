@@ -101,7 +101,7 @@
           "rows": {
             "title": "Rows",
             "type": "array",
-            "description": "AK4: with a verification record, one row per acceptance criterion 1..n (one without `criterion` for a requirement without criteria); with a validation record of a need or a requirement, one validation row after them (SR-038 AK5).",
+            "description": "AK4: with a verification record, one row per acceptance criterion 1..n (one without `criterion` for a requirement without criteria), then one without `criterion` for the views in which none of the criteria holds, where the requirement counts as one without criteria (D-020, SR-031 AK15); with a validation record of a need or a requirement, one validation row after them (SR-038 AK5).",
             "items": {
               "type": "object",
               "description": "One line of the Evidence section (SR-032): an acceptance criterion, the whole requirement without criteria, or the validation.",
@@ -115,7 +115,7 @@
                   "title": "Number",
                   "type": "integer",
                   "minimum": 1,
-                  "description": "The acceptance criterion, counted from 1; left out for a requirement without criteria and for the validation row."
+                  "description": "The acceptance criterion, counted from 1; left out for a requirement without criteria, for the row of the views where none holds (SR-031 AK15) and for the validation row."
                 },
                 "key": {
                   "title": "Criterion key",
@@ -127,15 +127,20 @@
                   "type": "string",
                   "description": "The text of the row's criterion (SR-205 AK2); left out for a row without `criterion`."
                 },
+                "validity": {
+                  "title": "Validity",
+                  "$ref": "../data-export.schema.json#/$defs/criterionValidity",
+                  "description": "The own validity of the row's criterion (SR-205 AK5); left out without one."
+                },
                 "status": {
                   "title": "Verification status",
                   "enum": ["open", "verified", "failed", "outdated", "validated", "inconclusive"],
-                  "description": "Verification: the worst status of `views` (failed before outdated before open before verified). Validation: the validation status (SR-038)."
+                  "description": "Verification: the worst status of `views` (failed before outdated before open before verified); left out for a criterion that holds in none of them by its own validity (D-020, SR-031 AK16). Validation: the validation status (SR-038)."
                 },
                 "views": {
                   "title": "Views",
                   "type": "array",
-                  "description": "Verification only: the status of the criterion in each view the element applies in, without that of a variant whose status the metamodel marks invalid (SR-031, SR-047 AK6; with `view`, that view alone, also such a variant's), the core first. While the metamodel is not valid the status shows every requirement open, but these statuses still compare the records.",
+                  "description": "Verification only: the status of the criterion in each view the element applies in and the criterion holds in by its own validity (D-020, SR-031 AK16), without that of a variant whose status the metamodel marks invalid (SR-031, SR-047 AK6; with `view`, that view alone, also such a variant's), the core first. While the metamodel is not valid the status shows every requirement open, but these statuses still compare the records.",
                   "items": {
                     "type": "object",
                     "properties": {
@@ -200,7 +205,7 @@
                 }
               },
               "additionalProperties": false,
-              "required": ["kind", "status", "cases"]
+              "required": ["kind", "cases"]
             }
           },
           "older": {

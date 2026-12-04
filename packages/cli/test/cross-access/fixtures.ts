@@ -432,3 +432,9 @@ export const NO_DESIGNATIONS: FixtureOptions = {
       .replace(", meaning: translation }", " }"),
   },
 };
+
+/** Acceptance criteria with their own validity over two variants, with records for both (SR-261, SR-031 AK15, AK16). */
+export const CRITERION_VIEWS: FixtureOptions = { fixture: "SR-261/views", git: true };
+
+/** The UUID of variant `n` (a1 Coast, b2 Mountain) of CRITERION_VIEWS. */
+export const CRITERION_VARIANT = (tail: "a1" | "b2"): string => `26126126-0000-4000-8000-0000000000${tail}`;

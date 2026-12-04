@@ -148,8 +148,15 @@ function rowBlock(row: Row, records: readonly DataExportEvidenceRecord[]): HTMLE
   const tests = row.cases.length === 1 ? "1 test case" : `${String(row.cases.length)} test cases`;
   return h(
     "section",
-    { class: `erow ${row.status}`, "data-criterion": row.criterion ?? "" },
-    h("div", { class: "eh" }, h("h3", null, name), mark(row.status), h("span", { class: "cr" }, tests)),
+    // A criterion that holds in none of the views has no status (SR-031 AK16); the app shows its validity with #2777.
+    { class: `erow ${row.status ?? ""}`, "data-criterion": row.criterion ?? "" },
+    h(
+      "div",
+      { class: "eh" },
+      h("h3", null, name),
+      row.status === undefined ? null : mark(row.status),
+      h("span", { class: "cr" }, tests),
+    ),
     row.text === undefined ? null : h("p", { class: "et" }, row.text),
     views.length > 1
       ? h(

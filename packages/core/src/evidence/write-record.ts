@@ -63,6 +63,7 @@ import {
   compareCriterionRefs,
   criteriaItemsOf,
   criterionKey,
+  criterionValidityField,
   isKeyedCriterion,
   clashKey,
   currentVersionsOf,
@@ -638,7 +639,7 @@ const criteriaOfInput = (
         "criterion-key-duplicate",
       );
     }
-    return { criterion: position, key, text: text.slice(0, TEXT_START) };
+    return { criterion: position, key, text: text.slice(0, TEXT_START), ...criterionValidityField(item) };
   });
 };
 

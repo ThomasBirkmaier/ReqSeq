@@ -31,7 +31,7 @@ import { withEvidenceSource } from "./evidence-source.js";
 import type { EvidenceRecord, TestCase } from "./record.js";
 import type { StatusSource } from "./status.js";
 import type { WorkspaceStatus } from "./verification.js";
-import { entryOf } from "./verification.js";
+import { entryOf, notApplyingIn } from "./verification.js";
 import { verificationTestCasesIn } from "./views.js";
 
 type MatrixRow = TraceMatrixOutput["rows"][number];
@@ -145,7 +145,9 @@ export const showsEvidence = (
 
 /** What the evidence columns read: the shared status (prepared for the rows), the evidence index and the view. */
 export interface MatrixEvidenceInput {
-  readonly status: Pick<WorkspaceStatus, "evaluate"> & { readonly source: Pick<StatusSource, "independent"> };
+  readonly status: Pick<WorkspaceStatus, "evaluate"> & {
+    readonly source: Pick<StatusSource, "independent" | "criteriaOf">;
+  };
   readonly index: EvidenceIndex;
   readonly view: View;
 }
@@ -167,6 +169,6 @@ export const matrixEvidence =
     }
     return {
       testCases: matrixTestCases(index, element.id, view, status.source.independent(element), current),
-      verification: [entryOf(viewIdOf(view), result)],
+      verification: [entryOf(viewIdOf(view), result, notApplyingIn(status.source, element, view))],
     };
   };

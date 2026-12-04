@@ -45,6 +45,7 @@ import {
   olderCriteriaState,
   plainCriteria,
   criterionStatusesOf,
+  positionsInView,
   holdsIn,
   evidenceIndexState,
   evidenceRecordsState,
@@ -229,19 +230,27 @@ export const outdatedEvidenceFindings = (
       if (status !== "outdated") {
         continue;
       }
-      const counted = own.records.filter((r) => r.kind === group.kind && holdsIn(r, view, pooled));
+      // The records that count in the view: of a verification record, only one that counts for a
+      // criterion that holds there (SR-031 AK14, AK15).
+      const inView = criteriaOfElement.inView(view);
+      const positions = (r: EvidenceRecord) =>
+        group.kind === "verification" ? positionsInView(r, version, criteriaOfElement, inView) : undefined;
+      const counted = own.records.filter(
+        (r) => r.kind === group.kind && holdsIn(r, view, pooled) && positions(r) !== null,
+      );
       // With a record of the current version the status is outdated by its criteria (SR-031 AK8).
-      const criteria = counted.some((r) => ofVersion(r, group.kind, version))
-        ? criterionStatusesOf(own.records, version, view, pooled, criteriaOfElement).flatMap((s, i) =>
-            s === "outdated" ? [i + 1] : [],
-          )
-        : undefined;
+      const criteria =
+        counted.some((r) => ofVersion(r, group.kind, version)) &&
+        (criteriaOfElement.count === 0 || inView.count > 0)
+          ? criterionStatusesOf(own.records, version, view, pooled, criteriaOfElement).flatMap((s, i) =>
+              s === "outdated" ? [i + 1] : [],
+            )
+          : undefined;
       const record = newestOf(
         counted.filter(
           (r) =>
             !sameVersion(r.version, version) &&
-            (criteria === undefined ||
-              (criteriaOfElement.positionsOf(r, version)?.some((n) => criteria.includes(n)) ?? true)),
+            (criteria === undefined || (positions(r)?.some((n) => criteria.includes(n)) ?? true)),
         ),
       );
       // None only when every counted record is of the current version but none decides (a
@@ -281,7 +290,7 @@ export const outdatedEvidenceProblemsState = defineWorkspaceState(
       (element) => currentFormsOf(versions, element),
       (element) => elementLabel({ metamodel, shortIds }, element),
       (element) => marked.has(element.repository),
-      (element) => elementCriteria(element.id, criteriaItemsOf(element.data, criteriaKey), older),
+      (element) => elementCriteria(element.id, criteriaItemsOf(element.data, criteriaKey), older, element),
       variantLabelOf(versions.store, shortIds),
     );
   },
@@ -358,7 +367,7 @@ export const elementEvidenceFindings = async (
     (r) => currentFormsOf(versions, r),
     (r) => elementLabel({ metamodel, shortIds }, r),
     (r) => variantIndependentOf(layout).has(r.repository),
-    (r) => elementCriteria(r.id, criteriaItemsOf(r.data, criteriaKey), older),
+    (r) => elementCriteria(r.id, criteriaItemsOf(r.data, criteriaKey), older, r),
     variantLabelOf(store, shortIds),
   ).map(toFinding);
 };
