@@ -61,6 +61,34 @@ scenariosOf("workspace.pinVersion", [
     check: wrote(null),
   },
   {
+    name: "block scalar at the end without a line ending",
+    tag: "[SR-255/AK-k0qq] [SR-255/AK-bsww]",
+    fixture: {
+      fixture: "SR-004/one-repository",
+      files: {
+        "reqseq-workspace.yaml": [
+          "reqseq-workspace: 1",
+          "repositories:",
+          '  - { name: system, url: "git@git.example.com:ws/system.git", main: true }',
+          "metamodel: { repository: system, path: metamodel }",
+          "name: |+",
+          "  Weather station",
+          "  ",
+        ].join("\n"),
+      },
+      git: true,
+    },
+    input: {},
+    expect: "error",
+    check: (results) => {
+      wrote(null)(results);
+      // Refused with the line where the block scalar starts, not as an internal error.
+      for (const [access, { outcome }] of Object.entries(results)) {
+        expect(outcome, access).toMatchObject({ error: { code: "file.faulty", details: { line: 5 } } });
+      }
+    },
+  },
+  {
     name: "value on a following line",
     tag: "[SR-255/AK-k0qq] [SR-255/AK-bsww]",
     fixture: {
