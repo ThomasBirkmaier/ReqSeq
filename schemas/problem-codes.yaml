@@ -17,8 +17,8 @@ problems:
     remedy: Check the permissions of the file or folder the message names.
   file.faulty:
     title: Element without a version
-    cause: An element has no version, because its file cannot be read the way its version is computed (for example a value without a normal form), or a JUnit test case is not enriched because its element has no current version.
-    remedy: Fix the element's file as the message says; then its version is computed and the test case can be enriched.
+    cause: An element has no version, because its file cannot be read the way its version is computed (for example a value without a normal form), so a JUnit test case of it is not enriched and setting its status records no status version.
+    remedy: Fix the element's file as the message says; then its version is computed, the test case can be enriched, and setting its status again records its status version.
   file.yaml-warning:
     title: YAML with a parser warning
     cause: The YAML parses, but the parser warns about it, for example about a tag or directive it does not know.

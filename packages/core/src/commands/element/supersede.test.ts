@@ -554,7 +554,7 @@ describe("relations to a superseded element get a hint each (SR-072 AK2)", () =>
       { refs: [N_OLD.id, N_NEW.id], status: "obsolete" },
       { workspace: opened.workspace },
     )) as CommandOutput<"element.setStatus">;
-    expect(out).toEqual({
+    expect(out).toMatchObject({
       answer: "Set the status of 2 elements to obsolete; 2 problems.",
       files: [N_OLD.file, N_NEW.file],
       problems: expected,
@@ -565,7 +565,7 @@ describe("relations to a superseded element get a hint each (SR-072 AK2)", () =>
       { refs: [N_OLD.id], status: "approved" },
       { workspace: opened.workspace },
     )) as CommandOutput<"element.setStatus">;
-    expect(back).toEqual({
+    expect(back).toMatchObject({
       answer: "Set the status of 1 element to approved.",
       files: [N_OLD.file],
       problems: [],

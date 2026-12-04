@@ -168,6 +168,11 @@
           "$ref": "common.schema.json#/$defs/key",
           "description": "The status key as written; left out when the element has none (a type without status, ThomasBirkmaier/ReqSeq-archive#306)."
         },
+        "statusVersion": {
+          "title": "Status version",
+          "type": "string",
+          "description": "The status version as its file holds it (SR-175 AK11), a value that is no string as its JSON text; left out without one."
+        },
         "title": {
           "title": "Title",
           "description": "Title of the element; empty without one.",

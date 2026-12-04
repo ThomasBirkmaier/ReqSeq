@@ -33,7 +33,8 @@
 //   another number. Both are checked after planning and before any write; the write still checks
 //   each file against the bytes it read. After a crash, the same call without `expected` and `plan`
 //   writes only the remaining elements.
-// - `id`, `type` and `status` are refused by the input schema (ADR-0002 rule 6, D-030); nothing is
+// - `id`, `type`, `status` and `status-version` are refused by the input schema (ADR-0002 rule 6, D-030,
+//   SR-175 AK10); nothing is
 //   deleted (D-045): a removed key or item is a change of the element's file only.
 import {
   acceptanceCriteriaKeyOf,

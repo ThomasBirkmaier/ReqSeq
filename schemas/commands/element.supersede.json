@@ -1,13 +1,13 @@
 {
   "name": "element.supersede",
   "title": "Supersede element",
-  "summary": "Supersede an element: set an invalid status of its type and optionally name a successor (relation with meaning succession, written into the successor's file). There is no delete (D-045).",
+  "summary": "Supersede an element: set an invalid status of its type and optionally name a successor (relation with meaning succession, written into the successor's file). There is no delete (D-045). The element's status version is removed (SR-175).",
   "effect": "write-files",
   "loadUpfront": true,
   "whileReadOnly": "refuse",
   "whileReadOnlyReason": "Sets an invalid status of the metamodel, and no change can be checked against a missing or faulty metamodel.",
   "stage": 1,
-  "implements": ["SR-072", "SR-087", "SR-099"],
+  "implements": ["SR-072", "SR-087", "SR-099", "SR-175"],
   "arguments": [
     { "field": "ref", "complete": "element" },
     { "field": "status", "complete": "invalidStatus", "of": "ref" },

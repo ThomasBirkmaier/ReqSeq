@@ -110,3 +110,13 @@ vectors:
     n2:
       canonical: SR-825b7146fb54.n2.canonical.txt
       version: n2:872e1eaf7d9d4d4b
+  # The N vector with a status version (SR-175, ADR-0004): it never counts, so canonical bytes and versions are
+  # those of N-42cdd0f51ca7.
+  - element: N-42cdd0f51ca8.md
+    files: []
+    missing: []
+    canonical: N-42cdd0f51ca7.canonical.txt
+    version: n1:4d6e3c81753d1f36
+    n2:
+      canonical: N-42cdd0f51ca7.n2.canonical.txt
+      version: n2:d905acac520ff9ec

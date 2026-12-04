@@ -8,6 +8,22 @@ const STATUSES_PER_TYPE: FixtureOptions = { fixture: "enabler-306/statuses-per-t
 
 scenariosOf("element.setStatus", [
   {
+    name: "approve an element: its file gets its current version as status version",
+    tag: "[SR-175/AK-n93m]",
+    input: { refs: ["SR-e88fb3"], status: "approved" },
+    expect: "output",
+    check: (results) => {
+      // The accesses compared equal, so the core's result stands for all four.
+      const core = results["core"];
+      const { output } = core?.outcome as {
+        output: { files: string[]; statusVersions: { recorded: string[] } };
+      };
+      expect(output.statusVersions.recorded).toEqual(output.files);
+      const [file] = output.files;
+      expect(core?.files[file ?? ""]).toMatch(/^status-version: n2:[0-9a-f]{16}$/m);
+    },
+  },
+  {
     name: "approve an element without its required properties: the status is set and they are named",
     tag: "[SR-243/AK-h5mc]",
     input: { refs: ["SR-e88fb3"], status: "approved" },

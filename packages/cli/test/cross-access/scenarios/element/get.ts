@@ -17,6 +17,24 @@ const dateWarnings = (results: Readonly<Record<string, Result>>): string[] =>
 
 scenariosOf("element.get", [
   {
+    tag: "[SR-175/AK-tr74]",
+    name: "the status version of an element, as its file holds it",
+    fixture: { fixture: "SR-004/one-repository" },
+    prepare: async (copy) => {
+      const file = path.join(copy.root, "requirements/SR-6328cee88fb3.md");
+      const text = await fs.readFile(file, "utf8");
+      if (!text.includes("status-version:")) {
+        await fs.writeFile(file, text.replace(/^(status:.*)$/m, "$1\nstatus-version: n2:0123456789abcdef"));
+      }
+    },
+    input: { ref: "SR-e88fb3" },
+    expect: "output",
+    check: (results) => {
+      const { output } = results["core"]?.outcome as { output: { element: { statusVersion?: string } } };
+      expect(output.element.statusVersion).toBe("n2:0123456789abcdef");
+    },
+  },
+  {
     tag: "[SR-254/AK-j540]",
     name: "the version date without Git, with the warning that Git cannot read the repository",
     fixture: { fixture: "SR-004/one-repository" },

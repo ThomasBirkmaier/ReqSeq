@@ -7,7 +7,7 @@ import type { ParsedFile } from "../files/index.js";
 import { elementText } from "../files/index.js";
 import type { DataExportElement, DataExportRelation } from "../generated/types.js";
 import type { Metamodel } from "../metamodel/index.js";
-import { propertyWithMeaning } from "../metamodel/index.js";
+import { STATUS_VERSION_KEY, propertyWithMeaning } from "../metamodel/index.js";
 import { isVersion } from "./is-version.js";
 import { comparableContent, computeVersions, NORMAL_FORM } from "../version/version.js";
 import type { VersionFile, VersionForms, VersionInput } from "../version/version.js";
@@ -316,7 +316,7 @@ export type ListedElementInput = Pick<
  * The element as list commands give it (`data-export.schema.json#/$defs/element`): `version` (the
  * caller gives the current one, ADR-0005; left out when it has none), `emergent: true` when it is
  * marked emergent (`isEmergent`, SR-035), its properties (every key
- * except `id`, `type`, `status`, the title and relation kinds, unknown keys included), its own
+ * except `id`, `type`, `status`, `status-version`, the title and relation kinds, unknown keys included), its own
  * relations, then, when it is superseded, the relations from its successors (`successorRelations`,
  * SR-072 AK3). Without its text (the list commands leave it out, so no file is read), hints and
  * `readOnly`; `elementView` adds them. `input.successionsOf` must come from `successionsFor`. With
@@ -354,6 +354,24 @@ export const listedElement = (
 };
 
 /**
+ * The status version of `record` as its file holds it (SR-175 AK11): a string as written, any other
+ * value as its JSON text, so a malformed one (AK12) can be seen; undefined without one, and for an
+ * empty value, like an empty property. `element.get` and the HTML export's element page show it (SR-232 AK1).
+ */
+export const statusVersionOf = (record: ElementRecord): string | undefined => {
+  const value = record.data[STATUS_VERSION_KEY];
+  const shown =
+    typeof value === "string" ? value : value === null || value === undefined ? "" : JSON.stringify(value);
+  return shown === "" ? undefined : shown;
+};
+
+/** `statusVersion` of `elementView`: the status version of `record` (`statusVersionOf`), left out without one. */
+const statusVersionField = (record: ElementRecord): { readonly statusVersion?: string } => {
+  const shown = statusVersionOf(record);
+  return shown === undefined ? {} : { statusVersion: shown };
+};
+
+/**
  * The element as `listedElement` gives it, with its text, its version (ADR-0005, with the embedded
  * images of `input.images`) and the hints with their lines: unknown type and properties (SR-016),
  * required properties without a value (SR-015, SR-064), values of the wrong kind (SR-085), lists
@@ -363,7 +381,8 @@ export const listedElement = (
  * kind than its limits allow (SR-152), then relations to superseded
  * elements (SR-072 AK2); no hints while the metamodel is not valid (ThomasBirkmaier/ReqSeq-archive#208, ThomasBirkmaier/ReqSeq-archive#220 option 1). The
  * successor relations are relations, not hints, so they are listed also then. Other relations
- * pointing at it and the version date are left out.
+ * pointing at it and the version date are left out. After its status comes its status version
+ * (`statusVersionField`, SR-175 AK11).
  *
  * A value that counts and has no normal form (`.inf`, `.nan`, ADR-0005) in either normal form leaves out `version`,
  * and, while the metamodel is valid, the last problem is a `file.faulty` warning that says why (`noVersionProblem`),
@@ -413,6 +432,7 @@ export const elementView = (
     ...(identifier === undefined ? {} : { identifier }),
     type,
     ...(status === undefined ? {} : { status }),
+    ...statusVersionField(record),
     title,
     text: elementText(file.body),
     ...rest,

@@ -73,6 +73,15 @@ export const typeStatuses = (metamodel: Metamodel, type: EffectiveType): readonl
 export const hasWorkingStatus = (metamodel: Metamodel, type: EffectiveType): boolean =>
   typeStatuses(metamodel, type).some((s) => s.invalid !== true);
 
+/**
+ * Whether setting `status` on an element of `type` records its status version (SR-175 AK1): the type
+ * has the status, and the metamodel marks it neither initial nor invalid. So in a type without the
+ * initial status, or a metamodel that marks none, every status of the type that is not invalid
+ * counts. The one rule for `element.setStatus`, the hint of SR-175 and the app.
+ */
+export const recordsStatusVersion = (metamodel: Metamodel, type: EffectiveType, status: string): boolean =>
+  typeStatuses(metamodel, type).some((s) => s.key === status && s.initial !== true && s.invalid !== true);
+
 /** What the metamodel defines under a frontmatter key: a property or a relation kind. */
 export type KeyDefinition =
   | { readonly kind: "property"; readonly definition: MetamodelProperty }

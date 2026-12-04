@@ -12,6 +12,7 @@ export { limitsOf, maxItemsOf, minimaOf } from "./limits.js";
 export type { ItemLimit, Minima, RelationLimit, RelationMinimum } from "./limits.js";
 export {
   METAMODEL_FILE_EXTENSION,
+  STATUS_VERSION_KEY,
   STRUCTURAL_KEYS,
   UNKNOWN_TYPE_PREFIX,
   isKeyForm,
@@ -26,6 +27,7 @@ export {
   hasWorkingStatus,
   keyDefinition,
   markdownKeysOf,
+  recordsStatusVersion,
   typeForNewElement,
   typeStatuses,
   typesWithProperty,

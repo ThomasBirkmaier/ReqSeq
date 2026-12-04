@@ -7,13 +7,14 @@
 // `currentTarget`); one the successor already has is kept with its stored version (ThomasBirkmaier/ReqSeq-archive#177 (a)).
 // Relations to the superseded element then get hints (`superseded.ts`, SR-072 AK2). A type that
 // restricts the statuses (ThomasBirkmaier/ReqSeq-archive#306) offers only its own invalid statuses; a type without one cannot be
-// superseded.
+// superseded. Its status version goes (SR-175 AK2).
 import type { Problem } from "../catalog.js";
 import { CommandError } from "../catalog.js";
 import { editElementFile } from "../files/index.js";
 import type { MetamodelEffectiveType, MetamodelRelationKind } from "../generated/types.js";
 import type { Metamodel } from "../metamodel/index.js";
 import {
+  STATUS_VERSION_KEY,
   allowsType,
   findNamed,
   listNamed,
@@ -230,7 +231,11 @@ export const supersedeElement = async (
   const writes: ElementFileWrite[] = [];
   const old = await readUnchanged(workspace, layout, record);
   const status = editElementFile(old.current.file, {
-    edits: [{ kind: "set", key: "status", value: statusValue }],
+    // Superseding ends the status version (SR-175 AK2); the successor keeps its own (AK10).
+    edits: [
+      { kind: "set", key: "status", value: statusValue },
+      { kind: "remove", key: STATUS_VERSION_KEY },
+    ],
     keyOrder: STRUCTURAL_KEYS,
   });
   if (status.changed) {

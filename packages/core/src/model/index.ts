@@ -228,6 +228,7 @@ export {
   noVersionProblem,
   relationLink,
   sourceLink,
+  statusVersionOf,
   titleKeyOf,
   titleKeyOrEmpty,
 } from "./view.js";

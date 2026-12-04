@@ -1,7 +1,7 @@
 {
   "name": "element.bulkUpdate",
   "title": "Bulk update elements",
-  "summary": "Set, add to or remove one property for all elements of a selection; without confirm it only previews what changes. Never id, type or status.",
+  "summary": "Set, add to or remove one property for all elements of a selection; without confirm it only previews what changes. Never id, type, status or status version.",
   "details": "Without `confirm` only previews: the number of affected elements and the skipped ones, whose type does not have the property. With `confirm` writes only that property's lines (SR-102). element.setStatus takes several refs for a status. A failed write is rolled back, but a crash can leave part of the selection written: repeat the same call without `expected` and `plan`, which writes only the remaining elements.",
   "effect": "write-files",
   "whileReadOnly": "refuse",
@@ -31,7 +31,7 @@
           },
           {
             "not": {
-              "enum": ["id", "type", "status"]
+              "enum": ["id", "type", "status", "status-version"]
             }
           }
         ],

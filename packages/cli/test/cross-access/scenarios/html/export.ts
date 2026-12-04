@@ -357,8 +357,8 @@ scenariosOf("html.export", [
   },
   {
     tag: "[SR-232/AK-cj5d]",
-    name: "an element's page lists type, short ID, status, packages and verification status, each with a copy button",
-    fixture: ONE_REPOSITORY,
+    name: "an element's page lists type, short ID, status, status version, packages and verification status, each with a copy button",
+    fixture: withFront("status-version: n2:0123456789abcdef\n", "Text."),
     input: { output: "site" },
     expect: "output",
     masks: DATE,
@@ -369,6 +369,8 @@ scenariosOf("html.export", [
           ["Type", "System Requirement", undefined],
           ["Short ID", "SR-e88fb3", undefined],
           ["Status", "draft", "default"],
+          // As element.get gives it (SR-175 AK11).
+          ["Status version", "n2:0123456789abcdef", undefined],
           ["Packages", "–", undefined],
           ["Verification status in the core", "open", "caution"],
         ] as const) {
