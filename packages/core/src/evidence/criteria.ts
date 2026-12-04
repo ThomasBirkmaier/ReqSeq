@@ -54,7 +54,7 @@ export type CriterionEntryTarget = (
  * name a view as a record names its variant (SR-047, `holdsIn`), so every path that knows a view only
  * by the variant of its records (hints, the bearing records) reads it alike.
  */
-interface ReadValidity {
+export interface ReadValidity {
   readonly only: boolean;
   readonly targets: ReadonlySet<string>;
 }
@@ -65,7 +65,7 @@ interface ReadValidity {
  * error is fixed (SR-261 AK4): not exactly one of `only-in` and `not-in` with a list that is not
  * empty, or an entry that names no variant (`target`).
  */
-const readValidity = (
+export const readValidity = (
   item: unknown,
   owner: Pick<ElementRecord, "repository">,
   target: CriterionEntryTarget,
@@ -86,7 +86,7 @@ const readValidity = (
 };
 
 /** Whether a criterion of the validity `read` holds in `view` (D-020; see `criterionHoldsIn`). */
-const holdsBy = (read: ReadValidity | undefined, view: View): boolean => {
+export const holdsBy = (read: ReadValidity | undefined, view: View): boolean => {
   if (read === undefined) {
     return true;
   }

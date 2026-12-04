@@ -10,6 +10,7 @@ import type { Result } from "../../scenario.js";
 import { scenariosOf, templateSetup } from "../../scenario.js";
 import {
   CRITERION_CHECKS,
+  CRITERION_VARIANT,
   EVIDENCE,
   IDENTIFIERS,
   MISSING_TARGETS,
@@ -723,6 +724,49 @@ scenariosOf("workspace.check", [
         ["relation.missing-target", "error", "e1", "kone", "requirements/SR-0000000000e1.md"],
         ["element.criterion-validity-invalid", "error", "e1", "ktwo", "requirements/SR-0000000000e1.md"],
       ]);
+    },
+  },
+  {
+    tag: "[SR-261/AK-s8q1]",
+    name: "a criterion that holds in no view is a warning, the views where none of its criteria holds an info",
+    fixture: CRITERION_CHECKS,
+    input: {},
+    expect: "output",
+    check: (results) => {
+      expect(
+        criterionFindings(results, [
+          "element.criterion-holds-nowhere",
+          "element.criteria-hold-nowhere-in-views",
+        ]),
+      ).toEqual([
+        // SR-0000d3 and SR-0000e3 have one criterion, not in Coast: none holds in Coast.
+        [
+          "element.criteria-hold-nowhere-in-views",
+          "info",
+          "d3",
+          undefined,
+          "requirements/SR-0000000000d3.md",
+        ],
+        ["element.criterion-holds-nowhere", "warning", "e2", "kthr", "requirements/SR-0000000000e2.md"],
+        [
+          "element.criteria-hold-nowhere-in-views",
+          "info",
+          "e2",
+          undefined,
+          "requirements/SR-0000000000e2.md",
+        ],
+        [
+          "element.criteria-hold-nowhere-in-views",
+          "info",
+          "e3",
+          undefined,
+          "requirements/SR-0000000000e3.md",
+        ],
+      ]);
+      const { output } = results["core"]?.outcome as { output: { problems: Record<string, unknown>[] } };
+      expect(
+        output.problems.find((p) => p["code"] === "element.criteria-hold-nowhere-in-views")?.["views"],
+      ).toEqual([CRITERION_VARIANT("a1")]);
     },
   },
 ]);

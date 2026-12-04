@@ -3,7 +3,14 @@ import type { CommandOutput } from "@reqseq/core";
 import type { FixtureOptions } from "@reqseq/testkit";
 import { expect } from "vitest";
 import { scenariosOf } from "../../scenario.js";
-import { coreOutput, HINTS, IN_CRITERIA, OBSOLETE_SOURCE, SINCE_BASELINE } from "../../fixtures.js";
+import {
+  coreOutput,
+  CRITERION_CHECKS,
+  HINTS,
+  IN_CRITERIA,
+  OBSOLETE_SOURCE,
+  SINCE_BASELINE,
+} from "../../fixtures.js";
 
 /** SR-A (SR-0000b1, validity [VAR-0000c1]) replaces the core requirement SR-K (SR-0000a1), whose content changed (SR-045). */
 const CORE_CHANGED: FixtureOptions = {
@@ -197,6 +204,19 @@ scenariosOf("hint.list", [
       const hints = output.hints.filter((h) => h.code !== "trace.no-parent");
       expect(hints.map((h) => [h.code, h.elementShortId])).toEqual([
         ["variant.core-changed-since-baseline", "VAR-0000c1"],
+      ]);
+    },
+  },
+  {
+    tag: "[SR-261/AK-s8q1]",
+    name: "a criterion that holds in no view is a hint at the criterion; the info about the views is none",
+    fixture: CRITERION_CHECKS,
+    input: { kind: ["element.criterion-holds-nowhere", "element.criteria-hold-nowhere-in-views"] },
+    expect: "output",
+    check: (results) => {
+      const output = coreOutput(results) as CommandOutput<"hint.list">;
+      expect(output.hints.map((h) => [h.code, h.elementId?.slice(-2), h.criteria?.[0]?.key])).toEqual([
+        ["element.criterion-holds-nowhere", "e2", "kthr"],
       ]);
     },
   },

@@ -101,6 +101,7 @@ import {
 } from "../variants/index.js";
 import { availableRepositories, workspaceLayoutState } from "../workspace/index.js";
 import { inCheckOrder, isHint } from "../hint-order.js";
+import { criterionHoldingProblemsState } from "../evidence/index.js";
 import { elementHints } from "./element.js";
 import { outdatedEvidenceProblemsState } from "./evidence.js";
 import { SINCE_BASELINE_CODES, sinceBaselineProblems } from "./since-baseline.js";
@@ -112,7 +113,7 @@ const COMMAND: CommandName = "hint.list";
 /**
  * The whole-workspace finding states that can give hints, in the order of `workspace.check`
  * (`FINDING_STATES`; the outdated relations follow them). Its other states give no hint: duplicate
- * UUIDs (SR-088) and missing targets (SR-089) give errors only, and the findings of the evidence
+ * UUIDs (SR-088), missing targets (SR-089) and faulty criterion validities (SR-261 AK4) give errors only, and the findings of the evidence
  * records (SR-028) name no element by `elementId` (spec question ThomasBirkmaier/ReqSeq-archive#533 Q2).
  */
 export const HINT_STATES = [
@@ -127,6 +128,7 @@ export const HINT_STATES = [
   valueKindProblemsState, // SR-085
   itemLimitProblemsState, // SR-171
   criterionKeyProblemsState, // SR-204
+  criterionHoldingProblemsState, // SR-261 AK6
   relationTypeProblemsState, // SR-086
   relationLimitProblemsState, // SR-152
   duplicateIdentifierProblemsState, // ThomasBirkmaier/ReqSeq-archive#305
