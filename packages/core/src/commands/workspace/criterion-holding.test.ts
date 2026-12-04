@@ -6,8 +6,10 @@ import path from "node:path";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandName, CommandOutput, Problem } from "../../catalog.js";
+import { applyStoreChange, updateElements } from "../../model/index.js";
 import { invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
+import { workspaceLayoutState } from "../../workspace/index.js";
 
 const P = "26126126-0000-4000-8000-0000000000";
 const A = `${P}a1`;
@@ -263,5 +265,51 @@ describe("acceptance criteria that hold nowhere (SR-261 AK6)", () => {
     expect(own[0]?.message).toBe(
       "AK1 holds in no view of this System Requirement: its not-in leaves out every view the System Requirement is in",
     );
+  });
+
+  it("gives after a store change what a fresh workspace gives: an exclusion removed, a replacement added and removed", async () => {
+    const { workspace, root } = await open();
+    const R9 = `${P}d9`;
+    /** The findings of the check and the hints, and the views of R3's criteria. */
+    const state = async (at: Workspace) => ({
+      check: findingsOf((await run(at, "workspace.check", {})).problems),
+      hints: findingsOf((await run(at, "hint.list", {})).hints),
+      views: (await run(at, "element.get", { ref: R3 })).criterionReferences?.criteria.map((c) => c.views),
+    });
+    // Each change as the watcher brings it: the states are built first, then carried or built again.
+    const change = async (files: Readonly<Record<string, string>>) => {
+      await state(workspace);
+      for (const [file, text] of Object.entries(files)) {
+        await fs.writeFile(path.join(root, file), text);
+      }
+      const layout = await workspace.get(workspaceLayoutState);
+      await applyStoreChange(workspace, (store) =>
+        updateElements(store, layout, new Map([["system", { paths: Object.keys(files) }]])),
+      );
+      const fresh = new Workspace(root);
+      onTestFinished(() => fresh.close());
+      const carried = await state(workspace);
+      expect(carried).toEqual(await state(fresh));
+      return carried;
+    };
+    const WARNED = [WARNING, "warning", "R3", "kfiv", undefined, 11];
+    // C no longer excludes R3: kfiv holds in C now, so it gets no warning.
+    expect((await change({ "variants/VAR-0000000000c3.md": variant(C, "Desert") })).check).not.toContainEqual(
+      WARNED,
+    );
+    // A requirement of C replaces R3: R3 leaves C, so kfiv holds nowhere again.
+    const R9_FILE = "requirements/SR-0000000000d9.md";
+    const replaced = await change({
+      [R9_FILE]: requirement(R9, "Desert gusts", [
+        `validity: [${entry(C, "Desert")}]`,
+        `replaces: [${entry(R3, "Gusts")}]`,
+      ]),
+    });
+    expect(replaced.check).toContainEqual(WARNED);
+    // The replacement removed: as before it.
+    const back = await change({
+      [R9_FILE]: requirement(R9, "Desert gusts", [`validity: [${entry(C, "Desert")}]`]),
+    });
+    expect(back.check).not.toContainEqual(WARNED);
   });
 });
