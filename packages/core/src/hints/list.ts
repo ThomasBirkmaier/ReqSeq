@@ -79,6 +79,7 @@ import {
   showElement,
   statementProblemsState,
   statusProblemsState,
+  statusVersionProblemsState,
   supersededTargetProblemsState,
   titleKeyOrEmpty,
   unknownProblemsState,
@@ -104,7 +105,8 @@ import { inCheckOrder, isHint } from "../hint-order.js";
 import { elementHints } from "./element.js";
 import { outdatedEvidenceProblemsState } from "./evidence.js";
 import { SINCE_BASELINE_CODES, sinceBaselineProblems } from "./since-baseline.js";
-import type { OutdatedFinding } from "./outdated.js";
+import { changedSinceStatusState, withStatusDates } from "./changed-since-status.js";
+import type { DatedFinding } from "./outdated.js";
 import { datedProblems, outdatedRelationsState } from "./outdated.js";
 
 const COMMAND: CommandName = "hint.list";
@@ -119,6 +121,7 @@ export const HINT_STATES = [
   requiredProblemsState, // SR-015
   unknownProblemsState, // SR-016
   statusProblemsState, // ThomasBirkmaier/ReqSeq-archive#306
+  statusVersionProblemsState, // SR-175 AK12
   statementProblemsState, // #667
   supersededTargetProblemsState, // SR-072
   supersededValidityProblemsState, // SR-040
@@ -341,8 +344,8 @@ const filtersElements = (filter: HintFilter): boolean =>
 /**
  * The hints of `problems` and `outdated` (in this order) that pass `filter`: the page `page` (every
  * hint by default), `total`, the number of all that pass, and `kinds`, their number per kind
- * (`kindCounts`). The outdated ones of the page carry the
- * dates of both versions (`datedProblems`, asked only for these). The short ID of each hint's
+ * (`kindCounts`). The ones of `outdated` (the elements changed since their status was set, SR-175 AK4, then the
+ * outdated relations) of the page carry the dates of both versions (`datedProblems`, asked only for these). The short ID of each hint's
  * element (`elementShortId`) is added where every problem leaves the runtime (`invoke`, ThomasBirkmaier/ReqSeq-archive#315).
  */
 export const hintsOf = async (
@@ -350,7 +353,7 @@ export const hintsOf = async (
   context: { readonly metamodel: Metamodel; readonly store: ElementStore },
   filter: HintFilter,
   problems: Iterable<Problem>,
-  outdated: readonly OutdatedFinding[],
+  outdated: readonly DatedFinding[],
   page: HintPage = EVERY_HINT,
 ): Promise<HintsFound> => {
   const byElement = filtersElements(filter);
@@ -401,12 +404,12 @@ const hintsOfElement = async (
 ): Promise<HintsFound> => {
   const { ref } = filter;
   const since = sinceBaselineVariants(context, filter).includes(ref);
-  const shown = await showElement(
-    context,
-    ref.id,
-    (inner, record) => elementHints(inner, record, true, since),
-    false,
-    { repository: ref.repository, file: ref.file },
+  const shown = await withStatusDates(
+    context.workspace,
+    await showElement(context, ref.id, (inner, record) => elementHints(inner, record, true, since), false, {
+      repository: ref.repository,
+      file: ref.file,
+    }),
   );
   return hintsOf(context.workspace, context, filter, inCheckOrder(shown.element.problems), [], page);
 };
@@ -463,7 +466,10 @@ export const listHints = async (
       problems.push(problem);
     }
   }
-  const outdated = await workspace.get(outdatedRelationsState);
+  const outdated = [
+    ...(await workspace.get(changedSinceStatusState)),
+    ...(await workspace.get(outdatedRelationsState)),
+  ];
   return {
     ...(await hintsOf(workspace, { metamodel, store }, filter, problems, outdated, page)),
     incomplete,

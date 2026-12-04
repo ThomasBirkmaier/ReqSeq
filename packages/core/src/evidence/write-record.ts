@@ -25,7 +25,9 @@
 //    number or key the current version does not have are `input.invalid`, and nothing is written (the
 //    last an assumption carried in the PR of #1417: it cannot be written by key). For a verification
 //    only (`input.invalid` with `validation-with-criteria`: a validation counts per element, SR-030
-//    AK3); absent, the record holds for every criterion.
+//    AK3); absent, the record holds for every criterion. A record that names only criteria which do
+//    not hold in its view (SR-261), and counts for none of them in a variant through SR-173, is
+//    `input.invalid` with `criteria-not-applying` (SR-047 AK7, `criteriaOutOfView`).
 // 4. Folder (AK2, "in der gewählten Ablage"): an evidence location of the workspace file or a folder
 //    below one, relative to the workspace root; default the first location whose repository is on this
 //    machine. The full target passes the rules of every new ReqSeq file (`refuseUnlisted`) before and
@@ -79,6 +81,7 @@ import type { SchemaViolation } from "../runtime/contracts.js";
 import { fileSchemaValidator, schemaViolations } from "../runtime/contracts.js";
 import { settledValue } from "../runtime/settled.js";
 import type { Workspace } from "../runtime/workspace.js";
+import type { ResolvedView } from "../variants/index.js";
 import { resolveView } from "../variants/index.js";
 import type { RepositoryLocation, WorkspaceLayout } from "../workspace/index.js";
 import { locate, variantIndependentOf, workspaceLayoutState } from "../workspace/index.js";
@@ -98,6 +101,7 @@ import {
 import { withEvidenceSource } from "./evidence-source.js";
 import type { EvidenceRecord } from "./record.js";
 import { criterionNameAt } from "./criteria.js";
+import { criteriaOutOfView } from "./criteria-out-of-view.js";
 import { criterionLineOf, withCriterionLines } from "./record.js";
 import type { EvidenceRead } from "./state.js";
 import { evidenceReadState, evidenceRecordsState, registerInsertion } from "./state.js";
@@ -643,6 +647,39 @@ const criteriaOfInput = (
   });
 };
 
+/**
+ * Rule 3 for the view of rule 1: `input.invalid` with `criteria-not-applying` when the record names only
+ * criteria that do not hold in its view and counts for none of them in a variant through SR-173
+ * (`criteriaOutOfView`, SR-047 AK7), with the variant's UUID in `details.variant` for a record of a variant.
+ */
+const refuseCriteriaOutOfView = (
+  context: RecordViewContext,
+  element: ElementRecord,
+  variant: ElementRecord | undefined,
+  items: readonly unknown[],
+  written: readonly WrittenCriterion[] | undefined,
+): void => {
+  if (written === undefined) {
+    return;
+  }
+  const view: ResolvedView = variant === undefined ? { kind: "core" } : { kind: "variant", variant };
+  const out = criteriaOutOfView(
+    context,
+    element,
+    view,
+    items,
+    written.map(({ criterion }) => criterion),
+  );
+  if (out === undefined) {
+    return;
+  }
+  throw invalid(`Not written: ${context.shortIds.of(element)} ${out.why}`, {
+    fields: ["criteria"],
+    reason: "criteria-not-applying",
+    ...(variant === undefined ? {} : { variant: variant.id }),
+  });
+};
+
 /** The current version of `element` in its normal form; `file.faulty` when it has none (rule 2). */
 const currentVersionToWrite = async (
   workspace: Workspace,
@@ -676,13 +713,11 @@ const prepare = async (
   const element = resolveRef(store, shortIds, input.ref);
   checkKind(metamodel, element, input.kind, input.ref);
   const independent = variantIndependentOf(await workspace.get(workspaceLayoutState));
-  const variant = variantOf(
-    recordViewContext({ workspace, metamodel, store, shortIds }, independent),
-    element,
-    input,
-  );
+  const context = recordViewContext({ workspace, metamodel, store, shortIds }, independent);
+  const variant = variantOf(context, element, input);
   const items = criteriaItemsOf(element.data, acceptanceCriteriaKeyOf(metamodel));
   const written = criteriaOfInput(input, items);
+  refuseCriteriaOutOfView(context, element, variant, items, written);
   const fields: RecordFields = {
     kind: input.kind,
     element: element.id,

@@ -45,6 +45,13 @@
 //   enriched, one `reqseq:variant` per view (none for the core alone); a test case's own views must be
 //   among them (AK8). Each view must hold each element (AK9); with `skipNotInView`, an element that no
 //   given view holds is left out of the test case instead (`notInView`), and the others are enriched.
+// - Criteria in the views (AK14, SR-261): a test case that names criteria of an element, none of which
+//   holds in one of its views and none of which counts there through SR-173 (`criteriaOutOfView`), is
+//   refused as for AK9; with `skipNotInView` an element whose named criteria count in none of the given
+//   views is left out like one no given view holds (AK11, AK12), and one whose criteria count in some
+//   is enriched with all of them (each record counts per SR-031 AK14). Enrich never drops a criterion
+//   of an element it keeps. An enriched test case is not checked (`workspace.check` reports its record,
+//   SR-047 AK8).
 // - Marks (AK12, SR-093 AK6): a test case left out whole, as every element it names applies in none of
 //   the given views, gets one `reqseq:not-in-view` per given view, in the given order, and no element,
 //   version or criterion; its name and hand-written properties stay. A mark that names the same set of
@@ -111,6 +118,7 @@ import type { Splice } from "./enrich-splice.js";
 import { applySplices, markSplices, splicesOf } from "./enrich-splice.js";
 import { keptVariantProblem } from "./enrich-views.js";
 import {
+  criteriaOutOfVariantOf,
   givenViews,
   incompleteNote,
   outOfVariantOf,
@@ -578,6 +586,7 @@ export const enrichJunitFile = async (
     skipNotInView: input.skipNotInView,
     resolveVariant: variantResolverOf(views, variants, incompleteNote(layout)),
     outOfVariant: outOfVariantOf(views, found, variants),
+    criteriaOutOfVariant: criteriaOutOfVariantOf(views, found, variants, acceptanceCriteriaKeyOf(metamodel)),
     notRequirement: (id) => {
       const record = found.get(id);
       return record === undefined || requirements.has(record.type)

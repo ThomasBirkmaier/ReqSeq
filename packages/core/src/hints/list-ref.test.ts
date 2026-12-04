@@ -15,6 +15,7 @@ import { derivationCycleProblemsState } from "../trace/index.js";
 import { CHECK_HINT_CODES, HINT_STATES, inCheckOrder, isHint } from "./list.js";
 import { SINCE_BASELINE_CODES } from "./since-baseline.js";
 import { outdatedRelationsState } from "./outdated.js";
+import { changedSinceStatusState } from "./changed-since-status.js";
 
 type Output = CommandOutput<"hint.list">;
 
@@ -88,6 +89,23 @@ const ITEM_VERSION: FixtureOptions = {
   },
 };
 
+/**
+ * SR-001/two-elements with Git: WIND approved with a status version of other content (SR-175 AK4), GUSTS with a
+ * status version that is no version (AK12).
+ */
+const STATUS_CHANGED: FixtureOptions = {
+  fixture: "SR-001/two-elements",
+  git: true,
+  files: {
+    "requirements/SR-6328cee88fb3.md":
+      "---\nid: e8df96ea-a168-4d90-8d65-6328cee88fb3\ntype: system-requirement\nstatus: approved\ntitle: Show wind speed\n" +
+      "status-version: n2:0123456789abcdef\n---\n\nThe station shows the current wind speed.\n",
+    "requirements/SR-1d2e3f4a5b6c.md":
+      "---\nid: 3f2a9c1e-5b7d-4e8a-9c0b-1d2e3f4a5b6c\ntype: system-requirement\nstatus: draft\ntitle: Show gusts\n" +
+      "status-version: none\n---\n\nGusts.\n",
+  },
+};
+
 /** enabler-305/identifiers with a second requirement SR-037 (ThomasBirkmaier/ReqSeq-archive#305). */
 const DUPLICATE_IDENTIFIER: FixtureOptions = {
   fixture: "enabler-305/identifiers",
@@ -133,6 +151,7 @@ const sameByRef = async (
   // Every hint code a state of the check gives is in the order of one element (`CHECK_ORDER`).
   const given = [
     ...(await Promise.all(HINT_STATES.map((state) => workspace.get(state)))).flat(),
+    ...(await workspace.get(changedSinceStatusState)).map((finding) => finding.problem),
     ...(await workspace.get(outdatedRelationsState)).map((finding) => finding.problem),
   ];
   expect(
@@ -186,14 +205,17 @@ describe("hint.list with ref takes the single-element path (#145)", () => {
       ...(await sameByRef(DUPLICATE_IDENTIFIER)),
       ...(await sameByRef({ fixture: "enabler-306/statuses-per-type" })),
       ...(await sameByRef(SINCE_BASELINE)),
+      ...(await sameByRef(STATUS_CHANGED)),
     ]);
     expect([...codes].sort()).toEqual([
+      "element.changed-since-status",
       "element.criterion-key-missing",
       "element.duplicate-identifier",
       "element.missing-required",
       "element.missing-status",
       "element.statement-without-text",
       "element.status-not-allowed",
+      "element.status-version-invalid",
       "element.too-many-items",
       "element.unknown-property",
       "element.unknown-type",

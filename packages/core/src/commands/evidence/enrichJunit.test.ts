@@ -12,13 +12,19 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandOutput } from "../../catalog.js";
 import { CommandError } from "../../catalog.js";
 import { evidenceReadState, evidenceRecordsState, readJunitRecords } from "../../evidence/index.js";
-import { outOfVariantOf, resolverOf, variantResolverOf } from "../../evidence/enrich-lookups.js";
+import {
+  criteriaOutOfVariantOf,
+  outOfVariantOf,
+  resolverOf,
+  variantResolverOf,
+} from "../../evidence/enrich-lookups.js";
 import { junitTestCases } from "../../evidence/junit-model.js";
 import type { ElementRecord } from "../../model/index.js";
 import { metamodelState } from "../../metamodel/index.js";
 import { elementStoreState, shortIdState } from "../../model/index.js";
 import { invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
+import { validityTarget } from "../../variants/index.js";
 
 type Output = CommandOutput<"evidence.enrichJunit">;
 
@@ -1000,9 +1006,13 @@ describe("evidence.enrichJunit with variants (SR-029)", () => {
       shortIds: await workspace.get(shortIdState),
       independent: new Set<string>(),
       variants: [],
+      criterionTarget: validityTarget,
     };
     const check = outOfVariantOf(views, new Map(), new Map());
     expect(check(uuid43("a2"), COAST)).toBeUndefined();
+    expect(
+      criteriaOutOfVariantOf(views, new Map(), new Map(), undefined)(uuid43("a2"), COAST, [1]),
+    ).toBeUndefined();
     // One lookup per distinct value.
     const resolver = variantResolverOf(views, new Map());
     const first = resolver("VAR-0000c1");

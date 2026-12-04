@@ -392,11 +392,11 @@ export interface Problem {
   readonly targetType?: Key;
   /** How many relations the element has that the limit counts (SR-152), how many entries its list property has (SR-171), or how many of its acceptance criteria have no criterion key (`element.criterion-key-missing`, SR-204). */
   readonly count?: number;
-  /** The acceptance criteria of the element the problem is about, with number, criterion key and text (SR-205 AK2), each left out where it does not apply, as the message names them: the criteria whose status is outdated (`evidence.outdated`), the two that carry one key and the one with a key of another form (`element.criterion-key-duplicate`, `element.criterion-key-invalid`, SR-204), and those a record names that the version it names lacks (`evidence.unknown-criterion`, SR-028 AK5: key or number as named, without text). */
+  /** The acceptance criteria of the element the problem is about, with number, criterion key and text (SR-205 AK2), each left out where it does not apply, as the message names them: the criteria whose status is outdated (`evidence.outdated`), the two that carry one key and the one with a key of another form (`element.criterion-key-duplicate`, `element.criterion-key-invalid`, SR-204), those a record names that the version it names lacks (`evidence.unknown-criterion`, SR-028 AK5: key or number as named, without text), and those a record names that all do not hold in its view (`evidence.criteria-not-applying`, SR-047 AK8). */
   readonly criteria?: readonly DataExportCriterionName[];
   /** The maximum (`relation.too-many`, `element.too-many-items`) or minimum (`relation.too-few`) the metamodel sets (SR-152, SR-171). */
   readonly limit?: number;
-  /** The view whose verification or validation status an `evidence.outdated` hint is about (SR-025 AK4, SR-026): `core` or the UUID of the variant, also when the record it names holds in every variant (SR-173). */
+  /** The view whose verification or validation status an `evidence.outdated` hint is about (SR-025 AK4, SR-026): `core` or the UUID of the variant, also when the record it names holds in every variant (SR-173); and the view of the record of `evidence.criteria-not-applying` (SR-047 AK8). */
   readonly view?: ViewId;
 }
 
@@ -423,6 +423,8 @@ export type ProblemCode =
   | "element.wrong-value-kind"
   | "element.status-not-allowed"
   | "element.missing-status"
+  | "element.status-version-invalid"
+  | "element.changed-since-status"
   | "element.statement-without-text"
   | "element.too-many-items"
   | "element.criterion-key-missing"
@@ -462,6 +464,7 @@ export type ProblemCode =
   | "evidence.unknown-criterion"
   | "evidence.invalid-criterion-name"
   | "evidence.counts-in-no-view"
+  | "evidence.criteria-not-applying"
   | "evidence.outside-location"
   | "evidence.no-location"
   | "evidence.open-requirements"
@@ -4796,15 +4799,20 @@ export interface HintListOutput {
 export interface HintConfirmInput {
   /** IDs of hints to confirm (`hintId` of hint.list). */
   readonly hintIds?: readonly string[];
-  /** Confirm the open confirmable hints about this element: the outdated relations and inline references its file stores, and its `replaces` items onto a changed core requirement. A variant with open `variant.core-changed-since-baseline` or `variant.core-new-since-baseline` hints, without `kind`, gives `hint.not-confirmable` for them, since a new baseline of the variant settles them (SR-103 AK5). */
+  /** Confirm the open confirmable hints about this element: the outdated relations and inline references its file stores, and its `replaces` items onto a changed core requirement. A variant with open `variant.core-changed-since-baseline` or `variant.core-new-since-baseline` hints, without `kind`, gives `hint.not-confirmable` for them, since a new baseline of the variant settles them (SR-103 AK5); an element with an open `element.changed-since-status` hint, without `kind`, gives it for that hint, which ends when a person sets its status again (SR-175 AK7). */
   readonly ref?: ElementRef;
   /** Confirm the open confirmable hints on relations and inline references that point at this element. */
   readonly target?: ElementRef;
-  /** Select the open confirmable hints of the whole workspace with a code of `kind`, as hint.list gives them with a hintId for that `kind` alone. Needs `kind` with confirmable codes only (see `kind`; other codes are `input.invalid`) and `expected`; not with `ref` or `target`. */
+  /** Select the open confirmable hints of the whole workspace with a code of `kind`, as hint.list gives them with a hintId for that `kind` alone. Needs `kind` (see `kind`) and `expected`, the total of hint.list with the confirmable codes of `kind`; not with `ref` or `target`. */
   readonly all: boolean;
-  /** Only selected hints with one of these codes; the confirmable codes are `relation.outdated` and `variant.core-changed`; a since-baseline code gives `hint.not-confirmable` (see `ref`). */
-  readonly kind?: readonly ProblemCode[];
-  /** The number of hints the call confirms as the person reviewed them: the hints the selection holds, counted as hint.list counts them (a relation written twice is two hints with one ID), plus one per given hint ID that the selection does not hold (with `all`: `total` of hint.list with the same `kind` and no other filter). Another number is refused and nothing is written (`input.invalid`, details `count`). Required with `all`. */
+  /** Only selected hints with one of these codes; the confirmable codes are `relation.outdated` and `variant.core-changed`; a since-baseline code or `element.changed-since-status` gives `hint.not-confirmable` (see `ref`), and the other codes of the call are confirmed as usual, except with a since-baseline code and `all`. */
+  readonly kind?: readonly (
+    | "relation.outdated"
+    | "variant.core-changed"
+    | "variant.core-changed-since-baseline"
+    | "variant.core-new-since-baseline"
+    | "element.changed-since-status")[];
+  /** The number of hints the call confirms as the person reviewed them: the hints the selection holds, counted as hint.list counts them (a relation written twice is two hints with one ID), plus one per given hint ID that the selection does not hold (with `all`: `total` of hint.list with the confirmable codes of `kind` and no other filter; `element.changed-since-status` hints are not counted, and a call that counts them is refused with that reason). Another number is refused and nothing is written (`input.invalid`, details `count`). Required with `all`. */
   readonly expected?: number;
 }
 
@@ -5287,7 +5295,7 @@ export interface EvidenceRecordInput {
   readonly evidence?: string;
   /** Optional test case name or ID (`test-case` in the file, SR-033). */
   readonly testCase?: string;
-  /** The acceptance criteria the record holds for, each by its number (the position in the property with the meaning `acceptance-criteria` of the element's current version, counted from 1) or by its criterion key (D-072, SR-030 AK4). The file gets their criterion keys, sorted by key. Absent: the record holds for every criterion. `input.invalid`, and nothing is written, for a criterion without key (`details.reason` `criterion-without-key`, SR-030 AK4), a key that several criteria carry (`criterion-key-duplicate`, SR-030 AK5), and a number or key the current version does not have (`unknown-criterion`). Verification only: with `kind` validation it is `input.invalid` with `details.reason` `validation-with-criteria`, because a validation counts per element (SR-030 AK3). */
+  /** The acceptance criteria the record holds for, each by its number (the position in the property with the meaning `acceptance-criteria` of the element's current version, counted from 1) or by its criterion key (D-072, SR-030 AK4). The file gets their criterion keys, sorted by key. Absent: the record holds for every criterion. `input.invalid`, and nothing is written, for a criterion without key (`details.reason` `criterion-without-key`, SR-030 AK4), a key that several criteria carry (`criterion-key-duplicate`, SR-030 AK5), and a number or key the current version does not have (`unknown-criterion`). Verification only: with `kind` validation it is `input.invalid` with `details.reason` `validation-with-criteria`, because a validation counts per element (SR-030 AK3). Criteria that all do not hold in the record's view (SR-261; the core without `variant`), where the record counts for none of them in a variant either (SR-173), are `input.invalid` with `details.reason` `criteria-not-applying`, and `details.variant` the variant's UUID for a record of a variant (SR-047 AK7). */
   readonly criteria?: readonly (number | string)[];
   /** The folder to write into: an evidence location of the workspace file or a folder below one, relative to the workspace root (the folder of the main repository) with `/`, for example `evidence/manual` or `../tests/evidence`. Missing folders below the location are created. Default: the first evidence location whose repository is on this machine. */
   readonly folder?: string;

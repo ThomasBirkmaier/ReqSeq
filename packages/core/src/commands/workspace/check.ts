@@ -39,6 +39,9 @@
 //   the states (`olderCriterionProblems`, SR-028 AK5); those of the current version are in the state.
 // - The core requirements changed or new since a variant's newest baseline (SR-103), after the
 //   states and before the outdated relations, are computed on every call (`sinceBaselineProblems`).
+// - The elements changed since their status was set (SR-175 AK4, `changedSinceStatusState`) come right before
+//   the outdated relations and are dated with them in one call (`datedProblems`), only when warnings are shown;
+//   a status version that is no version is a warning of its own state (SR-175 AK12).
 // - A repository that is also a workspace of its own with another metamodel (#666,
 //   `repositoryMetamodelProblems`): its own metamodel is loaded and compared on every call, since no
 //   watcher state covers files of another workspace; only the workspace's metamodel is used.
@@ -84,12 +87,14 @@ import {
   shortIdState,
   statementProblemsState,
   statusProblemsState,
+  statusVersionProblemsState,
   supersededTargetProblemsState,
   unknownProblemsState,
   unresolvedLinkProblemsState,
   valueKindProblemsState,
 } from "../../model/index.js";
 import {
+  changedSinceStatusState,
   datedProblems,
   outdatedEvidenceProblemsState,
   outdatedRelationsState,
@@ -122,6 +127,7 @@ export const FINDING_STATES = [
   requiredProblemsState, // SR-015
   unknownProblemsState, // SR-016
   statusProblemsState, // ThomasBirkmaier/ReqSeq-archive#306
+  statusVersionProblemsState, // SR-175 AK12
   statementProblemsState, // #667
   supersededTargetProblemsState, // SR-072
   supersededValidityProblemsState, // SR-040
@@ -271,7 +277,12 @@ export default defineCommand({
       findings.push(problem);
     }
     const lowest = RANK[input.severity];
-    const outdated = (await ctx.workspace.get(outdatedRelationsState)).filter((f) => keeps(f.problem));
+    // The elements changed since their status was set (SR-175 AK4), then the outdated relations: restricted
+    // before their dates are asked, in one call, so a file both target and changed costs one walk.
+    const outdated = [
+      ...(await ctx.workspace.get(changedSinceStatusState)),
+      ...(await ctx.workspace.get(outdatedRelationsState)),
+    ].filter((f) => keeps(f.problem));
     // The dates are asked of Git only when the warnings are shown; for `ok` the problems suffice.
     const shown =
       RANK.warning < lowest ? outdated.map((f) => f.problem) : await datedProblems(ctx.workspace, outdated);

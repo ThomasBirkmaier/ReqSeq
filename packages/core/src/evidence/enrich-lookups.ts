@@ -1,11 +1,13 @@
 // The lookups `enrichJunitFile` gives the pure enrich (SR-029; `enrich.ts`): references, given views and
 // `reqseq:variant` values through the store and `resolveView`, and where a record would count nowhere.
 import { CommandError } from "../catalog.js";
-import type { ElementRecord } from "../model/index.js";
+import type { CriterionRef, ElementRecord } from "../model/index.js";
+import { criteriaItemsOf, resolveCriterionRefs } from "../model/index.js";
 import type { WorkspaceLayout } from "../workspace/index.js";
 import { resolveView } from "../variants/index.js";
 import type { RecordViewContext, ViewContext } from "./in-variant.js";
 import { recordOutOfView } from "./in-variant.js";
+import { criteriaOutOfView } from "./criteria-out-of-view.js";
 import type { GivenView, RefResolution, VariantLookup } from "./enrich-model.js";
 import { COMMAND, CORE, VARIANT } from "./enrich-model.js";
 
@@ -146,5 +148,45 @@ export const outOfVariantOf =
       element,
       variant === undefined ? { kind: "core" } : { kind: "variant", variant },
     );
+    return out === undefined ? undefined : `${views.shortIds.of(element)} ${out.why}`;
+  };
+
+/**
+ * `criteriaOutOfVariant` over the records `resolve` and `resolveVariant` found (`criteriaOutOfView`, as
+ * `evidence.record` refuses a record, SR-047 AK7): the criteria are resolved against the current
+ * items of the element's acceptance criteria under `key`; those that resolve to none are not checked
+ * here (AK13 refuses them before).
+ */
+export const criteriaOutOfVariantOf =
+  (
+    views: RecordViewContext,
+    found: ReadonlyMap<string, ElementRecord>,
+    variants: ReadonlyMap<string, ElementRecord>,
+    key: string | undefined,
+  ) =>
+  (id: string, viewId: string, criteria: readonly CriterionRef[]): string | undefined => {
+    const element = found.get(id);
+    const variant = variants.get(viewId);
+    if (element === undefined || (variant === undefined && viewId !== CORE)) {
+      return undefined;
+    }
+    const items = criteriaItemsOf(element.data, key);
+    const positions = [
+      ...new Set(
+        resolveCriterionRefs(criteria, items, items).flatMap((one) =>
+          "position" in one ? [one.position] : [],
+        ),
+      ),
+    ].sort((a, b) => a - b);
+    const out =
+      positions.length === 0
+        ? undefined
+        : criteriaOutOfView(
+            views,
+            element,
+            variant === undefined ? { kind: "core" } : { kind: "variant", variant },
+            items,
+            positions,
+          );
     return out === undefined ? undefined : `${views.shortIds.of(element)} ${out.why}`;
   };
