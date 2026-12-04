@@ -1,7 +1,7 @@
 ---
 id: 1249bb62-b83e-4084-ab6f-6f1ccfae2afb
 type: system-requirement
-status: draft
+status: approved
 title: Große Bestände unter Windows flüssig bearbeiten
 spec-id: SR-258
 rationale: "Ersetzt SR-082 in der Variante Windows mit den 1,5-fachen Zeitgrenzen (D-086). Referenzrechner: 4 Kerne, 16 GB Speicher, SSD. Die 300 ms gelten nicht für das erste Abfragen eines Elements nach dem Start; dieses hat eine eigene Grenze von 1,5 Sekunden. Eine Zeitgrenze gilt nur, wo ein AK sie nennt; andere Messungen mit 50.000 Elementen sind Vergleichswerte. Übliche Arbeitsbereiche haben 100 bis 1.000 Elemente. AK1 und AK2 messen den Start eines Prozesses bis zur ersten Seite der Liste aller Elemente mit ihrer Zahl (#750). Für das Berechnen von Nachweisstatus, Abdeckung und Nachweisgrad über den ganzen Bestand und für den Export der Daten gibt es keine eigene Grenze; sie werden gemessen und aufgezeichnet (#274)."
