@@ -1,5 +1,6 @@
 // The list of fields at the top of an element's page (SR-232 AK1): type, identifier, short ID, status (without one
-// "–") and packages, each package by its title (else as a relation names it); the repository when the workspace has
+// "–"), the status version as `element.get` gives it (`statusVersionOf`, SR-175 AK11) when the element has one, and
+// packages, each package by its title (else as a relation names it); the repository when the workspace has
 // more than one; for a requirement its verification status in the core and in each variant it applies in ("not in the
 // core" when the core does not hold it), worded by `verificationLabel` (ADR-0019), and for a need its validation status. Status and verification status are
 // badges, as on the docs site. Each row has a button that copies its value (`copyButton`), the text the row shows.
@@ -7,6 +8,7 @@ import type { ElementPageDisplay, VerificationCell } from "../displays/index.js"
 import { verificationLabel } from "../displays/index.js";
 import type { DataExportElement, DataExportRelation } from "../generated/types.js";
 import { findType, propertyWithMeaning } from "../metamodel/index.js";
+import { statusVersionOf } from "../model/index.js";
 import { badge, verificationVariant } from "./element-badge.js";
 import { copyButton } from "./copy-script.js";
 import type { ElementPage, ElementPageContext } from "./element-page.js";
@@ -99,11 +101,13 @@ export const fieldsSection = (
   display: ElementPageDisplay,
 ): string => {
   const { element } = page.data;
+  const statusVersion = statusVersionOf(page.record);
   const rows: Row[] = [
     plain("Type", findType(context.metamodel, element.type)?.name ?? element.type),
     plain("Identifier", element.identifier ?? NONE),
     plain("Short ID", element.shortId),
     element.status === undefined ? plain("Status", NONE) : badged("Status", element.status, "default"),
+    ...(statusVersion === undefined ? [] : [plain("Status version", statusVersion)]),
     packagesRow(context, element),
     ...(context.layout.repositories.length > 1 ? [plain("Repository", element.repository)] : []),
     ...verificationRows(context, display.verification),

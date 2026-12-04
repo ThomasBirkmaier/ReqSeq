@@ -239,6 +239,40 @@ describe("html.export shows every field of an element (SR-232 AK1)", () => {
     expect(wind).toContain(row("Status", "–", "–"));
     expect(wind).not.toContain("<dt>Repository</dt>");
   });
+
+  it("[SR-232/AK-cj5d] shows the status version element.get gives after the status, a malformed one as its JSON text, and no row without one", async () => {
+    // A malformed status version (SR-175 AK12): element.get gives a value that is no string as its JSON text.
+    const need = FILES["needs/N-00000000a001.md"]?.replace(
+      "title: See the wind\n",
+      "title: See the wind\nstatus-version: [a, 1]\n",
+    );
+    const { fixture, workspace } = await open({
+      fixture: "SR-001/two-elements",
+      files: { ...FILES, "needs/N-00000000a001.md": String(need) },
+    });
+    await invoke("element.setStatus", { refs: [GUSTS], status: "approved" }, { workspace });
+    const statusVersion = async (ref: string): Promise<string | undefined> =>
+      ((await invoke("element.get", { ref }, { workspace })) as InvokedOutput<"element.get">).element
+        .statusVersion;
+    const recorded = await statusVersion(GUSTS);
+    expect([recorded, await statusVersion(NEED)]).toEqual([
+      expect.stringMatching(/^n2:[0-9a-f]{16}$/u),
+      '["a",1]',
+    ]);
+    await exported(workspace);
+    expect(await read(fixture, GUSTS)).toContain(
+      row("Status", badge("approved"), "approved") +
+        row("Status version", String(recorded), String(recorded)) +
+        row("Packages", "–", "–"),
+    );
+    expect(await read(fixture, NEED)).toContain(
+      row("Status version", "[&quot;a&quot;,1]", "[&quot;a&quot;,1]") + "<dt>Packages</dt>",
+    );
+    // Without a status version, the status is followed by the packages.
+    expect(await read(fixture, WIND)).toContain(
+      row("Status", badge("approved"), "approved") + "<dt>Packages</dt>",
+    );
+  });
 });
 
 describe("html.export shows the acceptance criteria (SR-232 AK2)", () => {
