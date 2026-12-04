@@ -74,6 +74,25 @@ export interface LargeWorkspaceOptions {
   readonly metamodel?: string;
   /** Adds exclusions and replacements in a pass of its own (`VariantRulesOptions`). Default: none. */
   readonly variantRules?: VariantRulesOptions;
+  /** Gives acceptance criteria a validity of their own (`CriterionValidityOptions`). Default: none. */
+  readonly criterionValidity?: CriterionValidityOptions;
+}
+
+/** Seed of the criterion validity pass, so that the elements and the relations stay as without it. */
+export const CRITERION_VALIDITY_SEED = 47;
+
+/**
+ * Acceptance criteria with a validity of their own (D-020, SR-261), drawn with a random sequence of
+ * their own: in a share of the system requirements with two or more criteria, the second holds
+ * `only-in` and a third `not-in`, each naming `variants` variants. The first criterion keeps none.
+ */
+export interface CriterionValidityOptions {
+  /** Share of the system requirements with two or more criteria, from 0 to 1. */
+  readonly share: number;
+  /** Variants each validity names. Default 1. */
+  readonly variants?: number;
+  /** Default `CRITERION_VALIDITY_SEED`. */
+  readonly seed?: number;
 }
 
 /** Seed of the variant rules pass, so that the elements and the other relations stay as without it. */
@@ -146,6 +165,8 @@ export interface GeneratedWorkspace {
    * one in every tenth system requirement, in addition to `references`.
    */
   readonly criterionReferences: number;
+  /** Number of acceptance criteria with a validity of their own (`criterionValidity`). */
+  readonly criterionValidities: number;
   /** Every file: path relative to the root of the tree (`/` as separator) to content, in path order. */
   readonly files: ReadonlyMap<string, string>;
   /** SHA-256 over all paths and contents; equal digests mean equal trees. */
@@ -615,6 +636,40 @@ const withCriterionReference = (draft: Draft, drafts: readonly Draft[], index: n
   return 1;
 };
 
+/** The system requirements of `pools` that get criteria with a validity (`CriterionValidityOptions`). */
+const criterionValiditySources = (pools: Pools, options: CriterionValidityOptions): Set<Draft> => {
+  const random = new Random(options.seed ?? CRITERION_VALIDITY_SEED);
+  const open = pools.requirement.filter((d) => {
+    const criteria = d.properties["acceptance-criteria"];
+    return Array.isArray(criteria) && criteria.length > 1;
+  });
+  const chosen = new Set<Draft>();
+  const total = Math.min(open.length, Math.round(open.length * options.share));
+  while (chosen.size < total) {
+    chosen.add(random.pick(open));
+  }
+  return chosen;
+};
+
+/**
+ * Gives the second criterion of `draft` `only-in` and a third one `not-in`, each with `count` variants
+ * from a hash of its position (no random draw, so the files stay those of the seed). The variants
+ * come before every system requirement, so their versions are known. Returns the criteria changed.
+ */
+const withCriterionValidity = (draft: Draft, variants: readonly Draft[], count: number): number => {
+  const criteria = draft.properties["acceptance-criteria"] as unknown[];
+  const named = (offset: number): StoredTarget[] =>
+    Array.from({ length: Math.min(count, variants.length) }, (_, n) =>
+      targetOf(draft, itemAt(variants, (draft.position * 7 + offset + n) % variants.length)),
+    );
+  criteria[1] = { text: String(criteria[1]), "only-in": named(0) };
+  if (criteria.length > 2) {
+    criteria[2] = { text: String(criteria[2]), "not-in": named(count) };
+    return 2;
+  }
+  return 1;
+};
+
 /** Relation keys in file order: relation-valued properties first, then relation kinds. */
 const RELATION_KEYS = ["validity", "packages", "derives-from", "refines", "based-on", "excludes", "replaces"];
 /** Relation-valued properties count to the version with their target IDs; relation kinds never do (ADR-0005). */
@@ -653,7 +708,17 @@ const criterionKeyAt = (n: number): string => `k${String(n + 1).padStart(3, "0")
  */
 const yamlEntry = (key: string, value: unknown): string => {
   if (key === "acceptance-criteria" && Array.isArray(value)) {
-    const items = value.map((item: unknown, n) => `  - key: ${criterionKeyAt(n)}\n    text: ${String(item)}`);
+    const items = value.map((item: unknown, n) => {
+      if (typeof item === "string") {
+        return `  - key: ${criterionKeyAt(n)}\n    text: ${item}`;
+      }
+      const { text, ...validity } = item as Readonly<Record<string, unknown>>;
+      const lists = Object.entries(validity).map(
+        ([kind, targets]) =>
+          `\n    ${kind}:${(targets as StoredTarget[]).map((t) => `\n      - ${flowMapping(t)}`).join("")}`,
+      );
+      return `  - key: ${criterionKeyAt(n)}\n    text: ${String(text)}${lists.join("")}`;
+    });
     return `${key}:\n${items.join("\n")}\n`;
   }
   // Every other list is one of relation targets.
@@ -739,9 +804,17 @@ export function generateLargeWorkspace(options: LargeWorkspaceOptions): Generate
   // The inline references of an element point at earlier ones, whose versions are set by then.
   let references = 0;
   let criterionReferences = 0;
+  let criterionValidities = 0;
+  const validity = options.criterionValidity;
+  const validitySources =
+    validity === undefined ? new Set<Draft>() : criterionValiditySources(pools, validity);
+  const perValidity = validity?.variants ?? 1;
   drafts.forEach((draft, index) => {
     references += withReferences(draft, drafts, index, random);
     criterionReferences += withCriterionReference(draft, drafts, index);
+    if (validitySources.has(draft)) {
+      criterionValidities += withCriterionValidity(draft, pools.variant, perValidity);
+    }
     draft.version = options.version({
       type: draft.spec.key,
       text: draft.text,
@@ -781,6 +854,7 @@ export function generateLargeWorkspace(options: LargeWorkspaceOptions): Generate
     replacements: itemsCount(drafts, "replaces"),
     references,
     criterionReferences,
+    criterionValidities,
     files: sorted,
     digest,
   };
