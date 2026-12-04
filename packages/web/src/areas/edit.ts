@@ -16,21 +16,51 @@ import { announce, h, icon } from "../dom.js";
 import { addRailSection, errorBox } from "../layout.js";
 import { statusPill } from "../marks.js";
 import type { Metamodel } from "../meaning.js";
-import { propDef, propKey, propOfType, relKind, sentence, typeDef, typeName, typesWith } from "../meaning.js";
+import {
+  isInvalid,
+  propDef,
+  propKey,
+  propOfType,
+  relKind,
+  sentence,
+  typeDef,
+  typeName,
+  typesWith,
+} from "../meaning.js";
 import { markdown } from "../markdown.js";
 import type { Route } from "../router.js";
 import { HOME, addRoute, hashOf, isCurrent, parseHash } from "../router.js";
-import { load, refOf, store } from "../store.js";
+import { el, load, refOf, store, variantLabel } from "../store.js";
 import type { Target } from "./edit-pick.js";
 import { focusQuietly, picker, reopenPick, takeOpenPick, targetOf } from "./edit-pick.js";
 
 type Kind = RelationOptionsOutput["kinds"][number];
 type Property = Metamodel["properties"][number];
 
-/** An item of a text list as the form holds it; an acceptance criterion keeps its criterion key. */
+/** An item of a text list as the form holds it; an acceptance criterion keeps its criterion key and its validity. */
 interface Item {
   key?: string | undefined;
   text: string;
+  /** An acceptance criterion: where it applies, of the views of its requirement (D-020). */
+  applies?: Applies;
+}
+
+/** A variant an acceptance criterion names, as its file stores it. */
+interface Named {
+  readonly id: string;
+  readonly repository?: string | undefined;
+  readonly title?: string | undefined;
+}
+
+/**
+ * The own validity of an acceptance criterion as the form holds it: none (`all`, wherever the requirement applies),
+ * `only-in` or `not-in` with its variants. `stored` says whether the file held one when the form was opened, so
+ * that choosing none removes it; a criterion that names neither keeps what its file holds (SR-261 AK3).
+ */
+interface Applies {
+  mode: "all" | "only-in" | "not-in";
+  variants: Named[];
+  readonly stored: boolean;
 }
 
 /**
@@ -150,10 +180,52 @@ const fieldOf = (raw: unknown, name: string): string | undefined => {
   return typeof value === "string" ? value : undefined;
 };
 
+/** The validity of an acceptance criterion as `element.get` gives it in its file's form, else none. */
+function appliesOf(raw: unknown): Applies {
+  const lists = (["only-in", "not-in"] as const).filter((kind) =>
+    Array.isArray((raw as Record<string, unknown>)[kind]),
+  );
+  const [kind] = lists;
+  if (lists.length !== 1 || kind === undefined) {
+    return { mode: "all", variants: [], stored: false };
+  }
+  const entries = (raw as Record<string, unknown[]>)[kind] ?? [];
+  return {
+    mode: kind,
+    variants: entries.flatMap((v) => {
+      const id = fieldOf(v, "id");
+      return id === undefined
+        ? []
+        : [{ id, repository: fieldOf(v, "repository"), title: fieldOf(v, "title") }];
+    }),
+    stored: true,
+  };
+}
+
 const itemOf = (raw: unknown): Item =>
   typeof raw === "object" && raw !== null
-    ? { key: fieldOf(raw, "key"), text: fieldOf(raw, "text") ?? "" }
+    ? { key: fieldOf(raw, "key"), text: fieldOf(raw, "text") ?? "", applies: appliesOf(raw) }
     : { text: textOf(raw) };
+
+/**
+ * An acceptance criterion as a command takes it: its key and text, and its validity where the form holds one, or
+ * `only-in: null` to remove the one its file held (SR-261 AK8).
+ */
+function criterionInput(i: Item): Record<string, unknown> {
+  const base = i.key === undefined ? { text: i.text } : { key: i.key, text: i.text };
+  const a = i.applies;
+  if (a === undefined || (a.mode === "all" && !a.stored)) {
+    return base;
+  }
+  return a.mode === "all"
+    ? { ...base, "only-in": null }
+    : {
+        ...base,
+        [a.mode]: a.variants.map((v) =>
+          v.repository === undefined ? v.id : { id: v.id, repository: v.repository },
+        ),
+      };
+}
 
 const listOf = (raw: unknown): readonly unknown[] =>
   Array.isArray(raw) ? raw : raw === undefined || raw === null ? [] : [raw];
@@ -197,9 +269,7 @@ function inputValue(key: string, value: Value | undefined): unknown {
     if (d?.kind === "text") {
       const items = (value as Item[]).filter((i) => i.text.trim() !== "");
       const criteria = d.meaning === "acceptance-criteria";
-      const out = items.map((i) =>
-        criteria ? (i.key === undefined ? { text: i.text } : { key: i.key, text: i.text }) : i.text,
-      );
+      const out = items.map((i) => (criteria ? criterionInput(i) : i.text));
       return out.length === 0 ? undefined : out;
     }
     const out = (value as string[]).filter((v) => v.trim() !== "").map((v) => scalarOf(d, v));
@@ -1148,11 +1218,86 @@ function keylessNote(d: Draft): HTMLElement {
   );
 }
 
-/** A list of texts: each a Markdown field where the metamodel marks it so; criteria show their keys. */
+/**
+ * Where an acceptance criterion applies (D-020): every view of its requirement, only in some variants or not in
+ * some, the variants as buttons that are pressed or not. The form offers every variant whose status the metamodel
+ * does not mark invalid; a variant the criterion names already stays, with its status, so it can be taken out.
+ * Without variants to offer, a criterion that names none shows nothing. ReqSeq checks the rest on check and save.
+ */
+function appliesField(item: Item, entryId: string, n: number): HTMLElement | null {
+  const a = (item.applies ??= { mode: "all", variants: [], stored: false });
+  const offered: Named[] = store.variants
+    .filter((v) => !isInvalid(store.mm, el(v.id)?.status))
+    .map((v) => ({ id: v.id, title: v.title }));
+  if (offered.length === 0 && a.mode === "all") {
+    return null;
+  }
+  const radio = (mode: Applies["mode"], text: string): HTMLElement => {
+    const input = h("input", {
+      type: "radio",
+      name: `${entryId}-applies`,
+      value: mode,
+      id: `${entryId}-${mode}`,
+      checked: a.mode === mode,
+    });
+    input.addEventListener("change", () => {
+      a.mode = mode;
+      if (mode === "all") {
+        a.variants = [];
+      }
+      touch();
+      redraw({ focus: input.id });
+    });
+    return h("label", { class: "ed-check" }, input, text);
+  };
+  const shown = [...offered, ...a.variants.filter((v) => !offered.some((o) => o.id === v.id))];
+  return h(
+    "fieldset",
+    { class: "ed-applies" },
+    h("legend", null, "Applies in"),
+    radio("all", "Every view of the requirement"),
+    radio("only-in", "Only in …"),
+    radio("not-in", "Not in …"),
+    a.mode === "all"
+      ? null
+      : h(
+          "div",
+          { class: "ed-applies-pick", role: "group", "aria-label": `Variants of criterion ${String(n)}` },
+          shown.map((v, at) => {
+            const on = a.variants.some((x) => x.id === v.id);
+            const b = h(
+              "button",
+              {
+                class: "btn sm",
+                type: "button",
+                "aria-pressed": String(on),
+                id: `${entryId}-v${String(at)}`,
+              },
+              variantLabel(v.id, v.title),
+            );
+            b.addEventListener("click", () => {
+              a.variants = on ? a.variants.filter((x) => x.id !== v.id) : [...a.variants, v];
+              touch();
+              redraw({ focus: b.id });
+            });
+            return b;
+          }),
+        ),
+    a.mode !== "all" && a.variants.length === 0
+      ? h("p", { class: "ed-applies-none" }, "Choose at least one variant, or every view of the requirement.")
+      : null,
+  );
+}
+
+/**
+ * A list of texts: each a Markdown field where the metamodel marks it so; criteria show their keys and, where the
+ * type has a validity, where each applies.
+ */
 function textListField(f: Field): HTMLElement {
   const { d, id, name, help } = f;
   const items = d.values[f.key] as Item[];
   const criteria = f.p?.meaning === "acceptance-criteria";
+  const applies = criteria && propOfType(store.mm, d.type, "validity") !== undefined;
   return f.group(
     listField(
       id,
@@ -1163,9 +1308,11 @@ function textListField(f: Field): HTMLElement {
         const set = (text: string): void => {
           item.text = text;
         };
-        return f.p?.markdown === true
-          ? markdownField(d, entryId, `${name} ${String(at + 1)}`, () => item.text, set, help, 3)
-          : scalarInput("text", entryId, item.text, set, help, `${name} ${String(at + 1)}`);
+        const field =
+          f.p?.markdown === true
+            ? markdownField(d, entryId, `${name} ${String(at + 1)}`, () => item.text, set, help, 3)
+            : scalarInput("text", entryId, item.text, set, help, `${name} ${String(at + 1)}`);
+        return applies ? h("div", { class: "ed-crit" }, field, appliesField(item, entryId, at + 1)) : field;
       },
       (item) => item.key,
     ),

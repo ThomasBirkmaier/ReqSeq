@@ -6,7 +6,7 @@ import type { InputOf, OutputOf } from "./api.js";
 import { call } from "./api.js";
 import { PAGE, allPages } from "./pages.js";
 import type { Metamodel } from "./meaning.js";
-import { propKey, typesWith } from "./meaning.js";
+import { isInvalid, propKey, statusName, typesWith } from "./meaning.js";
 import { preference, setPreference } from "./preferences.js";
 
 export type ElementPart = DataExportElementPart;
@@ -111,3 +111,12 @@ export const verificationOf = (
 };
 export const variantName = (view: string): string =>
   view === "core" ? "Core" : (store.byId.get(view)?.title ?? view);
+/**
+ * A variant as people read it, by UUID: its title (else `title`, as a file stores it, else the UUID), with its
+ * status where the metamodel marks that status invalid.
+ */
+export function variantLabel(id: string, title?: string): string {
+  const variant = el(id);
+  const name = variant?.title ?? title ?? id;
+  return isInvalid(store.mm, variant?.status) ? `${name} (${statusName(store.mm, variant?.status)})` : name;
+}
