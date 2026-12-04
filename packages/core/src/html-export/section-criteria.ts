@@ -2,7 +2,10 @@
 // when the metamodel marks the property Markdown, its references then as SR-231 AK6 says; else as written) and verification status, with a button that copies the reference for test names
 // (`[SR-036/AK-k7f3]`, SR-205 AK1); a criterion without reference has no button. A criterion with its own validity
 // (D-020, SR-261 AK1) names it after its key, "only in" or "not in" and each variant as the status names a view
-// (AK11); one of another form shows none (SR-261 AK4 reports it). The status is that of each view the requirement
+// (AK11), "?" for an entry without a string UUID, as `element.get` gives it (`criterionValidityField`): none only
+// without exactly one of `only-in` and `not-in` with a list that is not empty of mappings. One whose entries the
+// holding rule cannot read (no string UUID, or a repository that is no text) is still shown, while the criterion holds
+// wherever the requirement holds (SR-261 AK4 reports it). The status is that of each view the requirement
 // applies in and the criterion holds in (`criterionStatusesByView`, SR-031 AK16, AK11), compact: the status in the
 // core as a badge, then each view whose status differs from it, named, with its badge; without the core each view,
 // named; none where it holds in no view. The full list of views and statuses is the title of the status. Below its
