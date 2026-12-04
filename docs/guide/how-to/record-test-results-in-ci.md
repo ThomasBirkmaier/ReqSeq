@@ -9,13 +9,13 @@ After the tests, the pipeline runs one line per JUnit file, `reqseq evidence enr
 - `--workspace` is the folder with `reqseq-workspace.yaml`.
 - `--output` is where the enriched file goes: a folder below an evidence folder of the workspace, one file per run, so `$BUILD` is part of the name. Without it the file is enriched in place. The folder must exist; Git keeps no empty folders, so commit it with an empty `.gitkeep`, or run `mkdir -p` before the line.
 
-The line exits with 1 when a test names an ID the workspace does not have, and lists those test cases, so the step fails; the other test cases are enriched all the same. A high `withoutReference` count may mean that tests name their requirement in a form ReqSeq does not read ([Name the requirement in a test](/how-to/name-the-requirement-in-a-test/)).
+The line exits with 1 when a test names an ID the workspace does not have, or acceptance criteria none of which holds in its view (the core without `--variant`), and lists those test cases, so the step fails; the others are enriched. A high `withoutReference` count may mean tests name their requirement in a form ReqSeq does not read ([Name the requirement in a test](/how-to/name-the-requirement-in-a-test/)).
 
-Run the line once per JUnit file, each with its own `--output` name, for example `results-$BUILD-unit.xml` and `results-$BUILD-api.xml`: the same `--output` twice keeps only the last file, without a message. Tools that write a folder of files, such as Maven Surefire and Gradle, need one line per file or their option to write one file. A test case that was enriched once keeps its version, so running the line again on its output changes nothing.
+Run the line once per JUnit file, each with its own `--output` name, for example `results-$BUILD-unit.xml` and `results-$BUILD-api.xml`: the same `--output` twice silently keeps only the last file. Tools that write a folder of files, such as Maven Surefire and Gradle, need one line per file or their single-file option. An enriched test case keeps its version, so a second run on the output changes nothing.
 
-On a runner whose system is a variant, add `--variant core --variant <variant> --skip-not-in-view`: a result counts where its requirement and named criteria hold, and one holding in neither view is left out ([Record evidence for a variant](/how-to/record-evidence-for-a-variant/)); its mark `reqseq:not-in-view` is no criterion's `not-in`.
+On a runner whose system is a variant, add `--variant core --variant <variant> --skip-not-in-view`: a result counts where its requirement applies, there for the named criteria that hold; a requirement that applies, or whose named criteria hold, in neither view is left out ([Record evidence for a variant](/how-to/record-evidence-for-a-variant/)). Its mark `reqseq:not-in-view` is no criterion's `not-in`.
 
-The enriched file counts only once it is committed in the evidence folder: let the pipeline commit it where it may push to the requirements repository (`git add evidence/ci && git commit -m "Test results of $BUILD"`). ReqSeq never commits. A file kept only as a pipeline artifact counts once copied there.
+The enriched file counts only once committed in the evidence folder: let the pipeline commit it where it may push to the requirements repository (`git add evidence/ci && git commit -m "Test results of $BUILD"`). ReqSeq never commits. A file kept only as a pipeline artifact counts once copied there.
 
 **GitHub Actions** (both snippets run the step when a test failed too, so a failure is recorded):
 
@@ -82,12 +82,12 @@ evidence:
       - requirements/evidence/ci/
 ```
 
-The snippets were not run on a CI server; their `reqseq` line is tested with a real Vitest run and the JUnit file of a real pytest run. A Vitest and a pytest example to try out come with the release, in `examples/junit/`.
+The snippets were not run on a CI server; their `reqseq` line is tested with the JUnit files of real Vitest and pytest runs. A Vitest and a pytest example to try out come with the release, in `examples/junit/`.
 
 **When something goes wrong:**
 
 - `evidence.unknown-element`, exit 1: check the spelling with `reqseq element list`, and that `--workspace` is the right checkout.
-- `evidence.not-enriched` in `workspace check` or `evidence status`: a JUnit file in the evidence folder that did not go through the line. Run it, or move the file out.
+- `evidence.not-enriched` in `workspace check` or `evidence status`: a JUnit file in the evidence folder the line did not enrich. Run it, or move the file out.
 - A requirement stays `open` although its test ran: the test case does not name it, the test was skipped, or the file is not in the evidence folder.
 - A requirement is `outdated`: it changed after its last test run; the next run records the new version. A test that ran twice gives two results, and the newest decides.
 - Files with several hundred thousand test cases can run out of memory: set `NODE_OPTIONS=--max-old-space-size=8192`.

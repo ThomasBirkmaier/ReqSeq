@@ -233,6 +233,21 @@ describe("the check reports a read record for criteria outside its view (SR-047 
     expect(await findings(workspace)).toEqual([]);
   });
 
+  it("[SR-047/AK-j8z4] reports both records of one test case for two views when neither counts for a criterion", async () => {
+    const junit =
+      `<testsuite name="s"><testcase name="waves"><properties>` +
+      `<property name="reqseq:element" value="${D1}"/><property name="reqseq:version" value="${D1_VERSION}"/>` +
+      `<property name="reqseq:item" value="build-261"/><property name="reqseq:date" value="${DATE}"/>` +
+      `<property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="${MOUNTAIN}"/>` +
+      `<property name="reqseq:criterion" value="${D1}:ktwo"/>` +
+      `</properties></testcase></testsuite>\n`;
+    const { workspace } = await open({ "evidence/run.xml": junit });
+    expect((await findings(workspace)).map((p) => [p.file, p.view])).toEqual([
+      ["evidence/run.xml", "core"],
+      ["evidence/run.xml", MOUNTAIN],
+    ]);
+  });
+
   it("[SR-047/AK-j8z4] a record of the core of a variant-independent requirement counts for a criterion that holds in a variant (SR-173 AK3)", async () => {
     const { workspace } = await open({
       "reqseq-workspace.yaml": INDEPENDENT,
@@ -277,7 +292,7 @@ describe("enriching test cases for criteria outside a view (SR-029 AK10, AK14)",
         code: "evidence.invalid-record",
         severity: "error",
         message:
-          'Test case "[SR-0000d1/AK-kthr] fog" (line 1) is not enriched: SR-0000d1 names only acceptance criteria that do not hold in the variant VAR-0000b2 (AK3 (kthr)), so a record for them there would count for none of them; give skipNotInView to count it only where its requirements apply',
+          'Test case "[SR-0000d1/AK-kthr] fog" (line 1) is not enriched: SR-0000d1 names only acceptance criteria that do not hold in the variant VAR-0000b2 (AK3 (kthr)), so a record for them there would count for none of them; give skipNotInView to count it only where the acceptance criteria it names hold',
       }),
     ]);
     // Without given views the test case is for the core, where AK2 does not hold.

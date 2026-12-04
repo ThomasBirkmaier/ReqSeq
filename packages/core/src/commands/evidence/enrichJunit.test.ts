@@ -24,6 +24,7 @@ import { metamodelState } from "../../metamodel/index.js";
 import { elementStoreState, shortIdState } from "../../model/index.js";
 import { invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
+import { validityTarget } from "../../variants/index.js";
 
 type Output = CommandOutput<"evidence.enrichJunit">;
 
@@ -1005,6 +1006,7 @@ describe("evidence.enrichJunit with variants (SR-029)", () => {
       shortIds: await workspace.get(shortIdState),
       independent: new Set<string>(),
       variants: [],
+      criterionTarget: validityTarget,
     };
     const check = outOfVariantOf(views, new Map(), new Map());
     expect(check(uuid43("a2"), COAST)).toBeUndefined();

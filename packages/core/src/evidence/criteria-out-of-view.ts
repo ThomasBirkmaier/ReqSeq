@@ -3,7 +3,8 @@
 // case, and `workspace.check` reports such a read record (`no-view.ts`). A record counts in its view
 // when that view holds its requirement, and a record of the core of a requirement of a repository
 // marked `variant-independent` also in each variant whose view holds it (SR-173 AK1); there it counts
-// for the named criteria that hold in that view (`criterionHoldsIn`, SR-031 AK14, SR-173 AK3). A
+// for the named criteria that hold in that view (`criterionHoldsIn` with the context's entry reader, as
+// the status counts, SR-031 AK14, SR-173 AK3). A
 // record that counts in no view at all is the requirement's finding (`recordOutOfView`, SR-047 AK5),
 // not this.
 import type { DataExportCriterionName } from "../generated/types.js";
@@ -58,7 +59,9 @@ export const criteriaOutOfView = (
   const views = countingViews(context, element, view);
   if (
     views.length === 0 ||
-    views.some((one) => positions.some((p) => criterionHoldsIn(items[p - 1], element, one)))
+    views.some((one) =>
+      positions.some((p) => criterionHoldsIn(items[p - 1], element, one, context.criterionTarget)),
+    )
   ) {
     return undefined;
   }

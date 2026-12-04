@@ -63,9 +63,12 @@ const keptPlanOf = (testCase: JunitTestCase, options: EnrichOptions): Plan => {
 /** How a refusal of AK9 with several given views names the option of AK11 (input `skipNotInView`, D-029). */
 const SKIP_HINT = "give skipNotInView to count it only where its requirements apply";
 
-/** `; <SKIP_HINT>` with several given views, else nothing (see `enrichPlanOf`). */
-const skipHint = (options: EnrichOptions): string =>
-  (options.views?.length ?? 0) > 1 ? `; ${SKIP_HINT}` : "";
+/** The same for a refusal of AK14: the criteria it names decide. */
+const CRITERIA_SKIP_HINT = "give skipNotInView to count it only where the acceptance criteria it names hold";
+
+/** `; <hint>` with several given views, else nothing (see `enrichPlanOf`). */
+const skipHint = (options: EnrichOptions, hint: string): string =>
+  (options.views?.length ?? 0) > 1 ? `; ${hint}` : "";
 
 /**
  * The criteria a test case to enrich gets (`criteriaPlanOf`; a criterion the reader would refuse after
@@ -89,7 +92,7 @@ const criteriaInViews = (
   }
   const fit = criteriaFitOf(first.byElement, views, options);
   if (!skipping(options) && fit.why.length > 0) {
-    return { error: fit.why.map((w) => w.text).join("; ") + skipHint(options) };
+    return { error: fit.why.map((w) => w.text).join("; ") + skipHint(options, CRITERIA_SKIP_HINT) };
   }
   if (fit.nowhere.size === 0) {
     return first;
@@ -130,7 +133,11 @@ const enrichPlanOf = (
     // Several views given for the whole file (a run for the core and a variant): the option of AK11
     // would enrich it where its requirements apply. One given view keeps the reason alone, whose own
     // remedy (the replacing requirement) fits better.
-    return { kind: "invalid", testCase, reason: fit.why.map((w) => w.text).join("; ") + skipHint(options) };
+    return {
+      kind: "invalid",
+      testCase,
+      reason: fit.why.map((w) => w.text).join("; ") + skipHint(options, SKIP_HINT),
+    };
   }
   // AK11: an element no given view holds is left out; with none left the test case is marked (AK12).
   const left = new Set(skip ? fit.nowhere : []);
