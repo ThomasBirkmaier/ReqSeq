@@ -23,6 +23,7 @@ const catalog = (): ReadonlyMap<string, boolean> =>
   new Map(runner.contracts.commands.map((c) => [c.name, c.effect === "read"]));
 
 const QUEUES = [
+  "changed-since-status",
   "evidence-outdated",
   "approved-no-evidence",
   "missing-relation",

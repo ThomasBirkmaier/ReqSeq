@@ -5,7 +5,8 @@
 // - "direkt oder über die Kette" (AK1), read mechanically (assumption of ThomasBirkmaier/ReqSeq-archive#36, stated in the PR):
 //   distance 1 is every element whose file holds a relation or an inline reference to the element
 //   (`directLinks`: any relation kind, any relation-valued property such as validity or packages,
-//   and inline references; ADR-0004). From there the walk goes on only along the derivation chain
+//   and inline references; ADR-0004), and every element with an acceptance criterion whose own
+//   validity names it (SR-261 AK5, `via` the key of the acceptance criteria). From there the walk goes on only along the derivation chain
 //   and inline references (glossary "Kette"; ADR-0004: inline references count for affected
 //   elements, not for the chain): the incoming derivation relations (meaning `derivation`, SR-013)
 //   and inline references of each affected element.
@@ -27,7 +28,14 @@
 import type { TraceAffectedOutput } from "../generated/types.js";
 import type { Metamodel } from "../metamodel/index.js";
 import type { ElementRecord, IncomingLink, ShortIds, VersionForms } from "../model/index.js";
-import { directLinks, identifierField, incomingTo, sameVersion, titleKeyOf } from "../model/index.js";
+import {
+  criterionEntryIndexOf,
+  directLinks,
+  identifierField,
+  incomingTo,
+  sameVersion,
+  titleKeyOf,
+} from "../model/index.js";
 import type { DerivationGraph } from "./graph.js";
 
 /** An evidence record as `trace.affected` lists it (SR-024 AK4, `data-export.schema.json#/$defs/evidenceRecord`). */
@@ -105,7 +113,9 @@ export const traceAffected = (
         reached.set(link.source, { element: link.source, depth: before.depth + 1, link, before });
       }
     };
-  directLinks(graph.incoming, element).forEach(reach(start));
+  directLinks(graph.incoming, element, criterionEntryIndexOf(graph.store, graph.metamodel)).forEach(
+    reach(start),
+  );
   // A Map iterates the entries added while it is read: breadth first, level by level.
   for (const node of reached.values()) {
     if (node !== start) {

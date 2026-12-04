@@ -35,6 +35,7 @@ import {
   criterionValidityFields,
   hasCriterionValidity,
   isCriterionMapping,
+  namesCriterionValidity,
 } from "./criterion-items.js";
 import { isVersion } from "./is-version.js";
 import type { ShortIds } from "./short-id.js";
@@ -44,9 +45,7 @@ import { currentTarget, relationTargetRefs, targetRecord } from "./targets.js";
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Whether a given item names `only-in` or `not-in` (of any value). */
-export const namesCriterionValidity = (item: unknown): item is Readonly<Record<string, unknown>> =>
-  isRecord(item) && CRITERION_VALIDITY_KINDS.some((kind) => Object.hasOwn(item, kind));
+export { namesCriterionValidity } from "./criterion-items.js";
 
 const refused = (
   property: string,

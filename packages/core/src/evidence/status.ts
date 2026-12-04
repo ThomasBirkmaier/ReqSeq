@@ -55,14 +55,14 @@ import {
   isEmergent,
 } from "../model/index.js";
 import type { Validity, View } from "../variants/index.js";
-import { validityOf } from "../variants/index.js";
+import { validityOf, validityTarget } from "../variants/index.js";
 import type { EvidenceIndex } from "./by-element.js";
 import { instantOf } from "./by-element.js";
 import { holdsIn } from "./holds.js";
 import type { VersionForms } from "../model/index.js";
 import { sameVersion } from "../model/index.js";
 import type { EvidenceRecord } from "./record.js";
-import type { ElementCriteria, OlderCriteria, ViewCriteria } from "./criteria.js";
+import type { CriterionEntryTarget, ElementCriteria, OlderCriteria, ViewCriteria } from "./criteria.js";
 import { criteriaFrom, criterionNameAt, elementCriteria, NO_OLDER_CRITERIA } from "./criteria.js";
 
 /** What the records of one kind say about an element in a view, before it is named for its kind. */
@@ -584,7 +584,9 @@ export interface StatusSource {
    * The acceptance criteria the element holds (the property with the meaning `acceptance-criteria`,
    * D-072; none without such a property), with the criteria its records count for (`criteria.ts`).
    */
-  readonly criteriaOf: (element: Pick<ElementRecord, "id" | "data" | "repository">) => ElementCriteria;
+  readonly criteriaOf: (
+    element: Pick<ElementRecord, "id" | "data" | "repository" | "type">,
+  ) => ElementCriteria;
 }
 
 const NO_RECORDS: readonly EvidenceRecord[] = Object.freeze([]);
@@ -593,13 +595,15 @@ const NO_RECORDS: readonly EvidenceRecord[] = Object.freeze([]);
  * The status source of `metamodel` with the records of `index`; without `index` (the metamodel is
  * not valid) no element has records. `independent` names the repositories the workspace file marks
  * `variant-independent` (`variantIndependentOf` of the layout, SR-173); `older` gives the criteria of
- * older versions (`olderCriteriaState`, SR-031 AK11).
+ * older versions (`olderCriteriaState`, SR-031 AK11); `targetOf` how the holding rule reads the
+ * entries of an element's criterion validities (`criterionEntryTargetFor` of the store, SR-261 AK4).
  */
 export const statusSource = (
   metamodel: Metamodel,
   index: EvidenceIndex | undefined,
   independent: ReadonlySet<string>,
   older: OlderCriteria = NO_OLDER_CRITERIA,
+  targetOf: (element: Pick<ElementRecord, "type">) => CriterionEntryTarget = () => validityTarget,
 ): StatusSource => {
   const emergentKey = emergentKeyOf(metamodel);
   const criteriaKey = acceptanceCriteriaKeyOf(metamodel);
@@ -623,6 +627,7 @@ export const statusSource = (
         criteriaItemsOf(element.data, criteriaKey),
         older,
         element,
+        targetOf(element),
       );
       known.set(element.data, criteria);
       return criteria;

@@ -11,6 +11,8 @@
 //   `repository` (text) other than the source's own. Where the target is (here, not here, unknown)
 //   does not matter: the title is in the source's file either way. An item without `repository`,
 //   or with the source's own, lies in the same repository and stores the title (SR-010).
+// - Also checked: the entries of the own validities of acceptance criteria (`readEntries`, SR-261
+//   AK5), under the key of the acceptance criteria, with the criterion's number in `criteria`.
 // - Problem: code `relation.cross-repository-title`, severity `warning`, repository, file, line of
 //   the item, `elementId` (the source), `targetId` and `key`; `targetRepository` (and with it the
 //   target's short ID) only when the target resolves to one element (`resolveTarget`), as for the
@@ -25,6 +27,9 @@ import { workspaceLayoutState } from "../workspace/index.js";
 import type { ElementRecord } from "./elements.js";
 import type { LocatableFinding } from "./locate.js";
 import { locateFindings } from "./locate.js";
+import { criteriaItemsOf } from "./acceptance-criteria.js";
+import { readEntries } from "./criterion-entries.js";
+import { criterionLabel, criterionNameAt } from "./criterion-items.js";
 import { hasId, relationItems, relationKey } from "./relation-keys.js";
 import type { ShortIds } from "./short-id.js";
 import { shortIdState } from "./short-id.js";
@@ -51,40 +56,56 @@ export const crossRepositoryTitleFindings = (
 ): readonly LocatableFinding[] => {
   const { store, metamodel } = context;
   const out: LocatableFinding[] = [];
+  /** The finding of `item` at `path` under `key`, when it crosses the boundary with a title. */
+  const check = (
+    key: string,
+    path: readonly (string | number)[],
+    item: unknown,
+    label: string,
+    criteria?: Problem["criteria"],
+  ): void => {
+    if (!hasId(item)) {
+      return;
+    }
+    const repository = item["repository"];
+    if (
+      typeof repository !== "string" ||
+      repository === element.repository ||
+      !Object.hasOwn(item, "title")
+    ) {
+      return;
+    }
+    const resolved = resolveTarget(store, element.repository, item);
+    out.push({
+      element,
+      path,
+      problem: {
+        code: "relation.cross-repository-title",
+        severity: "warning",
+        message: `${label} of ${elementLabel(context, element)} stores a title for ${item.id} in repository ${repository}; across repositories only UUID, version and repository are stored`,
+        repository: element.repository,
+        file: element.file,
+        elementId: element.id,
+        targetId: item.id,
+        ...(resolved.kind === "found" ? { targetRepository: resolved.element.repository } : {}),
+        key,
+        ...(criteria === undefined ? {} : { criteria }),
+      },
+    });
+  };
   for (const [key, value] of Object.entries(element.data)) {
     const relation = relationKey(metamodel, key);
     if (relation === undefined) {
       continue;
     }
     for (const [path, item] of relationItems(key, relation, value)) {
-      if (!hasId(item)) {
-        continue;
-      }
-      const repository = item["repository"];
-      if (
-        typeof repository !== "string" ||
-        repository === element.repository ||
-        !Object.hasOwn(item, "title")
-      ) {
-        continue;
-      }
-      const resolved = resolveTarget(store, element.repository, item);
-      out.push({
-        element,
-        path,
-        problem: {
-          code: "relation.cross-repository-title",
-          severity: "warning",
-          message: `${relation.label} of ${elementLabel(context, element)} stores a title for ${item.id} in repository ${repository}; across repositories only UUID, version and repository are stored`,
-          repository: element.repository,
-          file: element.file,
-          elementId: element.id,
-          targetId: item.id,
-          ...(resolved.kind === "found" ? { targetRepository: resolved.element.repository } : {}),
-          key,
-        },
-      });
+      check(key, path, item, relation.label);
     }
+  }
+  // The entries of criterion validities, like those of the validity (SR-261 AK5).
+  for (const { path, item, criterion } of readEntries(metamodel, element)) {
+    const name = criterionNameAt(criteriaItemsOf(element.data, path[0]), criterion + 1);
+    check(path[0], path, item, `The validity of ${criterionLabel(name)}`, [name]);
   }
   return out;
 };

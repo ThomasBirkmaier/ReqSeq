@@ -5,6 +5,7 @@ import { expect } from "vitest";
 import { scenariosOf } from "../../scenario.js";
 import {
   coreOutput,
+  CRITERION_CHECKS,
   HINTS,
   IN_CRITERIA,
   OBSOLETE_SOURCE,
@@ -77,7 +78,7 @@ scenariosOf("hint.list", [
         currentDate: expect.any(String) as unknown,
       });
       expect(hint?.message).toMatch(
-        /^SR-\S+ has changed since its status approved was set: status version from no date, current version from /,
+        /^SR-\S+ has changed since its status Approved was set: status version from no date, current version from /,
       );
     },
   },
@@ -226,6 +227,32 @@ scenariosOf("hint.list", [
       expect(hints.map((h) => [h.code, h.elementShortId])).toEqual([
         ["variant.core-changed-since-baseline", "VAR-0000c1"],
       ]);
+    },
+  },
+  {
+    tag: "[SR-261/AK-s8q1]",
+    name: "a criterion that holds in no view is a hint at the criterion; the info about the views is none",
+    fixture: CRITERION_CHECKS,
+    input: { kind: ["element.criterion-holds-nowhere", "element.criteria-hold-nowhere-in-views"] },
+    expect: "output",
+    check: (results) => {
+      const output = coreOutput(results) as CommandOutput<"hint.list">;
+      expect(output.hints.map((h) => [h.code, h.elementId?.slice(-2), h.criteria?.[0]?.key])).toEqual([
+        ["element.criterion-holds-nowhere", "e2", "kthr"],
+      ]);
+    },
+  },
+  {
+    tag: "[SR-261/AK-f11z]",
+    name: "an outdated entry of a criterion validity is a hint at the criterion",
+    fixture: CRITERION_CHECKS,
+    input: { kind: ["relation.outdated"] },
+    expect: "output",
+    check: (results) => {
+      const output = coreOutput(results) as CommandOutput<"hint.list">;
+      expect(
+        output.hints.map((h) => [h.elementId?.slice(-2), h.targetId?.slice(-2), h.key, h.criteria?.[0]?.key]),
+      ).toContainEqual(["e3", "a1", "acceptance-criteria", "kfou"]);
     },
   },
 ]);

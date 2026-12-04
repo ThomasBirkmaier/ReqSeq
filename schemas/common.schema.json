@@ -386,7 +386,7 @@
         "key": {
           "title": "Key",
           "$ref": "#/$defs/key",
-          "description": "The key (property or relation kind) a problem about one key is about, so that an access can tell it without reading the message (#222): the relation kind or property of a count hint (`relation.too-many`, `relation.too-few`, SR-152; `element.too-many-items`, SR-171), the acceptance criteria of `element.criterion-key-missing`, `element.criterion-key-duplicate` and `element.criterion-key-invalid` (SR-204), the property of `element.text-emptied` (#841), `element.wrong-value-kind`, `element.missing-required`, `element.duplicate-identifier` and `element.statement-without-text`, the property of `element.unknown-property` when its key has the form of a metamodel key (a frontmatter key can be any text), the key of the relation item of `relation.outdated`, `variant.core-changed`, `relation.missing-target`, `relation.cross-repository-title`, `relation.not-allowed`, `relation.target-superseded`, `variant.superseded-in-validity` and `variant.nested`, and the property marked `markdown` that holds a reference of `relation.outdated`, `relation.missing-target`, `relation.unresolved-link` or `relation.reference-style` (SR-127). A reference in the text has none."
+          "description": "The key (property or relation kind) a problem about one key is about, so that an access can tell it without reading the message (#222): the relation kind or property of a count hint (`relation.too-many`, `relation.too-few`, SR-152; `element.too-many-items`, SR-171), the acceptance criteria of `element.criterion-key-missing`, `element.criterion-key-duplicate` and `element.criterion-key-invalid` (SR-204), the property of `element.text-emptied` (#841), `element.wrong-value-kind`, `element.missing-required`, `element.duplicate-identifier` and `element.statement-without-text`, the property of `element.unknown-property` when its key has the form of a metamodel key (a frontmatter key can be any text), the key of the relation item of `relation.outdated`, `variant.core-changed`, `relation.missing-target`, `relation.cross-repository-title`, `relation.not-allowed`, `relation.target-superseded`, `variant.superseded-in-validity` and `variant.nested`, the acceptance criteria of `element.criterion-validity-invalid`, `element.criterion-holds-nowhere` and `element.criteria-hold-nowhere-in-views`, and of a hint on an entry of a criterion's own validity (`criteria`, SR-261), and the property marked `markdown` that holds a reference of `relation.outdated`, `relation.missing-target`, `relation.unresolved-link` or `relation.reference-style` (SR-127). A reference in the text has none."
         },
         "place": {
           "title": "Place",
@@ -396,8 +396,8 @@
           "properties": {
             "in": {
               "title": "In",
-              "enum": ["relation", "text"],
-              "description": "`relation`: an item of the relation kind or relation-valued property `key`. `text`: an inline reference in the text, or with `key` in a value of that property marked `markdown` (SR-127)."
+              "enum": ["relation", "text", "criterion"],
+              "description": "`relation`: an item of the relation kind or relation-valued property `key`. `text`: an inline reference in the text, or with `key` in a value of that property marked `markdown` (SR-127). `criterion`: an entry of the own validity of an acceptance criterion of the property `key` (`only-in`, `not-in`; SR-261 AK5), of each criterion `criteria` names."
             },
             "repository": {
               "title": "Repository",
@@ -429,7 +429,7 @@
           "type": "array",
           "minItems": 1,
           "items": { "$ref": "data-export.schema.json#/$defs/criterionName" },
-          "description": "The acceptance criteria of the element the problem is about, with number, criterion key and text (SR-205 AK2), each left out where it does not apply, as the message names them: the criteria whose status is outdated (`evidence.outdated`), the two that carry one key and the one with a key of another form (`element.criterion-key-duplicate`, `element.criterion-key-invalid`, SR-204), those a record names that the version it names lacks (`evidence.unknown-criterion`, SR-028 AK5: key or number as named, without text), and those a record names that all do not hold in its view (`evidence.criteria-not-applying`, SR-047 AK8)."
+          "description": "The acceptance criteria of the element the problem is about, with number, criterion key and text (SR-205 AK2), each left out where it does not apply, as the message names them: the criteria whose status is outdated (`evidence.outdated`), the two that carry one key and the one with a key of another form (`element.criterion-key-duplicate`, `element.criterion-key-invalid`, SR-204), those a record names that the version it names lacks (`evidence.unknown-criterion`, SR-028 AK5: key or number as named, without text), those a record names that all do not hold in its view (`evidence.criteria-not-applying`, SR-047 AK8), and the criteria whose own validity an entry of `element.criterion-validity-invalid`, `element.criterion-holds-nowhere`, `relation.missing-target`, `relation.outdated`, `relation.cross-repository-title` or `variant.superseded-in-validity` is about (SR-261 AK4 to AK6): there `key` is the acceptance criteria property."
         },
         "limit": {
           "title": "Limit",
@@ -441,6 +441,13 @@
           "title": "View",
           "$ref": "#/$defs/viewId",
           "description": "The view whose verification or validation status an `evidence.outdated` hint is about (SR-025 AK4, SR-026): `core` or the UUID of the variant, also when the record it names holds in every variant (SR-173); and the view of the record of `evidence.criteria-not-applying` (SR-047 AK8)."
+        },
+        "views": {
+          "title": "Views",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/viewId" },
+          "description": "The views of `element.criteria-hold-nowhere-in-views` (SR-261 AK6): those the requirement stands in where none of its acceptance criteria holds, `core` first, then each variant by UUID in store order."
         }
       },
       "additionalProperties": false
@@ -473,6 +480,9 @@
         "element.criterion-key-missing",
         "element.criterion-key-duplicate",
         "element.criterion-key-invalid",
+        "element.criterion-validity-invalid",
+        "element.criterion-holds-nowhere",
+        "element.criteria-hold-nowhere-in-views",
         "element.text-emptied",
         "relation.missing-target",
         "relation.cross-repository-title",

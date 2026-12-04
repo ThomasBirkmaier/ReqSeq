@@ -146,6 +146,26 @@ describe("a record for acceptance criteria outside its view is refused (SR-047 A
     expect((await evidenceFiles(fixture)).length).toBe(files.length + 3);
   });
 
+  it("[SR-261/AK-sz9x] writes a record for a criterion whose faulty validity makes it hold wherever the requirement holds", async () => {
+    // AK2's only-in also names a variant that does not exist: the check's error, and until it is
+    // fixed AK2 holds everywhere, for the refusal as for the status.
+    const d1 = await fs.readFile(
+      path.join(import.meta.dirname, "../../../../../fixtures/SR-261/views/requirements/SR-0000000000d1.md"),
+      "utf8",
+    );
+    const gone = `      - { id: ${P}e9, version: n2:22b0303ec030d854, title: Gone }\n`;
+    const faulty = d1.replace("title: Coast }\n", `title: Coast }\n${gone}`);
+    expect(faulty).toContain(gone);
+    const { fixture, workspace } = await open({ "requirements/SR-0000000000d1.md": faulty });
+    const files = await evidenceFiles(fixture);
+    await record(workspace, ["ktwo"], "VAR-0000b2");
+    await record(workspace, ["ktwo"]);
+    expect((await evidenceFiles(fixture)).length).toBe(files.length + 2);
+    const check = (await invoke("workspace.check", {}, { workspace })) as CommandOutput<"workspace.check">;
+    expect(check.problems.map((p) => p.code)).toContain("relation.missing-target");
+    expect(check.problems.map((p) => p.code)).not.toContain("evidence.criteria-not-applying");
+  });
+
   it("[SR-047/AK-wq7v] a record of the core of a variant-independent requirement counts for a criterion that holds in a variant (SR-173 AK3), so it is written", async () => {
     const { fixture, workspace } = await open({ "reqseq-workspace.yaml": INDEPENDENT });
     const files = await evidenceFiles(fixture);

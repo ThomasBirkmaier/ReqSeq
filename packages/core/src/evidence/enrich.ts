@@ -82,6 +82,7 @@ import type { EvidenceEnrichJunitInput, EvidenceEnrichJunitOutput } from "../gen
 import { metamodelState, typeName, typesWithMeaning } from "../metamodel/index.js";
 import type { ElementRecord } from "../model/index.js";
 import {
+  criterionEntryTargetFor,
   acceptanceCriteriaKeyOf,
   criteriaItemsOf,
   currentVersionsOf,
@@ -554,7 +555,11 @@ export const enrichJunitFile = async (
   const shortIds = await workspace.get(shortIdState);
   const metamodel = await workspace.get(metamodelState);
   const found = new Map<string, ElementRecord>();
-  const views = recordViewContext({ workspace, metamodel, store, shortIds }, variantIndependentOf(layout));
+  const views = recordViewContext(
+    { workspace, metamodel, store, shortIds },
+    variantIndependentOf(layout),
+    criterionEntryTargetFor({ layout, store, metamodel }),
+  );
   const variants = new Map<string, ElementRecord>();
   const given = givenViews(views, input.variant, variants);
   // The metamodel is valid here: a write is refused while it is not (`workspace.read-only`).

@@ -4,7 +4,7 @@ description: "Works with needs, requirements, acceptance criteria, tests and evi
 metadata:
   generator: "ReqSeq"
   reqseq-version: "0.16.2"
-  reqseq-checksum: "sha256:445e6a6573a30759efb1474d1c413559b78bfa8e0b1d2e044f6171dfedee526d"
+  reqseq-checksum: "sha256:ed20dcd2747e06310ef154fb666eb3eb7df4a5f0cb9939c5c925113a6a589a21"
 ---
 
 # Managing requirements with ReqSeq
@@ -55,6 +55,7 @@ This workflow applies while the workspace has no element yet, which About ReqSeq
 2. Ask the person before the change, as the rules of the agent guide say, and name both ways: change the element (`element_update` with `{"ref":"<element>"}` or `reqseq element update '<element>'`), or supersede it with a successor (`element_supersede` with `{"ref":"<element>","status":"<status>","successor":"<successor>"}` or `reqseq element supersede '<element>' '<status>' --successor '<successor>'`).
 3. Carry out the way the person chose, through the commands.
 4. Check the workspace: `workspace_check` or `reqseq workspace check`.
+5. If the check reports a hint that the element has changed since its status was set, name it to the person and do not end it yourself, as the rules of the agent guide say.
 
 ## Change the metamodel
 

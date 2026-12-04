@@ -1,8 +1,29 @@
 // Cross-access scenarios of trace.affected, in addition to the default one (cross-access.test.ts).
+import type { CommandOutput } from "@reqseq/core";
+import { expect } from "vitest";
 import { scenariosOf } from "../../scenario.js";
-import { AFFECTED, IN_CRITERIA, MISSING_TARGETS, WITH_VAULT } from "../../fixtures.js";
+import {
+  AFFECTED,
+  coreOutput,
+  CRITERION_CHECKS,
+  CRITERION_VARIANT,
+  IN_CRITERIA,
+  MISSING_TARGETS,
+  WITH_VAULT,
+} from "../../fixtures.js";
 
 scenariosOf("trace.affected", [
+  {
+    tag: "[SR-261/AK-f11z]",
+    name: "a variant that the validity of an acceptance criterion names affects the requirement",
+    fixture: CRITERION_CHECKS,
+    input: { ref: CRITERION_VARIANT("a1") },
+    expect: "output",
+    check: (results) => {
+      const output = coreOutput(results) as CommandOutput<"trace.affected">;
+      expect(output.affected.map((a) => a.id.slice(-2))).toContain("e3");
+    },
+  },
   {
     name: "an element that an acceptance criterion references, with the criterion as the link (SR-127)",
     fixture: IN_CRITERIA,

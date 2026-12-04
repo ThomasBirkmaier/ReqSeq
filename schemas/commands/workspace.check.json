@@ -26,7 +26,8 @@
     "SR-171",
     "SR-175",
     "SR-205",
-    "SR-255"
+    "SR-255",
+    "SR-261"
   ],
   "arguments": [
     { "field": "changedFiles", "complete": "file" },

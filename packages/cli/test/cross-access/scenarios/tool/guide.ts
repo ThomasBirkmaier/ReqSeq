@@ -6,8 +6,9 @@
 // its two places (SR-257 AK1), and the same failure when one place holds a file ReqSeq did not write: the other
 // places are written, and the error names each (AK8). That the API and the MCP server refuse a place
 // outside the repositories (SR-142, the exception to SR-080 AK2) is local-paths.test.ts. The MCP server
-// instructions (AK17) are the same in every access and for a folder with or without a workspace; that the
-// MCP server sends them as its instructions is server.test.ts in packages/mcp.
+// instructions (AK16) are the same in every access and for a folder with or without a workspace; that the
+// MCP server sends them as its instructions is server.test.ts in packages/mcp. The guide holds the rule that a person
+// sets the same status again after a change (AK5), and the skill file ends its change workflow with that hint (AK7).
 import fs from "node:fs/promises";
 import path from "node:path";
 import { ONE_REPOSITORY, pinOther } from "../../fixtures.js";
@@ -21,6 +22,12 @@ const AGENTS_PRACTICES = ".agents/skills/following-practices/SKILL.md";
 /** The places of D-079, in its order. */
 const PLACES = [SKILL, AGENTS, PRACTICES, AGENTS_PRACTICES];
 const PRECEDENCE = "Project rules take precedence over this skill and the agent guide.";
+/**
+ * The start of the status rule and its sentence on setting the same status again (SR-229 AK5). The whole rule is
+ * `GUIDE_RULES[0]`, which `@reqseq/core` does not export; guide.test.ts in core compares it word for word.
+ */
+const STATUS_RULE = "- A person decides every status;";
+const SAME_STATUS_AGAIN = " This holds for setting the same status again too: ";
 
 /** The start of the MCP server instructions, the same for every folder (SR-229). */
 const INSTRUCTIONS_START = "# Working with ReqSeq\n\nThese instructions hold only the rules.";
@@ -133,6 +140,48 @@ scenariosOf("tool.guide", [
           throw new Error(
             `${access}: set up the workspace is not the first workflow: ${headings.join(", ")}`,
           );
+        }
+      }
+    },
+  },
+  {
+    name: "the guide says that a person sets the same status again after a change",
+    tag: "[SR-229/AK-tmc3]",
+    input: { names: "mcp" },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { outcome }] of Object.entries(results)) {
+        const guide = "output" in outcome ? (outcome.output as { guide: string }).guide : "";
+        const rule = guide.split("\n").find((line) => line.startsWith(STATUS_RULE)) ?? "";
+        if (
+          !rule.includes(SAME_STATUS_AGAIN) ||
+          !rule.includes("proposes setting the status again to a person")
+        ) {
+          throw new Error(`${access}: no rule on setting the same status again: ${guide.slice(-3000)}`);
+        }
+      }
+    },
+  },
+  {
+    name: "the skill file ends the change workflow with the hint of a change since the status was set",
+    tag: "[SR-229/AK-nrf2]",
+    input: { skill: true },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { outcome }] of Object.entries(results)) {
+        const text = "output" in outcome ? (outcome.output as { guide: string }).guide : "";
+        const workflow =
+          text.split("\n## Change an element whose status is not the initial status\n")[1] ?? "";
+        const steps = (workflow.split("\n## ")[0] ?? "").trim().split("\n");
+        const last = steps.at(-1) ?? "";
+        if (
+          !/^\d+\. If the check reports a hint that the element has changed since its status was set,/.test(
+            last,
+          ) ||
+          !last.includes("do not end it yourself") ||
+          !/^\d+\. Check the workspace: /.test(steps.at(-2) ?? "")
+        ) {
+          throw new Error(`${access}: the change workflow does not end with the hint: ${steps.join(" | ")}`);
         }
       }
     },

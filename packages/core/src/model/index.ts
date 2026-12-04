@@ -51,6 +51,8 @@ export {
   CRITERION_KEY,
   criterionKey,
   criterionLabel,
+  criterionNameAt,
+  namedCriterionKey,
   criterionReference,
   criterionReferenceOf,
   criterionText,
@@ -73,6 +75,25 @@ export type {
   CriterionReferenceContext,
   CriterionReferences,
 } from "./criterion-references.js";
+export type {
+  CriterionEntry,
+  CriterionEntryContext,
+  CriterionEntryIndex,
+  CriterionEntryState,
+  EntryReader,
+  EntryTarget,
+} from "./criterion-entries.js";
+export {
+  criterionEntryIndexOf,
+  criterionEntrySourcesOf,
+  criterionEntryState,
+  criterionEntryTargetFor,
+  criterionValidityItems,
+  isEntryInForm,
+  readEntries,
+  typeHoldsValidity,
+} from "./criterion-entries.js";
+export { criterionValidityFindings, criterionValidityProblemsState } from "./criterion-validity-findings.js";
 export {
   allCriterionKeyFindings,
   criterionKeyFindings,

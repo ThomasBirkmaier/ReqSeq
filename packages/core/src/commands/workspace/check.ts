@@ -28,7 +28,8 @@
 //   is an `info` per repository whose changes are not looked at (no such commit, no Git). The
 //   states are still built for the whole workspace (they are kept for the next call); the outdated
 //   relations are restricted before their dates are asked for, so only the kept ones cost a walk.
-//   `ok` and `checkedElements` are about what the restriction keeps.
+//   `ok` and `checkedElements` are about what the restriction keeps. Of SR-261 AK6, only the warning
+//   at a changed requirement is kept, the info never (`keptRestricted`).
 // - Outdated relations and references (SR-025), after the states of `FINDING_STATES`: the current
 //   versions are checked first (images the watcher does not report, ADR-0008), so the state is built
 //   on the versions of now; their state keeps findings, and their problems get the dates of both
@@ -67,7 +68,12 @@
 import type { CommandContext, CommandInput, CommandOutput, Problem } from "../../catalog.js";
 import type { NextStep } from "../../generated/types.js";
 import { defineCommand } from "../../catalog.js";
-import { evidenceProblemsState, olderCriterionProblems, verificationGaps } from "../../evidence/index.js";
+import {
+  criterionHoldingProblemsState,
+  evidenceProblemsState,
+  olderCriterionProblems,
+  verificationGaps,
+} from "../../evidence/index.js";
 import type { VerificationGaps } from "../../evidence/index.js";
 import { metamodelState, repositoryMetamodelProblems } from "../../metamodel/index.js";
 import {
@@ -78,6 +84,7 @@ import {
   elementStoreState,
   itemLimitProblemsState,
   criterionKeyProblemsState,
+  criterionValidityProblemsState,
   crossRepositoryTitleProblemsState,
   missingTargetProblemsState,
   relationLimitProblemsState,
@@ -101,6 +108,7 @@ import {
   sinceBaselineProblems,
 } from "../../hints/index.js";
 import type { SinceBaselineContext } from "../../hints/index.js";
+import type { Restriction } from "../../model/index.js";
 import type { Workspace } from "../../runtime/workspace.js";
 import { derivationCycleProblemsState, noParentProblemsState } from "../../trace/index.js";
 import {
@@ -136,6 +144,8 @@ export const FINDING_STATES = [
   valueKindProblemsState, // SR-085
   itemLimitProblemsState, // SR-171
   criterionKeyProblemsState, // SR-204
+  criterionValidityProblemsState, // SR-261 AK4
+  criterionHoldingProblemsState, // SR-261 AK6
   relationTypeProblemsState, // SR-086
   relationLimitProblemsState, // SR-152
   duplicateIdProblemsState, // SR-088
@@ -150,6 +160,23 @@ export const FINDING_STATES = [
 ] as const;
 
 type Output = CommandOutput<"workspace.check">;
+
+/**
+ * SR-261 AK6 in a restricted check (SR-092): the warning of a criterion that holds nowhere only at a
+ * changed requirement, the info about the views where none holds never; any other finding as the
+ * restriction keeps it.
+ */
+const keptRestricted = (problem: Problem, restriction: Pick<Restriction, "changed">): boolean => {
+  if (problem.code === "element.criteria-hold-nowhere-in-views") {
+    return false;
+  }
+  return (
+    problem.code !== "element.criterion-holds-nowhere" ||
+    restriction.changed.some(
+      (e) => e.id === problem.elementId && e.repository === problem.repository && e.file === problem.file,
+    )
+  );
+};
 
 /**
  * The problems at or above `severity`, and the findings below it counted by severity as `hidden`,
@@ -232,7 +259,8 @@ export default defineCommand({
   },
   run: async (ctx, input): Promise<Output> => {
     const { layout, metamodel, store, changed, restriction } = await checkedOf(ctx, input);
-    const keeps = (problem: Problem): boolean => restriction?.keeps(problem) ?? true;
+    const keeps = (problem: Problem): boolean =>
+      restriction === undefined ? true : restriction.keeps(problem) && keptRestricted(problem, restriction);
     // SR-255 AK2, AK3: kept like the layout's problems; the info of AK3 only in a full check.
     const pinned = pinnedVersionFinding(
       layout.file["reqseq-version"],

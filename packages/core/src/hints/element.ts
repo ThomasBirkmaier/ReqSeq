@@ -7,6 +7,7 @@
 // - the validity entries that name a superseded variant (SR-040 AK3);
 // - the validity entries of a variant (SR-039 AK3);
 // - the replacements and exclusions that name no core requirement (SR-041 AK8);
+// - the acceptance criteria that hold in no view, and the views where none holds (SR-261 AK6);
 // - the cycle of derivations the element lies in (SR-090, `elementCycleFindings`);
 // - a requirement without a parent (SR-022 AK6, `elementNoParentFindings`);
 // - its outdated evidence (SR-025 AK4, `elementEvidenceFindings`);
@@ -30,6 +31,7 @@ import {
   supersededValidityFindingsOf,
   targetNotCoreFindingsOf,
 } from "../variants/index.js";
+import { criterionHoldingFindingsOf } from "../evidence/index.js";
 import { elementEvidenceFindings } from "./evidence.js";
 import { datedProblems, outdatedOfShown } from "./outdated.js";
 import { sinceBaselineFindingsOf } from "./since-baseline.js";
@@ -68,6 +70,7 @@ export const elementHints = async (
     ...supersededValidityFindingsOf(context, record),
     ...nestedVariantFindingsOf(context, record),
     ...targetNotCoreFindingsOf(context, record),
+    ...criterionHoldingFindingsOf(context, record),
     ...cycles,
     ...elementNoParentFindings(context, record),
     ...evidence,

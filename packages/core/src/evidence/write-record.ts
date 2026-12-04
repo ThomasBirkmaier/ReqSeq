@@ -61,6 +61,7 @@ import type { Metamodel } from "../metamodel/index.js";
 import { metamodelState, typeName, typesWithMeaning } from "../metamodel/index.js";
 import type { ElementRecord } from "../model/index.js";
 import {
+  criterionEntryTargetFor,
   acceptanceCriteriaKeyOf,
   compareCriterionRefs,
   criteriaItemsOf,
@@ -712,8 +713,12 @@ const prepare = async (
   const shortIds = await workspace.get(shortIdState);
   const element = resolveRef(store, shortIds, input.ref);
   checkKind(metamodel, element, input.kind, input.ref);
-  const independent = variantIndependentOf(await workspace.get(workspaceLayoutState));
-  const context = recordViewContext({ workspace, metamodel, store, shortIds }, independent);
+  const layout = await workspace.get(workspaceLayoutState);
+  const context = recordViewContext(
+    { workspace, metamodel, store, shortIds },
+    variantIndependentOf(layout),
+    criterionEntryTargetFor({ layout, store, metamodel }),
+  );
   const variant = variantOf(context, element, input);
   const items = criteriaItemsOf(element.data, acceptanceCriteriaKeyOf(metamodel));
   const written = criteriaOfInput(input, items);

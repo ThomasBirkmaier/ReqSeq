@@ -59,6 +59,7 @@ import type { RepositoryLocation, WorkspaceLayout } from "../workspace/index.js"
 import { workspaceLayoutState } from "../workspace/index.js";
 import { acceptanceCriteriaKeyOf, carriedCriteria, withCriterionKeys } from "./acceptance-criteria.js";
 import { directlyAffected } from "./affected.js";
+import { criterionEntryIndexOf } from "./criterion-entries.js";
 import { criterionText, isCriterionMapping } from "./criterion-items.js";
 import type { ValidityContext } from "./criterion-validity.js";
 import {
@@ -722,7 +723,11 @@ const finish = async (
             before.content !== undefined &&
             before.content === elementContent(written.record, written.file.body, context.metamodel, images)
               ? []
-              : directlyAffected(incomingFor(workspace, context.store, context.metamodel), before.record),
+              : directlyAffected(
+                  incomingFor(workspace, context.store, context.metamodel),
+                  before.record,
+                  criterionEntryIndexOf(context.store, context.metamodel),
+                ),
         };
   if (files.length > 0) {
     await recordWrites(workspace, context.layout, [

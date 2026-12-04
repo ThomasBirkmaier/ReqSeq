@@ -8,7 +8,7 @@
 //   to the same criterion, D-072); a criterion whose text differs (normal form) has its old and new
 //   wording, one only in the old text is removed, one only in the new text added. The key itself never counts
 //   (SR-091 AK6). A matched criterion whose own validity differs is listed too, also with the same text (SR-051
-//   AK8): the validity as the holding rule reads it (`criterionValidityIds`), so the kind and the set of variant
+//   AK8): the holding rule's reader with the default entry reading (`criterionValidityIds`), so the kind and the set of variant
 //   UUIDs count, not the order, a duplicate, or an entry's stored repository, version or title (D-027). A validity
 //   of another form (SR-261 AK4) reads as none, so another form on both sides, or against none, is no difference.
 //   Every listed criterion names the validity of each side that has one (SR-205 AK5), and `validityChanged`

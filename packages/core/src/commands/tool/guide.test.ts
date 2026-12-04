@@ -372,7 +372,7 @@ describe("tool.guide", () => {
       }
     }
     expect(GUIDE_RULES).toEqual([
-      "A person decides every status; the AI agent proposes a status change and sets it only to carry out an explicit decision.",
+      "A person decides every status; the AI agent proposes a status change and sets it only to carry out an explicit decision. This holds for setting the same status again too: the AI agent does not end a hint about a change since the status was set on its own by setting the status again; it names the hint, proposes setting the status again to a person, and sets it only to carry out their explicit decision.",
       "A person decides every change to the metamodel; the AI agent proposes it and makes it only to carry out an explicit decision, and only through the metamodel commands, not through its files. If the metamodel cannot be read, the AI agent reports that and changes nothing.",
       "A person decides the pinned ReqSeq version; the AI agent proposes a change and makes it only to carry out an explicit decision.",
       "Before a change to the content of an element whose status is not the initial status of its type, the AI agent asks, unless a project rule allows the change.",
@@ -388,6 +388,25 @@ describe("tool.guide", () => {
       "If, after the change, a requirement whose status is not the initial status of its type demands something other than before, the AI agent names both ways when it asks: to change it, or to supersede it and create a successor; it does not choose itself.",
       "Without a reply, the AI agent works on only the steps that can be undone, and names the assumption they rest on.",
     ]);
+  });
+
+  it("[SR-229/AK-tmc3] says that the AI agent does not end a hint about a change since the status was set by setting the status again, in the guide and in the MCP server instructions", async () => {
+    const [statusRule] = GUIDE_RULES;
+    expect(statusRule).toContain(
+      "explicit decision. This holds for setting the same status again too: the AI agent does not end a hint about a change since the status was set on its own by setting the status again;",
+    );
+    const root = await standard();
+    for (const text of [
+      await guide(root, { names: "cli" }),
+      await guide(root, { names: "mcp" }),
+      await guide(root, { instructions: true }),
+    ]) {
+      const [first] = section(text, "Rules")
+        .split("\n")
+        .filter((line) => line.startsWith("- "));
+      // Right after the rule that a person decides every status, in the same item.
+      expect(first).toBe(`- ${String(statusRule)}`);
+    }
   });
 
   it("[SR-229/AK-rjb1] names the running ReqSeq version and the pinned one, also with a metamodel that cannot be read, and only the running one without a workspace", async () => {

@@ -6,7 +6,10 @@
 //
 // - an item of a relation kind or of a relation-valued property (ADR-0004: validity, packages):
 //   `relation.outdated/<repository>/<file>/<source>/<key>/<target>?version=<stored>`, and
-//   `&repository=<name>` when the item names the repository of its target (D-058);
+//   `&repository=<name>` when the item names the repository of its target (D-058); the entries of
+//   the own validities of acceptance criteria (SR-261 AK5) take this form with the key of the
+//   acceptance criteria, so all entries of one element with one target, repository and stored
+//   version share one ID, whichever criterion holds them;
 // - an inline reference in the text (SR-066):
 //   `relation.outdated/<repository>/<file>/<source>/@text/<target>?version=<stored>`, `&repository=<name>`
 //   when the link names one, and `&n=<k>`: the link is the k-th (from 1) in the text with the same
