@@ -20055,7 +20055,7 @@
                                 "criteria": {
                                   "title": "Criteria",
                                   "$ref": "#/components/schemas/data-export/$defs/criteriaCount",
-                                  "description": "How many acceptance criteria of the version in the baseline these records verify, as for evidence.status: 0 of all of them without a counting record. Left out when that version has no acceptance criteria, and when its criteria cannot be read because it is not the current version and Git does not have it."
+                                  "description": "How many of the acceptance criteria of the version in the baseline that hold in this view by their own validity in that version these records verify, as for evidence.status: 0 of all of them without a counting record. Left out when that version has no acceptance criteria, when none of them holds in this view, and when its criteria cannot be read because it is not the current version and Git does not have it (`criteriaUnknown`)."
                                 },
                                 "later": {
                                   "title": "Later records",
@@ -20072,6 +20072,11 @@
                                 "status"
                               ]
                             }
+                          },
+                          "criteriaUnknown": {
+                            "title": "Criteria unknown",
+                            "description": "Given, always true, with rows in `verification` when the version in the baseline is not the current version and cannot be read from the Git history: its acceptance criteria and their own validity are unknown, so each criterion a record names counts in every view the requirement applies in, and `criteria` is left out. `versionDate` is then null, and `problems` says why.",
+                            "const": true
                           },
                           "validation": {
                             "title": "Validation status",
@@ -23625,7 +23630,7 @@
           },
           "fieldDifference": {
             "title": "Difference",
-            "description": "What changed in an element between two of its files, by the rule of the HTML export: the text, each acceptance criterion matched by its criterion key, and each property that counts to the version under the metamodel of the local copy, each with its old and new wording in full, and the relations added and removed. The stored version and title of a target never count. Empty lists where nothing changed.",
+            "description": "What changed in an element between two of its files, by the rule of the HTML export: the text, each acceptance criterion matched by its criterion key with its own validity, and each property that counts to the version under the metamodel of the local copy, each with its old and new wording in full, and the relations added and removed. The stored version and title of a target never count. Empty lists where nothing changed.",
             "type": "object",
             "properties": {
               "text": {
@@ -23652,7 +23657,7 @@
               },
               "criteria": {
                 "title": "Acceptance criteria",
-                "description": "Each acceptance criterion that changed, was added (no `before`) or was removed (no `after`); a criterion without text has the wording \"\".",
+                "description": "Each acceptance criterion whose wording or own validity changed (`validityChanged`), that was added (no `before`) or that was removed (no `after`); a criterion without text has the wording \"\".",
                 "type": "array",
                 "x-key": [
                   "key",
@@ -23688,6 +23693,21 @@
                       "title": "After",
                       "description": "Its wording in the new file; left out when it was removed.",
                       "type": "string"
+                    },
+                    "validityBefore": {
+                      "title": "Validity before",
+                      "description": "Its own validity in the old file, the entries as that file stores them; left out where it has none there, or one of another form.",
+                      "$ref": "#/components/schemas/data-export/$defs/criterionValidity"
+                    },
+                    "validityAfter": {
+                      "title": "Validity after",
+                      "description": "Its own validity in the new file, as `validityBefore` gives the old one; left out where it has none there, or one of another form.",
+                      "$ref": "#/components/schemas/data-export/$defs/criterionValidity"
+                    },
+                    "validityChanged": {
+                      "title": "Validity changed",
+                      "description": "Given, always true, for a criterion of both files whose own validity differs: in its kind or in the set of variant UUIDs. The order, a duplicate entry and an entry's stored repository, version or title are no difference; a validity of another form counts as none, so another form on both sides, or against none, is no difference. Such a criterion is listed also when its wording is the same.",
+                      "const": true
                     }
                   },
                   "additionalProperties": false

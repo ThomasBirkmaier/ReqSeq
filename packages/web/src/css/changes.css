@@ -188,12 +188,19 @@
   border-radius: var(--radius);
   padding: 12px 14px;
 }
-.wd del {
+.dval {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--faint);
+}
+.wd del,
+.dval del {
   background: var(--bad-soft);
   color: var(--bad);
   text-decoration: line-through;
 }
-.wd ins {
+.wd ins,
+.dval ins {
   background: var(--accent-soft);
   color: var(--accent-ink);
   text-decoration: underline;

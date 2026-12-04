@@ -205,6 +205,26 @@ describe("change since a baseline on the element page (SR-232 AK7)", () => {
       "No change of text, acceptance criteria, properties or relations.",
     );
   });
+
+  it("labels a criterion whose own validity changed, also with the same wording (SR-051 AK8, #2774)", async () => {
+    const now = record(B, { "acceptance-criteria": [{ key: "k1aa", text: "Same." }] });
+    const ctx = await context([now]);
+    const before: ElementContent = {
+      type: "system-requirement",
+      data: { "acceptance-criteria": [{ key: "k1aa", text: "Same.", "only-in": [{ id: A }] }] },
+      text: "Same.",
+    };
+    const difference = fieldDifference(ctx.metamodel, before, {
+      type: now.type,
+      data: now.data,
+      text: "Same.",
+    });
+    const raw = baselinesSection(
+      { ...ctx, since: () => [{ baseline: BASELINE, row: CHANGED, difference }] },
+      page(now, "Same."),
+    );
+    expect(raw).toContain("<dt>Acceptance criterion AK1 (k1aa), validity changed</dt>");
+  });
 });
 
 describe("variants (SR-234 AK3, AK4)", () => {

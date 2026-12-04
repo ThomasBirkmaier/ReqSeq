@@ -41,6 +41,7 @@ import { el, load, refOf, shownId, store, variantName, viewSelection } from "../
 type Entry = OutputOf<"baseline.get">["elements"][number];
 type Changes = OutputOf<"baseline.changes">;
 type Difference = OutputOf<"baseline.compare">["difference"];
+type Validity = NonNullable<Difference["criteria"][number]["validityAfter"]>;
 
 const CHANGES = "changes";
 const RELEASE = "release";
@@ -1145,6 +1146,29 @@ function wording(before: string | undefined, after: string | undefined): HTMLEle
 const kindName = (key: string): string =>
   relKind(store.mm, key)?.name ?? sentence(propDef(store.mm, key)?.name ?? key);
 
+/** A criterion's own validity as words: "only in Coast, Desert" or "not in Coast" (SR-261, D-020). */
+const validityWords = (validity: Validity): string =>
+  `${validity.kind === "only-in" ? "only in" : "not in"} ${validity.variants
+    .map((v) => (typeof v["id"] === "string" ? variantName(v["id"]) : "?"))
+    .join(", ")}`;
+
+/**
+ * The own validity of a changed criterion (SR-051 AK8, SR-205 AK5): when `validityChanged`, the old one struck and
+ * the new one marked, "no own validity" for the side without one; else the one it has.
+ */
+function validityOf(c: Difference["criteria"][number]): HTMLElement[] {
+  const { validityBefore: was, validityAfter: is } = c;
+  const words = (validity: Validity | undefined): string =>
+    validity === undefined ? "no own validity" : validityWords(validity);
+  if (c.validityChanged === true) {
+    return [
+      h("p", { class: "dval" }, "Validity: ", h("del", null, words(was)), " ", h("ins", null, words(is))),
+    ];
+  }
+  const shown = is ?? was;
+  return shown === undefined ? [] : [h("p", { class: "dval" }, `Validity: ${validityWords(shown)}`)];
+}
+
 function differenceOf(diff: Difference, route: Route): HTMLElement[] {
   const parts: HTMLElement[] = [];
   if (diff.text !== undefined) {
@@ -1167,7 +1191,13 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
                 : c.numberBefore !== c.numberAfter
                   ? `Criterion ${String(c.numberAfter ?? "")}, was ${String(c.numberBefore ?? "")}`
                   : `Criterion ${String(c.numberAfter ?? "")}`;
-          return h("div", { class: "dcrit" }, h("h4", null, head), wording(c.before, c.after));
+          return h(
+            "div",
+            { class: "dcrit" },
+            h("h4", null, c.validityChanged === true ? `${head}, validity changed` : head),
+            wording(c.before, c.after),
+            ...validityOf(c),
+          );
         }),
       ),
     );

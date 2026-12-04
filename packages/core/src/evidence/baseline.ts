@@ -17,7 +17,11 @@
 //   are read from it (SR-031): the element's own when the baseline holds its current version, else
 //   from the newest commit with that version in Git (`versionDatesAndValues`, the walk of the version
 //   dates, page only), counted as `evidence.status` counts them (`baselineStatusOf`): a record names
-//   them by key, or by number in the version it names (D-072, SR-031 AK11).
+//   them by key, or by number in the version it names (D-072, SR-031 AK11). Each row counts the criteria
+//   that hold in its view by their own validity in that version (SR-094 AK8; `criteriaOf` is memoised
+//   per values object, so the old values give their own holding). When Git does not have that version,
+//   the criteria the records name hold in every view the requirement applies in, and the entry says
+//   `criteriaUnknown`.
 // - Validation (AK7): for a need and a requirement with a validation record of the core of any
 //   date (the rule of `hasValidationStatus`, SR-038 as `WorkspaceStatus.validate`, found in the
 //   same pass), without view.
@@ -52,7 +56,7 @@ type Entry = BaselineGetOutput["elements"][number];
 /** The evidence fields of an entry of `baseline.get`. */
 export type BaselineEvidence = Pick<
   Entry,
-  "verification" | "validation" | "validationReason" | "validationLater"
+  "verification" | "criteriaUnknown" | "validation" | "validationReason" | "validationLater"
 >;
 
 /** The key of the view a record holds in: its variant, none for the core. */
@@ -306,6 +310,11 @@ export const baselineEvidence =
       : undefined;
     return {
       ...(verification === undefined ? {} : { verification }),
+      // SR-094 AK8: the version's criteria and their validity are unknown, so each holds wherever the requirement
+      // does; said only for an entry with rows.
+      ...(verification !== undefined && verification.length > 0 && values === undefined
+        ? { criteriaUnknown: true as const }
+        : {}),
       ...validationFields(validation ? validating : undefined, version),
       ...(validation && validationLater.length > 0
         ? { validationLater: validationLater.map(withEvidenceSource) }
