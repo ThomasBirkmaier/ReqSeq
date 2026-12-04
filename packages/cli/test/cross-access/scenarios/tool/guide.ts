@@ -7,7 +7,8 @@
 // places are written, and the error names each (AK8). That the API and the MCP server refuse a place
 // outside the repositories (SR-142, the exception to SR-080 AK2) is local-paths.test.ts. The MCP server
 // instructions (AK17) are the same in every access and for a folder with or without a workspace; that the
-// MCP server sends them as its instructions is server.test.ts in packages/mcp.
+// MCP server sends them as its instructions is server.test.ts in packages/mcp. The guide holds the rule that a person
+// sets the same status again after a change (AK5), and the skill file ends its change workflow with that hint (AK7).
 import fs from "node:fs/promises";
 import path from "node:path";
 import { ONE_REPOSITORY, pinOther } from "../../fixtures.js";
@@ -21,6 +22,9 @@ const AGENTS_PRACTICES = ".agents/skills/following-practices/SKILL.md";
 /** The places of D-079, in its order. */
 const PLACES = [SKILL, AGENTS, PRACTICES, AGENTS_PRACTICES];
 const PRECEDENCE = "Project rules take precedence over this skill and the agent guide.";
+/** The part of the status rule on setting the same status again (SR-229 AK5). */
+const SAME_STATUS_AGAIN =
+  "A person decides every status; the AI agent proposes a status change and sets it only to carry out an explicit decision. This holds for setting the same status again too: the AI agent does not end a hint about a change since the status was set on its own by setting the status again; it names the hint, proposes setting the status again to a person, and sets it only to carry out their explicit decision.";
 
 /** The start of the MCP server instructions, the same for every folder (SR-229). */
 const INSTRUCTIONS_START = "# Working with ReqSeq\n\nThese instructions hold only the rules.";
@@ -133,6 +137,41 @@ scenariosOf("tool.guide", [
           throw new Error(
             `${access}: set up the workspace is not the first workflow: ${headings.join(", ")}`,
           );
+        }
+      }
+    },
+  },
+  {
+    name: "the guide says that a person sets the same status again after a change",
+    tag: "[SR-229/AK-tmc3]",
+    input: { names: "mcp" },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { outcome }] of Object.entries(results)) {
+        const guide = "output" in outcome ? (outcome.output as { guide: string }).guide : "";
+        if (!guide.includes(`\n- ${SAME_STATUS_AGAIN}`)) {
+          throw new Error(`${access}: no rule on setting the same status again: ${guide.slice(-3000)}`);
+        }
+      }
+    },
+  },
+  {
+    name: "the skill file ends the change workflow with the hint of a change since the status was set",
+    tag: "[SR-229/AK-nrf2]",
+    input: { skill: true },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { outcome }] of Object.entries(results)) {
+        const text = "output" in outcome ? (outcome.output as { guide: string }).guide : "";
+        const workflow =
+          text.split("\n## Change an element whose status is not the initial status\n")[1] ?? "";
+        const steps = (workflow.split("\n## ")[0] ?? "").trim().split("\n");
+        if (
+          !/^\d+\. If the check reports a hint that the element has changed since its status was set,/.test(
+            steps.at(-1) ?? "",
+          )
+        ) {
+          throw new Error(`${access}: the change workflow does not end with the hint: ${steps.join(" | ")}`);
         }
       }
     },

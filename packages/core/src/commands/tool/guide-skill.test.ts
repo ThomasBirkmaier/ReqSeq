@@ -257,6 +257,11 @@ describe("tool.guide with skill", () => {
     expect(ask).toContain("`element_supersede`");
     expect(ask).toContain("`reqseq element supersede ");
     expect(ask).toContain("the rules of the agent guide");
+    // Its last step names a hint about a change since the status was set and leaves ending it to a person (AK5).
+    expect(byHeading.get(SKILL_WORKFLOWS[4])?.at(-1)).toBe(
+      "5. If the check reports a hint that the element has changed since its status was set, name it to the person and do not end it yourself, as the rules of the agent guide say.",
+    );
+    expect(byHeading.get(SKILL_WORKFLOWS[4])?.at(-2)).toContain("Check the workspace: ");
     const finish = (byHeading.get(SKILL_WORKFLOWS[3]) ?? []).join("\n");
     for (const command of ["workspace.check", "evidence.degree", "evidence.withoutPassedTest"]) {
       expect(finish).toContain(`\`${mcpToolName(command)}\` or \`${commandLineName(command)}\``);
