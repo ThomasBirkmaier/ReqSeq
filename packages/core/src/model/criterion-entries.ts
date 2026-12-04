@@ -243,6 +243,8 @@ export const typeHoldsValidity = (metamodel: Metamodel, type: string): boolean =
 export interface EntryTarget {
   readonly id: string;
   readonly repository: string;
+  /** False for a variant that is not accessible here: it names no view here (SR-261 AK6). */
+  readonly here?: false;
 }
 
 /** How the holding rule reads an entry of a criterion of one element: the variant it names, or undefined. */
@@ -269,7 +271,7 @@ export const criterionEntryTargetFor = (
       case "unknown-repository": {
         const { id } = entry as { readonly id: string };
         // In its form (`isEntryInForm`): the repository it names is text, or the owner's own.
-        return { id, repository: state.repository as string };
+        return { id, repository: state.repository as string, here: false };
       }
       case "form":
       case "missing":

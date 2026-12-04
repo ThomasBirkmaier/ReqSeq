@@ -47,7 +47,7 @@ const NO_OWNER: Pick<ElementRecord, "repository"> = Object.freeze({ repository: 
 export type CriterionEntryTarget = (
   entry: unknown,
   owner: Pick<ElementRecord, "repository">,
-) => ValidityTarget | undefined;
+) => (ValidityTarget & { readonly here?: false }) | undefined;
 
 /**
  * A criterion's validity as the holding rule reads it: the kind and the UUIDs of the variants, which
@@ -57,6 +57,8 @@ export type CriterionEntryTarget = (
 export interface ReadValidity {
   readonly only: boolean;
   readonly targets: ReadonlySet<string>;
+  /** Whether an entry names a variant that is not accessible here (`here: false`): it names no view here (SR-261 AK6). */
+  readonly remote: boolean;
 }
 
 /**
@@ -75,14 +77,16 @@ export const readValidity = (
     return undefined;
   }
   const targets = new Set<string>();
+  let remote = false;
   for (const entry of validity.entries) {
     const named = target(entry, owner);
     if (named === undefined) {
       return undefined;
     }
     targets.add(named.id);
+    remote ||= named.here === false;
   }
-  return { only: validity.kind === "only-in", targets };
+  return { only: validity.kind === "only-in", targets, remote };
 };
 
 /** Whether a criterion of the validity `read` holds in `view` (D-020; see `criterionHoldsIn`). */

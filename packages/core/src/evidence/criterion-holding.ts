@@ -27,14 +27,12 @@
 import type { Problem } from "../catalog.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { metamodelState, typesWithMeaning } from "../metamodel/index.js";
-import type { CriterionValidity, ElementRecord, LocatableFinding, ShortIds } from "../model/index.js";
+import type { ElementRecord, LocatableFinding, ShortIds } from "../model/index.js";
 import {
   acceptanceCriteriaKeyOf,
   criteriaItemsOf,
   criterionEntryIndexOf,
-  criterionEntryState,
   criterionEntryTargetFor,
-  criterionValidity,
   elementLabel,
   elementStoreState,
   invalidStatuses,
@@ -63,6 +61,8 @@ export interface CriterionHoldingContext {
 /** One requirement's criteria as the holding rule reads them; undefined when none has a validity it reads. */
 interface Read {
   readonly key: string;
+  /** The name of the requirement's type. */
+  readonly typeName: string;
   readonly items: readonly unknown[];
   readonly reads: readonly (ReadValidity | undefined)[];
 }
@@ -88,25 +88,15 @@ const scopeOf = (context: CriterionHoldingContext): Scope => ({
 /** The criteria of `element` as the findings read them (see the file comment). */
 const readOf = (scope: Scope, element: ElementRecord): Read | undefined => {
   const { key } = scope;
-  if (
-    key === undefined ||
-    !scope.requirements.has(element.type) ||
-    scope.invalid.has(String(element.data["status"]))
-  ) {
+  const typeName = scope.requirements.get(element.type);
+  if (key === undefined || typeName === undefined || scope.invalid.has(String(element.data["status"]))) {
     return undefined;
   }
   const items = criteriaItemsOf(element.data, key);
   const target = scope.targetOf(element);
   const reads = items.map((item) => readValidity(item, element, target));
-  return reads.every((read) => read === undefined) ? undefined : { key, items, reads };
+  return reads.every((read) => read === undefined) ? undefined : { key, typeName, items, reads };
 };
-
-/** Whether the validity of a criterion the holding rule reads names a variant whose entry is not accessible here (AK6 sentence 3). */
-const namesRemote = (context: CriterionHoldingContext, element: ElementRecord, item: unknown): boolean =>
-  (criterionValidity(item) as CriterionValidity).entries.some((entry) => {
-    const state = criterionEntryState(context, element, entry).kind;
-    return state === "inaccessible" || state === "unknown-repository";
-  });
 
 /** A view a requirement may stand in, with its variant's record for the message. */
 interface Candidate {
@@ -147,19 +137,14 @@ const findingsOf = (
   element: ElementRecord,
   read: Read,
 ): LocatableFinding[] => {
-  const { key, items, reads } = read;
+  const { key, typeName, items, reads } = read;
   const views = viewsOf(candidates, element);
   const { context } = scope;
-  // A requirement type (`readOf`).
-  const typeName = scope.requirements.get(element.type) as string;
   const base = { repository: element.repository, file: element.file, elementId: element.id, key };
   const found: LocatableFinding[] = [];
   reads.forEach((one, index) => {
-    if (
-      one === undefined ||
-      views.some(({ view }) => holdsBy(one, view)) ||
-      namesRemote(context, element, items[index])
-    ) {
+    // An entry that is not accessible here names a view where the criterion holds (AK6 sentence 3).
+    if (one === undefined || one.remote || views.some(({ view }) => holdsBy(one, view))) {
       return;
     }
     const { validity: _validity, ...name } = criterionNameAt(items, index + 1);
