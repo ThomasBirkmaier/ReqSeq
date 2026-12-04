@@ -8,6 +8,7 @@ import {
   criterionValidityFields,
   isCriterionMapping,
   mapCriterionEntries,
+  namesCriterionValidity,
 } from "../model/criterion-items.js";
 import type { FlowMappingValue, ItemValue, PropertyValue, ScalarValue } from "../files/index.js";
 import type { Metamodel } from "../metamodel/index.js";
@@ -119,17 +120,18 @@ const isCriterionShape = (value: unknown): boolean =>
 
 /**
  * The first of `keys` whose value in `data` has a shape no element file holds (`PropertyValue`: a
- * scalar, a relation target, a criterion with its validity or a list of those, a number finite), so
- * the import cannot write it (#716).
+ * scalar, a relation target or a list of those, a number finite; in the acceptance criteria `criteria`
+ * also a criterion with its validity), so the import cannot write it (#716).
  */
-const misshapenKey = (keys: readonly string[], data: Readonly<Record<string, unknown>>): string | undefined =>
+const misshapenKey = (
+  keys: readonly string[],
+  data: Readonly<Record<string, unknown>>,
+  criteria: string | undefined,
+): string | undefined =>
   keys.find((key) => {
     const value = data[key];
-    return (
-      value !== undefined &&
-      !isItemShape(value) &&
-      !(Array.isArray(value) && value.every((item) => isItemShape(item) || isCriterionShape(item)))
-    );
+    const item = (v: unknown): boolean => isItemShape(v) || (key === criteria && isCriterionShape(v));
+    return value !== undefined && !isItemShape(value) && !(Array.isArray(value) && value.every(item));
   });
 
 /** Values in a form two sets compare by, ordered by attribute. */
@@ -229,7 +231,7 @@ export const ownChannels = (
       ),
       ...metamodel.relations.map((r) => r.key),
     ];
-    const misshapen = misshapenKey(taken, data);
+    const misshapen = misshapenKey(taken, data, acceptanceCriteriaKeyOf(metamodel));
     if (misshapen !== undefined) {
       throw invalidFile(
         `SPEC-OBJECT ${object.identifier} holds a value of ${misshapen} in reqseq-values that ReqSeq cannot write`,
@@ -467,11 +469,13 @@ const validityForm = (item: unknown, id: (entry: { readonly id: string }) => str
   ]);
 
 /**
- * A loss `omitted-value` (SR-053 AK2) for each acceptance criterion with its own validity that
- * `reqseq-values` of an object another tool changed holds (`context.stored`), when the criteria
- * `draft` writes, as they reach its file (`withCriterionKeys`: a repeated delivery keeps the
- * validity of an unchanged criterion, SR-261 AK3), have no criterion with that text and that
- * validity, its entries on objects of this call pointed at their elements.
+ * A loss `omitted-value` (SR-053 AK2) for each acceptance criterion naming its own validity, of any
+ * form (`namesCriterionValidity`), that `reqseq-values` of an object another tool changed holds
+ * (`context.stored`), when the criteria `draft` writes, as they reach its file
+ * (`withCriterionKeys`: a repeated delivery keeps the validity of an unchanged criterion, SR-261
+ * AK3), have no criterion with that text and that validity, its entries on objects of this call
+ * pointed at their elements. A criteria attribute the mapping omits gives no such loss: then the
+ * type's mapping is not the one-to-one one, so `reqseq-values` is not read (`context.stored`).
  */
 export const criterionValidityLosses = (context: Context, object: ReqifSpecObject, draft: Draft): void => {
   const { metamodel } = context;
@@ -488,7 +492,7 @@ export const criterionValidityLosses = (context: Context, object: ReqifSpecObjec
   const held = new Set(written.map((item) => validityForm(item, as)));
   const pointed = (e: { readonly id: string }): string => context.ids.get(ownId.element(e.id)) ?? e.id;
   stored.forEach((item: unknown, index) => {
-    if (Object.keys(criterionValidityFields(item)).length > 0 && !held.has(validityForm(item, pointed))) {
+    if (namesCriterionValidity(item) && !held.has(validityForm(item, pointed))) {
       context.losses.push({
         identifier: object.identifier,
         kind: "spec-object",

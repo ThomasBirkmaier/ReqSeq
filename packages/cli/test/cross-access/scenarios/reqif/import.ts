@@ -128,8 +128,15 @@ scenariosOf("reqif.import", [
       for (const result of Object.values(results)) {
         const file = warning(result);
         // The entry on the exported variant Coast names the imported one; the one on Inland stays.
-        expect(file).toContain("    only-in:\n");
         expect(file).not.toContain("52052052-0000-4000-8000-0000000052c1");
+        // Each new element is masked as <idN>; the one titled Coast is the imported variant.
+        const coast = /^id: (<id\d+>)$/m.exec(
+          Object.values(result.files).find((text) => text.includes("type: variant")) ?? "",
+        )?.[1];
+        expect(coast).toBeDefined();
+        expect(file).toContain(
+          `    only-in:\n      - { id: ${String(coast)}, version: <version>, title: Coast }\n`,
+        );
         expect(file).toContain(`    not-in:\n      - { id: ${INLAND}, version: <version> }\n`);
       }
     },

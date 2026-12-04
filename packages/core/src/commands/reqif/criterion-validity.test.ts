@@ -316,6 +316,40 @@ describe("reqif export and import of the own validity of acceptance criteria (SR
     await expect(fs.stat(fixture.path("reqif"))).rejects.toThrow();
   });
 
+  it("refuses a criterion with a validity as reqif.invalid where the model has no acceptance criteria, or under another property (#716)", async () => {
+    const { text, file } = await exported();
+    const refused = async (
+      made: { fixture: FixtureWorkspace; workspace: Workspace },
+      key: string,
+    ): Promise<void> => {
+      const error = await refusal(made.workspace, { file: "in/x.reqif", delivery: "1" });
+      expect([error.code, error.message]).toEqual([
+        "reqif.invalid",
+        `file: SPEC-OBJECT _${WARNING} holds a value of ${key} in reqseq-values that ReqSeq cannot write`,
+      ]);
+      await expect(fs.stat(made.fixture.path("reqif"))).rejects.toThrow();
+    };
+    // Without the meaning, the criteria are a text list whose items cannot hold a validity.
+    await refused(await open("SR-052/empty", { "in/x.reqif": text }), CRITERIA);
+    // WARNING has no readable topic, so the stored value is what the import would take.
+    const topic = changed(file, WARNING, (o) => ({
+      ...o,
+      values: o.values.map((v) =>
+        v.kind === "string" && v.definition.endsWith(".values")
+          ? {
+              ...v,
+              value: JSON.stringify({
+                ...valuesOf(file, WARNING),
+                topic: [{ key: "kwind", text: "Given wind.", "only-in": [{ id: COAST }] }],
+              }),
+            }
+          : v,
+      ),
+    }));
+    const roomy = { ...topic, datatypes: topic.datatypes.map((d) => ({ ...d, maxLength: "1000000" })) };
+    await refused(await target(rewritten(roomy)), "topic");
+  });
+
   it("[SR-053/AK-gkxw] lists as a loss each criterion validity of an object another tool changed, but not one the next delivery keeps", async () => {
     const { file, text } = await exported();
     const edited = rewritten(
@@ -327,8 +361,10 @@ describe("reqif export and import of the own validity of acceptance criteria (SR
       })),
     );
     // Another tool removed the criteria of CALM, whose stored validity is a scalar.
+    // The second has a key beside its validity, a validity of another form too (SR-261 AK4).
     const scalar = withCriteria(file, CALM, [
       { key: "kcalm", text: "Given calm, then it shows.", "not-in": "VAR-0000000052c2" },
+      { key: "kgust", text: "Given gusts, then it shows.", "only-in": [{ id: COAST }], note: 1 },
     ]);
     const bare = changed(scalar, CALM, (o) => ({
       ...o,
@@ -340,6 +376,7 @@ describe("reqif export and import of the own validity of acceptance criteria (SR
       `the own validity of acceptance criterion ${String(n)} is not imported: only reqseq-values holds it, and the readable values are imported`;
     expect(result.losses.filter((l) => l.code === "omitted-value").map((l) => [l.id, l.reason])).toEqual([
       [newId(result, CALM), reason(1)],
+      [newId(result, CALM), reason(2)],
     ]);
     const second = await target(edited);
     const lost = await imported(second.workspace);
