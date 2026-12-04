@@ -3,9 +3,6 @@
 // `element.changed-since-status` at every element and date both versions of each (AK5).
 import type { GeneratedWorkspace } from "./large-workspace.js";
 
-/** The problem code of the hint. */
-export const CHANGED_SINCE_STATUS_CODE = "element.changed-since-status";
-
 /** `generated` with every element at `approved` and the status version `version`, and how many elements that is. */
 export const withStatusVersions = (
   generated: GeneratedWorkspace,

@@ -1441,10 +1441,17 @@ export const metamodelChange = async (
   context: Pick<VersionDateContext, "layout">,
 ): Promise<VersionStart | null> => (await metamodelCommit(context))?.start ?? null;
 
-/** `metamodelChange` with the HEAD it was read from and the metamodel folder in the file system. */
+/**
+ * `metamodelChange` (null: no commit changed the folder) with the HEAD it was read from and the metamodel folder in
+ * the file system; null when Git cannot read the history.
+ */
 const metamodelCommit = async (
   context: Pick<VersionDateContext, "layout">,
-): Promise<{ readonly start: VersionStart; readonly head: string; readonly folder: string } | null> => {
+): Promise<{
+  readonly start: VersionStart | null;
+  readonly head: string;
+  readonly folder: string;
+} | null> => {
   const { metamodel } = context.layout;
   const repository = context.layout.repositories.find((r) => r.name === metamodel.repository);
   const folder = path.posix.normalize(metamodel.path.replaceAll("\\", "/")).replace(/\/+$/, "");
@@ -1467,13 +1474,11 @@ const metamodelCommit = async (
   }
   const history = await fileHistory(repository.folder, head.commit, [`${folder}/`]);
   const change = history.known ? history.commits.find((c) => c.paths.length > 0) : undefined;
-  return change === undefined
-    ? null
-    : {
-        start: { date: change.date, commit: change.commit },
-        head: head.commit,
-        folder: path.join(repository.folder, folder),
-      };
+  return {
+    start: change === undefined ? null : { date: change.date, commit: change.commit },
+    head: head.commit,
+    folder: path.join(repository.folder, folder),
+  };
 };
 
 /**

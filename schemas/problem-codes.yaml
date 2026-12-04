@@ -77,11 +77,11 @@ problems:
     remedy: Set one of the type's statuses.
   element.status-version-invalid:
     title: Status version that is no version
-    cause: The element's file holds a status version (`status-version`) that is empty or no version, that is no normal form and check value such as `n2:0123456789abcdef` (SR-175 AK12). It is not compared, so the element gets no hint that it changed since its status was set.
+    cause: The element's file holds a status version (`status-version`) that is empty or no version, that is no normal form and check value such as `n2:0123456789abcdef`. It is not compared, so the element gets no hint that it changed since its status was set.
     remedy: Set the status again (`element.setStatus`); a status that is neither the initial status nor invalid replaces the value with the element's current version, any other status removes it.
   element.changed-since-status:
     title: Changed since the status was set
-    cause: The element's version differs from the status version recorded when its status was set (SR-175 AK4), for example because its text or a property that counts to the version changed, or a change of the metamodel changed which properties count. The message names the date of both versions, or why there is none.
+    cause: The element's version differs from the status version recorded when its status was set, for example because its text or a property that counts to the version changed, or a change of the metamodel changed which properties count. The message names the date of both versions, or why there is none.
     remedy: Review the change. The hint cannot be confirmed; it ends when a person sets the status again, the element is superseded, or its content is changed back to the status version.
   element.statement-without-text:
     title: Statement without text

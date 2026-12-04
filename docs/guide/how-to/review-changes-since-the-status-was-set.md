@@ -56,7 +56,7 @@ hints:
 total: 1
 ```
 
-In this new workspace nothing is committed, so neither version has a date. After the review, set the status again; it records the current version, and the hint ends:
+This new workspace is no Git repository, so neither version has a date. After the review, set the status again; it records the current version, and the hint ends:
 
 ```sh
 reqseq element set-status approved --refs SR-c67baa

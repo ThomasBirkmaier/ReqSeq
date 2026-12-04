@@ -177,7 +177,7 @@ describe("the hint of an element changed since its status was set (SR-175 AK4, A
     const opened = await open();
     const forms = (await run(opened, "element.get", { ref: OTHER.id })).element.version;
     expect(forms).toMatch(/^n2:/);
-    // An n1 of the same content (hand-written): no hint; of other content: a hint with the current n1.
+    // A hand-written n1 of other content: a hint, with the current version in n1.
     await setStatus(opened, OTHER.id, "approved");
     const n2 = /^status-version: (.*)$/m.exec(await read(opened, OTHER.file))?.[1] ?? "";
     const text = await read(opened, OTHER.file);
@@ -283,6 +283,33 @@ describe("the hint cannot be confirmed (SR-175 AK7)", () => {
       problems: [refusal],
     });
     expect(await listed(third)).toHaveLength(1);
+  });
+
+  it("[SR-175/AK-fpz6] with all, refuses an expected that counts its hints, with the reason, and takes the total of the confirmable codes", async () => {
+    const opened = await withOutdatedRelation();
+    const both = await run(opened, "hint.list", { kind: [CODE, "relation.outdated"] });
+    expect(both.total).toBe(3);
+    const counted = invoke(
+      "hint.confirm",
+      { all: true, kind: [CODE, "relation.outdated"], expected: both.total },
+      { workspace: opened.workspace },
+    );
+    await expect(counted).rejects.toMatchObject({
+      code: "input.invalid",
+      details: { reason: "count-changed", expected: 3, count: 2 },
+      message: expect.stringContaining(
+        `the ${CODE} hints are not counted, since they cannot be confirmed`,
+      ) as unknown,
+    });
+    expect(await listed(opened, "relation.outdated")).toHaveLength(2);
+    const confirmable = await run(opened, "hint.list", { kind: ["relation.outdated"] });
+    const out = await run(opened, "hint.confirm", {
+      all: true,
+      kind: [CODE, "relation.outdated"],
+      expected: confirmable.total,
+    });
+    expect(out).toMatchObject({ confirmed: [expect.any(String), expect.any(String)], problems: [refusal] });
+    expect(await listed(opened)).toHaveLength(1);
   });
 
   it("[SR-175/AK-fpz6] refuses it at its element without kind and by an ID that starts with its code, and writes nothing for it", async () => {
@@ -468,6 +495,18 @@ describe("a change of the metamodel (SR-175 AK14)", () => {
     expect(hint).toMatchObject({ code: CODE, storedDate: null });
     expect(hint?.message).toContain("the last change of the metamodel is not committed");
     expect(hint?.message).not.toContain("the metamodel changed on");
+
+    // Also when no commit has the metamodel folder: a history of one commit without it.
+    const solo = await open({ git: true });
+    await setStatus(solo, OTHER.id, "approved");
+    await solo.fixture.git(["checkout", "-q", "--orphan", "solo"]);
+    await solo.fixture.git(["add", "-A"]);
+    await solo.fixture.git(["rm", "-r", "-q", "--cached", "metamodel"]);
+    await solo.fixture.git(["commit", "-q", "-m", "without the metamodel"]);
+    await countRationale(solo);
+    const [untracked] = await checked(reopen(solo));
+    expect(untracked).toMatchObject({ code: CODE, storedDate: null });
+    expect(untracked?.message).toContain("the last change of the metamodel is not committed");
   });
 });
 

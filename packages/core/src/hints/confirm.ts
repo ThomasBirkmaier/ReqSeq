@@ -498,7 +498,7 @@ const assertSelects = (input: ConfirmInput): void => {
     }
     if (input.expected === undefined) {
       throw invalidInput(
-        `all needs expected: the total of ${commandTitle("hint.list")} with the same kind, as reviewed`,
+        `all needs expected: the total of ${commandTitle("hint.list")} with the confirmable codes of kind, as reviewed`,
         ["expected"],
       );
     }
@@ -518,9 +518,13 @@ const assertSelects = (input: ConfirmInput): void => {
 /** The number of hints to confirm, as hint.list counts them, against `expected`: refused, nothing written, when they differ. */
 const assertExpected = (input: ConfirmInput, count: number): void => {
   if (input.expected !== undefined && input.expected !== count) {
+    const uncounted =
+      input.kind?.includes(CHANGED_SINCE_STATUS_CODE) === true
+        ? `; the ${CHANGED_SINCE_STATUS_CODE} hints are not counted, since they cannot be confirmed (${STATUS_ENDS})`
+        : "";
     throw new CommandError(
       "input.invalid",
-      `expected: the call now confirms ${String(count)} hints, not ${String(input.expected)}; nothing was written. List them again with ${commandTitle("hint.list")}`,
+      `expected: the call now confirms ${String(count)} hints, not ${String(input.expected)}${uncounted}; nothing was written. List them again with ${commandTitle("hint.list")}`,
       { command: COMMAND, fields: ["expected"], expected: input.expected, count, reason: "count-changed" },
     );
   }

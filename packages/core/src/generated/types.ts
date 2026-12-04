@@ -4713,7 +4713,7 @@ export interface HintConfirmInput {
     | "variant.core-changed-since-baseline"
     | "variant.core-new-since-baseline"
     | "element.changed-since-status")[];
-  /** The number of hints the call confirms as the person reviewed them: the hints the selection holds, counted as hint.list counts them (a relation written twice is two hints with one ID), plus one per given hint ID that the selection does not hold (with `all`: `total` of hint.list with the same `kind` and no other filter). Another number is refused and nothing is written (`input.invalid`, details `count`). Required with `all`. */
+  /** The number of hints the call confirms as the person reviewed them: the hints the selection holds, counted as hint.list counts them (a relation written twice is two hints with one ID), plus one per given hint ID that the selection does not hold (with `all`: `total` of hint.list with the confirmable codes of `kind` and no other filter; `element.changed-since-status` hints are not counted, and a call that counts them is refused with that reason). Another number is refused and nothing is written (`input.invalid`, details `count`). Required with `all`. */
   readonly expected?: number;
 }
 

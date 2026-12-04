@@ -414,7 +414,7 @@ export const elementView = (
     problems.push(noVersionProblem(record, notComputableMessage(record, computed)));
   }
   // SR-175 AK4: from the version just computed, so a dry run of element.update compares the content it would
-  // write (SR-246 AK3); undated, the callers that ask for dates add them (`datedStatusHints`).
+  // write (SR-246 AK3); undated, the callers that ask for dates add them (`withStatusDates`).
   const changed = changedSinceStatusProblem(
     record,
     metamodel,
