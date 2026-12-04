@@ -19,7 +19,7 @@ packages:
   - { id: 546c26ea-a25f-4ccf-a9c7-ce63607961b3, version: n2:dd8ebe8868421160, title: Traceability }
 verification-method: test
 refines:
-  - { id: 6adc6c9a-01d7-43bd-9e05-4dd4c430de10, version: n2:e8660c8dd1727df7, title: Baseline anzeigen und vergleichen }
+  - { id: 6adc6c9a-01d7-43bd-9e05-4dd4c430de10, version: n2:9b3f5a3f1eca7d9e, title: Baseline anzeigen und vergleichen }
   - { id: 6adc6ac6-de13-4a53-9e75-b2fdb487c8fe, version: n2:365b801803360674, title: Arbeitsbereich aus Datei laden }
   - { id: 6e69d4d3-7e6e-45e6-909c-d2a436babc1f, version: n2:0c0af79dfb4d0998, title: Arbeitsbereich als HTML-Export schreiben }
 derives-from:

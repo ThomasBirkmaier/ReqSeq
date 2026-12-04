@@ -10,7 +10,7 @@ acceptance-criteria:
   - key: h2xg
     text: "Gegeben ein Requirement als Knoten im Graphen (SR-111), wenn der Graph abgefragt wird (CLI, API, MCP: `trace.graph`), dann nennt die Ausgabe am Knoten seinen Nachweisstatus: offen, nachgewiesen, nicht bestanden oder veraltet (SR-031), indirekt nachgewiesen als solcher gekennzeichnet (SR-034)."
   - key: kvvw
-    text: Gegeben ein Requirement mit Akzeptanzkriterien als Knoten im Graphen, wenn der Graph abgefragt wird, dann nennt die Ausgabe am Knoten die Zahl seiner Akzeptanzkriterien, deren Nachweisstatus nachgewiesen ist (SR-031), und die Zahl aller, zum Beispiel 2 von 3.
+    text: Gegeben ein Requirement mit Akzeptanzkriterien als Knoten im Graphen, wenn der Graph abgefragt wird, dann nennt die Ausgabe am Knoten die Zahl seiner Akzeptanzkriterien, deren Nachweisstatus nachgewiesen ist (SR-031), und die Zahl der in der Sicht des Graphen geltenden (SR-261), zum Beispiel 2 von 3.
   - key: thr6
     text: "Gegeben ein Need als Knoten im Graphen mit 10 direkt von ihm abgeleiteten gültigen Requirements, die in der Sicht des Graphen einen Nachweisstatus haben (ohne Sicht: im Kern), davon 6 nachgewiesen, 1 nicht bestanden, 1 veraltet und 2 offen, wenn der Graph abgefragt wird, dann nennt die Ausgabe am Knoten deren Nachweisgrad (SR-037), hier 60 %, und zwar gleich bei jeder Tiefe und jeder Auswahl von Beziehungsarten des Graphen (SR-111)."
   - key: w6gh
@@ -21,6 +21,8 @@ acceptance-criteria:
     text: Gegeben ein Need, von dem kein gültiges Requirement abgeleitet ist, als Knoten im Graphen, wenn der Graph abgefragt wird, dann nennt die Ausgabe am Knoten keinen Nachweisgrad.
   - key: dfzw
     text: Gegeben ein Graph ohne gewählte Variante, wenn er abgefragt wird, dann nennt die Ausgabe an jedem Knoten eines Requirements den Nachweisstatus im Kern; ein Requirement, das nicht in der Sicht des Kerns steht, hat keinen Nachweisstatus und keinen Anteil. Mit gewählter Variante ist es der Nachweisstatus in ihrer Sicht.
+  - key: kzmz
+    text: Gegeben in der Sicht des Graphen gilt keines der Akzeptanzkriterien eines Requirements (SR-261), wenn der Graph abgefragt wird, dann nennt die Ausgabe am Knoten seinen Nachweisstatus und keinen Anteil (wie AK5).
 verification-method: test
 refines:
   - { id: 50824eaa-f59b-4bfc-b99e-bbb156836ef0, version: n2:2d2e77458dc1d654, title: Graph des aktuellen Elements liefern }

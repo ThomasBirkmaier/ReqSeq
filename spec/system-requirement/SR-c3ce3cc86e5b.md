@@ -25,7 +25,7 @@ derives-from:
 based-on:
   - { id: 6ad49d01-5018-4d89-9350-37989131ccc1, version: n2:1b2559391ba2c4a7, title: Nachweise und Validierungen als Datensätze }
   - { id: 6adc58f5-a349-4870-af2f-971ec1cee679, version: n2:7ad54b00f062ca52, title: Ein offenes Format für Nachweis-Datensätze }
-  - { id: 3d5793a1-a4d5-493c-892b-c1b1dded5eca, version: n2:7ef5d1ede9d258ed, title: Nachweisstatus je Akzeptanzkriterium }
+  - { id: 3d5793a1-a4d5-493c-892b-c1b1dded5eca, version: n2:535cf4fa5aa0c34e, title: Nachweisstatus je Akzeptanzkriterium }
 ---
 
 Das Tool muss Datensätze für manuelle Tests, Inspektionen, Analysen, Demonstrationen und Validierungen erfassen lassen.
