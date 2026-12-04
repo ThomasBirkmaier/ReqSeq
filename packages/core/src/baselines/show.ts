@@ -81,7 +81,7 @@ export interface ShowRequest {
     version: string,
     current: VersionForms | undefined,
     values: Readonly<Record<string, unknown>> | undefined,
-  ) => Pick<Row, "verification" | "validation" | "validationReason" | "validationLater">;
+  ) => Pick<Row, "verification" | "criteriaUnknown" | "validation" | "validationReason" | "validationLater">;
   /** Given, the versions of the page without date go here with the state of their row, and not into `problems`. */
   readonly undated?: { readonly state: State; readonly version: UndatedVersion }[];
 }

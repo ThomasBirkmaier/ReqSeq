@@ -3,9 +3,9 @@ title: Take a baseline
 description: Freeze the versions of a selection of elements in a baseline, such as the elements of a package, and see what changed since.
 ---
 
-A baseline is a named state that no longer changes: a file in the baseline folder (`baselines` in the main repository unless the workspace file names another) with its name, date, the commit of each repository involved and the version of each selected element. The selection is a package, a variant, a filter or IDs; here a package: elements you declare to belong together for any reason, such as all requirements of a use case. Without a selection, the baseline holds every element of the workspace, whatever variant it applies to; while a repository of the workspace is not on this machine, it holds the elements of the others, and the output says it is incomplete. When and why is up to you ([what to check first](/how-to/prepare-a-baseline/)).
+A baseline is a named state that no longer changes: a file in the baseline folder (`baselines` in the main repository unless the workspace file names another) with its name, date, the commit of each repository involved and the version of each selected element. The selection is a package, a variant, a filter or IDs; here a package: elements you declare to belong together, such as a use case's requirements. Without a selection, the baseline holds every element of the workspace, whatever variant it applies to; while a repository of the workspace is not on this machine, it holds the elements of the others, and the output says it is incomplete. When and why is up to you ([what to check first](/how-to/prepare-a-baseline/)).
 
-ReqSeq never commits the file. Commit before the baseline, because ReqSeq refuses one while the files of the selection, their images, the metamodel or the workspace file are uncommitted, and after it. A second baseline with the same name is refused.
+ReqSeq never commits the file. Commit before the baseline, because ReqSeq refuses one while the files of the selection, their images, the metamodel or the workspace file are uncommitted, and after it. A second baseline of the same name is refused.
 
 ## Web UI
 
@@ -66,8 +66,8 @@ A baseline needs committed files, so in your repository, after a commit:
 
 1. `reqseq baseline create "Review 1" --package PKG-65ba20` writes `Review-1.yaml` in the baseline folder; `reqseq baseline create "Review 1"` without `--package` takes the whole workspace. With uncommitted files it refuses with `baseline.uncommitted-changes`. Commit the new file.
 2. `reqseq baseline list` lists them with date and element count.
-3. `reqseq baseline get "Review 1"` lists each element with its state, its version in the baseline and, when it differs, the current one; `--with-evidence` adds the verification and validation status at the baseline (see the warning above).
-4. `reqseq baseline compare "Review 1" SR-c67baa` gives the old and new text, criteria and properties and the relations added and removed (`difference`), the commits (`to` `null` while uncommitted) and a command like `git -C . diff <from> <to> -- system-requirement/SR-…md`. `baseline get` does not mark a relation change as `changed`; `difference` shows it.
+3. `reqseq baseline get "Review 1"` lists each element with its state, its version in the baseline and any differing current one; `--with-evidence` adds the verification and validation status at the baseline, counting in each view only the acceptance criteria that hold there by their own validity in the baseline's version; `criteriaUnknown` marks an entry whose version in the baseline is not the current one and cannot be read from Git, whose criteria then count in every view the requirement applies in.
+4. `reqseq baseline compare "Review 1" SR-c67baa` gives the old and new text, criteria with their validity, and properties and the relations added and removed (`difference`), the commits (`to` `null` while uncommitted) and a command like `git -C . diff <from> <to> -- system-requirement/SR-…md`. `baseline get` does not mark a relation change as `changed`; `difference` shows it.
 5. `reqseq data export --baseline "Review 1"` gives the elements the baseline lists, as they are now.
 
 Two baselines are two files, so `git diff --no-index baselines/Review-1.yaml baselines/Review-2.yaml` shows which elements and versions differ.

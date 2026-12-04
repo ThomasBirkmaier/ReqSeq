@@ -164,3 +164,131 @@ describe("fieldDifference (SR-232 AK7)", () => {
     expect(emptied.removedRelations).toEqual([]);
   });
 });
+
+describe("fieldDifference of a criterion's own validity (SR-051 AK8)", () => {
+  const C = "05105105-0000-4000-8000-0000000000c1";
+  const D = "05105105-0000-4000-8000-0000000000d1";
+  const c = { id: C, version: "n2:1111111111111111", title: "Coast" };
+  const d = { id: D, version: "n2:2222222222222222", title: "Desert" };
+  const criteria = (...items: unknown[]): ElementContent => requirement({ "acceptance-criteria": items });
+
+  it("[SR-051/AK-kstp] names a criterion with its old and new validity when the kind or the variants changed, also with its text", async () => {
+    const metamodel = await standard();
+    const difference = fieldDifference(
+      metamodel,
+      criteria(
+        { key: "kind", text: "Kind.", "only-in": [c] },
+        { key: "kset", text: "Set.", "not-in": [c] },
+        { key: "kadd", text: "Added validity." },
+        { key: "kgone", text: "Removed validity.", "only-in": [d] },
+        { key: "ktext", text: "Old wording.", "only-in": [c] },
+        { key: "kboth", text: "Old both.", "only-in": [c] },
+        { key: "kout", text: "Removed criterion.", "not-in": [d] },
+      ),
+      criteria(
+        { key: "kind", text: "Kind.", "not-in": [c] },
+        { key: "kset", text: "Set.", "not-in": [c, d] },
+        { key: "kadd", text: "Added validity.", "only-in": [c] },
+        { key: "kgone", text: "Removed validity." },
+        { key: "ktext", text: "New wording.", "only-in": [c] },
+        { key: "kboth", text: "New both.", "only-in": [d] },
+        { key: "knew", text: "New criterion.", "only-in": [d] },
+      ),
+    );
+    const only = (...variants: unknown[]) => ({ kind: "only-in", variants });
+    const not = (...variants: unknown[]) => ({ kind: "not-in", variants });
+    expect(difference.criteria).toEqual([
+      {
+        key: "kind",
+        numberBefore: 1,
+        numberAfter: 1,
+        before: "Kind.",
+        after: "Kind.",
+        validityBefore: only(c),
+        validityAfter: not(c),
+        validityChanged: true,
+      },
+      {
+        key: "kset",
+        numberBefore: 2,
+        numberAfter: 2,
+        before: "Set.",
+        after: "Set.",
+        validityBefore: not(c),
+        validityAfter: not(c, d),
+        validityChanged: true,
+      },
+      // An added validity has no old one, a removed one no new one.
+      {
+        key: "kadd",
+        numberBefore: 3,
+        numberAfter: 3,
+        before: "Added validity.",
+        after: "Added validity.",
+        validityAfter: only(c),
+        validityChanged: true,
+      },
+      {
+        key: "kgone",
+        numberBefore: 4,
+        numberAfter: 4,
+        before: "Removed validity.",
+        after: "Removed validity.",
+        validityBefore: only(d),
+        validityChanged: true,
+      },
+      // The wording changed, the validity did not: both named (SR-205 AK5), no marker.
+      {
+        key: "ktext",
+        numberBefore: 5,
+        numberAfter: 5,
+        before: "Old wording.",
+        after: "New wording.",
+        validityBefore: only(c),
+        validityAfter: only(c),
+      },
+      {
+        key: "kboth",
+        numberBefore: 6,
+        numberAfter: 6,
+        before: "Old both.",
+        after: "New both.",
+        validityBefore: only(c),
+        validityAfter: only(d),
+        validityChanged: true,
+      },
+      { key: "kout", numberBefore: 7, before: "Removed criterion.", validityBefore: not(d) },
+      { key: "knew", numberAfter: 7, after: "New criterion.", validityAfter: only(d) },
+    ]);
+  });
+
+  it("[SR-051/AK-kstp] another order, stored title, version or repository of the variants, or a duplicate, is no difference", async () => {
+    const metamodel = await standard();
+    const difference = fieldDifference(
+      metamodel,
+      criteria(
+        { key: "kord", text: "Order.", "only-in": [c, d] },
+        { key: "kdup", text: "Duplicate.", "not-in": [c] },
+        // Another form (SR-261 AK4): none, on one side or both.
+        { key: "kbad", text: "Bad.", "only-in": [] },
+        { key: "kodd", text: "Odd.", "only-in": [c], "not-in": [d] },
+        { key: "kraw", text: "Raw.", "only-in": ["no mapping"] },
+      ),
+      criteria(
+        {
+          key: "kord",
+          text: "Order.",
+          "only-in": [
+            { ...d, title: "Dunes" },
+            { ...c, version: "n2:9999999999999999", repository: "other" },
+          ],
+        },
+        { key: "kdup", text: "Duplicate.", "not-in": [c, { id: C }] },
+        { key: "kbad", text: "Bad." },
+        { key: "kodd", text: "Odd.", "only-in": [{ id: C, repository: 7 }] },
+        { key: "kraw", text: "Raw.", "only-in": "no list" },
+      ),
+    );
+    expect(difference.criteria).toEqual([]);
+  });
+});

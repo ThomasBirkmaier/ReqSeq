@@ -153,7 +153,7 @@
                   "criteria": {
                     "title": "Criteria",
                     "$ref": "../data-export.schema.json#/$defs/criteriaCount",
-                    "description": "How many acceptance criteria of the version in the baseline these records verify, as for evidence.status (SR-031 AK5): 0 of all of them without a counting record. Left out when that version has no acceptance criteria, and when its criteria cannot be read because it is not the current version and Git does not have it."
+                    "description": "How many of the acceptance criteria of the version in the baseline that hold in this view by their own validity in that version (SR-094 AK8, SR-031 AK14) these records verify, as for evidence.status (SR-031 AK5): 0 of all of them without a counting record. Left out when that version has no acceptance criteria, when none of them holds in this view (SR-031 AK16), and when its criteria cannot be read because it is not the current version and Git does not have it (`criteriaUnknown`)."
                   },
                   "later": {
                     "title": "Later records",
@@ -167,6 +167,11 @@
                 "additionalProperties": false,
                 "required": ["view", "status"]
               }
+            },
+            "criteriaUnknown": {
+              "title": "Criteria unknown",
+              "description": "Given, always true, with rows in `verification` when the version in the baseline is not the current version and cannot be read from the Git history: its acceptance criteria and their own validity are unknown, so each criterion a record names counts in every view the requirement applies in (SR-094 AK8), and `criteria` is left out. `versionDate` is then null, and `problems` says why.",
+              "const": true
             },
             "validation": {
               "title": "Validation status",

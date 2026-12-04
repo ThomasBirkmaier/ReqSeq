@@ -10,13 +10,13 @@
 // memoised per element by the set that holds, and `positionsInView` (`status.ts`) what a record counts
 // for there (SR-031 AK14, AK15).
 import type { DataExportCriterionName } from "../generated/types.js";
-import type { ElementRecord, ResolvedCriterion, VersionForms } from "../model/index.js";
+import type { CriterionValidityIds, ElementRecord, ResolvedCriterion, VersionForms } from "../model/index.js";
 import {
   criterionKey,
   criterionNameAt,
   criterionText,
-  criterionValidity,
   criterionValidityField,
+  criterionValidityIds,
   namedCriterionKey,
   resolveCriterionRefs,
   sameVersion,
@@ -51,13 +51,11 @@ export type CriterionEntryTarget = (
 ) => (ValidityTarget & { readonly here?: false }) | undefined;
 
 /**
- * A criterion's validity as the holding rule reads it: the kind and the UUIDs of the variants, which
- * name a view as a record names its variant (SR-047, `holdsIn`), so every path that knows a view only
- * by the variant of its records (hints, the bearing records) reads it alike.
+ * A criterion's validity as the holding rule reads it (`criterionValidityIds`): the kind and the UUIDs
+ * of the variants, which name a view as a record names its variant (SR-047, `holdsIn`), so every path
+ * that knows a view only by the variant of its records (hints, the bearing records) reads it alike.
  */
-export interface ReadValidity {
-  readonly only: boolean;
-  readonly targets: ReadonlySet<string>;
+export interface ReadValidity extends CriterionValidityIds {
   /** Whether an entry names a variant that is not accessible here (`here: false`): it names no view here (SR-261 AK6). */
   readonly remote: boolean;
 }
@@ -66,28 +64,21 @@ export interface ReadValidity {
  * The validity of `item` as the holding rule reads it; undefined when it holds wherever the
  * requirement holds: without a validity, and with one of another form, until the workspace check's
  * error is fixed (SR-261 AK4): not exactly one of `only-in` and `not-in` with a list that is not
- * empty, or an entry that names no variant (`target`).
+ * empty, or an entry that names no variant (`target`). Its reader `criterionValidityIds`, with its
+ * default entry reading, gives the difference since a baseline (`fieldDifference`, SR-051 AK8).
  */
 export const readValidity = (
   item: unknown,
   owner: Pick<ElementRecord, "repository">,
   target: CriterionEntryTarget,
 ): ReadValidity | undefined => {
-  const validity = criterionValidity(item);
-  if (validity === undefined) {
-    return undefined;
-  }
-  const targets = new Set<string>();
   let remote = false;
-  for (const entry of validity.entries) {
+  const ids = criterionValidityIds(item, (entry) => {
     const named = target(entry, owner);
-    if (named === undefined) {
-      return undefined;
-    }
-    targets.add(named.id);
-    remote ||= named.here === false;
-  }
-  return { only: validity.kind === "only-in", targets, remote };
+    remote ||= named?.here === false;
+    return named?.id;
+  });
+  return ids === undefined ? undefined : { ...ids, remote };
 };
 
 /** Whether a criterion of the validity `read` holds in `view` (D-020; see `criterionHoldsIn`). */
@@ -98,7 +89,7 @@ export const holdsBy = (read: ReadValidity | undefined, view: View): boolean => 
   if (view.kind === "core") {
     return !read.only;
   }
-  return read.targets.has(view.variant.id) === read.only;
+  return read.ids.has(view.variant.id) === read.only;
 };
 
 /**
@@ -246,7 +237,7 @@ const viewCriteriaOf = (
       return found;
     },
     validityVariants: () => {
-      variants ??= new Set((reads() ?? []).flatMap((one) => (one === undefined ? [] : [...one.targets])));
+      variants ??= new Set((reads() ?? []).flatMap((one) => (one === undefined ? [] : [...one.ids])));
       return variants.size === 0 ? NO_VARIANTS : variants;
     },
   };
