@@ -3,7 +3,9 @@
 // (`incomingTo`: any relation kind, any relation-valued property such as validity or packages, and
 // inline references; ADR-0004). The element itself is never one of them: a relation of the element
 // to itself changes with it. The entries of criterion validities that name it count too (SR-261 AK5),
-// from the criterion entry index. `element.update` counts them when a save changes the version (AK2);
+// from the criterion entry index: every entry with a text `id` under `only-in` or `not-in`, also one
+// of a validity the workspace check reports as faulty (SR-261 AK4), since the file still points at
+// the element; the hints read only the entries of a validity in its form. `element.update` counts them when a save changes the version (AK2);
 // `trace.affected` starts its walk with them (`trace/affected.ts`, AK1).
 //
 // Files that share the element's UUID in its repository (SR-088): the index cannot tell which of

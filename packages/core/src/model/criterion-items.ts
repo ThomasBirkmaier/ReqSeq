@@ -127,6 +127,36 @@ export const criterionText = (item: unknown): unknown => (isCriterionMapping(ite
 export const criterionKey = (item: unknown): string | undefined =>
   isKeyedCriterion(item) ? item.key : undefined;
 
+/** The criterion key of an item in its form (`isCriterionKey`), else undefined. */
+export const namedCriterionKey = (item: unknown): string | undefined => {
+  const key = criterionKey(item);
+  return key !== undefined && isCriterionKey(key) ? key : undefined;
+};
+
+/** A criterion as an output names it (SR-205 AK2, AK5). */
+export interface CriterionName {
+  readonly criterion: number;
+  readonly key?: string;
+  readonly text?: string;
+  readonly validity?: CriterionValidityOutput;
+}
+
+/**
+ * The criterion at `position` (from 1) of `items` as an output names it (SR-205 AK2, AK5): its number,
+ * its key and its text, each where it has one, and its own validity where it has one in its form.
+ */
+export const criterionNameAt = (items: readonly unknown[], position: number): CriterionName => {
+  const item = items[position - 1];
+  const key = namedCriterionKey(item);
+  const text = criterionText(item);
+  return {
+    criterion: position,
+    ...(key === undefined ? {} : { key }),
+    ...(typeof text === "string" ? { text } : {}),
+    ...criterionValidityField(item),
+  };
+};
+
 /**
  * A criterion as a message names it (SR-205 AK2): `AK2 (k7f3)` with number and key, `AK2` without
  * key, `AK-k7f3` without number (the key form of a test name, SR-029 AK10).

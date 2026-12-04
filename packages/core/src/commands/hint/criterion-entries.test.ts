@@ -132,6 +132,20 @@ const outdatedOf = (problems: readonly Problem[]) =>
 const versionOf = async (workspace: Workspace, ref: string): Promise<string> =>
   String((await run(workspace, "element.get", { ref })).element.version);
 
+/** R3's criterion as the problems at it name it, with its validity (SR-205 AK5). */
+const KFIV = {
+  criterion: 1,
+  key: "kfiv",
+  text: "Given dust, then it shows.",
+  validity: {
+    kind: "not-in",
+    variants: [
+      { id: O, version: OLD, title: "Old" },
+      { id: FAR, version: OLD, title: "Far", repository: "vault" },
+    ],
+  },
+};
+
 /** The open outdated hints of R1 and R2's criterion entries and R2's text. */
 const EXPECTED_OUTDATED = [
   ["R1", "A", "acceptance-criteria", ["kone", "ktwo"], 11],
@@ -155,7 +169,7 @@ describe("entries of criterion validities as hints and affected elements (SR-261
       throw new Error("R1 has no outdated hint on A");
     }
     expect(first.message).toMatch(
-      /^The validity of acceptance criteria AK1 \(kone\), AK2 \(ktwo\) of System Requirement SR-\w+ points to an older version of Variant VAR-\w+/,
+      /^The validities of AK1 \(kone\), AK2 \(ktwo\) of System Requirement SR-\w+ points to an older version of Variant VAR-\w+/,
     );
     expect(outdatedOf((await run(workspace, "workspace.check", {})).problems)).toEqual(EXPECTED_OUTDATED);
     expect(outdatedOf((await run(workspace, "hint.list", { ref: R1 })).hints)).toEqual(
@@ -164,6 +178,8 @@ describe("entries of criterion validities as hints and affected elements (SR-261
     expect(outdatedOf((await run(workspace, "element.get", { ref: R1 })).element.problems ?? [])).toEqual(
       EXPECTED_OUTDATED.slice(0, 2),
     );
+    // Each hint names its criteria with their validity (SR-205 AK5).
+    expect(first.criteria?.map((c) => c.validity?.kind)).toEqual(["only-in", "only-in"]);
     // A superseded variant in a criterion's validity is the hint of SR-040 AK3, at the criterion.
     const check = await run(workspace, "workspace.check", {});
     expect(
@@ -173,15 +189,9 @@ describe("entries of criterion validities as hints and affected elements (SR-261
         )
         .map((p) => [p.code, NAME[p.elementId ?? ""], p.key, p.criteria, p.line]),
     ).toEqual([
-      [
-        "variant.superseded-in-validity",
-        "R3",
-        "acceptance-criteria",
-        [{ criterion: 1, key: "kfiv", text: "Given dust, then it shows." }],
-        11,
-      ],
+      ["variant.superseded-in-validity", "R3", "acceptance-criteria", [KFIV], 11],
       // A title stored across a repository boundary (SR-005 AK4).
-      ["relation.cross-repository-title", "R3", "acceptance-criteria", [{ criterion: 1 }], 12],
+      ["relation.cross-repository-title", "R3", "acceptance-criteria", [KFIV], 12],
     ]);
     // Confirming by ID writes the version of every entry the hint stands for, and nothing else.
     const a = await versionOf(workspace, A);
@@ -288,7 +298,11 @@ describe("entries of criterion validities as hints and affected elements (SR-261
       criteria: [{ criterion: 2, key: "ksev" }],
     });
     expect(check.find((p) => p.code === "variant.superseded-in-validity")?.criteria).toEqual([
-      { criterion: 1, text: "Given rain, then it shows." },
+      {
+        criterion: 1,
+        text: "Given rain, then it shows.",
+        validity: { kind: "not-in", variants: [{ id: O, version: OLD, title: "Old" }] },
+      },
     ]);
     expect((await run(workspace, "trace.affected", { ref: A })).affected.map((a) => a.id)).not.toContain(R4);
     expect((await run(workspace, "trace.affected", { ref: B })).affected.map((a) => a.id)).toContain(R4);

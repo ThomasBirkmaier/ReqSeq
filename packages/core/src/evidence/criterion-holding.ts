@@ -31,6 +31,8 @@ import type { ElementRecord, LocatableFinding, ShortIds } from "../model/index.j
 import {
   acceptanceCriteriaKeyOf,
   criteriaItemsOf,
+  criterionLabel,
+  criterionNameAt,
   criterionEntryIndexOf,
   criterionEntryTargetFor,
   elementLabel,
@@ -47,7 +49,7 @@ import { variantsOf, viewRuleIn, viewRuleIndexOf } from "../variants/index.js";
 import type { WorkspaceLayout } from "../workspace/index.js";
 import { workspaceLayoutState } from "../workspace/index.js";
 import type { ReadValidity } from "./criteria.js";
-import { criterionNameAt, holdsBy, readValidity } from "./criteria.js";
+import { holdsBy, readValidity } from "./criteria.js";
 
 /** What the findings read. */
 export interface CriterionHoldingContext {
@@ -147,7 +149,7 @@ const findingsOf = (
     if (one === undefined || one.remote || views.some(({ view }) => holdsBy(one, view))) {
       return;
     }
-    const { validity: _validity, ...name } = criterionNameAt(items, index + 1);
+    const name = criterionNameAt(items, index + 1);
     const kind = one.only ? "only-in" : "not-in";
     found.push({
       element,
@@ -155,7 +157,7 @@ const findingsOf = (
       problem: {
         code: "element.criterion-holds-nowhere",
         severity: "warning",
-        message: `Acceptance criterion ${String(index + 1)}${name.key === undefined ? "" : ` (${name.key})`} holds in no view of this ${typeName}: its ${kind} leaves out every view the ${typeName} is in`,
+        message: `${criterionLabel(name)} holds in no view of this ${typeName}: its ${kind} leaves out every view the ${typeName} is in`,
         ...base,
         criteria: [name],
       },

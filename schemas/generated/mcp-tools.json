@@ -11204,7 +11204,7 @@
                 "via": {
                   "title": "Via",
                   "type": "object",
-                  "description": "How this element points at the one before it on the path: a relation stored under `key` (a relation kind or a relation-valued property), an entry of the own validity of one of its acceptance criteria (`relation` with `key` the acceptance criteria), or an inline reference in its text or in a property marked `markdown`.",
+                  "description": "How this element points at the one before it on the path: a relation stored under `key` (a relation kind or a relation-valued property), an entry of the own validity of one of its acceptance criteria (`relation` with `key` the acceptance criteria; also an entry of a validity the workspace check reports as faulty, since the file still points at the element), or an inline reference in its text or in a property marked `markdown`.",
                   "properties": {
                     "kind": {
                       "title": "Relation or reference",

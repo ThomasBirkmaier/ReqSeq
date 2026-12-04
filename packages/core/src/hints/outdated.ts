@@ -73,6 +73,7 @@ import {
   criterionEntryIndexOf,
   criterionEntrySourcesOf,
   criterionLabel,
+  criterionNameAt,
   currentFormsOf,
   currentVersionsOf,
   currentVersionsState,
@@ -110,7 +111,6 @@ import type { Workspace } from "../runtime/workspace.js";
 import { defineWorkspaceState } from "../runtime/workspace.js";
 import type { WorkspaceLayout } from "../workspace/index.js";
 import { availableRepositories, workspaceLayoutState } from "../workspace/index.js";
-import { criterionNameAt } from "../evidence/index.js";
 import { isCoreChange } from "./core-changed.js";
 import type { ConfirmableCode } from "./hint-id.js";
 import { CORE_CHANGED_CODE, OUTDATED_CODE, hintIdOf } from "./hint-id.js";
@@ -381,12 +381,9 @@ const candidateOf = (
       version: stored,
     });
     const items = criteriaItemsOf(element.data, key);
-    const names = criteria.map((at) => {
-      const { validity: _validity, ...name } = criterionNameAt(items, at + 1);
-      return name;
-    });
+    const names = criteria.map((at) => criterionNameAt(items, at + 1));
     const labels = names.map((name) => criterionLabel(name)).join(", ");
-    const message = `The validity of acceptance ${names.length === 1 ? "criterion" : "criteria"} ${labels} of ${elementLabel(context, element)} points to an older version of ${elementLabel(context, target)}`;
+    const message = `The ${names.length === 1 ? "validity" : "validities"} of ${labels} of ${elementLabel(context, element)} points to an older version of ${elementLabel(context, target)}`;
     const problem = {
       ...problemOf(element, target, message, versions, hintId),
       key,

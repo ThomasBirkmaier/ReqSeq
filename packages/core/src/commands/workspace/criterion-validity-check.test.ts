@@ -137,10 +137,21 @@ describe("the check of criterion validities (SR-261 AK4)", () => {
     expect(out.problems.find((p) => p.criteria?.[0]?.key === "kten")?.criteria).toEqual([
       { criterion: 2, key: "kten" },
     ]);
+    // A missing variant in a validity in its form: the criterion is named with its validity (SR-205 AK5).
+    expect(out.problems.find((p) => p.code === "relation.missing-target")?.criteria).toEqual([
+      {
+        criterion: 4,
+        text: "Gone without key.",
+        validity: {
+          kind: "only-in",
+          variants: [{ id: GONE, version: "n2:0000000000000000", title: "Gone" }],
+        },
+      },
+    ]);
     const problem = out.problems.find((p) => p.code === invalid && p.criteria?.[0]?.key === "kthr");
     expect(problem).toMatchObject({ file: "requirements/SR-0000000000d1.md", key: "acceptance-criteria" });
     expect(problem?.message).toBe(
-      "Acceptance criterion 3 (kthr): only-in and not-in are both given; a criterion holds only in, or not in, its variants",
+      "AK3 (kthr): only-in and not-in are both given; a criterion holds only in, or not in, its variants",
     );
     // Each such criterion holds wherever the requirement holds until it is fixed; the fine one and
     // the one on a variant that is not on this machine keep their own validity.

@@ -39,7 +39,13 @@ import {
   typeHoldsValidity,
 } from "./criterion-entries.js";
 import type { CriterionValidityKind } from "./criterion-items.js";
-import { CRITERION_VALIDITY_KINDS, isCriterionKey, isCriterionMapping } from "./criterion-items.js";
+import {
+  CRITERION_VALIDITY_KINDS,
+  criterionLabel,
+  criterionValidityField,
+  isCriterionKey,
+  isCriterionMapping,
+} from "./criterion-items.js";
 import type { ElementRecord } from "./elements.js";
 import type { LocatableFinding } from "./locate.js";
 import { locateFindings } from "./locate.js";
@@ -54,19 +60,19 @@ export type CriterionValidityContext = CriterionEntryContext;
 
 const CODE = "element.criterion-validity-invalid";
 
-/** The criterion at `index` as a problem names it (SR-205 AK2): number, key in its form, text. */
+/**
+ * The criterion at `index` as a problem names it (SR-205 AK2, AK5): number, key in its form and text,
+ * also of an item that is no criterion mapping, and its validity where it has one in its form.
+ */
 const criterionName = (item: Readonly<Record<string, unknown>>, index: number): DataExportCriterionName => {
   const { key, text } = item;
   return {
     criterion: index + 1,
     ...(isCriterionKey(key) ? { key } : {}),
     ...(typeof text === "string" ? { text } : {}),
+    ...criterionValidityField(item),
   };
 };
-
-/** How a message names the criterion: `Acceptance criterion 2 (ktwo)`. */
-const criterionLabel = (name: DataExportCriterionName): string =>
-  `Acceptance criterion ${String(name.criterion)}${name.key === undefined ? "" : ` (${name.key})`}`;
 
 /** The findings of one element, in criterion order (see the file comment). */
 export const criterionValidityFindings = (

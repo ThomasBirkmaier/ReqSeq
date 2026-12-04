@@ -109,7 +109,7 @@ problems:
     remedy: Correct the validity at the line the message gives, or set it again with element.update.
   element.criterion-holds-nowhere:
     title: Acceptance criterion that holds nowhere
-    cause: The validity of an acceptance criterion leaves out every view its requirement is in, so the acceptance criterion holds in no view. A variant in a repository that is not on this machine counts as a view where it holds.
+    cause: The validity of an acceptance criterion leaves out every view its requirement is in, so the acceptance criterion holds in no view. A variant in a repository that is not on this machine, or in one the workspace file does not list, counts as a view where it holds.
     remedy: Change the validity of the acceptance criterion with element.update, or the validity of the requirement.
   element.criteria-hold-nowhere-in-views:
     title: Views without acceptance criterion

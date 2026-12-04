@@ -27,7 +27,9 @@ import { workspaceLayoutState } from "../workspace/index.js";
 import type { ElementRecord } from "./elements.js";
 import type { LocatableFinding } from "./locate.js";
 import { locateFindings } from "./locate.js";
+import { criteriaItemsOf } from "./acceptance-criteria.js";
 import { readEntries } from "./criterion-entries.js";
+import { criterionLabel, criterionNameAt } from "./criterion-items.js";
 import { hasId, relationItems, relationKey } from "./relation-keys.js";
 import type { ShortIds } from "./short-id.js";
 import { shortIdState } from "./short-id.js";
@@ -102,9 +104,8 @@ export const crossRepositoryTitleFindings = (
   }
   // The entries of criterion validities, like those of the validity (SR-261 AK5).
   for (const { path, item, criterion } of readEntries(metamodel, element)) {
-    check(path[0], path, item, `The validity of acceptance criterion ${String(criterion + 1)}`, [
-      { criterion: criterion + 1 },
-    ]);
+    const name = criterionNameAt(criteriaItemsOf(element.data, path[0]), criterion + 1);
+    check(path[0], path, item, `The validity of ${criterionLabel(name)}`, [name]);
   }
   return out;
 };

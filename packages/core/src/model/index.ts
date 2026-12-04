@@ -50,6 +50,8 @@ export {
   CRITERION_KEY,
   criterionKey,
   criterionLabel,
+  criterionNameAt,
+  namedCriterionKey,
   criterionReference,
   criterionReferenceOf,
   criterionText,

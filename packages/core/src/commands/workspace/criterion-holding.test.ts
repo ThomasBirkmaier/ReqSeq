@@ -138,7 +138,7 @@ describe("acceptance criteria that hold nowhere (SR-261 AK6)", () => {
       [INFO, "info", "R4", undefined, ["core", "A", "B", "C"], 7],
     ]);
     expect(out.problems.find((p) => p.code === WARNING)?.message).toBe(
-      "Acceptance criterion 1 (kfiv) holds in no view of this System Requirement: its only-in leaves out every view the System Requirement is in",
+      "AK1 (kfiv) holds in no view of this System Requirement: its only-in leaves out every view the System Requirement is in",
     );
     expect(out.problems.find((p) => p.code === INFO && p.elementId === R3)?.message).toMatch(
       /^No acceptance criterion of this System Requirement holds in core, Variant VAR-\w+, Variant VAR-\w+$/,
@@ -243,11 +243,25 @@ describe("acceptance criteria that hold nowhere (SR-261 AK6)", () => {
     const out = await run(workspace, "workspace.check", {});
     const own = out.problems.filter((p) => CODES.has(p.code) && p.elementId === R5);
     expect(own.map((p) => [p.code, p.criteria, p.views?.map((v) => LETTER[v] ?? v)])).toEqual([
-      [WARNING, [{ criterion: 1, text: "Given dew, then it shows." }], undefined],
+      [
+        WARNING,
+        [
+          {
+            criterion: 1,
+            text: "Given dew, then it shows.",
+            // The criterion is named with its validity (SR-205 AK5).
+            validity: {
+              kind: "not-in",
+              variants: [{ id: A, version: "n2:0000000000000000", title: "Coast" }],
+            },
+          },
+        ],
+        undefined,
+      ],
       [INFO, undefined, ["A"]],
     ]);
     expect(own[0]?.message).toBe(
-      "Acceptance criterion 1 holds in no view of this System Requirement: its not-in leaves out every view the System Requirement is in",
+      "AK1 holds in no view of this System Requirement: its not-in leaves out every view the System Requirement is in",
     );
   });
 });

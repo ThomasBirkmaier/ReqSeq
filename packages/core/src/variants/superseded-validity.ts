@@ -21,8 +21,8 @@ import type { ElementRecord, LocatableFinding, SupersededContext } from "../mode
 import {
   criteriaItemsOf,
   criterionLabel,
+  criterionNameAt,
   elementLabel,
-  isCriterionKey,
   readEntries,
   elementStoreState,
   invalidStatuses,
@@ -129,22 +129,14 @@ const criterionFindingsOfSource = (
     }
     const { target, status } = found;
     const [key] = path;
-    const { key: criterionKey, text } = criteriaItemsOf(source.data, key)[criterion] as {
-      readonly key?: unknown;
-      readonly text: string;
-    };
-    const name = {
-      criterion: criterion + 1,
-      ...(isCriterionKey(criterionKey) ? { key: criterionKey } : {}),
-      text,
-    };
+    const name = criterionNameAt(criteriaItemsOf(source.data, key), criterion + 1);
     findings.push({
       element: source,
       path,
       problem: {
         code: "variant.superseded-in-validity",
         severity: "warning",
-        message: `The validity of acceptance criterion ${criterionLabel(name)} of ${elementLabel(context, source)} lists ${elementLabel(context, target)}, which is superseded (status ${status.name})`,
+        message: `The validity of ${criterionLabel(name)} of ${elementLabel(context, source)} lists ${elementLabel(context, target)}, which is superseded (status ${status.name})`,
         repository: source.repository,
         file: source.file,
         elementId: source.id,
