@@ -67,7 +67,100 @@ const CRITERIA_FIXTURE = {
   files: { "requirements/SR-000000000177.md": CRITERIA },
 } as const;
 
+/** Two variants and a requirement whose criteria hold only in, or not in, some of them (SR-261). */
+const VARIANT_A = "26126126-0000-4000-8000-00000000aa01";
+const VARIANT_B = "26126126-0000-4000-8000-00000000bb02";
+const VALIDITY = [
+  "---",
+  "id: 26126126-0000-4000-8000-0000000000a1",
+  "type: system-requirement",
+  "status: draft",
+  "title: Criteria with validity",
+  "acceptance-criteria:",
+  "  - key: kall",
+  "    text: Given any variant, then it holds.",
+  "  - key: konl",
+  "    text: Given the coast, then it holds there.",
+  "    only-in:",
+  `      - { id: ${VARIANT_A}, version: n2:1111111111111111, title: Coast }`,
+  "---",
+  "",
+].join("\n");
+const variantFile = (id: string, title: string): string =>
+  `---\nid: ${id}\ntype: variant\nstatus: draft\ntitle: ${title}\n---\n`;
+const VALIDITY_FIXTURE = {
+  fixture: "SR-004/one-repository",
+  git: true,
+  files: {
+    "requirements/SR-0000000000a1.md": VALIDITY,
+    "variants/VAR-00000000aa01.md": variantFile(VARIANT_A, "Coast"),
+    "variants/VAR-00000000bb02.md": variantFile(VARIANT_B, "Mountain"),
+  },
+} as const;
+
 scenariosOf("element.update", [
+  {
+    name: "set stores a criterion's validity by short ID under its key (SR-261)",
+    fixture: VALIDITY_FIXTURE,
+    input: {
+      ref: "SR-0000a1",
+      set: {
+        "acceptance-criteria": [
+          { key: "kall", text: "Given any variant, then it holds.", "not-in": ["VAR-00bb02"] },
+          "Given the coast, then it holds there.",
+        ],
+      },
+    },
+    tag: "[SR-261/AK-gjxq]",
+    expect: "output",
+  },
+  {
+    name: "a criterion's text changed by number keeps its validity (SR-261)",
+    fixture: VALIDITY_FIXTURE,
+    input: {
+      ref: "SR-0000a1",
+      setItems: { "acceptance-criteria": { "2": "Given the coast, then it still holds there." } },
+      expectedFileSha256: sha256(VALIDITY),
+    },
+    tag: "[SR-261/AK-kg2g]",
+    expect: "output",
+  },
+  {
+    name: "only-in and not-in together are refused, nothing is written (SR-261)",
+    fixture: VALIDITY_FIXTURE,
+    input: {
+      ref: "SR-0000a1",
+      set: {
+        "acceptance-criteria": [
+          {
+            key: "kall",
+            text: "Given any variant, then it holds.",
+            "only-in": ["VAR-00aa01"],
+            "not-in": ["VAR-00bb02"],
+          },
+        ],
+      },
+    },
+    tag: "[SR-261/AK-jxh2]",
+    expect: "error",
+    check: (results) => {
+      expect(
+        (results["core"]?.outcome as { error: { details: { reason: string } } }).error.details.reason,
+      ).toBe("criterion-validity-both");
+      expect(changedFiles(results["core"])).toEqual([]);
+    },
+  },
+  {
+    name: "setItems switches a criterion's validity by number without its text (SR-261)",
+    fixture: VALIDITY_FIXTURE,
+    input: {
+      ref: "SR-0000a1",
+      setItems: { "acceptance-criteria": { "2": { "not-in": ["VAR-00bb02"] } } },
+      expectedFileSha256: sha256(VALIDITY),
+    },
+    tag: "[SR-261/AK-bwhk]",
+    expect: "output",
+  },
   {
     name: "setItems replaces criterion 2 and appends one with a reqseq: link by short ID (#177)",
     fixture: CRITERIA_FIXTURE,

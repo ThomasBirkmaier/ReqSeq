@@ -20,7 +20,8 @@
     "SR-091",
     "SR-102",
     "SR-245",
-    "SR-246"
+    "SR-246",
+    "SR-261"
   ],
   "arguments": [
     { "field": "type", "complete": "type" },

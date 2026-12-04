@@ -35,25 +35,80 @@
       "type": ["string", "number", "boolean"]
     },
     "criterion": {
-      "description": "An acceptance criterion with its criterion key, as the element file stores it (D-072, SR-204, ADR-0004): a block mapping, key first. Only in the list of the property with the meaning acceptance-criteria; the key never counts to the version (D-027).",
+      "description": "An acceptance criterion with its criterion key, as the element file stores it (D-072, SR-204, ADR-0004): a block mapping, key first, then its text and, if it has one, its own validity (D-020, SR-261): `only-in` or `not-in`, never both. Only in the list of the property with the meaning acceptance-criteria; the key never counts to the version, the kind and the set of variants of a validity do (D-027).",
       "type": "object",
       "properties": {
         "key": {
           "description": "The criterion key: a lower-case letter a to z, then 3 to 15 lower-case letters a to z or digits (SR-204 AK5); unique in the requirement and kept while the criterion exists.",
           "type": "string"
         },
-        "text": { "description": "The text of the acceptance criterion, Markdown.", "type": "string" }
+        "text": { "description": "The text of the acceptance criterion, Markdown.", "type": "string" },
+        "only-in": {
+          "description": "It holds only in the views of these variants, not in the core (D-020); one entry per variant, as the validity stores it.",
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/relationTarget" }
+        },
+        "not-in": {
+          "description": "It holds in the core and in the views of every variant but these (D-020); one entry per variant, as the validity stores it.",
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/relationTarget" }
+        }
       },
       "required": ["key", "text"],
       "additionalProperties": false
     },
     "criterionInput": {
+      "description": "An acceptance criterion as element.create and element.update take it: its text, optionally its key (SR-204) and its own validity (SR-261).",
+      "type": "object",
+      "properties": {
+        "key": { "description": "Its key (SR-204)." },
+        "text": { "description": "Its text.", "type": "string" },
+        "only-in": { "$ref": "#/$defs/criterionVariants", "description": "Holds only in these." },
+        "not-in": {
+          "$ref": "#/$defs/criterionVariants",
+          "description": "Holds in all but these."
+        }
+      },
+      "required": ["text"],
+      "additionalProperties": false
+    },
+    "criterionVariants": {
+      "description": "Variants of the own validity of an acceptance criterion (SR-261), as element references; null for none.",
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              { "$ref": "common.schema.json#/$defs/elementRef" },
+              { "$ref": "common.schema.json#/$defs/relationTargetInput" }
+            ]
+          }
+        },
+        { "type": "null" }
+      ]
+    },
+    "bulkCriterionInput": {
+      "description": "An acceptance criterion as element.bulkUpdate takes it: its text and optionally its criterion key (SR-204). It sets no validity; a criterion keeps the one it has while it keeps its key (SR-261 AK1, AK3).",
       "type": "object",
       "properties": {
         "key": { "description": "Its key (SR-204)." },
         "text": { "description": "Its text.", "type": "string" }
       },
       "required": ["text"],
+      "additionalProperties": false
+    },
+    "criterionItemInput": {
+      "description": "An acceptance criterion by number in setItems (SR-261 AK8): what it leaves out stays as stored; a new one needs its text.",
+      "type": "object",
+      "properties": {
+        "text": { "description": "Its new text.", "type": "string" },
+        "only-in": { "$ref": "#/$defs/criterionVariants", "description": "Holds only in these." },
+        "not-in": {
+          "$ref": "#/$defs/criterionVariants",
+          "description": "Holds in all but these."
+        }
+      },
+      "minProperties": 1,
       "additionalProperties": false
     },
     "inputValue": {
@@ -74,6 +129,30 @@
             "anyOf": [
               { "$ref": "#/$defs/scalar" },
               { "$ref": "#/$defs/criterionInput" },
+              { "$ref": "common.schema.json#/$defs/relationTargetInput" }
+            ]
+          }
+        }
+      ]
+    },
+    "bulkInputValue": {
+      "description": "Property value of element.bulkUpdate: like `inputValue`, but an acceptance criterion carries no validity (SR-261 AK1).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/scalar"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/relationTargetInput"
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              { "$ref": "#/$defs/scalar" },
+              { "$ref": "#/$defs/bulkCriterionInput" },
               { "$ref": "common.schema.json#/$defs/relationTargetInput" }
             ]
           }

@@ -1,0 +1,7 @@
+reqseq-version n2
+text
+"The display shows gusts."
+prop acceptance-criteria
+["Given a gust, when it is measured, then the display shows it.",{"only-in":["0b1e8a11-9d1f-4c38-8f6b-ca0dd4a92b6b","ca0dd4a9-0f6b-4c38-9d1f-2b6b0b1e8a11"],"text":"Given a gust at the coast, then the display shows it in red."},{"not-in":["0b1e8a11-9d1f-4c38-8f6b-ca0dd4a92b6b"],"text":"Given a gust, then the display shows it in grey."}]
+prop requirement-type
+"functional"

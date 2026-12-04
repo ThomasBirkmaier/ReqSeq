@@ -1,5 +1,6 @@
 // The items of an acceptance criteria list (D-072, SR-204, ADR-0004): a text without criterion key,
-// or a block mapping `{ key, text }` with its criterion key. Pure, without imports, so the
+// or a block mapping `{ key, text }` with its criterion key, which may also hold the criterion's own
+// validity, `only-in` or `not-in` with a list of variants (D-020, SR-261). Pure, without imports, so the
 // display models can read the items too (ADR-0019). Also the bracket token of a test
 // name, `[<ref>/AK-<key>]` (SR-029 AK10, SR-205 AK1): `criterionReference` writes it, and
 // `bracketReference` reads it for enrich-junit (`criterionRefsOf`), element.resolve and the app's
@@ -10,6 +11,16 @@ export interface KeyedCriterion {
   readonly key: string;
   readonly text: string;
 }
+
+/** The keys of a criterion's own validity (D-020, SR-261 AK1): `only-in` or `not-in`, never both. */
+export const CRITERION_VALIDITY_KINDS = ["only-in", "not-in"] as const;
+
+/** The kind of a criterion's validity: it holds only in, or not in, the variants it lists (D-020). */
+export type CriterionValidityKind = (typeof CRITERION_VALIDITY_KINDS)[number];
+
+/** Whether `key` is a key of a criterion's validity (`only-in`, `not-in`). */
+export const isCriterionValidityKey = (key: string): key is CriterionValidityKind =>
+  key === "only-in" || key === "not-in";
 
 /** The form of a criterion key (SR-204 AK5): a lower-case letter, then 3 to 15 lower-case letters or digits. */
 export const CRITERION_KEY = /^[a-z][a-z0-9]{3,15}$/;
@@ -22,19 +33,65 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * Whether `value` is a mapping with a string `text` and no key other than `key` and `text`: a
- * criterion as a caller gives it (`key` optional, of any type) or as a file holds it.
+ * Whether `value` is a mapping with a string `text` and no key other than `key`, `text`, `only-in`
+ * and `not-in`: a criterion as a caller gives it (`key` optional, of any type) or as a file holds
+ * it, with or without its own validity (SR-261). The form of a validity is not checked here; the
+ * workspace check reports a malformed one.
  */
 export const isCriterionMapping = (
   value: unknown,
 ): value is { readonly text: string; readonly key?: unknown } =>
   isRecord(value) &&
   typeof value["text"] === "string" &&
-  Object.keys(value).every((k) => k === "key" || k === "text");
+  Object.keys(value).every((k) => k === "key" || k === "text" || isCriterionValidityKey(k));
 
-/** Whether `value` is a criterion with its key as a file stores it: exactly `key` and `text`, both strings. */
+/**
+ * Whether `value` is a criterion with its key as a file stores it: a string `key` and a string
+ * `text`, and else only the keys of its validity (`isCriterionMapping`).
+ */
 export const isKeyedCriterion = (value: unknown): value is KeyedCriterion =>
-  isCriterionMapping(value) && typeof value.key === "string" && Object.keys(value).length === 2;
+  isCriterionMapping(value) && typeof value.key === "string";
+
+/** Whether a criterion mapping names a validity of its own: it has `only-in` or `not-in`, of any value. */
+export const hasCriterionValidity = (value: unknown): boolean =>
+  isCriterionMapping(value) && CRITERION_VALIDITY_KINDS.some((kind) => Object.hasOwn(value, kind));
+
+/**
+ * The validity fields of a criterion mapping (`only-in`, `not-in`) as it holds them, in that order;
+ * empty for any other item.
+ */
+export const criterionValidityFields = (item: unknown): Readonly<Record<string, unknown>> => {
+  if (!isCriterionMapping(item)) {
+    return {};
+  }
+  const record = item as Readonly<Record<string, unknown>>;
+  return Object.fromEntries(
+    CRITERION_VALIDITY_KINDS.filter((kind) => Object.hasOwn(record, kind)).map((kind) => [
+      kind,
+      record[kind],
+    ]),
+  );
+};
+
+/** A criterion's validity in its form (D-020): one kind with a list of at least one entry. */
+export interface CriterionValidity {
+  readonly kind: CriterionValidityKind;
+  readonly entries: readonly unknown[];
+}
+
+/**
+ * The validity of a criterion in its form (SR-261 AK1): exactly one of `only-in` and `not-in`,
+ * holding a list that is not empty. Undefined without one, or for one of another form (AK4 reports it).
+ */
+export const criterionValidity = (item: unknown): CriterionValidity | undefined => {
+  const fields = Object.entries(criterionValidityFields(item));
+  const [only] = fields;
+  if (fields.length !== 1 || only === undefined) {
+    return undefined;
+  }
+  const [kind, entries] = only as [CriterionValidityKind, unknown];
+  return Array.isArray(entries) && entries.length > 0 ? { kind, entries } : undefined;
+};
 
 /** The text of an item: the `text` of a criterion mapping, else the item itself. */
 export const criterionText = (item: unknown): unknown => (isCriterionMapping(item) ? item.text : item);

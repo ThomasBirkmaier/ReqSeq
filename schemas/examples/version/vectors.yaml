@@ -120,3 +120,24 @@ vectors:
     n2:
       canonical: N-42cdd0f51ca7.n2.canonical.txt
       version: n2:d905acac520ff9ec
+  # Criterion validity (D-027, SR-091 AK7, SR-261): a criterion with `only-in` and one with `not-in` count as the
+  # mapping of their text and the set of their variant ids, sorted; the criterion key never counts.
+  - element: SR-00000000c261.md
+    files: []
+    missing: []
+    canonical: SR-00000000c261.canonical.txt
+    version: n1:b93cf0b19f6ce756
+    n2:
+      canonical: SR-00000000c261.n2.canonical.txt
+      version: n2:2c0c0de355a063ac
+  # SR-00000000c261 with other criterion keys, the variants in another order, one named twice, other stored titles
+  # and versions, and a `repository`: none of them counts, so canonical bytes and versions are those of
+  # SR-00000000c261.
+  - element: SR-00000000c262.md
+    files: []
+    missing: []
+    canonical: SR-00000000c261.canonical.txt
+    version: n1:b93cf0b19f6ce756
+    n2:
+      canonical: SR-00000000c261.n2.canonical.txt
+      version: n2:2c0c0de355a063ac

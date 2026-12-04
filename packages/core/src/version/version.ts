@@ -95,17 +95,39 @@ const isRecord = (value: VersionValue): value is Readonly<Record<string, Version
  */
 type NonFinite = "throw" | "write";
 
+/** The keys of an acceptance criterion's own validity (D-020, SR-261). */
+const VALIDITY_KEYS: ReadonlySet<string> = new Set(["only-in", "not-in"]);
+
 /**
- * A list item that is a mapping with exactly the keys `key` and `text`, its text a string, counts as
- * its text: the criterion key of an acceptance criterion never counts, in any normal form, whatever
- * meaning the metamodel gives the list (D-027, D-072, SR-091 AK6). Any other item counts as it is.
+ * A list item that is a mapping with a string `text` and no keys but `key`, `text`, `only-in` and
+ * `not-in` is an acceptance criterion, whatever meaning the metamodel gives the list (D-027, D-072):
+ * its criterion key never counts, in any normal form (SR-091 AK6). A mapping of exactly `key` and
+ * `text` counts as its text; one of `text` alone as it is, as before. With `only-in` or `not-in` it
+ * counts as the mapping of `text` and the validity keys it
+ * holds, each list as the set of its variants (`targetIdSet`), so the kind and the variants count,
+ * not their order, a duplicate, a stored title, version or repository (SR-091 AK7); in every normal
+ * form alike. Any other item counts as it is.
  */
 const listItem = (value: VersionValue): VersionValue => {
   if (!isRecord(value) || typeof value["text"] !== "string") {
     return value;
   }
   const keys = Object.keys(value);
-  return keys.length === 2 && keys.includes("key") ? value["text"] : value;
+  if (!keys.every((k) => k === "key" || k === "text" || VALIDITY_KEYS.has(k))) {
+    return value;
+  }
+  const validity = keys.filter((k) => VALIDITY_KEYS.has(k));
+  if (validity.length === 0) {
+    // Exactly `key` and `text` (SR-091 AK6); a mapping of `text` alone counts as it is, as before.
+    return keys.length === 2 ? value["text"] : value;
+  }
+  return Object.fromEntries([
+    ["text", value["text"]],
+    ...validity.map((k) => {
+      const entries = value[k] as VersionValue;
+      return [k, Array.isArray(entries) ? targetIdSet(entries) : entries];
+    }),
+  ]) as VersionValue;
 };
 
 /** Canonical JSON: no whitespace, object keys sorted by code point, every string in normal form. */
@@ -149,7 +171,15 @@ const relationIds = (value: VersionValue): VersionValue =>
  * point and deduplicated, always as a list; malformed entries follow in file order (ADR-0005).
  */
 function relationIdSet(value: VersionValue): VersionValue {
-  const all = (Array.isArray(value) ? value : [value]).map(targetId);
+  return targetIdSet(Array.isArray(value) ? value : [value]);
+}
+
+/**
+ * A list of relation targets as a set: the ids sorted by code point and deduplicated, then the
+ * malformed entries (no string `id`) in their order (ADR-0005).
+ */
+function targetIdSet(list: readonly VersionValue[]): VersionValue {
+  const all = list.map(targetId);
   const ids = [...new Set(all.filter((v): v is string => typeof v === "string"))].sort(byCodePoint);
   return [...ids, ...all.filter((v) => typeof v !== "string")];
 }

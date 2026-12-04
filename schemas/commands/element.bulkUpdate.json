@@ -42,8 +42,8 @@
         "description": "set: replace the value. add: append the items an element does not hold yet (a property with many). remove: without value the property, with value these items (many)."
       },
       "value": {
-        "$ref": "../element.schema.json#/$defs/inputValue",
-        "description": "For set and add. A choice by key or name; relation targets as for element.update."
+        "$ref": "../element.schema.json#/$defs/bulkInputValue",
+        "description": "For set and add. A choice by key or name; relation targets as for element.update. An acceptance criterion sets no validity and keeps its own while it keeps its key (SR-261 AK1, AK3)."
       },
       "confirm": {
         "type": "boolean",

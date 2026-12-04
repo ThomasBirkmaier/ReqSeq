@@ -76,8 +76,11 @@ const SELECTION_MAX_BYTES = 9.5 * 1024 + 705;
 const STUB_SELECTION_MAX_BYTES = 2.75 * 1024 + 705;
 /** Where the selection part starts (see above). */
 const SELECTION_ROOTS = ["common.selection", "filter.condition"];
-/** Each tool without its selection part. */
-const TOOL_MAX_BYTES = 6 * 1024;
+/**
+ * Each tool without its selection part; 1,201 bytes more for the own validity of an acceptance criterion in
+ * `element_update` and `element_create` (SR-261 AK1, AK8; #2770), the measured size of its input.
+ */
+const TOOL_MAX_BYTES = 6 * 1024 + 1201;
 /**
  * The tools that carry the selection part, exactly. A new selection tool fails the test until it is named
  * here, which raises the bound of the whole list by one stub selection part: the deliberate raise (ADR-0009).
@@ -650,7 +653,7 @@ describe("callTool", () => {
     expect(adding(large.slice(1))).toEqual([]);
     expect(adding(large).map((over) => over.split(":")[0])).toEqual(["list"]);
     // ThomasBirkmaier/ReqSeq-archive#303: a tool that carries whole schema files (13 KB of common and filter $defs) fails its own bound.
-    expect(adding([filler("whole", 13 * 1024)])).toContain("whole: 13312 of 6144");
+    expect(adding([filler("whole", 13 * 1024)])).toContain(`whole: 13312 of ${String(TOOL_MAX_BYTES)}`);
     // #1927: a second tool with the whole filter grammar fails the bound of a stub selection part.
     const carrier = listed.tools.find((tool) => tool.name === FILTER_GRAMMAR_TOOL);
     expect(adding([{ inputSchema: carrier?.inputSchema, name: "copy" }])).toEqual(

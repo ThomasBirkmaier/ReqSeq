@@ -2,8 +2,8 @@
 // `element.assignCriterionKeys`). The command resolves the selection (query block, SR-101) and
 // passes its elements here in store order.
 //
-// - Each acceptance criterion stored as plain text, the items `element.criterion-key-missing`
-//   counts, gets a new key (`newCriterionKey`); every other item stays as it is, also a key in
+// - Each acceptance criterion stored without key, as plain text or as a mapping of its text and its
+//   own validity (SR-261), the items `element.criterion-key-missing` counts, gets a new key (`newCriterionKey`); every other item stays as it is, also a key in
 //   another form or a key two items carry (workspace.check reports those, AK10), so no existing key
 //   changes. Its new key differs from every key the element's items carry.
 // - The keys come from `seededRandom` with the SHA-256 of the file as read and the property key,
@@ -29,6 +29,7 @@ import type { Workspace } from "../runtime/workspace.js";
 import { workspaceLayoutState } from "../workspace/index.js";
 import type { RandomInt } from "./acceptance-criteria.js";
 import { acceptanceCriteriaKeyOf, newCriterionKey, seededRandom } from "./acceptance-criteria.js";
+import { isCriterionMapping } from "./criterion-items.js";
 import type { BulkSelection, NamedElement, SkippedElement } from "./bulk-update.js";
 import { readOnlyFolders, readOnlyRefusal } from "./bulk-update.js";
 import type { ElementRecord } from "./elements.js";
@@ -57,12 +58,16 @@ export interface AssignCriterionKeysResult {
 /** Files written at the same time, as `element.bulkUpdate` writes them. */
 const WRITE_CONCURRENCY = 16;
 
-/** How many items of `value` are acceptance criteria without key: plain texts. */
+/** How many items of `value` are acceptance criteria without key (`withoutKey`). */
 const missingKeys = (value: unknown): number =>
-  Array.isArray(value) ? (value as unknown[]).filter((item) => typeof item === "string").length : 0;
+  Array.isArray(value) ? (value as unknown[]).filter(withoutKey).length : 0;
+
+/** Whether an item is a criterion without key: a text, or a mapping of its text and its own validity (SR-261). */
+const withoutKey = (item: unknown): boolean =>
+  typeof item === "string" || (isCriterionMapping(item) && item.key === undefined);
 
 /**
- * `items` with a new criterion key on every plain text (see the file comment); the other items as
+ * `items` with a new criterion key on every criterion without key (see the file comment); the other items as
  * they are. A new key differs from every text `key` an item carries, in its form or not, also in an
  * item of another form (SR-085 reports it).
  */
@@ -76,12 +81,13 @@ export const withMissingKeys = (items: readonly unknown[], random: RandomInt): u
     }
   }
   return items.map((item) => {
-    if (typeof item !== "string") {
+    if (!withoutKey(item)) {
       return item;
     }
     const key = newCriterionKey(taken, random);
     taken.add(key);
-    return { key, text: item };
+    // Key first, then the text and a validity the criterion holds (ADR-0004).
+    return typeof item === "string" ? { key, text: item } : { key, ...(item as Record<string, unknown>) };
   });
 };
 

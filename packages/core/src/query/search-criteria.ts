@@ -14,7 +14,7 @@ import type { Metamodel } from "../metamodel/index.js";
 import type { ElementRecord, ElementStore } from "../model/index.js";
 import { acceptanceCriteriaKeyOf } from "../model/acceptance-criteria.js";
 import { requirementTypesOf } from "../model/index.js";
-import { criterionReferenceOf, isCriterionKey } from "../model/criterion-items.js";
+import { criterionReferenceOf, isCriterionKey, isCriterionValidityKey } from "../model/criterion-items.js";
 import { PatchedMap } from "../model/patched-map.js";
 
 /**
@@ -38,6 +38,10 @@ const criteriaOf = (metamodel: Metamodel): CriteriaOf => ({
   requirements: requirementTypesOf(metamodel),
 });
 
+/** A key a criterion mapping may hold (`isCriterionMapping`): `key`, `text` and those of its validity (SR-261). */
+const isCriterionField = (field: string): boolean =>
+  field === "key" || field === "text" || isCriterionValidityKey(field);
+
 /**
  * The keys in their form (SR-204 AK5) of the criteria of `record`, each once; none without criteria:
  * what `criterionKeysOf` gives, read with one `Object.keys` per item, since a build reads every
@@ -57,8 +61,7 @@ const keysIn = (of: CriteriaOf, record: ElementRecord): readonly string[] => {
       return [];
     }
     const { key, text } = item as { readonly key?: unknown; readonly text?: unknown };
-    const size = Object.keys(item).length;
-    if (typeof text !== "string" || size !== (key === undefined ? 1 : 2)) {
+    if (typeof text !== "string" || !Object.keys(item).every(isCriterionField)) {
       // Not a criterion mapping (`isCriterionMapping`): the element has no criteria.
       return [];
     }

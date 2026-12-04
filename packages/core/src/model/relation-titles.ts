@@ -32,6 +32,8 @@ import type { EditableFile, FileSnapshot, FrontmatterEdit } from "../files/index
 import { editElementFile, parseFileBytes, sha256 } from "../files/index.js";
 import type { Metamodel } from "../metamodel/index.js";
 import type { ElementRecord } from "./elements.js";
+import { acceptanceCriteriaKeyOf } from "./acceptance-criteria.js";
+import { criterionValidityFields } from "./criterion-items.js";
 import { hasId, relationItems, relationKey } from "./relation-keys.js";
 import { resolveTarget } from "./relations.js";
 import type { ElementStore } from "./store.js";
@@ -97,7 +99,37 @@ const titleEdits = (
   titleOf: (record: ElementRecord) => unknown,
 ): FrontmatterEdit[] => {
   const edits: FrontmatterEdit[] = [];
+  // The stale title of `item` at `path` (below `key`) when the file stored the entry before.
+  const refresh = (
+    key: string,
+    before: ReadonlySet<string>,
+    item: unknown,
+    path: (string | number)[],
+  ): void => {
+    if (!hasId(item) || !before.has(entryKey(item))) {
+      return;
+    }
+    const title = item["title"];
+    const named = item["repository"];
+    if (typeof title !== "string" || (named !== undefined && named !== repository)) {
+      return;
+    }
+    const match = resolveTarget(context.store, repository, { id: item.id });
+    const current = match.kind === "found" ? titleOf(match.element) : undefined;
+    if (typeof current === "string" && current !== title) {
+      edits.push({ kind: "set-scalar", key, path: [...path, "title"], value: current, ifPlain: true });
+    }
+  };
+  const criteria = acceptanceCriteriaKeyOf(context.metamodel);
   for (const [key, value] of Object.entries(data)) {
+    if (key === criteria) {
+      // The entries of the validity of each criterion (SR-261), like those of a validity.
+      const before = new Set(validityEntriesOf(stored[key]).map(([, , item]) => entryKey(item)));
+      for (const [index, kind, item, at] of validityEntriesOf(value)) {
+        refresh(key, before, item, [index, kind, at]);
+      }
+      continue;
+    }
     const relation = relationKey(context.metamodel, key);
     if (relation === undefined) {
       continue;
@@ -106,24 +138,26 @@ const titleEdits = (
       relationItems(key, relation, stored[key]).flatMap(([, item]) => (hasId(item) ? [entryKey(item)] : [])),
     );
     for (const [[, index], item] of relationItems(key, relation, value)) {
-      if (!hasId(item) || !before.has(entryKey(item))) {
-        continue;
-      }
-      const title = item["title"];
-      const named = item["repository"];
-      if (typeof title !== "string" || (named !== undefined && named !== repository)) {
-        continue;
-      }
-      const match = resolveTarget(context.store, repository, { id: item.id });
-      const current = match.kind === "found" ? titleOf(match.element) : undefined;
-      if (typeof current === "string" && current !== title) {
-        const path = index === undefined ? ["title"] : [index, "title"];
-        edits.push({ kind: "set-scalar", key, path, value: current, ifPlain: true });
-      }
+      refresh(key, before, item, index === undefined ? [] : [index]);
     }
   }
   return edits;
 };
+
+/**
+ * The entries with an `id` of the own validity of each acceptance criterion in `value` (SR-261):
+ * `[criterion index, kind, entry, entry index]`.
+ */
+const validityEntriesOf = (
+  value: unknown,
+): [number, string, Readonly<Record<string, unknown>> & { readonly id: string }, number][] =>
+  (Array.isArray(value) ? (value as unknown[]) : []).flatMap((criterion, index) =>
+    Object.entries(criterionValidityFields(criterion)).flatMap(([kind, entries]) =>
+      (Array.isArray(entries) ? (entries as unknown[]) : []).flatMap((item, at) =>
+        hasId(item) ? [[index, kind, item, at] as [number, string, typeof item, number]] : [],
+      ),
+    ),
+  );
 
 /**
  * The bytes of `file` with `edits`, in one pass of the writer; `bytes` when the writer refuses them

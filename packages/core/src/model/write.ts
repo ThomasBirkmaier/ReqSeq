@@ -36,6 +36,7 @@ import {
 import type {
   DataExportElement,
   ElementInputValue,
+  ElementCriterionItemInput,
   ElementScalar,
   ElementValue,
   MetamodelEffectiveType,
@@ -58,7 +59,14 @@ import type { RepositoryLocation, WorkspaceLayout } from "../workspace/index.js"
 import { workspaceLayoutState } from "../workspace/index.js";
 import { acceptanceCriteriaKeyOf, carriedCriteria, withCriterionKeys } from "./acceptance-criteria.js";
 import { directlyAffected } from "./affected.js";
-import { criterionKey } from "./criterion-items.js";
+import { criterionText, isCriterionMapping } from "./criterion-items.js";
+import type { ValidityContext } from "./criterion-validity.js";
+import {
+  checkCriterionValidityInput,
+  namedAt,
+  setCriterionValidity,
+  storedCriterionWithKey,
+} from "./criterion-validity.js";
 import { itemsEmptied, propertiesEmptied, textEmptied } from "./emptied.js";
 import type { NewFileRule } from "./discover.js";
 import { newFileTarget } from "./discover.js";
@@ -159,8 +167,13 @@ export interface UpdateElementInput {
   readonly text?: string;
   readonly set?: Readonly<Record<string, ElementInputValue>>;
   readonly unset?: readonly string[];
-  /** Items of list properties by position from 1: replaced, or appended after the last (#177, `setItemEdits`). */
-  readonly setItems?: Readonly<Record<string, Readonly<Record<string, ElementScalar>>>>;
+  /**
+   * Items of list properties by position from 1: replaced, or appended after the last (#177,
+   * `setItemEdits`); an acceptance criterion also as `{ text?, only-in?, not-in? }` (SR-261 AK8).
+   */
+  readonly setItems?: Readonly<
+    Record<string, Readonly<Record<string, ElementScalar | ElementCriterionItemInput>>>
+  >;
   /** Relations to add and to remove by kind, in the same write (#175, relation-inputs.ts). */
   readonly addRelations?: RelationRefs;
   readonly removeRelations?: RelationRefs;
@@ -558,6 +571,34 @@ const withTargets = async (
     ]),
   );
 
+/**
+ * The value `value` of `key` as stored, against the value `previous` the file holds now: the
+ * acceptance criteria with their criterion keys (`withCriterionKeys`, SR-204) and the validity each
+ * entry names stored (`setCriterionValidity`, SR-261 AK1, AK8; an entry that names none keeps the
+ * stored one, AK3); any other value as it is.
+ */
+const withCriteria = async (
+  context: ValidityContext,
+  sourceRepository: string,
+  key: string,
+  previous: unknown,
+  value: ElementValue,
+): Promise<ElementValue> => {
+  const keyed = withCriterionKeys(context.metamodel, key, previous, value);
+  if (acceptanceCriteriaKeyOf(context.metamodel) !== key || !Array.isArray(value)) {
+    return keyed;
+  }
+  const items = keyed as unknown[];
+  return (await setCriterionValidity(
+    context,
+    sourceRepository,
+    key,
+    items,
+    namedAt(value as unknown[]),
+    (index) => storedCriterionWithKey(previous, items[index]),
+  )) as ElementValue;
+};
+
 /** The element as it was before a save, to tell whether the save changed its content (SR-024 AK2, AK3). */
 interface Before {
   /** Its record in the store the save started from. */
@@ -835,6 +876,8 @@ export const createElement = async (
   const { type, titleKey } = base;
   // Every given key is checked, also one with an empty value (`status: null` is refused).
   checkPropertyKeys(Object.keys(input.properties ?? {}), metamodel, type, titleKey, "properties");
+  // The validity of acceptance criteria in its form, only there (SR-261 AK7).
+  checkCriterionValidityInput(metamodel, type, input.properties);
   // The identifier goes in as if given, after every key was checked (SR-245).
   const givenProperties = withNextIdentifier(store, metamodel, type, input);
   const repository = targetRepository(layout, input.repository);
@@ -852,13 +895,9 @@ export const createElement = async (
     bom: false,
     snapshot: { path: name, size: 0, mtimeMs: 0, sha256: "" },
   };
+  const validityContext = { ...context, shortIds: await workspace.get(shortIdState) };
   // Before any file is read: the relations are checked like relation.add checks them.
-  const relationPlan = planRelations(
-    { ...context, shortIds: await workspace.get(shortIdState) },
-    self,
-    input.relations,
-    undefined,
-  );
+  const relationPlan = planRelations(validityContext, self, input.relations, undefined);
   const properties = await withTargets(
     context,
     repository.name,
@@ -886,11 +925,18 @@ export const createElement = async (
     resolveInRoot(repository.folder, folder);
   }
   const text = await setInlineReferences(context, input.text ?? "", "", repository.name);
-  const bytes = newElementBytes(base, id, input.title, text, [
-    // Each acceptance criterion gets its criterion key (SR-204 AK1).
-    ...properties.map(
-      ([key, value]) => [key, toPropertyValue(withCriterionKeys(metamodel, key, undefined, value))] as const,
+  // Each acceptance criterion gets its criterion key (SR-204 AK1) and its validity (SR-261 AK1).
+  const stored = await Promise.all(
+    properties.map(
+      async ([key, value]) =>
+        [
+          key,
+          toPropertyValue(await withCriteria(validityContext, repository.name, key, undefined, value)),
+        ] as const,
     ),
+  );
+  const bytes = newElementBytes(base, id, input.title, text, [
+    ...stored,
     ...(await newRelations(context, self, relationPlan)),
   ]);
   await refuseByCheck(
@@ -1037,7 +1083,7 @@ const checkedSetItems = (
     }
     // Positions and values in the same order; integer keys come out ascending.
     const positions = Object.keys(byPosition);
-    const values = Object.values(byPosition);
+    const values = Object.values(byPosition) as ElementInputValue;
     // As a list, so a blank item is checked as set checks the items of a list.
     const [[, checked] = [key, values]] = withChoiceKeys(metamodel, [[key, values]], "setItems");
     if (isNumberProperty(metamodel, key)) {
@@ -1076,13 +1122,79 @@ const itemNumbers = (key: string, positions: readonly string[], checked: Element
 };
 
 /**
+ * The entry of the criterion at `position` (from 1) that `setItems` gives as a mapping (SR-261 AK8):
+ * its `text` or the one `held` there now, and the validity it names; the held criterion's key and,
+ * where the mapping names none, its validity. Appending needs a text (`input.invalid`,
+ * `reason: "criterion-text-missing"`).
+ */
+const criterionPatch = (
+  key: string,
+  position: number,
+  held: unknown,
+  given: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> => {
+  const text = typeof given["text"] === "string" ? given["text"] : criterionText(held);
+  if (typeof text !== "string") {
+    throw invalid(`${key} item ${String(position)}: a new acceptance criterion needs its text`, {
+      key,
+      position,
+      reason: "criterion-text-missing",
+    });
+  }
+  const { text: _text, ...validity } = given;
+  return {
+    ...(isCriterionMapping(held) ? held : {}),
+    text,
+    ...validity,
+  };
+};
+
+/**
+ * `items` of `setItems` placed by position into `list` (the `length` items held, for acceptance
+ * criteria with their keys and validity): an acceptance criterion given as a mapping is patched onto
+ * the one held there (`criterionPatch`), a text replaces the text of a held criterion and keeps the
+ * rest. Returns the positions, from 0, whose entry names a validity (SR-261 AK8).
+ */
+const placeItems = (
+  key: string,
+  criteria: boolean,
+  length: number,
+  list: unknown[],
+  items: ItemChange["items"],
+): Set<number> => {
+  const named = new Set<number>();
+  for (const [position, value] of items) {
+    if (position > list.length + 1) {
+      throw invalid(
+        `${key} has ${String(length)} items: setItems takes positions 1 to ${String(length)} to replace and the next ones without a gap to append, not ${String(position)}`,
+        { key, position, length, reason: "position-out-of-range" },
+      );
+    }
+    const held: unknown = list[position - 1];
+    if (criteria && typeof value === "object" && value !== null && !Array.isArray(value)) {
+      list[position - 1] = criterionPatch(
+        key,
+        position,
+        held,
+        value as unknown as Readonly<Record<string, unknown>>,
+      );
+      named.add(position - 1);
+      continue;
+    }
+    list[position - 1] =
+      criteria && typeof value === "string" && isCriterionMapping(held) ? { ...held, text: value } : value;
+  }
+  return named;
+};
+
+/**
  * The writer edits of `changes` on the values `stored` in the file now (#177): a position up to the
  * length replaces that item (`replace-item`), the next ones append (`append-item`); a gap, or a value
  * in the file that is no list, is `input.invalid`. A property marked `markdown` gets its references
  * stored as `set` stores them (SR-127, `setMarkdownReferences`, on the whole new list).
  */
 const setItemEdits = async (
-  context: TargetContext,
+  context: ValidityContext,
   sourceRepository: string,
   changes: readonly ItemChange[],
   stored: Readonly<Record<string, unknown>>,
@@ -1100,21 +1212,11 @@ const setItemEdits = async (
       );
     }
     const criteria = acceptanceCriteriaKeyOf(context.metamodel) === key;
-    // The acceptance criteria keep their keys, also the ones replaced by position (SR-204 AK6).
-    const list: unknown[] = criteria ? carriedCriteria(now) : [...(now as unknown[])];
-    for (const [position, value] of items) {
-      if (position > list.length + 1) {
-        throw invalid(
-          `${key} has ${String(now.length)} items: setItems takes positions 1 to ${String(now.length)} to replace and the next ones without a gap to append, not ${String(position)}`,
-          { key, position, length: now.length, reason: "position-out-of-range" },
-        );
-      }
-      const held: unknown = list[position - 1];
-      list[position - 1] =
-        criteria && typeof value === "string" && criterionKey(held) !== undefined
-          ? { key: criterionKey(held), text: value }
-          : value;
-    }
+    // The acceptance criteria keep their keys, also the ones replaced by position (SR-204 AK6), and
+    // their validity (SR-261 AK3).
+    const carried = criteria ? carriedCriteria(now) : [];
+    const list: unknown[] = criteria ? [...carried] : [...(now as unknown[])];
+    const named = placeItems(key, criteria, now.length, list, items);
     const value = markdownKeysOf(context.metamodel).has(key)
       ? ((await setMarkdownReferences(
           context,
@@ -1125,8 +1227,20 @@ const setItemEdits = async (
         )) as unknown[])
       : list;
     // The whole list of acceptance criteria, so every item ends up with a key (SR-204 AK1); an item
-    // that stays the same keeps its bytes.
-    const written = criteria ? withCriterionKeys(context.metamodel, key, now, value) : value;
+    // that stays the same keeps its bytes. A validity named by number is stored against the
+    // criterion held there (SR-261 AK8).
+    const keyed = criteria ? withCriterionKeys(context.metamodel, key, now, value) : value;
+    const written =
+      named.size === 0
+        ? keyed
+        : await setCriterionValidity(
+            context,
+            sourceRepository,
+            key,
+            keyed,
+            (index) => named.has(index),
+            (index) => carried[index],
+          );
     const changed = criteria ? written.map((_, i) => i + 1) : items.map(([position]) => position);
     for (const position of changed) {
       const item = written[position - 1] as ItemValue;
@@ -1521,6 +1635,13 @@ export const updateElement = async (
     throw invalid(`${both} is in both set and unset`, { key: both, reason: "set-and-unset" });
   }
   const itemChanges = checkedSetItems(metamodel, type, titleKey, input);
+  // The validity of acceptance criteria in its form, only there (SR-261 AK7).
+  checkCriterionValidityInput(
+    metamodel,
+    type,
+    input.set,
+    itemChanges.map(({ key, items }) => [key, items] as const),
+  );
   // Before the file is read: a choice value that is no choice is refused at once.
   // So is a relation target that names no element (#169, #196).
   const given = withTargetRefs(
@@ -1532,15 +1653,18 @@ export const updateElement = async (
   const relationPlan = planRelations(relationState, record, input.addRelations, input.removeRelations);
   const { repository, current } = await readUnchanged(workspace, layout, record);
   expectedFile(record, current, input.expectedFileSha256);
-  // The acceptance criteria keep and get their criterion keys (SR-204 AK1, AK4, AK5).
-  const set = (await withTargets(context, record.repository, given, current.record.data)).map(
-    ([key, value]): [string, ElementValue] => [
-      key,
-      withCriterionKeys(metamodel, key, current.record.data[key], value),
-    ],
+  // The acceptance criteria keep and get their criterion keys (SR-204 AK1, AK4, AK5) and their
+  // validity (SR-261 AK1, AK3, AK8).
+  const set = await Promise.all(
+    (await withTargets(context, record.repository, given, current.record.data)).map(
+      async ([key, value]): Promise<[string, ElementValue]> => [
+        key,
+        await withCriteria(relationState, record.repository, key, current.record.data[key], value),
+      ],
+    ),
   );
   const relations = await relationEdits(context, relationState, current.record, relationPlan);
-  const items = await setItemEdits(context, record.repository, itemChanges, current.record.data);
+  const items = await setItemEdits(relationState, record.repository, itemChanges, current.record.data);
   const text =
     input.text === undefined
       ? undefined

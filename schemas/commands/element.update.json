@@ -21,7 +21,8 @@
     "SR-087",
     "SR-102",
     "SR-166",
-    "SR-246"
+    "SR-246",
+    "SR-261"
   ],
   "arguments": [
     { "field": "ref", "complete": "element" },
@@ -83,14 +84,17 @@
       "setItems": {
         "type": "object",
         "minProperties": 1,
-        "description": "List items by position from 1: 1..n replace, n+1.. append; other items keep their bytes, but each acceptance criterion is written with its key (SR-204).",
+        "description": "List items by position from 1: 1..n replace, n+1.. append; other items keep their bytes, but each acceptance criterion is written with its key (SR-204). An acceptance criterion may be { text?, only-in?, not-in? } (SR-261 AK8).",
         "additionalProperties": {
           "type": "object",
           "propertyNames": {
             "pattern": "^[1-9][0-9]*$"
           },
           "additionalProperties": {
-            "$ref": "../element.schema.json#/$defs/scalar"
+            "anyOf": [
+              { "$ref": "../element.schema.json#/$defs/scalar" },
+              { "$ref": "../element.schema.json#/$defs/criterionItemInput" }
+            ]
           }
         },
         "propertyNames": {

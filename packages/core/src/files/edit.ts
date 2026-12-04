@@ -8,16 +8,18 @@
 // write never breaks or silently changes a file.
 import { isDeepStrictEqual } from "node:util";
 import { Scalar, isCollection, isMap, isScalar, isSeq, parseDocument } from "yaml";
-import type { CST, Node, Pair, YAMLSeq } from "yaml";
+import type { CST, Node, Pair, YAMLMap, YAMLSeq } from "yaml";
 import { CommandError } from "../catalog.js";
 import type { LineEnding } from "./frontmatter.js";
 import type { ParsedContent } from "./parse.js";
 import { parseFileBytes } from "./parse.js";
-import type { ItemValue, PropertyValue, ScalarValue } from "./yaml-text.js";
+import type { CriterionItemValue, ItemValue, PropertyValue, ScalarValue } from "./yaml-text.js";
 import {
   NEEDS_ESCAPE,
   doubleQuoted,
   isCriterionItem,
+  isCriterionWithValidity,
+  renderCriterionValidity,
   renderItem,
   renderItemLines,
   renderKey,
@@ -402,6 +404,28 @@ interface ItemPart {
   readonly text: string;
 }
 
+/**
+ * Whether `value` is a criterion with its key (`isCriterionItem`, `isCriterionWithValidity`) whose
+ * other keys and values are exactly those of the block mapping `node` besides `key` and `text`: its
+ * own validity, or none (SR-204, SR-261).
+ */
+const sameCriterionRest = (node: YAMLMap, value: ItemValue): boolean => {
+  if (!isCriterionItem(value) && !isCriterionWithValidity(value)) {
+    return false;
+  }
+  const rest = (record: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(record).filter(([k]) => k !== "key" && k !== "text"));
+  const held: unknown = node.toJSON();
+  return (
+    node.items.length === Object.keys(value).length &&
+    typeof held === "object" &&
+    held !== null &&
+    "key" in held &&
+    "text" in held &&
+    isDeepStrictEqual(rest(held), rest(value))
+  );
+};
+
 /** The lines of a replaced item with `value` as its content. */
 const replacedItem = (
   old: ItemPart,
@@ -416,16 +440,18 @@ const replacedItem = (
   const column = from - (old.text.lastIndexOf("\n", from - 1) + 1);
   const before = textNodeOf(old.node);
   // A criterion that replaces one with its key changes the scalars of key and text only, so the
-  // spacing and a comment of the mapping stay.
-  const map = isMap(old.node) && old.node.items.length === 2 ? old.node : undefined;
+  // spacing and a comment of the mapping stay, and so do the lines of its own validity when the new
+  // criterion holds the same one (SR-261 AK3).
+  const map = isMap(old.node) && sameCriterionRest(old.node, value) ? old.node : undefined;
   const keyNode: unknown = map?.get("key", true);
-  if (isCriterionItem(value) && isOneLineText(before) && isOneLineText(keyNode)) {
+  if (map !== undefined && isOneLineText(before) && isOneLineText(keyNode)) {
+    const criterion = value as CriterionItemValue;
     const scalars: [Scalar, string][] = [
-      [keyNode, value.key],
-      [before, value.text],
+      [keyNode, criterion.key],
+      [before, criterion.text],
     ];
     // Inside a flow mapping `{ key: …, text: … }` a text is quoted for that context, e.g. `a, b`.
-    const context = map?.flow === true ? "flow-value" : "value";
+    const context = map.flow === true ? "flow-value" : "value";
     let out = old.text;
     for (const [node, scalar] of scalars.sort(([a], [b]) => rangeOf(b)[0] - rangeOf(a)[0])) {
       const [start, end] = rangeOf(node);
@@ -436,8 +462,10 @@ const replacedItem = (
   const rendered =
     typeof value === "string" && isOneLineText(old.node)
       ? requoted(old.node, value, "item")
-      : isCriterionItem(value) && isOneLineText(before)
-        ? `key: ${renderScalar(value.key, "value")}${eol}${" ".repeat(column)}text: ${requoted(before, value.text, "value")}`
+      : (isCriterionItem(value) || isCriterionWithValidity(value)) && isOneLineText(before)
+        ? `key: ${renderScalar(value.key, "value")}${eol}${" ".repeat(column)}text: ${requoted(before, value.text, "value")}${
+            isCriterionWithValidity(value) ? renderCriterionValidity(value, column, eol) : ""
+          }`
         : renderItem(value, column, eol);
   return `${old.text.slice(0, from)}${rendered}${old.text.slice(to)}`;
 };

@@ -1,6 +1,6 @@
 # ADR-0005: Version (Fassung) as content hash
 
-Status: Accepted; the tool writes normal form n2 since #166 · Based on: D-013, D-027, D-036, D-042, D-057, D-060 · SRs: SR-021, SR-025, SR-027, SR-031, SR-091, SR-097 · Schema: `common.schema.json#/$defs/version`
+Status: Accepted; the tool writes normal form n2 since #166 · Based on: D-013, D-027, D-036, D-042, D-057, D-060 · SRs: SR-021, SR-025, SR-027, SR-031, SR-091, SR-097, SR-261 · Schema: `common.schema.json#/$defs/version`
 
 ## Context
 
@@ -29,6 +29,7 @@ file <path>\n<sha256 hex | missing>\n         (paths sorted by code point)
 - The text is written as one JSON string (escaped like every canonical JSON string), so no text can produce lines that look like a `prop` or `file` section.
 - Property values: as parsed by the YAML 1.2 core schema. The same whitespace rules apply to every string; lists keep their order. A relation-valued property contributes the target `id` as a JSON string, and a list of them when the value is a list; nothing else of the target counts, so the version of a validity target does not cascade. A malformed relation entry (no string `id`) is passed through unchanged; the element check reports it.
 - Criterion keys (D-027, SR-091 AK6, SR-204): a list item that is a mapping of exactly `key` and `text`, with a string `text`, counts as its text, so adding, changing or swapping criterion keys leaves the version as it is. This holds in every normal form; vectors `SR-825b7146fb55` and `SR-825b7146fb56` pin it against `SR-825b7146fb54`.
+- Criterion validity (D-027, SR-091 AK7, SR-261): a list item that is a mapping with a string `text`, no keys but `key`, `text`, `only-in` and `not-in`, and at least one of the last two counts as the mapping of `text` and those of `only-in` and `not-in` it holds, without `key`; a list there is written as the set of its target ids (sorted by code point, deduplicated, malformed entries after them in file order, as n2 writes relation targets), any other value as it is. So the kind and the set of variants count; their order, a duplicate, a stored title, version or repository and the criterion key do not. This holds in every normal form alike. A mapping of `text` alone, or with other keys, still counts as it is, and one of exactly `key` and `text` as its text, so no version written before changes; a hand-written item that already held `only-in` or `not-in` gets another version. Vectors `SR-00000000c261` and `SR-00000000c262` pin it.
 - Canonical JSON: no whitespace; object keys sorted by code point; strings escaped as `JSON.stringify` does (only `"`, `\`, and control characters, the latter as `\b \f \n \r \t` or lower-case `\u00xx`; every other character as UTF-8, also U+2028); numbers as ECMAScript `Number::toString` (`JSON.stringify`, RFC 8785), e.g. `1`, `0.1`, `1e+21`, and `-0` as `0`. Non-finite numbers (`.inf`, `.nan`) are invalid: computing the version throws.
 - Sorting by code point equals the byte order of UTF-8.
 
