@@ -10,15 +10,15 @@
 //   the value is an alias or carries an anchor; a missing key when the document ends with the marker `...`, after
 //   which an appended line would start a second document; and a missing key when the file ends without a line ending
 //   and the last node of the document (the one that starts last) is a block scalar (`|` or `>`, with any header,
-//   props or comment), with the line of its header: the line ending an appended line needs first may change its
-//   value for a YAML reader, depending on its header.
+//   props or comment; `lastBlockScalar`), with the line of its header: the line ending an appended line needs first
+//   may change its value for a YAML reader, depending on its header.
 // - The result is parsed again and must hold the data before with only `reqseq-version` set, else `internal`.
 import { isDeepStrictEqual } from "node:util";
-import { Scalar, isAlias, isMap, isScalar, visit } from "yaml";
+import { isAlias, isMap, isScalar } from "yaml";
 import type { Node, Pair } from "yaml";
 import { CommandError } from "../catalog.js";
 import type { ParsedYaml } from "../files/index.js";
-import { parseYamlFileBytes } from "../files/index.js";
+import { lastBlockScalar, parseYamlFileBytes } from "../files/index.js";
 import { BOM } from "../files/yaml-document.js";
 
 /** The key of the pinned ReqSeq version in the workspace file (SR-255 AK1). */
@@ -66,19 +66,6 @@ const documentEnd = (yaml: ParsedYaml, after: number): number | undefined => {
   return marker === null ? undefined : yaml.lines.linePos(after + marker.index).line;
 };
 
-/** The block scalar that is the last node of `yaml`, the one that starts last; undefined when that is another node. */
-const lastBlockScalar = (yaml: ParsedYaml): Ranged | undefined => {
-  let last: unknown;
-  // Depth first, a collection before its items, in the order of the text: the node visited last starts last.
-  visit(yaml.document, {
-    Node: (_key, node) => {
-      last = node;
-    },
-  });
-  const block: readonly unknown[] = [Scalar.BLOCK_LITERAL, Scalar.BLOCK_FOLDED];
-  return isScalar(last) && block.includes(last.type) ? (last as Ranged) : undefined;
-};
-
 /** `text` with `line` appended as the new last line, at the indent of the mapping `top`. */
 const appended = (text: string, top: Ranged, line: string, eol: string): string =>
   `${text}${text.endsWith("\n") ? "" : eol}${indentOf(text, top.range[0])}${line}`;
@@ -117,7 +104,7 @@ export const pinnedText = (yaml: ParsedYaml, version: string): PinnedText => {
         reason: "the document ends with `...` here, so a line after it would start a second document",
       };
     }
-    const block = yaml.text.endsWith("\n") ? undefined : lastBlockScalar(yaml);
+    const block = yaml.text.endsWith("\n") ? undefined : lastBlockScalar(yaml.document);
     if (block !== undefined) {
       return {
         kind: "refused",

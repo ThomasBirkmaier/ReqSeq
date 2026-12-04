@@ -17,12 +17,19 @@
 // - A list, or a node on the path to it, that is an alias or carries an anchor is refused
 //   (`file.faulty` with file and line), as an edit there would change what another place of the file
 //   means (SR-236 AK5).
+// - In a file that ends without a line ending in a block scalar (`|` or `>`, with any header, props
+//   or comment, also empty: `lastBlockScalar`), lines written after its start are refused
+//   (`file.faulty` with file and the line where it starts), also when only comment lines or `...`
+//   follow it (SR-236 AK5): the line ending they need first may change its value. Lines replaced or
+//   removed, its own too, and edits within a line (flow style) are written as before.
 // - The result is parsed again and must hold exactly the old data with the item added, so a write
 //   never breaks a file or changes another value silently.
 import { isDeepStrictEqual } from "node:util";
 import type { Node, YAMLMap, YAMLSeq } from "yaml";
 import { LineCounter, Parser, isAlias, isMap, isNode, isScalar, isSeq, parseDocument, visit } from "yaml";
 import { CommandError } from "../catalog.js";
+import type { RangedNode } from "./block-scalar.js";
+import { lastBlockScalar } from "./block-scalar.js";
 import type { LineEnding } from "./frontmatter.js";
 import type { EditableYaml, YamlEditResult } from "./yaml-document.js";
 import { BOM, YAML_OPTIONS, renderYaml } from "./yaml-document.js";
@@ -220,7 +227,26 @@ interface Parsed {
   readonly contents: unknown;
   readonly lines: LineCounter;
   readonly lineOf: (node: unknown) => number | undefined;
+  /** The block scalar the file ends in without a line ending (see the file comment); else undefined. */
+  readonly endingBlock: RangedNode | undefined;
 }
+
+/**
+ * Refuses lines written at offset `at` when that is after the start of the block scalar the file
+ * ends in without a line ending (SR-236 AK5): the line ending they need first may change its value.
+ * No line can be written inside a block scalar, so any such offset is behind it, also before comment
+ * lines or a marker `...` that follow it.
+ */
+const refuseAfterEndingBlock = (parsed: Parsed, file: string, at: number): void => {
+  const block = parsed.endingBlock;
+  if (block !== undefined && at > rangeOf(block)[0]) {
+    throw faulty(
+      file,
+      "ends without a line ending in a block scalar that starts on this line, whose value a line ending can change; ReqSeq writes no line after it",
+      parsed.lineOf(block),
+    );
+  }
+};
 
 /** The node that holds the list at `at`, and the list or undefined; refuses as `appendListItem` says. */
 const locateList = (parsed: Parsed, file: string, at: YamlPath): { holder: unknown; value: unknown } => {
@@ -251,11 +277,18 @@ const locateList = (parsed: Parsed, file: string, at: YamlPath): { holder: unkno
 const insertionFor = (parsed: Parsed, file: string, at: YamlPath, item: unknown): Insertion => {
   const { text, contents, lines } = parsed;
   const { holder, value } = locateList(parsed, file, at);
+  if (isSeq(value) && value.flow === true) {
+    return intoFlowList(value, item);
+  }
+  const lineWise = (insertion: Insertion): Insertion => {
+    refuseAfterEndingBlock(parsed, file, insertion.at);
+    return insertion;
+  };
   if (isSeq(value)) {
-    return value.flow === true ? intoFlowList(value, item) : intoBlockList(text, value, lines, item);
+    return lineWise(intoBlockList(text, value, lines, item));
   }
   if (value === undefined && (holder === null || (isMap(holder) && holder.flow !== true))) {
-    return newList(text, holder, holder === contents, lines, at.at(-1) as string, item);
+    return lineWise(newList(text, holder, holder === contents, lines, at.at(-1) as string, item));
   }
   throw faulty(file, `has no list at ${at.join(".")}`, parsed.lineOf(value ?? holder));
 };
@@ -271,7 +304,18 @@ const parsedOf = (yaml: EditableYaml, file: string): Parsed & { readonly data: u
   }
   const lineOf = (node: unknown): number | undefined =>
     isNode(node) ? lines.linePos(rangeOf(node)[0]).line : undefined;
-  return { text, contents, lines, lineOf, data: document.toJS() ?? {} };
+  const endingBlock = text.endsWith("\n") ? undefined : lastBlockScalar(document);
+  return { text, contents, lines, lineOf, endingBlock, data: document.toJS() ?? {} };
+};
+
+/**
+ * The line where the block scalar starts that `yaml` ends in without a line ending (see the file
+ * comment); undefined when it ends otherwise. For `editedFiles`, which names that line in the file
+ * as read when an earlier edit of the same command moved it.
+ */
+export const endingBlockLine = (yaml: EditableYaml): number | undefined => {
+  const parsed = parsedOf(yaml, "");
+  return parsed.lineOf(parsed.endingBlock);
 };
 
 /**
@@ -423,7 +467,7 @@ const flowPair = (key: string, value: unknown): string =>
   renderYaml({ [key]: value }, "\n", "flow").replace(/^\{|\}\n$/g, "");
 
 /** The new text of a block mapping `map` with `key` set to `value`, or removed when undefined. */
-const blockMapEdit = (parsed: Parsed, map: YAMLMap, key: string, value: unknown): string => {
+const blockMapEdit = (parsed: Parsed, file: string, map: YAMLMap, key: string, value: unknown): string => {
   const { text, lines } = parsed;
   const index = map.items.findIndex((p) => isScalar(p.key) && p.key.value === key);
   const col = lines.linePos(rangeOf(map)[0]).col - 1;
@@ -435,6 +479,7 @@ const blockMapEdit = (parsed: Parsed, map: YAMLMap, key: string, value: unknown)
     const end = contentEnd(text, map, col);
     const at = lineEndingBefore(text, end);
     const insertion = linesAt(text, end, indented(renderYaml({ [key]: value }, at), col), at);
+    refuseAfterEndingBlock(parsed, file, insertion.at);
     return spliced(text, insertion.at, insertion.at, insertion.text);
   }
   const pair = map.items[index] as { readonly key: Node; readonly value: Node | null };
@@ -538,7 +583,9 @@ export const setMapValue = (
   }
   refuseSharedWithin(parsed, file, map, at.join("."));
   const out =
-    map.flow === true ? flowMapEdit(parsed.text, map, key, value) : blockMapEdit(parsed, map, key, value);
+    map.flow === true
+      ? flowMapEdit(parsed.text, map, key, value)
+      : blockMapEdit(parsed, file, map, key, value);
   return checked(
     yaml,
     file,

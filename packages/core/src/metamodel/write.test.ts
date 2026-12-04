@@ -347,3 +347,91 @@ describe("definitionAt and editedFiles", () => {
     );
   });
 });
+
+describe("editedFiles names a refusal at a block scalar at the end of a file in the file as read (SR-236 AK5)", () => {
+  const fileOfText = (text: string): YamlFile => {
+    const parsed = parseYamlFileBytes("m.yaml", new TextEncoder().encode(text));
+    if (parsed.kind !== "parsed") {
+      throw new Error("fixture does not parse");
+    }
+    return { ...parsed.content, path: "m.yaml" } as unknown as YamlFile;
+  };
+  const errorOf = (fn: () => unknown): unknown => {
+    try {
+      fn();
+    } catch (error) {
+      return error;
+    }
+    throw new Error("no error");
+  };
+  const TEXT = "types:\n  - key: a\n    name: A\nstatuses:\n  - key: s\n    description: |\n      S.";
+  const add = (yaml: Parameters<typeof appendListItem>[0]) =>
+    appendListItem(yaml, "m.yaml", ["types"], { key: "b" });
+
+  it("[SR-236/AK-cv7t] names the line in the file as read when an earlier edit moved the block scalar", () => {
+    const file = fileOfText(TEXT);
+    const error = errorOf(() =>
+      editedFiles([
+        { file, edit: add },
+        { file, edit: (yaml) => appendListItem(yaml, "m.yaml", ["statuses"], { key: "t" }) },
+      ]),
+    ) as CommandError;
+    expect([error.code, error.details, error.message]).toEqual([
+      "file.faulty",
+      { file: "m.yaml", line: 6 },
+      "Not written: m.yaml:6 ends without a line ending in a block scalar that starts on this line, whose value a line ending can change; ReqSeq writes no line after it",
+    ]);
+  });
+
+  it("keeps every other error as it is", () => {
+    const file = fileOfText(TEXT);
+    const other = new Error("other");
+    const plain = new CommandError("file.faulty", "plain", { file: "m.yaml" });
+    const elsewhere = new CommandError("file.faulty", "elsewhere", { file: "m.yaml", line: 2 });
+    const internal = new CommandError("internal", "internal", { line: 6 });
+    for (const thrown of [other, plain, elsewhere, internal]) {
+      expect(
+        errorOf(() =>
+          editedFiles([
+            { file, edit: add },
+            {
+              file,
+              edit: () => {
+                throw thrown;
+              },
+            },
+          ]),
+        ),
+      ).toBe(thrown);
+    }
+    // The first edit of a file, and a file as read that does not end in a block scalar.
+    const first = new CommandError("file.faulty", "first", { file: "m.yaml", line: 6 });
+    expect(
+      errorOf(() =>
+        editedFiles([
+          {
+            file,
+            edit: () => {
+              throw first;
+            },
+          },
+        ]),
+      ),
+    ).toBe(first);
+    const ended = fileOfText(`${TEXT}\n`);
+    const later = new CommandError("file.faulty", "later", { file: "m.yaml", line: 8 });
+    expect(
+      errorOf(() =>
+        editedFiles([
+          { file: ended, edit: add },
+          {
+            file: ended,
+            edit: () => {
+              throw later;
+            },
+          },
+        ]),
+      ),
+    ).toBe(later);
+  });
+});
