@@ -398,5 +398,16 @@ describe("inputFields", () => {
       [...schemas, odd],
     );
     expect(f[0]?.parts.map((p) => p.flag)).toContain("ids");
+    // A selection that may also be null keeps its part flags (#2549); with a second other branch it has none.
+    expect(flags("baseline.create")).toMatchObject({
+      ids: "selection.ids:property[]",
+      view: "selection.view:property",
+    });
+    const ref = { $ref: "../common.schema.json#/$defs/selection" };
+    const partsOf = (selection: JsonSchema): number =>
+      inputFields(entry({ type: "object", properties: { selection } }), schemas)[0]?.parts.length ?? 0;
+    expect(partsOf({ oneOf: [{ type: "null" }, ref] })).toBeGreaterThan(0);
+    expect(partsOf({ anyOf: [ref, { type: "string" }] })).toBe(0);
+    expect(partsOf({ anyOf: [ref, { type: "null" }, { type: "string" }] })).toBe(0);
   });
 });

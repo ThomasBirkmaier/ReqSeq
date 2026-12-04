@@ -5459,17 +5459,17 @@ export interface VariantExcludeOutput {
 }
 
 /**
- * Input of `baseline.create` as `run` gets it: validated, properties with a `default` filled in. Write a baseline file for a selection (SR-050, ADR-0018): name, date, the HEAD commit of every repository involved, ID and version (in normal form n2, ADR-0005) of every element. Refused while files of the selection are not committed. Never commits, never replaces a baseline.
+ * Input of `baseline.create` as `run` gets it: validated, properties with a `default` filled in. Write a baseline file for a selection, without one for the whole workspace (SR-050, ADR-0018): name, date, the HEAD commit of every repository involved, ID and version (in normal form n2, ADR-0005) of every element. Refused while files of the selection are not committed. Never commits, never replaces a baseline.
  * Schema: `schemas/commands/baseline.create.json input`.
  */
 export interface BaselineCreateInput {
   readonly name: BaselineName;
-  /** Stored in the file: a saved filter as its where and view, package and view with their title. Not baseline and not output, a command output (SR-050 AK9). */
-  readonly selection: ElementSelection;
+  /** Stored in the file: a saved filter as its where and view, package and view with their title. Not baseline and not output, a command output (SR-050 AK9). Left out, null, or naming none of filter, where, package, view, ids and inRepository: every element of the workspace in no view (SR-050 AK10); an empty ids list is an empty baseline (SR-050 AK5). */
+  readonly selection?: ElementSelection | null;
 }
 
 /**
- * Output of `baseline.create`. Write a baseline file for a selection (SR-050, ADR-0018): name, date, the HEAD commit of every repository involved, ID and version (in normal form n2, ADR-0005) of every element. Refused while files of the selection are not committed. Never commits, never replaces a baseline.
+ * Output of `baseline.create`. Write a baseline file for a selection, without one for the whole workspace (SR-050, ADR-0018): name, date, the HEAD commit of every repository involved, ID and version (in normal form n2, ADR-0005) of every element. Refused while files of the selection are not committed. Never commits, never replaces a baseline.
  * Schema: `schemas/commands/baseline.create.json output`.
  */
 export interface BaselineCreateOutput {
@@ -5490,7 +5490,7 @@ export interface BaselineCreateOutput {
     readonly entries: readonly CountedElement[];
   };
   readonly problems?: readonly Problem[];
-  /** A repository is not here, so the view may miss a replacement or exclusion stored there (SR-006); the file is written all the same, with a warning. */
+  /** A repository is not here, so the selection may miss its elements, and the view a replacement or exclusion stored there (SR-006); the file is written all the same, with the elements of the repositories that are here and no such mark (SR-050 AK11). */
   readonly incomplete?: Incomplete;
 }
 

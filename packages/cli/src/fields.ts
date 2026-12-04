@@ -366,8 +366,25 @@ const schemaReader = (schemas: readonly JsonSchema[]): ((located: Located, flag:
     });
   };
 
+  /**
+   * The one branch of an `anyOf` or `oneOf` besides `{ type: "null" }`, else the schema itself: a selection
+   * that may also be `null` keeps its part flags, and `null` is given with `--input` (#2549).
+   */
+  const withoutNull = (located: Located): Located => {
+    const branches: unknown = located.schema["anyOf"] ?? located.schema["oneOf"];
+    if (!Array.isArray(branches)) {
+      return located;
+    }
+    const others: unknown[] = branches.filter((b: unknown) => !(isSchema(b) && b["type"] === "null"));
+    const [only] = others;
+    return others.length === 1 && branches.length === 2 && isSchema(only)
+      ? { schema: only, base: located.base }
+      : located;
+  };
+
   /** The part flags of a field, keyed to the `$def` it references (#149, #173); empty for others. */
-  const partsOf = (field: Located, flag: string): PartFlag[] => {
+  const partsOf = (start: Located, flag: string): PartFlag[] => {
+    const field = withoutNull(start);
     if (leadsTo(field, SELECTION_REF)) {
       return selectionParts(field);
     }
