@@ -4,6 +4,7 @@
 // list it was opened from stays in the top bar (`?from=<route>`).
 import "../css/element.css";
 import type {
+  DataExportCriterionEntry,
   DataExportElement,
   DataExportRelation,
   ElementGetOutput,
@@ -44,7 +45,16 @@ import { markdown } from "../markdown.js";
 import { swap } from "../motion.js";
 import type { Route } from "../router.js";
 import { addRoute, fromOf, hashOf, isCurrent, withFrom } from "../router.js";
-import { el, refOf, shownId, store, verificationOf, viewSelection } from "../store.js";
+import {
+  el,
+  hasVariants,
+  refOf,
+  shownId,
+  store,
+  variantLabel,
+  verificationOf,
+  viewSelection,
+} from "../store.js";
 import { backOf, elementTabs } from "../element-tabs.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
 import { decisions, flashBox } from "./changes.js";
@@ -303,19 +313,107 @@ const textBlock = (
     : Promise.resolve(h("div", { class: `${cls} plain` }, paragraphs(text)));
 
 /**
- * One row of a numbered list: its number, its text, and at its end what belongs to that entry alone (of an
- * acceptance criterion its verification status and its copy button), each part a child of `.crit-end`.
+ * One row of a numbered list: its number, its text, at its end what belongs to that entry alone (of an acceptance
+ * criterion its verification status and its copy button), each part a child of `.crit-end`, and under the text what
+ * `look` adds (of an acceptance criterion its validity, and why it does not apply in the chosen view).
  */
-const listRow = (n: number, text: HTMLElement, end: readonly Child[]): HTMLElement =>
+const listRow = (n: number, text: HTMLElement, end: readonly Child[], look?: CriterionLook): HTMLElement =>
   h(
     "div",
-    { class: "crit", "data-n": n },
+    { class: `crit${look?.applies === false ? " na" : ""}`, "data-n": n },
     h("span", { class: "n" }, n),
     text,
     end.some((part) => part !== null && part !== undefined && part !== false)
       ? h("div", { class: "crit-end" }, end)
       : null,
+    look === undefined || look.marks.length === 0 ? null : h("div", { class: "crit-val" }, look.marks),
   );
+
+/** How an acceptance criterion stands in the chosen view: whether it applies there, and what its row says of it. */
+interface CriterionLook {
+  readonly applies: boolean;
+  readonly marks: readonly HTMLElement[];
+}
+
+const viewLabel = (view: string): string => (view === "core" ? "Core" : variantLabel(view));
+const viewsText = (views: readonly string[]): string => views.map(viewLabel).join(", ");
+const fieldText = (entry: Readonly<Record<string, unknown>>, name: string): string | undefined =>
+  typeof entry[name] === "string" ? entry[name] : undefined;
+
+/**
+ * What the row of acceptance criterion `c` shows, as `element.get` gives it: its own validity, with the views it
+ * holds in as the title, and, where the requirement stands in the chosen view (`inView`) but the criterion does not
+ * hold there, why. Its verification status is then not shown: it does not count there.
+ */
+function criterionLook(c: DataExportCriterionEntry | undefined, inView: boolean): CriterionLook {
+  const views = c?.views;
+  const applies = !inView || views === undefined || views.includes(store.view);
+  const validity = c?.validity;
+  const chip =
+    validity === undefined
+      ? null
+      : h(
+          "span",
+          {
+            class: `cv${validity.kind === "only-in" ? " only" : ""}`,
+            title:
+              views === undefined
+                ? null
+                : views.length === 0
+                  ? "Applies in no view"
+                  : `Applies in ${viewsText(views)}`,
+          },
+          `${validity.kind === "only-in" ? "Only in" : "Not in"} ${validity.variants
+            .map((v) => variantLabel(fieldText(v, "id") ?? "", fieldText(v, "title")))
+            .join(", ")}`,
+        );
+  const why = applies
+    ? null
+    : h(
+        "span",
+        { class: "cv-why" },
+        views.length === 0
+          ? "Applies in no view."
+          : store.view === "core"
+            ? `Not in the core: applies only in ${viewsText(views)}.`
+            : `Does not apply in ${viewLabel(store.view)}.`,
+      );
+  return { applies, marks: [chip, why].filter((m): m is HTMLElement => m !== null) };
+}
+
+/**
+ * Whether the requirement stands in the chosen view: it has a verification status there, or one of its criteria
+ * holds there (a variant whose status the metamodel marks invalid gives no status, but its view stays selectable).
+ */
+const standsInView = (e: DataExportElement, criteria: readonly DataExportCriterionEntry[]): boolean =>
+  e.verification?.some((v) => v.view === store.view) === true ||
+  criteria.some((c) => c.views?.includes(store.view) === true);
+
+/** Whether the requirement has a validity of its own (the property with the meaning `validity` names a variant). */
+const hasOwnValidity = (e: DataExportElement): boolean => {
+  const key = propKey(store.mm, "validity");
+  const value = key === undefined ? undefined : e.properties[key];
+  return Array.isArray(value) && value.length > 0;
+};
+
+/**
+ * The line under the criteria of a requirement that `standsInView` finds outside the chosen view, with the reason
+ * `element.get` gives: an exclusion or a replacement by the variant, else its own validity. Without either, the
+ * requirement stands in the view (a variant whose status the metamodel marks invalid), and none of its criteria holds.
+ */
+function notInViewNote(e: DataExportElement): HTMLElement {
+  const view = store.view;
+  const where = view === "core" ? "the core" : viewLabel(view);
+  const text =
+    e.excludedBy?.includes(view) === true
+      ? `Excluded in ${where}: none of the criteria applies there.`
+      : e.replacedBy?.some((r) => r.variant === view) === true
+        ? `Replaced in ${where}: none of the criteria applies there.`
+        : hasOwnValidity(e)
+          ? `${view === "core" ? "Not in the core" : `Not in the view of ${where}`}: the requirement's validity leaves it out.`
+          : `None of the criteria applies in ${where}.`;
+  return h("p", { class: "none crit-view" }, text);
+}
 
 /**
  * A numbered list under its heading: the acceptance criteria, or a text list of the type. With `statusSlots`, each
@@ -329,6 +427,7 @@ const numbered = async (
   items: readonly unknown[],
   statusSlots = false,
   copy?: CriteriaCopy,
+  looks?: { readonly note: HTMLElement | null; readonly of: (at: number) => CriterionLook },
 ): Promise<Child> => [
   copy === undefined || items.length === 0
     ? h("h2", { class: "sect" }, nameOfProp(key))
@@ -338,22 +437,29 @@ const numbered = async (
         h("h2", { class: "sect" }, nameOfProp(key)),
         copyButton("Copy all", "Copy all criteria", copy.all, "All criteria copied."),
       ),
+  items.length === 0 ? null : (looks?.note ?? null),
   items.length === 0
     ? h("p", { class: "none" }, "None yet.")
     : await Promise.all(
-        items.map(async (item, at) =>
-          listRow(at + 1, await textBlock(e, itemText(item), key, "ct"), [
-            statusSlots ? h("span", { class: "crit-st" }) : null,
-            copy === undefined
-              ? null
-              : copyButton(
-                  "Copy",
-                  `Copy criterion ${String(at + 1)}`,
-                  copy.rows[at] ?? itemText(item),
-                  `Criterion ${String(at + 1)} copied.`,
-                ),
-          ]),
-        ),
+        items.map(async (item, at) => {
+          const look = looks?.of(at);
+          return listRow(
+            at + 1,
+            await textBlock(e, itemText(item), key, "ct"),
+            [
+              statusSlots && look?.applies !== false ? h("span", { class: "crit-st" }) : null,
+              copy === undefined
+                ? null
+                : copyButton(
+                    "Copy",
+                    `Copy criterion ${String(at + 1)}`,
+                    copy.rows[at] ?? itemText(item),
+                    `Criterion ${String(at + 1)} copied.`,
+                  ),
+            ],
+            look,
+          );
+        }),
       ),
 ];
 
@@ -376,10 +482,13 @@ async function fillCriterionStatuses(cardEl: HTMLElement, e: DataExportElement, 
   if (out === undefined || !isCurrent(route) || !cardEl.isConnected) {
     return;
   }
-  criterionStatuses(out.display.rows, slots.length).forEach((status, at) => {
-    const mark = verificationMark(status);
+  // A criterion that does not apply in the view has no place: its number, not its position among the places, counts.
+  const numbers = slots.map((slot) => Number(slot.closest(".crit")?.getAttribute("data-n")));
+  const statuses = criterionStatuses(out.display.rows, Math.max(...numbers));
+  slots.forEach((slot, at) => {
+    const mark = verificationMark(statuses[(numbers[at] ?? 0) - 1]);
     if (mark !== null) {
-      slots[at]?.replaceWith(mark);
+      slot.replaceWith(mark);
     }
   });
 }
@@ -396,6 +505,19 @@ async function texts(got: ElementGetOutput): Promise<Child> {
     const value = e.properties[key];
     return Array.isArray(value) ? value : [];
   };
+  const criteria = got.criterionReferences?.criteria ?? [];
+  const inView = standsInView(e, criteria);
+  const looks =
+    got.criterionReferences === undefined
+      ? undefined
+      : {
+          note: inView || !hasVariants() ? null : notInViewNote(e),
+          of: (at: number): CriterionLook =>
+            criterionLook(
+              criteria.find((c) => c.criterion === at + 1),
+              inView,
+            ),
+        };
   const notes = await Promise.all(
     noteProps(mm, e.type).map(async (key) => {
       const value = e.properties[key];
@@ -417,8 +539,9 @@ async function texts(got: ElementGetOutput): Promise<Child> {
           e,
           criteriaKey,
           listOf(criteriaKey),
-          e.verification !== undefined,
+          e.verification !== undefined && inView,
           criteriaCopy(listOf(criteriaKey).map(itemText), got.criterionReferences?.criteria),
+          looks,
         ),
     await Promise.all(
       listProps(mm, e.type)
