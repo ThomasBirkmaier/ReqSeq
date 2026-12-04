@@ -11,6 +11,12 @@ A status version that is no version, for example one edited by hand, gives the w
 
 Elements whose status was set before ReqSeq recorded status versions have none, and get no hint until a person sets their status again. To start, review your approved elements and set their status again.
 
+## Web UI
+
+1. **Changed since approved** on the overview lists the elements with this hint, each with its status and the date of its status version. That is the date of the commit that started that version, not the date the status was set.
+2. On the element's page, the hint names both dates, and **Status version** at the foot of the card shows the status version.
+3. **Approve again** sets the status the element already has, after a confirmation that names it. ReqSeq records the current version as the status version, and the hint ends.
+
 ## CLI
 
 Start from a new workspace; in yours, use your own short IDs.

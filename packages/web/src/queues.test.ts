@@ -25,7 +25,7 @@ const { queueData, queueOf } = await import("./queues.js");
 const { store } = await import("./store.js");
 
 /** Lets the first `count` held answers go, with `degreeTotal` as the verification degree's total. */
-const answer = (count: number, degreeTotal: number, coverage?: unknown): void => {
+const answer = (count: number, degreeTotal: number, coverage?: unknown, hints: unknown[] = []): void => {
   for (const { command, resolve, reject } of pending.splice(0, count)) {
     if (command === "evidence.coverage" && coverage instanceof Error) {
       reject(coverage);
@@ -40,7 +40,7 @@ const answer = (count: number, degreeTotal: number, coverage?: unknown): void =>
             },
           }
         : command === "hint.list"
-          ? { hints: [], total: 0 }
+          ? { hints, total: hints.length }
           : { levels: [] },
     );
   }
@@ -94,5 +94,36 @@ describe("queueData", () => {
     const read = queueData();
     answer(pending.length, 0, refusal("requirement"));
     await expect(read).rejects.toThrow("meaning requirement");
+  });
+
+  it("lists the elements changed since their status was set with their status and the date of the status version", async () => {
+    store.epoch = 5;
+    store.mm = {
+      ...store.mm,
+      statuses: [{ key: "accepted", name: "Accepted" }],
+    };
+    store.byId = new Map([
+      ["a", { id: "a", shortId: "SR-aaaaaa", type: "sr", status: "accepted", title: "A" }],
+      ["b", { id: "b", shortId: "SR-bbbbbb", type: "sr", status: "accepted", title: "B" }],
+    ] as never);
+    const hint = (elementId: string, storedDate: string | null): unknown => ({
+      code: "element.changed-since-status",
+      severity: "warning",
+      message: "",
+      elementId,
+      storedDate,
+    });
+    const read = queueData();
+    answer(pending.length, 0, undefined, [hint("a", "2026-11-12T10:00:00Z"), hint("b", null)]);
+    await read;
+    expect(
+      queueOf("changed-since-status")
+        ?.groups()
+        .flatMap((g) => g.rows)
+        .map((r) => [r.id, r.meta]),
+    ).toEqual([
+      ["a", "Accepted, status version from 12 Nov 2026"],
+      ["b", "Accepted"],
+    ]);
   });
 });
