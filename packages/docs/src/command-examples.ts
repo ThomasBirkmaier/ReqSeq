@@ -243,6 +243,9 @@ async function templateIn(top: string, runtime: CommandRuntime): Promise<string>
     config,
     CHANGE_TIME,
   );
+  // Every example runs on its own copy of the template, twice per test run: packed objects halve the files to copy,
+  // which is what makes the copies slow on Windows (#2736).
+  await git(["gc", "--quiet"], root, config, CHANGE_TIME);
   return root;
 }
 
