@@ -32,7 +32,7 @@
 //   the import date, the delivery and the import version: the element's planned version as written
 //   (D-059; `import-version` never counts to it). A mapping that maps a SPEC-OBJECT-TYPE to a type
 //   without all five origin properties is refused with `input.invalid` at that entry.
-// - Never from the delivery: `id`, `type`, `status`, the title key (D-030) and the origin
+// - Never from the delivery: `id`, `type`, `status`, `status-version`, the title key (D-030) and the origin
 //   properties (SR-057 AK3; `propertyKeyRefusal`).
 // - Files go into the mapping's `target`, else a folder named after the source in the main
 //   repository (SR-053 AK1). The own metamodel is only read (SR-054 AK3).

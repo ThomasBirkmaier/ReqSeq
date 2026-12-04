@@ -12,7 +12,7 @@
 // repeats the one it inherits, is no second assignment. Several relation kinds may share a meaning
 // (Refines and Derives from are both `derivation`, D-012).
 //
-// Not in this table: the structural keys `id`, `type` and `status` of every element file, and the
+// Not in this table: the structural keys `id`, `type`, `status` and `status-version` of every element file, and the
 // flags `content` of a property (D-013, D-057) and `invalid` of a status (D-044), which are fields
 // of the definitions.
 import type { CommandName, Problem } from "../catalog.js";

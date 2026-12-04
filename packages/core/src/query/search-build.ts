@@ -10,7 +10,7 @@ import type { Options } from "minisearch";
 import type { BodyReadResult } from "../files/index.js";
 import { readElementBodySync } from "../files/index.js";
 import type { Metamodel } from "../metamodel/index.js";
-import { findType, keyDefinition } from "../metamodel/index.js";
+import { STATUS_VERSION_KEY, findType, keyDefinition } from "../metamodel/index.js";
 import type { ElementRecord, ElementStore, RepositoryContents } from "../model/index.js";
 import { classifyFile, relationKey, titleKeyOf } from "../model/index.js";
 import { identifierKeyOf, identifierMatch, identifierValue } from "../model/identifier-index.js";
@@ -251,7 +251,7 @@ const choiceNames = (metamodel: Metamodel, key: string, value: unknown): readonl
 
 /**
  * The texts the `properties` field holds of the key `key` with `value` (see the file comment), one
- * per value; none for the title, `id` and the keys that hold relations.
+ * per value; none for the title, `id`, the status version (SR-175) and the keys that hold relations.
  */
 export const keyTexts = (
   metamodel: Metamodel,
@@ -260,7 +260,12 @@ export const keyTexts = (
   value: unknown,
 ): string[] => {
   const out: string[] = [];
-  if (key === titleKey || key === "id" || relationKey(metamodel, key) !== undefined) {
+  if (
+    key === titleKey ||
+    key === "id" ||
+    key === STATUS_VERSION_KEY ||
+    relationKey(metamodel, key) !== undefined
+  ) {
     return out;
   }
   if (key === "type" || key === "status") {

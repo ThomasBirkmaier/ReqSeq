@@ -215,8 +215,8 @@ const RELATIONS_HINT: Readonly<Record<PropertyKeyField, string>> = {
 
 /**
  * Why `key` may not be written as a property of `type` (`element.create`, `reqif.import`), or
- * undefined: properties of the type only, never the structural keys `id`, `type`, `status`
- * (D-030: a status is set by people), the title key (given as `title`) or a property of the origin
+ * undefined: properties of the type only, never the structural keys `id`, `type`, `status`,
+ * `status-version` (D-030: a status is set by people; SR-175 AK10), the title key (given as `title`) or a property of the origin
  * (`ORIGIN_MEANINGS`), which only `reqif.import` writes (SR-057 AK3). Relation kinds are no
  * properties; relations are added with `relation.add`.
  */

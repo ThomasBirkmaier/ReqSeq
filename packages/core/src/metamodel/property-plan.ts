@@ -59,7 +59,7 @@ const keyInUse = (metamodel: Metamodel, key: string): boolean =>
 
 /**
  * The key of a new property: as given, else made from its name; refused when taken (SR-236 AK6). A key
- * every element has (`id`, `type`, `status`) is an error of the metamodel (`STRUCTURAL_KEYS`, D-012).
+ * every element has (`id`, `type`, `status`, `status-version`) is an error of the metamodel (`STRUCTURAL_KEYS`, D-012).
  */
 export const newPropertyKey = (metamodel: Metamodel, name: string, key: string | undefined): string => {
   if (key !== undefined && keyInUse(metamodel, key)) {

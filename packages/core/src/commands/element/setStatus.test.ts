@@ -78,10 +78,11 @@ describe("element.setStatus offers only the statuses of the metamodel (SR-017)",
     expect(metamodel.statuses.map((s) => s.key)).toEqual(OWN_STATUSES);
     for (const status of OWN_STATUSES) {
       const out = await setStatus(opened, { refs: [WIND.id], status });
-      expect(out).toEqual({
+      // The output also names the status versions (SR-175), tested in status-version.test.ts.
+      expect(out).toMatchObject({
         answer:
           status === "proposed"
-            ? "No element changed its status."
+            ? "No element changed its status or status version."
             : `Set the status of 1 element to ${status}.`,
         files: status === "proposed" ? [] : [WIND.file],
         problems: [],
@@ -205,9 +206,12 @@ describe("element.setStatus writes only the status", () => {
   it("rewrites only the status line; comments, quoting, key order and text stay", async () => {
     const opened = await open();
     const before = await read(opened, GUSTS.file);
-    expect(await setStatus(opened, { refs: ["REQ-4a5b6c"], status: "in-change" })).toEqual({
-      answer: "Set the status of 1 element to in-change.",
+    // The initial status records no status version (SR-175 AK2), so only the status line changes.
+    expect(await setStatus(opened, { refs: ["REQ-4a5b6c"], status: "proposed" })).toEqual({
+      answer: "Set the status of 1 element to proposed.",
       files: [GUSTS.file],
+      statusChanged: [GUSTS.file],
+      statusVersions: { recorded: [], removed: [] },
       problems: [],
     });
     const after = await read(opened, GUSTS.file);
@@ -217,7 +221,7 @@ describe("element.setStatus writes only the status", () => {
     expect(after).toBe(
       before.replace(
         'status: "released"              # after the CCB of week 12',
-        "status: in-change              # after the CCB of week 12",
+        "status: proposed              # after the CCB of week 12",
       ),
     );
   });
@@ -228,13 +232,16 @@ describe("element.setStatus writes only the status", () => {
       refs: [BARE.id, "REQ-556666", WIND.id, BARE.id],
       status: "in-review",
     });
-    expect(out).toEqual({
+    expect(out).toMatchObject({
       answer: "Set the status of 2 elements to in-review.",
       files: [BARE.file, WIND.file],
       problems: [],
     });
-    expect(await read(opened, BARE.file)).toBe(
-      `---\nid: ${BARE.id}\ntype: requirement\ntitle: No status yet\nstatus: in-review\n---\n`,
+    // in-review records the status version (SR-175 AK1), appended after the status.
+    expect(await read(opened, BARE.file)).toMatch(
+      new RegExp(
+        `^---\nid: ${BARE.id}\ntype: requirement\ntitle: No status yet\nstatus: in-review\nstatus-version: n2:[0-9a-f]{16}\n---\n$`,
+      ),
     );
     expect(await statuses(opened)).toEqual({
       [WIND.id]: "in-review",
@@ -245,22 +252,19 @@ describe("element.setStatus writes only the status", () => {
 
   it("writes nothing when the status is already set or no element is given", async () => {
     const opened = await open();
+    // released records the status version the first time (SR-175 AK3).
+    expect((await setStatus(opened, { refs: [GUSTS.id], status: "released" })).files).toEqual([GUSTS.file]);
     const before = await readAll(opened, FILES);
-    expect(await setStatus(opened, { refs: [WIND.id], status: "proposed" })).toEqual({
-      answer: "No element changed its status.",
+    const nothing = {
+      answer: "No element changed its status or status version.",
       files: [],
+      statusChanged: [],
+      statusVersions: { recorded: [], removed: [] },
       problems: [],
-    });
-    expect(await setStatus(opened, { refs: [GUSTS.id], status: "released" })).toEqual({
-      answer: "No element changed its status.",
-      files: [],
-      problems: [],
-    });
-    expect(await setStatus(opened, { refs: [], status: "released" })).toEqual({
-      answer: "No element changed its status.",
-      files: [],
-      problems: [],
-    });
+    };
+    expect(await setStatus(opened, { refs: [WIND.id], status: "proposed" })).toEqual(nothing);
+    expect(await setStatus(opened, { refs: [GUSTS.id], status: "released" })).toEqual(nothing);
+    expect(await setStatus(opened, { refs: [], status: "released" })).toEqual(nothing);
     expect(await readAll(opened, FILES)).toEqual(before);
   });
 
@@ -284,7 +288,7 @@ describe("element.setStatus writes only the status", () => {
       { file: GUSTS.file, repository: "system" },
     ]);
     expect(await readAll(opened, [WIND.file, GUSTS.file])).toEqual([wind, changed]);
-    expect(await setStatus(opened, { refs: [WIND.id, GUSTS.id], status: "in-review" })).toEqual({
+    expect(await setStatus(opened, { refs: [WIND.id, GUSTS.id], status: "in-review" })).toMatchObject({
       answer: "Set the status of 2 elements to in-review.",
       files: [WIND.file, GUSTS.file],
       problems: [],
@@ -341,7 +345,7 @@ describe("element.setStatus writes only the status", () => {
     // The store was reset and reads the restored files again.
     expect(await statuses(opened)).toEqual({ [WIND.id]: "proposed", [GUSTS.id]: "released" });
     await fs.chmod(opened.fixture.path(BARE.file), 0o644);
-    expect(await setStatus(opened, { refs: [WIND.id, BARE.id], status: "released" })).toEqual({
+    expect(await setStatus(opened, { refs: [WIND.id, BARE.id], status: "released" })).toMatchObject({
       answer: "Set the status of 2 elements to released.",
       files: [WIND.file, BARE.file],
       problems: [],
@@ -403,7 +407,7 @@ describe("element.setStatus names the required properties without a value (SR-24
     const again = await setStatus(ws, { refs, status: "approved" });
     expect([again.files, named(again)]).toEqual([[], missing]);
     // An element whose required properties all have a value gives none.
-    expect(await setStatus(ws, { refs: [GUSTS_ID], status: "draft" })).toEqual({
+    expect(await setStatus(ws, { refs: [GUSTS_ID], status: "draft" })).toMatchObject({
       answer: "Set the status of 1 element to draft.",
       files: ["requirements/SR-1d2e3f4a5b6c.md"],
       problems: [],

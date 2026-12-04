@@ -14,7 +14,7 @@
 // - Readable values: one per attribute that has a value. A value the attribute cannot carry (a
 //   number that is not finite, a date that is no `YYYY-MM-DD`, a choice or status the metamodel does
 //   not define) has no readable value; `reqseq-values` still holds it as stored.
-// - `reqseq-values`: the frontmatter as stored without `id` and `type`, as JSON.
+// - `reqseq-values`: the frontmatter as stored without `id`, `type` and `status-version`, as JSON.
 // - The one-to-one mapping of a file of ReqSeq (`ownMapping`, SR-052 AK3, SR-054): by IDENTIFIER,
 //   each `_ot-<type>` to that type when the metamodel has it and it is not abstract, each
 //   `_ad-<type>.<key>` to that property of the type (`title`, `text`; a choice with its values
@@ -25,7 +25,7 @@
 import { criterionText } from "../model/criterion-items.js";
 import type { MetamodelProperty, ReqifMappingFile } from "../generated/types.js";
 import type { EffectiveType, Metamodel } from "../metamodel/index.js";
-import { findType } from "../metamodel/index.js";
+import { STATUS_VERSION_KEY, findType } from "../metamodel/index.js";
 import type { TargetItem } from "../model/index.js";
 import { hasId } from "../model/index.js";
 import type {
@@ -262,10 +262,17 @@ export interface OwnElement {
   readonly text: string;
 }
 
-/** The `reqseq-values` of `element`: its frontmatter without `id` and `type`, as JSON. */
+/**
+ * The `reqseq-values` of `element`: its frontmatter without `id`, `type` and the status version
+ * (SR-175: a fixed field of the element that no ReqIF export carries), as JSON.
+ */
 export const ownValuesText = (element: OwnElement): string =>
   JSON.stringify(
-    Object.fromEntries(Object.entries(element.data).filter(([key]) => key !== "id" && key !== "type")),
+    Object.fromEntries(
+      Object.entries(element.data).filter(
+        ([key]) => key !== "id" && key !== "type" && key !== STATUS_VERSION_KEY,
+      ),
+    ),
   );
 
 /**

@@ -56,11 +56,18 @@ export const METAMODEL_FILE_EXTENSION = ".yaml";
 export const UNKNOWN_TYPE_PREFIX = "UNKNOWN";
 
 /**
- * The keys every element has (D-012): fields of their own, never properties or relations. A
- * property or relation kind with one of them as key is a metamodel error, as an element file holds
- * the key as its own field (#1986).
+ * The key of the status version (SR-175, glossary "Statusfassung"): the version of the element when a
+ * status the metamodel marks neither initial nor invalid was set (`recordsStatusVersion`). Only
+ * `element.setStatus` and `element.supersede` write or remove it (ADR-0004).
  */
-export const STRUCTURAL_KEYS: readonly string[] = ["id", "type", "status"];
+export const STATUS_VERSION_KEY = "status-version";
+
+/**
+ * The keys every element has (D-012, D-059): fields of their own, never properties or relations. A
+ * property or relation kind with one of them as key is a metamodel error, as an element file holds
+ * the key as its own field (#1986). `status-version` is the status version (SR-175, ADR-0004).
+ */
+export const STRUCTURAL_KEYS: readonly string[] = ["id", "type", "status", STATUS_VERSION_KEY];
 
 /** The file of a type definition, relative to the metamodel repository, and the line of the definition. */
 export interface TypePlace {
