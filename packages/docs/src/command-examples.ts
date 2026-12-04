@@ -243,6 +243,10 @@ async function templateIn(top: string, runtime: CommandRuntime): Promise<string>
     config,
     CHANGE_TIME,
   );
+  // Every example runs on its own copy of the template: packed objects and refs halve the files to copy, which is what
+  // makes the copies slow on Windows (#2736). Only a repack, not `git gc`, whose reflog expiry depends on the clock.
+  await git(["repack", "-a", "-d", "-q"], root, config, CHANGE_TIME);
+  await git(["pack-refs", "--all"], root, config, CHANGE_TIME);
   return root;
 }
 
