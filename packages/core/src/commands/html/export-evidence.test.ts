@@ -189,4 +189,26 @@ describe("html.export shows the open hints above the text (SR-232 AK4)", () => {
     }
     expect(withHints).toBeGreaterThan(1);
   });
+
+  it("[SR-232/AK-q95d] shows the hint of an element changed since its status was set (SR-175) with its dates, as hint.list gives it", async () => {
+    const fixture = await createFixtureWorkspace({
+      fixture: "SR-001/two-elements",
+      git: true,
+      files: {
+        "requirements/SR-6328cee88fb3.md":
+          "---\nid: e8df96ea-a168-4d90-8d65-6328cee88fb3\ntype: system-requirement\nstatus: approved\ntitle: Show wind speed\n" +
+          "status-version: n2:0123456789abcdef\n---\n\nThe station shows the current wind speed.\n",
+      },
+    });
+    onTestFinished(() => fixture.cleanup());
+    const workspace = new Workspace(fixture.root);
+    onTestFinished(() => workspace.close());
+    await invoke("html.export", { output: "site" }, { workspace });
+    const id = "e8df96ea-a168-4d90-8d65-6328cee88fb3";
+    const listed = (await invoke("hint.list", { ref: id }, { workspace })) as CommandOutput<"hint.list">;
+    const [hint] = listed.hints.filter((h) => h.code === "element.changed-since-status");
+    expect(hint?.message).toContain(": status version from no date, current version from ");
+    const page = contentOf(await fs.readFile(fixture.path(`site/elements/${id}.html`), "utf8"));
+    expect(page).toContain(`<li>${escapeHtml(String(hint?.message))}</li>`);
+  });
 });

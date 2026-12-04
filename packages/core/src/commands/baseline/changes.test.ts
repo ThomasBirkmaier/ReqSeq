@@ -4,7 +4,7 @@
 // with the command that gives it (D-082), and the next steps of a read-only workspace (SR-226).
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { FixtureOptions, FixtureWorkspace } from "@reqseq/testkit";
-import { rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandName, InvokedOutput } from "../../catalog.js";
 import { CommandError } from "../../catalog.js";
@@ -279,6 +279,23 @@ describe("baseline.changes", () => {
     const ws = await fixture({ fixture: "SR-043/example", git: true });
     const out = await call(ws, "baseline.changes", {}, ".");
     expect([out.hints, out.hintKinds, out.hintTotal]).toEqual([[], [], 0]);
+  });
+
+  it("[SR-241/AK-rnfc] lists the hint of an element changed since its status was set (SR-175) as hint.list does", async () => {
+    const ws = await fixture({ fixture: "SR-001/two-elements", git: true });
+    const file = ws.path("requirements/SR-6328cee88fb3.md");
+    const text = await readFile(file, "utf8");
+    await writeFile(
+      file,
+      text
+        .replace("status: draft\n", "status: approved\n")
+        .replace("---\n\n", "status-version: n2:0123456789abcdef\n---\n\n"),
+    );
+    // Without a baseline, baseline.changes lists the open hints too (SR-241 AK4).
+    const out = await call(ws, "baseline.changes", {}, ".");
+    const hints = await call(ws, "hint.list", {}, ".");
+    expect(out.hintKinds).toContainEqual({ code: "element.changed-since-status", count: 1 });
+    expect([out.hints, out.hintKinds, out.hintTotal]).toEqual([hints.hints, hints.kinds, hints.total]);
   });
 
   it("[SR-241/AK-z038] names Confirm hints, Compare baseline with the baseline and Prepare baseline as next steps", async () => {

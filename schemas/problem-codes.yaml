@@ -75,6 +75,14 @@ problems:
     title: Missing status
     cause: The element's type has statuses, but the element has none.
     remedy: Set one of the type's statuses.
+  element.status-version-invalid:
+    title: Status version that is no version
+    cause: The element's file holds a status version (`status-version`) that is empty or no version, that is no normal form and check value such as `n2:0123456789abcdef`. It is not compared, so the element gets no hint that it changed since its status was set.
+    remedy: Set the status again (`element.setStatus`); a status that is neither the initial status nor invalid replaces the value with the element's current version, any other status removes it.
+  element.changed-since-status:
+    title: Changed since the status was set
+    cause: The element's version differs from the status version recorded when its status was set, for example because its text or a property that counts to the version changed, or a change of the metamodel changed which properties count. The message names the date of both versions, or why there is none.
+    remedy: Review the change. The hint cannot be confirmed; it ends when a person sets the status again, the element is superseded, or its content is changed back to the status version.
   element.statement-without-text:
     title: Statement without text
     cause: A requirement has no text, but a value in the property with the meaning `statement`, which holds the supplier's statement on an imported requirement and does not count to the version. So a change of the requirement written there gives no new version and outdates no evidence or relation.
@@ -153,7 +161,7 @@ problems:
     remedy: None needed.
   hint.not-confirmable:
     title: Hint that cannot be confirmed
-    cause: Only `relation.outdated` and `variant.core-changed` can be confirmed; other hints carry no `hintId`, and the ID names another hint or none. Also, a file whose version is held by a YAML alias or anchor cannot be changed in place. The hints on a core requirement changed or new since a variant's baseline (`variant.core-changed-since-baseline`, `variant.core-new-since-baseline`) are refused when `kind` names them or `ref` names a variant that has them, since a new baseline of the variant settles them.
+    cause: Only `relation.outdated` and `variant.core-changed` can be confirmed; other hints carry no `hintId`, and the ID names another hint or none. Also, a file whose version is held by a YAML alias or anchor cannot be changed in place. The hints on a core requirement changed or new since a variant's baseline (`variant.core-changed-since-baseline`, `variant.core-new-since-baseline`) are refused when `kind` names them or `ref` names a variant that has them, since a new baseline of the variant settles them. The hint on an element changed since its status was set (`element.changed-since-status`) is refused when `kind` names it or `ref` names that element, since it ends when a person sets the status again, the element is superseded or its content is changed back; the other hints of the call are confirmed.
     remedy: Other hints go away when what they report is fixed. For a file the message names, correct it by hand.
   hint.not-found:
     title: Hint not found

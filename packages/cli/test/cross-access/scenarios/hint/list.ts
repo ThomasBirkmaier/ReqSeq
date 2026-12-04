@@ -3,7 +3,14 @@ import type { CommandOutput } from "@reqseq/core";
 import type { FixtureOptions } from "@reqseq/testkit";
 import { expect } from "vitest";
 import { scenariosOf } from "../../scenario.js";
-import { coreOutput, HINTS, IN_CRITERIA, OBSOLETE_SOURCE, SINCE_BASELINE } from "../../fixtures.js";
+import {
+  coreOutput,
+  HINTS,
+  IN_CRITERIA,
+  OBSOLETE_SOURCE,
+  SINCE_BASELINE,
+  STATUS_CHANGED,
+} from "../../fixtures.js";
 
 /** SR-A (SR-0000b1, validity [VAR-0000c1]) replaces the core requirement SR-K (SR-0000a1), whose content changed (SR-045). */
 const CORE_CHANGED: FixtureOptions = {
@@ -53,6 +60,27 @@ const hintsOf = (results: Parameters<typeof coreOutput>[0]): CommandOutput<"hint
   coreOutput(results) as CommandOutput<"hint.list">;
 
 scenariosOf("hint.list", [
+  {
+    tag: "[SR-175/AK-jwr8]",
+    name: "an element changed since its status was set: a warning with both versions and their dates",
+    fixture: STATUS_CHANGED,
+    input: { kind: ["element.changed-since-status"] },
+    expect: "output",
+    check: (results) => {
+      const [hint, ...more] = hintsOf(results).hints;
+      expect(more).toEqual([]);
+      expect(hint).toMatchObject({
+        code: "element.changed-since-status",
+        severity: "warning",
+        storedVersion: "n2:0123456789abcdef",
+        storedDate: null,
+        currentDate: expect.any(String) as unknown,
+      });
+      expect(hint?.message).toMatch(
+        /^SR-\S+ has changed since its status approved was set: status version from no date, current version from /,
+      );
+    },
+  },
   {
     tag: "[SR-026/AK-mdtk]",
     name: "counts per kind over every page, titles of element and target, the view of outdated evidence, incomplete",

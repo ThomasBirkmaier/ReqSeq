@@ -36,7 +36,7 @@ import {
 } from "../../model/index.js";
 import { shownWithNames } from "../../data/index.js";
 import type { Workspace } from "../../runtime/workspace.js";
-import { elementHints } from "../../hints/index.js";
+import { elementHints, withStatusDates } from "../../hints/index.js";
 import type { VersionForms } from "../../version/version.js";
 import { formOf, sameVersion } from "../../version/version.js";
 import { incompleteNote, named, sentence } from "../answer.js";
@@ -214,6 +214,8 @@ export default defineCommand({
     let shown;
     try {
       shown = await getElement(ctx.workspace, ref, elementHints, input.versionDate, copy);
+      // The hint of SR-175 AK4 with its dates, as the outdated relations get them.
+      shown = input.versionDate ? await withStatusDates(ctx.workspace, shown) : shown;
     } catch (error) {
       if (error instanceof CommandError && error.code === "ref.unknown") {
         throw await withOutdatedPrefix(ctx.workspace, ref, copy, error);
