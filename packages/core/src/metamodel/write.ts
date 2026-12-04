@@ -21,7 +21,13 @@ import path from "node:path";
 import type { Problem } from "../catalog.js";
 import { CommandError } from "../catalog.js";
 import type { EditableYaml, FileSnapshot, YamlEditResult, YamlFile } from "../files/index.js";
-import { checkReplaceable, parseYamlFileBytes, readYamlFile, writeFileAtomic } from "../files/index.js";
+import {
+  checkReplaceable,
+  endingBlockLine,
+  parseYamlFileBytes,
+  readYamlFile,
+  writeFileAtomic,
+} from "../files/index.js";
 import type { Workspace } from "../runtime/workspace.js";
 import type { RepositoryLocation } from "../workspace/index.js";
 import { isWritableFolder, refuseGitPlace, workspaceLayoutState } from "../workspace/index.js";
@@ -103,8 +109,36 @@ export const fileForNew = (files: readonly [YamlFile, ...YamlFile[]], list: Defi
 export type LineEdit = (yaml: EditableYaml) => YamlEditResult;
 
 /**
+ * `error` of an edit of `current`, the text that earlier edits of the same command made of `file`:
+ * a refusal at the line of the block scalar `current` ends in without a line ending (SR-236 AK5)
+ * names the line where that block scalar starts in `file`, as read, which earlier edits above it
+ * may have moved. Any other error stays as it is.
+ */
+const asRead = (error: unknown, file: YamlFile, current: EditableYaml): unknown => {
+  // Only an edit after the first one, so `file` read as a block mapping (the first edit parsed it).
+  if (current === file || !(error instanceof CommandError) || error.code !== "file.faulty") {
+    return error;
+  }
+  const line = error.details?.["line"];
+  if (typeof line !== "number") {
+    return error;
+  }
+  const before = endingBlockLine(file);
+  if (before === undefined || line !== endingBlockLine(current)) {
+    return error;
+  }
+  return new CommandError(
+    error.code,
+    error.message.replace(`${file.path}:${String(line)} `, `${file.path}:${String(before)} `),
+    { ...error.details, line: before },
+    { cause: error },
+  );
+};
+
+/**
  * The bytes of each file after its edits, applied in the given order, each to the text the one
  * before gave; by the file's path relative to the metamodel repository, for `MetamodelPlan.bytes`.
+ * A refusal names the line in the file as read (`asRead`).
  */
 export const editedFiles = (
   edits: readonly { readonly file: YamlFile; readonly edit: LineEdit }[],
@@ -112,7 +146,13 @@ export const editedFiles = (
   const current = new Map<string, EditableYaml>();
   const bytes = new Map<string, Uint8Array>();
   for (const { file, edit } of edits) {
-    const result = edit(current.get(file.path) ?? file);
+    const yaml = current.get(file.path) ?? file;
+    let result: YamlEditResult;
+    try {
+      result = edit(yaml);
+    } catch (error) {
+      throw asRead(error, file, yaml);
+    }
     const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(result.bytes);
     current.set(file.path, { text: file.bom ? text.slice(1) : text, bom: file.bom });
     bytes.set(file.path, result.bytes);
