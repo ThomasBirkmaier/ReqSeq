@@ -23,7 +23,7 @@ based-on:
   - { id: 6adc615b-272a-4377-82e5-9ae991d75bb2, version: n2:400ae9ecbb41c185, title: Statuswerte kommen aus dem Metamodell }
   - { id: 6adc615b-8a00-4ce4-9526-56bd3b72bfc9, version: n2:7c87e88362a6b473, title: Keine feste Reihenfolge }
   - { id: 6adc691e-6394-45b3-a796-31e830aa3392, version: n2:23be7afdfdf891ff, title: Was das Standardmodell enthält }
-  - { id: 6adc78d3-0812-43dc-94fe-7af63b9acd96, version: n2:1113c0f4b5aa5043, title: Bedeutungen und Standardmodell vervollständigt }
+  - { id: 6adc78d3-0812-43dc-94fe-7af63b9acd96, version: n2:9ffc865728980f91, title: Bedeutungen und Standardmodell vervollständigt }
   - { id: dc1e4965-0c68-474e-9ab6-2233c6ec2ad3, version: n2:fe91fa92628091b5, title: Priorität und Validierungskriterien am Need }
   - { id: 6adda963-e280-4f8a-8c98-2b03ad686936, version: n2:d8ae58bda42b7eb1, title: Thema im Standardmodell }
 rationale: Ist der Ordner des Metamodells die Wurzel des Repositorys, zählt dort jede Datei, die das Tool als Metamodell liest, auch die eines anderen Werkzeugs; ein so angelegter Arbeitsbereich meldet dann Fehler im Metamodell.
