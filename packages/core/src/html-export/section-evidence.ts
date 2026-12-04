@@ -1,6 +1,7 @@
 // The evidence records on a requirement's page (SR-232 AK3): at each acceptance criterion the records that bear its
 // verification status (SR-032 AK3), and without criteria at the requirement; the rows of `evidence.list`'s `display`
-// (`element-data.ts`), so a record without criterion stands at each criterion, as it counts for each (SR-031 AK6).
+// (`element-data.ts`), so a record without criterion stands at each criterion that holds in a view it counts in, as it
+// counts for each of them (SR-031 AK6, AK16).
 // Each line names the test case (JUnit class name and name) or else the method, then the method beside a test case,
 // result, date as written and views. The records of one test case make one line with all their views when they share
 // result and date; else each view has its lines, in the order of the case's views, the core first. A

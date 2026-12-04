@@ -206,12 +206,34 @@ describe("change since a baseline on the element page (SR-232 AK7)", () => {
     );
   });
 
-  it("labels a criterion whose own validity changed, also with the same wording (SR-051 AK8, #2774)", async () => {
-    const now = record(B, { "acceptance-criteria": [{ key: "k1aa", text: "Same." }] });
-    const ctx = await context([now]);
+  it("[SR-232/AK-mb2p] names the old and new validity of a criterion whose validity changed, else the one it has (SR-051 AK8)", async () => {
+    const now = record(B, {
+      "acceptance-criteria": [
+        { key: "k1aa", text: "Same." },
+        { key: "k2bb", text: "New wording.", "not-in": [{ id: A }] },
+        {
+          key: "k3cc",
+          text: "Same three.",
+          "only-in": [{ id: C, title: "Stored now" }],
+        },
+        { key: "k4dd", text: "Added.", "only-in": [{ id: A }] },
+        { key: "k6ff", text: "Kept.", "only-in": [{ id: A }] },
+      ],
+    });
+    // A has a page name in the workspace; C only by its UUID there.
+    const ctx = await context([now, record(A, { "spec-id": "VAR-1" })]);
     const before: ElementContent = {
       type: "system-requirement",
-      data: { "acceptance-criteria": [{ key: "k1aa", text: "Same.", "only-in": [{ id: A }] }] },
+      data: {
+        "acceptance-criteria": [
+          { key: "k1aa", text: "Same.", "only-in": [{ id: A }] },
+          { key: "k2bb", text: "Old wording.", "not-in": [{ id: A, title: "Stored then" }] },
+          { key: "k3cc", text: "Same three.", "not-in": [{ id: C }] },
+          { key: "k5ee", text: "Removed.", "not-in": [{ id: C }] },
+          // Another stored title and a duplicate are no change of the validity.
+          { key: "k6ff", text: "Kept.", "only-in": [{ id: A, title: "Old" }, { id: A }] },
+        ],
+      },
       text: "Same.",
     };
     const difference = fieldDifference(ctx.metamodel, before, {
@@ -223,7 +245,24 @@ describe("change since a baseline on the element page (SR-232 AK7)", () => {
       { ...ctx, since: () => [{ baseline: BASELINE, row: CHANGED, difference }] },
       page(now, "Same."),
     );
-    expect(raw).toContain("<dt>Acceptance criterion AK1 (k1aa), validity changed</dt>");
+    expect(raw).toContain(
+      '<dt>Acceptance criterion AK1 (k1aa), validity changed</dt><dd><div class="rq-diff-text">Same.</div>' +
+        '<p class="rq-diff-text">Validity: <del>only in SR-a1 (VAR-1)</del> <ins>no own validity</ins></p></dd>',
+    );
+    // The wording changed, the validity did not: the one it has.
+    expect(raw).toContain(
+      '<del>Old </del><ins>New </ins>wording.</div><p class="rq-diff-text">Validity: not in SR-a1 (VAR-1)</p></dd>',
+    );
+    expect(raw).toContain(
+      `<dt>Acceptance criterion AK3 (k3cc), validity changed</dt><dd><div class="rq-diff-text">Same three.</div>` +
+        `<p class="rq-diff-text">Validity: <del>not in ${C}</del> <ins>only in ${C}</ins></p></dd>`,
+    );
+    // An added criterion has no old validity, a removed one no new one.
+    expect(raw).toContain(
+      '<ins>Added.</ins></div><p class="rq-diff-text">Validity: only in SR-a1 (VAR-1)</p></dd>',
+    );
+    expect(raw).toContain(`<del>Removed.</del></div><p class="rq-diff-text">Validity: not in ${C}</p></dd>`);
+    expect(raw).not.toContain("k6ff");
   });
 });
 
