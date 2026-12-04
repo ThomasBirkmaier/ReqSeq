@@ -22,6 +22,7 @@ import {
 import { verificationMark } from "./marks.js";
 import type { ElementPart } from "./store.js";
 import { allPages, PAGE } from "./pages.js";
+import { dateText } from "./dates.js";
 import { el, hasVariants, listAll, store, verificationOf, viewSelection } from "./store.js";
 
 /** A row of a queue: the element and what the queue says about it. */
@@ -191,13 +192,6 @@ export const queueOf = (key: string): Queue | undefined => queues.get(key);
 export const allQueues = (): readonly Queue[] => [...queues.values()];
 export const rowsOf = (queue: Queue): readonly QueueRow[] => queue.groups().flatMap((g) => g.rows);
 
-/** "4 Dec 2026": the day of a date as ReqSeq gives it, in the browser's time zone; the text itself if no date. */
-const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const dayText = (iso: string): string => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : DAY.format(d);
-};
-
 /** The code of the hint of an element whose content changed since its status was set (SR-175 AK4). */
 export const CHANGED_SINCE_STATUS = "element.changed-since-status";
 
@@ -216,7 +210,7 @@ addQueue({
         const status = statusName(store.mm, el(hints[0]?.elementId ?? "")?.status);
         const date = hints[0]?.storedDate;
         return cap(
-          [status, typeof date === "string" ? `status version from ${dayText(date)}` : ""]
+          [status, typeof date === "string" ? `status version from ${dateText(date)}` : ""]
             .filter((part) => part !== "")
             .join(", "),
         );

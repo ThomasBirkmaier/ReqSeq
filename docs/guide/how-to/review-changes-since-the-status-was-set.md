@@ -58,7 +58,7 @@ kinds:
   - code: element.changed-since-status
     count: 1
 hints:
-  SR-c67baa  Show the wind speed  element.changed-since-status  SR-c67baa has changed since its status approved was set: neither version has a date (Git cannot read the repository)
+  SR-c67baa  Show the wind speed  element.changed-since-status  SR-c67baa has changed since its status Approved was set: neither version has a date (Git cannot read the repository)
 total: 1
 ```
 

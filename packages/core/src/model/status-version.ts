@@ -128,13 +128,15 @@ export const changedSinceStatusProblem = (
 ): Problem | undefined => {
   const stored = changedStatusVersion(record, metamodel, forms);
   const form = stored === undefined ? undefined : formOf(stored);
-  if (stored === undefined || form === undefined || forms === undefined) {
+  const status = metamodel.statuses.find((s) => s.key === record.data["status"]);
+  if (stored === undefined || form === undefined || forms === undefined || status === undefined) {
     return undefined;
   }
   return {
     code: CHANGED_SINCE_STATUS_CODE,
     severity: "warning",
-    message: `${shortIds.of(record)} has changed since its status ${String(record.data["status"])} was set`,
+    // The status by its name in the metamodel, as people read it; the rule above holds only for a status it has.
+    message: `${shortIds.of(record)} has changed since its status ${status.name} was set`,
     repository: record.repository,
     file: record.file,
     elementId: record.id,

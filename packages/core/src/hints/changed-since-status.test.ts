@@ -137,7 +137,7 @@ describe("the hint of an element changed since its status was set (SR-175 AK4, A
     // The text shows the dates, not the versions (D-013).
     const label = (await run(opened, "element.get", { ref: OTHER.id })).element.shortId;
     expect(hint?.message).toBe(
-      `${label} has changed since its status approved was set: status version from ${approved.date} (${short(approved.commit)}), current version from ${changed.date} (${short(changed.commit)})`,
+      `${label} has changed since its status Approved was set: status version from ${approved.date} (${short(approved.commit)}), current version from ${changed.date} (${short(changed.commit)})`,
     );
     expect(hint?.message).not.toContain(String(recorded));
     expect(hint?.message).not.toContain(String(current));
@@ -195,7 +195,7 @@ describe("the hint of an element changed since its status was set (SR-175 AK4, A
     const [hint] = await checked(opened);
     expect(hint).toMatchObject({ code: CODE, storedDate: null, currentDate: null, storedCommit: null });
     expect(hint?.message).toMatch(
-      /has changed since its status approved was set: neither version has a date \(Git cannot read the repository\)$/,
+      /has changed since its status Approved was set: neither version has a date \(Git cannot read the repository\)$/,
     );
     expect((await listed(opened))[0]?.message).toBe(hint?.message);
   });

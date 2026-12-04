@@ -114,7 +114,7 @@ describe("queueData", () => {
       storedDate,
     });
     const read = queueData();
-    answer(pending.length, 0, undefined, [hint("a", "2026-11-12T10:00:00Z"), hint("b", null)]);
+    answer(pending.length, 0, undefined, [hint("a", "2026-11-12T12:00:00Z"), hint("b", null)]);
     await read;
     expect(
       queueOf("changed-since-status")

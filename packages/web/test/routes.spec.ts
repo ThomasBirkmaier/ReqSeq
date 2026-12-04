@@ -5,6 +5,7 @@ import type { Run } from "./start-ui.js";
 import { expect, test } from "./fixtures.js";
 
 const QUEUES = [
+  "changed-since-status",
   "evidence-outdated",
   "approved-no-evidence",
   "missing-relation",

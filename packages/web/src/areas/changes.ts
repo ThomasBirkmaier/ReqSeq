@@ -32,6 +32,7 @@ import {
 } from "../meaning.js";
 import { swap } from "../motion.js";
 import { PAGE, allPages } from "../pages.js";
+import { dateText } from "../dates.js";
 import type { Route } from "../router.js";
 import { addRoute, hashOf, isCurrent, parseHash, withFrom } from "../router.js";
 import type { ElementPart } from "../store.js";
@@ -152,12 +153,6 @@ export async function newestChanges(): Promise<Newest> {
 }
 
 // ---------- Words ----------
-
-const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const dateText = (iso: string): string => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : DATE.format(d);
-};
 
 const label = (e: Pick<ElementPart, "identifier" | "title" | "shortId"> | undefined, id: string): string => {
   if (e === undefined) {
@@ -1304,6 +1299,7 @@ export function decisions(
   };
   const approval = approvalOf(store.mm, e.type);
   return [
+    // Primary unless "Approve" shows too (a type with another status to approve).
     ...(again
       ? [
           button(
@@ -1311,7 +1307,7 @@ export function decisions(
             () => {
               approveAgainDialog(e, version);
             },
-            true,
+            approval === undefined || e.status === approval,
           ),
         ]
       : []),
