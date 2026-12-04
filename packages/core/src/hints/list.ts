@@ -466,7 +466,10 @@ export const listHints = async (
       problems.push(problem);
     }
   }
-  const outdated = [...(await workspace.get(changedSinceStatusState)), ...(await workspace.get(outdatedRelationsState))];
+  const outdated = [
+    ...(await workspace.get(changedSinceStatusState)),
+    ...(await workspace.get(outdatedRelationsState)),
+  ];
   return {
     ...(await hintsOf(workspace, { metamodel, store }, filter, problems, outdated, page)),
     incomplete,

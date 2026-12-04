@@ -287,7 +287,9 @@ describe("baseline.changes", () => {
     const text = await readFile(file, "utf8");
     await writeFile(
       file,
-      text.replace("status: draft\n", "status: approved\n").replace("---\n\n", "status-version: n2:0123456789abcdef\n---\n\n"),
+      text
+        .replace("status: draft\n", "status: approved\n")
+        .replace("---\n\n", "status-version: n2:0123456789abcdef\n---\n\n"),
     );
     // Without a baseline, baseline.changes lists the open hints too (SR-241 AK4).
     const out = await call(ws, "baseline.changes", {}, ".");

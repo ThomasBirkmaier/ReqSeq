@@ -40,11 +40,23 @@ export const STATUS_VERSION_INVALID_CODE = "element.status-version-invalid";
 /** What the file of an element holds under `status-version`. */
 export type StatusVersionRead =
   | { readonly kind: "none" }
-  /** Empty, or not a version (normal form and check value); `shown` as a message gives it. */
+  /** Empty, or not a version (normal form and check value); `shown` as the element view shows it (`statusVersionOf`). */
   | { readonly kind: "invalid"; readonly shown: string }
   /** A version of a normal form this tool does not compute: not compared, not reported. */
   | { readonly kind: "unknown-form" }
   | { readonly kind: "version"; readonly value: string };
+
+/**
+ * The status version of `record` as its file holds it (SR-175 AK11): a string as written, any other
+ * value as its JSON text, so a malformed one (AK12) can be seen; undefined without one, and for an
+ * empty value, like an empty property. `element.get` and the HTML export's element page show it (SR-232 AK1).
+ */
+export const statusVersionOf = (record: ElementRecord): string | undefined => {
+  const value = record.data[STATUS_VERSION_KEY];
+  const shown =
+    typeof value === "string" ? value : value === null || value === undefined ? "" : JSON.stringify(value);
+  return shown === "" ? undefined : shown;
+};
 
 /** The status version of `record` as its file holds it (see `StatusVersionRead`). */
 export const readStatusVersion = (record: ElementRecord): StatusVersionRead => {
@@ -53,7 +65,7 @@ export const readStatusVersion = (record: ElementRecord): StatusVersionRead => {
   }
   const value = record.data[STATUS_VERSION_KEY];
   if (!isVersion(value)) {
-    return { kind: "invalid", shown: String(JSON.stringify(value)) };
+    return { kind: "invalid", shown: statusVersionOf(record) ?? "empty" };
   }
   return formOf(value) === undefined ? { kind: "unknown-form" } : { kind: "version", value };
 };

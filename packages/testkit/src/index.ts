@@ -11,3 +11,4 @@ export * from "./validate-reqif.js";
 export * from "./pinned-version.js";
 export * from "./verification-gaps.js";
 export * from "./ui-workspaces.js";
+export * from "./status-versions.js";

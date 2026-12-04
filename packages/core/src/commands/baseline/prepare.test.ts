@@ -65,10 +65,13 @@ describe("baseline.prepare", () => {
     const ws = await fixture();
     const file = ws.path("system/requirements/SR-0000000000b2.md");
     const text = await readFile(file, "utf8");
-    await writeFile(file, text.replace("status: draft\n", "status: approved\nstatus-version: n2:0123456789abcdef\n"));
+    await writeFile(
+      file,
+      text.replace("status: draft\n", "status: approved\nstatus-version: n2:0123456789abcdef\n"),
+    );
     const out = await call(ws, "baseline.prepare", {});
     expect(out.answer).toMatch(/^The check found 0 errors and 4 warnings; /);
-    expect(out.problems?.filter((p) => p.code === "element.changed-since-status")).toHaveLength(1);
+    expect(out.problems.filter((p) => p.code === "element.changed-since-status")).toHaveLength(1);
     expect(out.problems).toEqual((await call(ws, "workspace.check", {})).problems);
   });
 

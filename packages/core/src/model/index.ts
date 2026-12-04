@@ -125,6 +125,7 @@ export {
   changedSinceStatusProblem,
   readStatusVersion,
   statusVersionFindings,
+  statusVersionOf,
   statusVersionProblemsState,
 } from "./status-version.js";
 export type { StatusVersionRead } from "./status-version.js";
@@ -237,7 +238,6 @@ export {
   noVersionProblem,
   relationLink,
   sourceLink,
-  statusVersionOf,
   titleKeyOf,
   titleKeyOrEmpty,
 } from "./view.js";

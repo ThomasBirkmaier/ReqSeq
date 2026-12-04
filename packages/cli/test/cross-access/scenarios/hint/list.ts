@@ -3,7 +3,14 @@ import type { CommandOutput } from "@reqseq/core";
 import type { FixtureOptions } from "@reqseq/testkit";
 import { expect } from "vitest";
 import { scenariosOf } from "../../scenario.js";
-import { coreOutput, HINTS, IN_CRITERIA, OBSOLETE_SOURCE, SINCE_BASELINE, STATUS_CHANGED } from "../../fixtures.js";
+import {
+  coreOutput,
+  HINTS,
+  IN_CRITERIA,
+  OBSOLETE_SOURCE,
+  SINCE_BASELINE,
+  STATUS_CHANGED,
+} from "../../fixtures.js";
 
 /** SR-A (SR-0000b1, validity [VAR-0000c1]) replaces the core requirement SR-K (SR-0000a1), whose content changed (SR-045). */
 const CORE_CHANGED: FixtureOptions = {
@@ -67,9 +74,11 @@ scenariosOf("hint.list", [
         severity: "warning",
         storedVersion: "n2:0123456789abcdef",
         storedDate: null,
-        currentDate: expect.any(String),
+        currentDate: expect.any(String) as unknown,
       });
-      expect(hint?.message).toMatch(/^SR-\S+ has changed since its status approved was set: status version from no date, current version from /);
+      expect(hint?.message).toMatch(
+        /^SR-\S+ has changed since its status approved was set: status version from no date, current version from /,
+      );
     },
   },
   {

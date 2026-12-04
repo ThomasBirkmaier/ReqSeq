@@ -51,7 +51,8 @@ const run = async <N extends "workspace.check" | "hint.list" | "hint.confirm" | 
   opened: Opened,
   name: N,
   input: object,
-): Promise<CommandOutput<N>> => (await invoke(name, input, { workspace: opened.workspace })) as CommandOutput<N>;
+): Promise<CommandOutput<N>> =>
+  (await invoke(name, input, { workspace: opened.workspace })) as CommandOutput<N>;
 
 const setStatus = (opened: Opened, ref: string, status: string | null): Promise<unknown> =>
   invoke("element.setStatus", { refs: [ref], status }, { workspace: opened.workspace });
@@ -63,10 +64,15 @@ const update = async (opened: Opened, input: Readonly<Record<string, unknown>>):
     { ref: input["ref"] },
     { workspace: opened.workspace },
   )) as CommandOutput<"element.get">;
-  return invoke("element.update", { ...input, expectedFileSha256: fileSha256 }, { workspace: opened.workspace });
+  return invoke(
+    "element.update",
+    { ...input, expectedFileSha256: fileSha256 },
+    { workspace: opened.workspace },
+  );
 };
 
-const read = (opened: Opened, file: string): Promise<string> => fs.readFile(opened.fixture.path(file), "utf8");
+const read = (opened: Opened, file: string): Promise<string> =>
+  fs.readFile(opened.fixture.path(file), "utf8");
 
 const write = (opened: Opened, file: string, text: string): Promise<void> =>
   fs.writeFile(opened.fixture.path(file), text);
@@ -88,7 +94,9 @@ const short = (commit: string): string => commit.slice(0, 12);
 
 /** The commit and committer date of HEAD of the fixture. */
 const head = async (opened: Opened): Promise<{ readonly commit: string; readonly date: string }> => {
-  const [commit = "", seconds = "0"] = (await opened.fixture.git(["log", "-1", "--format=%H %ct"])).trim().split(" ");
+  const [commit = "", seconds = "0"] = (await opened.fixture.git(["log", "-1", "--format=%H %ct"]))
+    .trim()
+    .split(" ");
   return { commit, date: new Date(Number(seconds) * 1000).toISOString().replace(".000Z", "Z") };
 };
 
@@ -175,7 +183,10 @@ describe("the hint of an element changed since its status was set (SR-175 AK4, A
     const text = await read(opened, OTHER.file);
     await write(opened, OTHER.file, text.replace(n2, "n1:0123456789abcdef"));
     const [hint] = await checked(reopen(opened));
-    expect(hint).toMatchObject({ storedVersion: "n1:0123456789abcdef", currentVersion: expect.stringMatching(/^n1:/) });
+    expect(hint).toMatchObject({
+      storedVersion: "n1:0123456789abcdef",
+      currentVersion: expect.stringMatching(/^n1:/) as unknown,
+    });
   });
 
   it("[SR-175/AK-zy4x] gives the hint without dates and says that Git cannot read the repository", async () => {
@@ -183,7 +194,9 @@ describe("the hint of an element changed since its status was set (SR-175 AK4, A
     await approvedAndChanged(opened);
     const [hint] = await checked(opened);
     expect(hint).toMatchObject({ code: CODE, storedDate: null, currentDate: null, storedCommit: null });
-    expect(hint?.message).toMatch(/has changed since its status approved was set: neither version has a date \(Git cannot read the repository\)$/);
+    expect(hint?.message).toMatch(
+      /has changed since its status approved was set: neither version has a date \(Git cannot read the repository\)$/,
+    );
     expect((await listed(opened))[0]?.message).toBe(hint?.message);
   });
 });
@@ -238,7 +251,7 @@ describe("the hint cannot be confirmed (SR-175 AK7)", () => {
     severity: "error",
     message: expect.stringContaining(
       `an ${CODE} hint ends only when a person sets the status of the element again ("Set status"), the element is superseded, or its content is changed back to its status version, not by confirming it`,
-    ),
+    ) as unknown,
   };
 
   it("[SR-175/AK-fpz6] refuses it by kind with ref, target or all, and confirms the other hints of the call", async () => {
@@ -254,14 +267,21 @@ describe("the hint cannot be confirmed (SR-175 AK7)", () => {
 
     const again = await withOutdatedRelation();
     // all: expected counts the confirmable hints only.
-    const all = await run(again, "hint.confirm", { all: true, kind: [CODE, "relation.outdated"], expected: 2 });
+    const all = await run(again, "hint.confirm", {
+      all: true,
+      kind: [CODE, "relation.outdated"],
+      expected: 2,
+    });
     expect(all).toMatchObject({ confirmed: [expect.any(String), expect.any(String)], problems: [refusal] });
     expect([...all.files].sort()).toEqual([GUSTS.file, OTHER.file].sort());
     expect(await listed(again)).toHaveLength(1);
 
     const third = await withOutdatedRelation();
     const byTarget = await run(third, "hint.confirm", { target: WIND.id, kind: [CODE, "relation.outdated"] });
-    expect(byTarget).toMatchObject({ confirmed: [expect.any(String), expect.any(String)], problems: [refusal] });
+    expect(byTarget).toMatchObject({
+      confirmed: [expect.any(String), expect.any(String)],
+      problems: [refusal],
+    });
     expect(await listed(third)).toHaveLength(1);
   });
 
@@ -327,7 +347,10 @@ describe("no hint (SR-175 AK8, AK9, AK15)", () => {
 
   it("[SR-175/AK-fc51] gives none when the version cannot be computed or the metamodel cannot be read, and keeps their findings", async () => {
     const stale = "status-version: n2:0123456789abcdef\n";
-    const faulty = element(OTHER.id, "approved", `${stale}`).replace("requirement-type: functional", "requirement-type: .inf");
+    const faulty = element(OTHER.id, "approved", stale).replace(
+      "requirement-type: functional",
+      "requirement-type: .inf",
+    );
     const opened = await open({ files: { [OTHER.file]: faulty } });
     const without = await open({ files: { [OTHER.file]: faulty.replace(stale, "") } });
     // The check's findings are the same with and without the status version: no hint, the file findings stay.
@@ -342,7 +365,9 @@ describe("no hint (SR-175 AK8, AK9, AK15)", () => {
     expect(await checked(broken)).toHaveLength(1);
     await write(broken, METAMODEL, `${await read(broken, METAMODEL)}\nnot: [valid\n`);
     const out = await run(reopen(broken), "workspace.check", {});
-    expect(out.problems.some((p) => p.code.startsWith("metamodel.") || p.code.startsWith("file."))).toBe(true);
+    expect(out.problems.some((p) => p.code.startsWith("metamodel.") || p.code.startsWith("file."))).toBe(
+      true,
+    );
     expect(out.problems.filter((p) => p.code === CODE)).toEqual([]);
     expect(await listed(reopen(broken))).toEqual([]);
   });
@@ -354,7 +379,11 @@ describe("a status version that is no version (SR-175 AK12)", () => {
     const files: Record<string, string> = {};
     values.forEach((value, i) => {
       const id = `0b7c6e1a-1111-4222-8333-00000000000${String(i)}`;
-      files[`requirements/SR-b${String(i)}.md`] = element(id, i % 2 === 0 ? "approved" : "draft", `status-version: ${value}\n`);
+      files[`requirements/SR-b${String(i)}.md`] = element(
+        id,
+        i % 2 === 0 ? "approved" : "draft",
+        `status-version: ${value}\n`,
+      );
     });
     files["requirements/SR-b9.md"] = element(
       "0b7c6e1a-1111-4222-8333-000000000009",
@@ -370,18 +399,20 @@ describe("a status version that is no version (SR-175 AK12)", () => {
       file: "requirements/SR-b0.md",
       line: 10,
       message:
-        "The status version is no version (normal form and check value): null; setting the status again replaces or removes it",
+        "The status version is no version (normal form and check value): empty; setting the status again replaces or removes it",
     });
     expect(warnings.map((w) => w.message.split(": ")[1]?.split(";")[0])).toEqual([
-      "null",
-      '""',
+      "empty",
+      "empty",
       "5",
       '["a","b"]',
-      '"n2:xyz"',
-      '"changed"',
+      "n2:xyz",
+      "changed",
     ]);
     expect(await checked(opened)).toEqual([]);
-    expect(await listed(opened, INVALID)).toEqual(warnings.map((w) => expect.objectContaining({ ...w })));
+    expect(await listed(opened, INVALID)).toEqual(
+      warnings.map((w): unknown => expect.objectContaining({ ...w })),
+    );
     expect(await listedAt(opened, "0b7c6e1a-1111-4222-8333-000000000002", INVALID)).toHaveLength(1);
     // The status set again writes the current version over it (AK1).
     await setStatus(opened, "0b7c6e1a-1111-4222-8333-000000000000", "approved");
@@ -411,7 +442,12 @@ describe("a change of the metamodel (SR-175 AK14)", () => {
     const change = await head(opened);
     const reopened = reopen(opened);
     const [hint] = await checked(reopened);
-    expect(hint).toMatchObject({ code: CODE, storedDate: null, storedCommit: null, currentDate: expect.any(String) });
+    expect(hint).toMatchObject({
+      code: CODE,
+      storedDate: null,
+      storedCommit: null,
+      currentDate: expect.any(String) as unknown,
+    });
     expect(hint?.message).toContain(
       `the metamodel changed on ${change.date} (${short(change.commit)}), and older commits are read with today's metamodel`,
     );
@@ -452,11 +488,13 @@ describe("element.update lists the hint right away (SR-246 AK3)", () => {
     expect(await codesOf(opened, "Some text.", false)).not.toContain(CODE);
     // element.get gives it undated, and dated with hintDates.
     await update(opened, { ref: OTHER.id, text: "Changed text." });
-    const undated = (await run(opened, "element.get", { ref: OTHER.id })).element.problems?.find((p) => p.code === CODE);
-    expect(undated?.storedDate).toBeUndefined();
-    const dated = (await run(opened, "element.get", { ref: OTHER.id, hintDates: true })).element.problems?.find(
+    const undated = (await run(opened, "element.get", { ref: OTHER.id })).element.problems?.find(
       (p) => p.code === CODE,
     );
+    expect(undated?.storedDate).toBeUndefined();
+    const dated = (
+      await run(opened, "element.get", { ref: OTHER.id, hintDates: true })
+    ).element.problems?.find((p) => p.code === CODE);
     expect(dated).toMatchObject({ storedDate: null, currentDate: null });
   });
 });

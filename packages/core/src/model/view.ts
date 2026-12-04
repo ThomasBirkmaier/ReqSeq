@@ -7,8 +7,8 @@ import type { ParsedFile } from "../files/index.js";
 import { elementText } from "../files/index.js";
 import type { DataExportElement, DataExportRelation } from "../generated/types.js";
 import type { Metamodel } from "../metamodel/index.js";
-import { STATUS_VERSION_KEY, propertyWithMeaning } from "../metamodel/index.js";
-import { changedSinceStatusProblem, statusVersionFindings } from "./status-version.js";
+import { propertyWithMeaning } from "../metamodel/index.js";
+import { changedSinceStatusProblem, statusVersionFindings, statusVersionOf } from "./status-version.js";
 import { isVersion } from "./is-version.js";
 import { comparableContent, computeVersions, NORMAL_FORM } from "../version/version.js";
 import type { VersionFile, VersionForms, VersionInput } from "../version/version.js";
@@ -352,18 +352,6 @@ export const listedElement = (
     properties,
     relations: relations ? [...outgoingRelations(input), ...successorRelations(input)] : [],
   };
-};
-
-/**
- * The status version of `record` as its file holds it (SR-175 AK11): a string as written, any other
- * value as its JSON text, so a malformed one (AK12) can be seen; undefined without one, and for an
- * empty value, like an empty property. `element.get` and the HTML export's element page show it (SR-232 AK1).
- */
-export const statusVersionOf = (record: ElementRecord): string | undefined => {
-  const value = record.data[STATUS_VERSION_KEY];
-  const shown =
-    typeof value === "string" ? value : value === null || value === undefined ? "" : JSON.stringify(value);
-  return shown === "" ? undefined : shown;
 };
 
 /** `statusVersion` of `elementView`: the status version of `record` (`statusVersionOf`), left out without one. */
