@@ -115,19 +115,22 @@ export type LineEdit = (yaml: EditableYaml) => YamlEditResult;
  * may have moved. Any other error stays as it is.
  */
 const asRead = (error: unknown, file: YamlFile, current: EditableYaml): unknown => {
-  const line =
-    current !== file && error instanceof CommandError && error.code === "file.faulty"
-      ? error.details?.["line"]
-      : undefined;
-  const before = endingBlockLine(file);
-  if (typeof line !== "number" || before === undefined || line !== endingBlockLine(current)) {
+  // Only an edit after the first one, so `file` read as a block mapping (the first edit parsed it).
+  if (current === file || !(error instanceof CommandError) || error.code !== "file.faulty") {
     return error;
   }
-  const failure = error as CommandError;
+  const line = error.details?.["line"];
+  if (typeof line !== "number") {
+    return error;
+  }
+  const before = endingBlockLine(file);
+  if (before === undefined || line !== endingBlockLine(current)) {
+    return error;
+  }
   return new CommandError(
-    failure.code,
-    failure.message.replace(`${file.path}:${String(line)} `, `${file.path}:${String(before)} `),
-    { ...failure.details, line: before },
+    error.code,
+    error.message.replace(`${file.path}:${String(line)} `, `${file.path}:${String(before)} `),
+    { ...error.details, line: before },
     { cause: error },
   );
 };

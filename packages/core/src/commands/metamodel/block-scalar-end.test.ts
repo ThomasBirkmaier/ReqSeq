@@ -247,6 +247,31 @@ describe("a metamodel file that ends without a line ending in a block scalar (SR
     const left = await fs.readdir(fixture.path("models/model"));
     expect(left.sort()).toEqual(["properties.yaml", "statuses.yaml", "types.yaml"]);
   });
+  it("[SR-236/AK-cv7t] names the line of the file as read when an earlier edit of the same command moved the block scalar", async () => {
+    // changeProperty first adds the fixed value (two lines above the block scalar), then the
+    // missing list required to hazard, the last type, whose description ends the file.
+    const model =
+      "reqseq-metamodel: 1\nproperties:\n  - { key: title, name: Title, kind: text, meaning: title }\n  - key: severity\n    name: Severity\n    kind: choice\n    choices:\n      - { key: low, name: Low }\n      - { key: high, name: High }\n  - { key: remark, name: Remark, kind: text }\nrelations:\n  - key: about\n    name: About\n    target-types: [hazard]\nstatuses:\n  - { key: draft, name: Draft, initial: true }\n  - { key: open, name: Open }\n  - { key: noted, name: Noted }\ntypes:\n  - key: note\n    name: Note\n    prefix: NO\n    properties: [title, remark]\n    required: [title]\n    statuses: [draft, noted]\n  - key: hazard\n    name: Hazard\n    prefix: HZ\n    properties: [title, severity]\n    statuses: [draft, open]\n    description: |\n      A hazard.";
+    const line = lineOf(model, "description: |");
+    await refused(
+      model,
+      "metamodel.changeProperty",
+      { property: "severity", addChoices: [{ name: "Mid" }], type: "hazard", required: true },
+      line,
+    );
+  });
+
+  it("keeps the error of a file that is no block mapping, with its own file name", async () => {
+    const flow =
+      "{ reqseq-metamodel: 1, properties: [{ key: title, name: Title, kind: text, meaning: title }], " +
+      "types: [{ key: note, name: Note, prefix: NO, properties: [title], required: [title] }], " +
+      "statuses: [{ key: draft, name: Draft, initial: true }] }\n";
+    const { workspace, read } = await openSmall({}, flow);
+    const error = await failure(workspace, "metamodel.changeType", { type: "note", name: "Remark" });
+    expect([error.code, error.details]).toEqual(["file.faulty", { file: MODEL, repository: "system" }]);
+    expect(error.message).toBe(`Not written: ${MODEL} is not a block mapping of \`key: value\` lines`);
+    expect(await read(MODEL)).toBe(flow);
+  });
 });
 
 describe("where the metamodel commands still write (SR-236 AK3)", () => {
