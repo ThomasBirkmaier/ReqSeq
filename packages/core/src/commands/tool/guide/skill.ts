@@ -252,6 +252,7 @@ const skillBody = (
       `Ask the person before the change, as the rules of the agent guide say, and name both ways: change the element (${both({ command: "element.update", input: { ref: "<element>" } })}), or supersede it with a successor (${both({ command: "element.supersede", input: { ref: "<element>", status: "<status>", successor: "<successor>" } })}).`,
       "Carry out the way the person chose, through the commands.",
       `Check the workspace: ${check}.`,
+      "If the check reports a hint that the element has changed since its status was set, name it to the person and do not end it yourself, as the rules of the agent guide say.",
     ],
     "Change the metamodel": [
       `Read the metamodel (${both({ command: "metamodel.get" })}), then propose the change with its rationale to the person.`,
