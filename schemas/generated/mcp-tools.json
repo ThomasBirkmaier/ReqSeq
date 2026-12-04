@@ -14782,7 +14782,7 @@
     {
       "name": "baseline_create",
       "title": "Create baseline",
-      "description": "Write a baseline file for a selection: name, date, the HEAD commit of every repository involved, ID and version (in normal form n2) of every element. Refused while files of the selection are not committed. Never commits, never replaces a baseline.",
+      "description": "Write a baseline file for a selection, without one for the whole workspace: name, date, the HEAD commit of every repository involved, ID and version (in normal form n2) of every element. Refused while files of the selection are not committed. Never commits, never replaces a baseline.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -14795,14 +14795,20 @@
             "$ref": "#/$defs/baseline/$defs/name"
           },
           "selection": {
-            "$ref": "#/$defs/common/$defs/selection",
-            "description": "Stored in the file: a saved filter as its where and view, package and view with their title. Not baseline and not output, a command output."
+            "anyOf": [
+              {
+                "$ref": "#/$defs/common/$defs/selection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stored in the file: a saved filter as its where and view, package and view with their title. Not baseline and not output, a command output. Left out, null, or naming none of filter, where, package, view, ids and inRepository: every element of the workspace in no view; an empty ids list is an empty baseline."
           }
         },
         "additionalProperties": false,
         "required": [
-          "name",
-          "selection"
+          "name"
         ]
       },
       "outputSchema": {
@@ -14881,7 +14887,7 @@
           },
           "incomplete": {
             "$ref": "#/$defs/common/$defs/incomplete",
-            "description": "A repository is not here, so the view may miss a replacement or exclusion stored there; the file is written all the same, with a warning."
+            "description": "A repository is not here, so the selection may miss its elements, and the view a replacement or exclusion stored there; the file is written all the same, with the elements of the repositories that are here and no such mark."
           }
         },
         "additionalProperties": false,

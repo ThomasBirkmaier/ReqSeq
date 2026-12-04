@@ -35,11 +35,15 @@ const fixture = async (git: FixtureOptions["git"] = ["system", "sensor"]): Promi
   return created;
 };
 
-/** baseline.create on a fresh workspace object of `system`, so every call reads the files as they are. */
-const create = async (ws: FixtureWorkspace, name: string, selection: object): Promise<Output> => {
+/**
+ * baseline.create on a fresh workspace object of `system`, so every call reads the files as they are; without
+ * `selection` the input has none.
+ */
+const create = async (ws: FixtureWorkspace, name: string, selection?: object | null): Promise<Output> => {
   const workspace = new Workspace(ws.path("system"));
   try {
-    return (await invoke("baseline.create", { name, selection }, { workspace })) as Output;
+    const input = selection === undefined ? { name } : { name, selection };
+    return (await invoke("baseline.create", input, { workspace })) as Output;
   } finally {
     await workspace.close();
   }
@@ -266,6 +270,67 @@ describe("baseline.create", () => {
       `repositories:\n  - { name: system, commit: ${await ws.head("system")} }\nelements: []\n`,
     );
     expect(scanBaseline(read(ws, out.baseline.file))?.elements).toEqual([]);
+  });
+
+  it("[SR-050/AK-d0qv] without a selection, with null or with {} the file holds every element in no view, and a later element is added", async () => {
+    const ws = await fixture();
+    const all = ["a1", "b1", "b2", "b3", "b4", "c1", "c2", "d1", "e1"].map((x) => `${ID}${x}`);
+    for (const [name, selection] of [
+      ["Whole", undefined],
+      ["Null", null],
+      ["Empty", {}],
+    ] as const) {
+      const out = await create(ws, name, selection);
+      expect(out.baseline.entries.map((e) => e.id)).toEqual(all);
+      expect(out).not.toHaveProperty("incomplete");
+      expect(read(ws, out.baseline.file)).toContain(
+        `date: 2026-11-02T13:00:00Z\nselection: {}\nrepositories:\n`,
+      );
+    }
+    await ws.write(
+      "system/requirements/SR-0000000000b5.md",
+      read(ws, "requirements/SR-0000000000b3.md").replaceAll("b3", "b5"),
+    );
+    await ws.commit("system");
+    const workspace = new Workspace(ws.path("system"));
+    try {
+      const got = (await invoke(
+        "baseline.get",
+        { baseline: "Whole" },
+        { workspace },
+      )) as CommandOutput<"baseline.get">;
+      expect(got.selectionKnown).toBe(true);
+      expect(got.elements.filter((r) => r.state === "added").map((r) => r.id)).toEqual([`${ID}b5`]);
+    } finally {
+      await workspace.close();
+    }
+    // An empty list of IDs is AK5, not the whole workspace.
+    expect((await create(ws, "No ids", { ids: [] })).baseline.elements).toBe(0);
+    // A workspace without elements gives an empty list.
+    for (const folder of [
+      "system/needs",
+      "system/packages",
+      "system/requirements",
+      "system/variants",
+      "sensor/requirements",
+    ]) {
+      fs.rmSync(ws.path(folder), { recursive: true });
+    }
+    await ws.commit("system");
+    await ws.commit("sensor");
+    const none = await create(ws, "None");
+    expect(none.baseline.elements).toBe(0);
+    expect(bodyOf(ws, none)).toMatch(/\nelements: \[\]\n$/);
+  });
+
+  it("[SR-050/AK-bmvv] without a selection and a repository not here, the file holds the elements that are here, the output alone says incomplete", async () => {
+    const ws = await fixture(["system"]);
+    fs.rmSync(ws.path("sensor"), { recursive: true });
+    const out = await create(ws, "Here");
+    expect(out).toMatchObject({ incomplete: true, baseline: { elements: 8 } });
+    expect(out.baseline.entries.map((e) => e.repository)).not.toContain("sensor");
+    expect(out.problems?.map((p) => p.code)).toEqual(["workspace.repository-missing"]);
+    expect(read(ws, out.baseline.file)).not.toMatch(/incomplete|missing|sensor/);
   });
 
   it("[SR-050/AK-g01t] a second baseline „Release 1“ is refused naming the existing file, nothing overwritten", async () => {

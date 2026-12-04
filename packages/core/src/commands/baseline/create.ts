@@ -19,6 +19,9 @@
 //   so also without elements or when the baseline or command does not exist or fails, and
 //   `selection.baseline` first (SR-050 AK9). `refusedSelection` holds these rules and the one of the
 //   views, for baseline.prepare too (SR-242 AK4).
+// - No selection, or `null` (SR-050 AK10, #2549): `{}`, every element of the workspace in no view, stored as
+//   the empty selection, so baseline.get reads every later element as added. A missing repository makes
+//   the output `incomplete`, never the file (AK11, `Selected.incomplete`).
 import type { CommandOutput } from "../../catalog.js";
 import { defineCommand } from "../../catalog.js";
 import { createBaseline } from "../../baselines/index.js";
@@ -134,18 +137,19 @@ export default defineCommand({
   run: async (ctx, input): Promise<CommandOutput<"baseline.create">> => {
     const command = "baseline.create";
     const { workspace } = ctx;
-    const refused = refusedSelection(input.selection);
+    const selection = input.selection ?? {};
+    const refused = refusedSelection(selection);
     if (refused !== undefined) {
       throw invalidAt({ command }, refused.field, refused.message);
     }
-    const selected = await resolveSelection(ctx, input.selection, command);
+    const selected = await resolveSelection(ctx, selection, command);
     const layout = await workspace.get(workspaceLayoutState);
     const context: QueryContext = { ...selected, workspace, command, view: undefined };
     return createBaseline(workspace, {
       name: input.name,
       selection: storedSelection(
         context,
-        input.selection,
+        selection,
         selected,
         settingLocation(layout, "baselines").repository,
       ),
