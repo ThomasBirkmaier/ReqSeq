@@ -229,6 +229,30 @@ describe("reqseq evidence enrich-junit (SR-029)", () => {
     expect(run.stdout + run.stderr).toContain("SR-0000a2 is excluded in VAR-0000c1");
   });
 
+  it("[SR-029/AK-f30f] reqseq evidence enrich-junit names a test case whose named criteria hold in none of one of its views, leaves the file unchanged and exits with code 1", async () => {
+    // fixtures/SR-261/views: AK3 (kthr) of SR-0000d1 holds in the core, not in Mountain (VAR-0000b2).
+    const xml =
+      '<testsuites><testsuite name="s"><testcase name="[SR-0000d1/AK-kthr] fog"/></testsuite></testsuites>';
+    const ws = await createFixtureWorkspace({ fixture: "SR-261/views", files: { "results/run.xml": xml } });
+    fixtures.push(ws);
+    const args = [
+      "results/run.xml",
+      "build-261",
+      "--date",
+      DATE,
+      "--variant",
+      "core",
+      "--variant",
+      "VAR-0000b2",
+    ];
+    const run = await enrich(ws, args);
+    expect(run.code).toBe(1);
+    expect(run.stdout + run.stderr).toContain(
+      "SR-0000d1 names only acceptance criteria that do not hold in the variant VAR-0000b2 (AK3 (kthr))",
+    );
+    expect(await fs.readFile(ws.path("results/run.xml"), "utf8")).toBe(xml);
+  });
+
   it("[SR-029/AK-r1s7] [SR-029/AK-djjh] reqseq evidence enrich-junit takes --variant repeated with core, and with --skip-not-in-view leaves out a requirement of another variant and exits with 0", async () => {
     const ws = await createFixtureWorkspace({
       fixture: "SR-043/example",

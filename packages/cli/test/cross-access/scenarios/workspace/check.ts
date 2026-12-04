@@ -13,6 +13,7 @@ import {
   IDENTIFIERS,
   MISSING_TARGETS,
   OBSOLETE_SOURCE,
+  CRITERION_VIEWS,
   ORPHANED_CHAIN,
   STATUS_CHANGED,
   VARIANT_EVIDENCE,
@@ -27,6 +28,17 @@ templateSetup(SECOND_COMMIT, async (ws) => {
   await fs.appendFile(file, "Changed in a second commit.\n");
   await ws.commit();
 });
+
+/** CRITERION_VIEWS with a record for Mountain (b2) that names only AK2 (ktwo) of SR-0000d1, which holds only in Coast (SR-047 AK8). */
+const CRITERIA_OUT_OF_VIEW: FixtureOptions = {
+  ...CRITERION_VIEWS,
+  files: {
+    "evidence/mountain-ktwo.md":
+      "---\nreqseq-record: 1\nkind: verification\nelement: 26126126-0000-4000-8000-0000000000d1\n" +
+      "version: n2:d34c9e129eb2c7e0\nmethod: test\nvariant: 26126126-0000-4000-8000-0000000000b2\n" +
+      "item: build-261\nresult: passed\ndate: 2026-12-02T10:00:00Z\ncriteria: [ktwo]\n---\n",
+  },
+};
 
 /** Two system requirements whose standard model gives no property the meaning acceptance-criteria (SR-230 AK5). */
 const NO_CRITERIA_PROPERTY: FixtureOptions = {
@@ -366,6 +378,27 @@ scenariosOf("workspace.check", [
           .filter((p) => p.code === "evidence.counts-in-no-view")
           .map((p) => [p.file, p.targetId]),
       ).toEqual([["evidence/k1-a.md", "43043043-0000-4000-8000-0000000000a1"]]);
+    },
+  },
+  {
+    name: "a record that names only criteria not holding in its view is a finding (SR-047 AK8)",
+    fixture: CRITERIA_OUT_OF_VIEW,
+    input: {},
+    tag: "[SR-047/AK-j8z4]",
+    expect: "output",
+    check: (results) => {
+      const output = (
+        results["core"]?.outcome as {
+          output: {
+            problems: { code: string; file?: string; view?: string; criteria?: { key?: string }[] }[];
+          };
+        }
+      ).output;
+      expect(
+        output.problems
+          .filter((p) => p.code === "evidence.criteria-not-applying")
+          .map((p) => [p.file, p.view, p.criteria?.map((c) => c.key)]),
+      ).toEqual([["evidence/mountain-ktwo.md", "26126126-0000-4000-8000-0000000000b2", ["ktwo"]]]);
     },
   },
   {

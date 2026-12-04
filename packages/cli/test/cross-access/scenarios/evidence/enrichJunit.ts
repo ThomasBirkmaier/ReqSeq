@@ -3,7 +3,7 @@ import type { FixtureOptions } from "@reqseq/testkit";
 import { expect } from "vitest";
 import type { Result } from "../../scenario.js";
 import { scenariosOf } from "../../scenario.js";
-import { EVIDENCE } from "../../fixtures.js";
+import { CRITERION_VARIANT, CRITERION_VIEWS, EVIDENCE } from "../../fixtures.js";
 
 /**
  * The ThomasBirkmaier/ReqSeq-archive#535 workspace with a JUnit file outside the evidence folder that is not enriched yet (SR-029,
@@ -162,6 +162,33 @@ const viewsWritten = (results: Readonly<Record<string, Result>>): string[][] =>
     .split("<testcase ")
     .slice(1)
     .map((testCase) => [...testCase.matchAll(/reqseq:variant" value="([^"]*)"/g)].map((m) => m[1] ?? ""));
+
+/**
+ * The criterion views of SR-261 (`CRITERION_VIEWS`) with a JUnit file for SR-0000d1, whose AK1 (kone)
+ * holds everywhere, AK2 (ktwo) only in Coast and AK3 (kthr) not in Mountain (SR-029 AK10, AK14): one
+ * test case names no criterion, one AK3 (holds in the core only), one AK2 (holds in neither the core
+ * nor Mountain).
+ */
+const CRITERIA_JUNIT: FixtureOptions = {
+  ...CRITERION_VIEWS,
+  files: {
+    "results/criteria.xml":
+      '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites>\n  <testsuite name="station">\n' +
+      '    <testcase classname="station" name="[SR-0000d1] wind"/>\n' +
+      '    <testcase classname="station" name="[SR-0000d1/AK-kthr] fog"/>\n' +
+      '    <testcase classname="station" name="[SR-0000d1/AK-ktwo] waves"/>\n' +
+      "  </testsuite>\n</testsuites>\n",
+  },
+};
+
+/** The test cases of `results/criteria.xml` as written through core, by name. */
+const criteriaCases = (results: Readonly<Record<string, Result>>): Record<string, string> =>
+  Object.fromEntries(
+    (results["core"]?.files["results/criteria.xml"] ?? "")
+      .split("<testcase ")
+      .slice(1)
+      .map((testCase) => [/ name="([^"]*)"/.exec(testCase)?.[1] ?? "", testCase]),
+  );
 
 /** A mark of a test case left out for a view (SR-029 AK12). */
 const mark = (view: string): string => `<property name="reqseq:not-in-view" value="${view}"/>`;
@@ -416,6 +443,61 @@ scenariosOf("evidence.enrichJunit", [
       );
       // SR-0000a5 applies only in the core: enriched for both views, its Mountain record counts nowhere.
       expect(viewsWritten(results)[4]).toEqual(["core", VARIANT_C2]);
+    },
+  },
+  {
+    name: "a test case whose named criteria hold in none of one of its views is not enriched; one without criteria holds for those that hold (SR-029 AK10, AK14)",
+    fixture: CRITERIA_JUNIT,
+    input: {
+      file: "results/criteria.xml",
+      item: "build-261",
+      date: "2026-12-02T10:00:00Z",
+      variant: ["core", "VAR-0000b2"],
+    },
+    tag: "[SR-029/AK-f30f] [SR-029/AK-zyp3]",
+    expect: "output",
+    check: (results) => {
+      expect(enrichMessages(results)).toEqual([
+        'Test case "[SR-0000d1/AK-kthr] fog" (line 5) is not enriched: SR-0000d1 names only acceptance criteria that do not hold in the variant VAR-0000b2 (AK3 (kthr)), so a record for them there would count for none of them; give skipNotInView to count it only where the acceptance criteria it names hold',
+        'Test case "[SR-0000d1/AK-ktwo] waves" (line 6) is not enriched: SR-0000d1 names only acceptance criteria that do not hold in the core (AK2 (ktwo)), so a record for them there would count for none of them; SR-0000d1 names only acceptance criteria that do not hold in the variant VAR-0000b2 (AK2 (ktwo)), so a record for them there would count for none of them; give skipNotInView to count it only where the acceptance criteria it names hold',
+      ]);
+      const cases = criteriaCases(results);
+      // Unchanged: no property added.
+      expect(cases["[SR-0000d1/AK-kthr] fog"]).toBe(
+        'classname="station" name="[SR-0000d1/AK-kthr] fog"/>\n    ',
+      );
+      expect(cases["[SR-0000d1/AK-ktwo] waves"]).toBe(
+        'classname="station" name="[SR-0000d1/AK-ktwo] waves"/>\n  </testsuite>\n</testsuites>\n',
+      );
+      // AK10: enriched for both views without a criterion, so it holds for those that hold in each.
+      expect(cases["[SR-0000d1] wind"]).toContain(`reqseq:variant" value="${CRITERION_VARIANT("b2")}"`);
+      expect(cases["[SR-0000d1] wind"]).not.toContain("reqseq:criterion");
+    },
+  },
+  {
+    name: "with skipNotInView a requirement whose named criteria hold in none of the given views is left out, and one whose criteria hold in some keeps its keys (SR-029 AK14)",
+    fixture: CRITERIA_JUNIT,
+    input: {
+      file: "results/criteria.xml",
+      item: "build-261",
+      date: "2026-12-02T10:00:00Z",
+      variant: ["core", "VAR-0000b2"],
+      skipNotInView: true,
+    },
+    tag: "[SR-029/AK-f30f]",
+    expect: "output",
+    check: (results) => {
+      expect(enrichOutput(results)).toMatchObject({ testCases: 2, notInView: 1, problems: [] });
+      const cases = criteriaCases(results);
+      const d1 = "26126126-0000-4000-8000-0000000000d1";
+      expect(cases["[SR-0000d1/AK-kthr] fog"]).toContain(`reqseq:criterion" value="${d1}:kthr"`);
+      expect(cases["[SR-0000d1/AK-kthr] fog"]).toContain(
+        `reqseq:variant" value="${CRITERION_VARIANT("b2")}"`,
+      );
+      expect(cases["[SR-0000d1/AK-ktwo] waves"]).toContain(
+        `<properties>${mark("core")}${mark(CRITERION_VARIANT("b2"))}</properties>`,
+      );
+      expect(cases["[SR-0000d1/AK-ktwo] waves"]).not.toContain("reqseq:element");
     },
   },
   {

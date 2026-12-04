@@ -58,6 +58,7 @@
     "evidence.ambiguous-element": "Evidence for an ambiguous element",
     "evidence.kind-mismatch": "Verification of no requirement",
     "evidence.counts-in-no-view": "Record in no view",
+    "evidence.criteria-not-applying": "Record for criteria outside its view",
     "evidence.unknown-criterion": "Unknown acceptance criterion",
     "evidence.invalid-criterion-name": "Criterion named by number",
     "evidence.outside-location": "Enriched file in no evidence location",

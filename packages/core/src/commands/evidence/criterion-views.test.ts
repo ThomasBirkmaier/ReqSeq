@@ -111,6 +111,42 @@ const run = async <N extends CommandName>(
 const record = (workspace: Workspace, ref: string, more: Record<string, unknown>): Promise<unknown> =>
   run(workspace, "evidence.record", { ref, kind: "verification", method: "test", item: "build-1", ...more });
 
+/**
+ * A verification record of `id` written by hand into the evidence folder of `root`, for a record that
+ * `evidence.record` refuses (SR-047 AK7); `workspace` gives the current version and is replaced by the
+ * returned one, which reads the file.
+ */
+const handRecord = async (
+  workspace: Workspace,
+  root: string,
+  name: string,
+  id: string,
+  fields: Readonly<Record<string, string>>,
+): Promise<Workspace> => {
+  const version = (await run(workspace, "element.get", { ref: id })).element.version;
+  await fs.mkdir(path.join(root, "evidence"), { recursive: true });
+  const lines = Object.entries({ date: "2026-12-01T10:00:00Z", ...fields }).map(([k, v]) => `${k}: ${v}`);
+  await fs.writeFile(
+    path.join(root, "evidence", `${name}.md`),
+    [
+      "---",
+      "reqseq-record: 1",
+      "kind: verification",
+      `element: ${id}`,
+      `version: ${String(version)}`,
+      "method: test",
+      "item: build-1",
+      ...lines,
+      "---",
+      "",
+    ].join("\n"),
+  );
+  await workspace.close();
+  const next = new Workspace(root);
+  onTestFinished(() => next.close());
+  return next;
+};
+
 /** The verification entries of `id` in `evidence.status`, by view letter. */
 const statusOf = async (workspace: Workspace, id: string) => {
   const out = await run(workspace, "evidence.status", {});
@@ -184,10 +220,15 @@ describe("the status with criterion validity (SR-031, SR-028, SR-093, SR-136)", 
   });
 
   it("[SR-028/AK-rmw3] a Markdown record that names a criterion not holding in its view counts only for the holding ones", async () => {
-    const { workspace } = await open();
-    // In the core AK2 does not hold: the record counts for AK3 only, and one for AK2 alone not at all.
-    await record(workspace, R1, { criteria: ["ktwo", "kthr"], result: "passed" });
-    await record(workspace, R1, { criteria: ["ktwo"], result: "failed", date: "2026-11-01T10:00:00Z" });
+    const first = await open();
+    // In the core AK2 does not hold: the record counts for AK3 only, and one for AK2 alone not at all
+    // (written by hand: `evidence.record` refuses it, SR-047 AK7).
+    await record(first.workspace, R1, { criteria: ["ktwo", "kthr"], result: "passed" });
+    const workspace = await handRecord(first.workspace, first.root, "ktwo", R1, {
+      result: "failed",
+      date: "2026-11-01T10:00:00Z",
+      criteria: "[ktwo]",
+    });
     expect((await statusOf(workspace, R1))["core"]).toMatchObject({
       status: "open",
       criteria: { verified: 1, total: 2, notVerified: [{ criterion: 1, key: "kone" }] },
@@ -248,8 +289,13 @@ describe("the status with criterion validity (SR-031, SR-028, SR-093, SR-136)", 
   });
 
   it("[SR-031/AK-ypb6] a record that names only criteria not holding in its view does not count there; the requirement keeps it as its own record", async () => {
-    const { workspace } = await open();
-    await record(workspace, R1, { variant: B, criteria: ["ktwo"], result: "failed" });
+    const first = await open();
+    // Written by hand: `evidence.record` refuses it (SR-047 AK7).
+    const workspace = await handRecord(first.workspace, first.root, "ktwo-b", R1, {
+      variant: B,
+      criteria: "[ktwo]",
+      result: "failed",
+    });
     // Not failed, not outdated: open with none of its one holding criterion verified (assumption of #2781).
     expect((await statusOf(workspace, R1))["B"]).toMatchObject({
       status: "open",
@@ -258,10 +304,15 @@ describe("the status with criterion validity (SR-031, SR-028, SR-093, SR-136)", 
   });
 
   it("[SR-031/AK-xzn1] the evidence section shows the views where no criterion holds in one row without criterion, as the status counts them", async () => {
-    const { workspace } = await open();
-    // R3: AK1 only in C, which excludes R3, so no criterion holds in any of its views.
-    await record(workspace, R3, { result: "passed" });
-    await record(workspace, R3, { criteria: ["kfiv"], result: "failed", date: "2026-11-01T10:00:00Z" });
+    const first = await open();
+    // R3: AK1 only in C, which excludes R3, so no criterion holds in any of its views. The record for
+    // AK1 is written by hand: `evidence.record` refuses it (SR-047 AK7).
+    await record(first.workspace, R3, { result: "passed" });
+    const workspace = await handRecord(first.workspace, first.root, "kfiv", R3, {
+      criteria: "[kfiv]",
+      result: "failed",
+      date: "2026-11-01T10:00:00Z",
+    });
     const list = await run(workspace, "evidence.list", { ref: R3 });
     const passed = list.records.findIndex((r) => r.result === "passed");
     const rows = list.display.rows.map((r) => [

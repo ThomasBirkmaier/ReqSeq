@@ -231,6 +231,10 @@ problems:
     title: Record in no view
     cause: A verification record counts in no view. Its view, the variant it names or the core without one, does not hold its requirement (the requirement does not apply there, or the variant excludes or replaces it); for a record without variant, no variant holds it through a repository marked `variant-independent` either. No other record of the same test case counts for the requirement.
     remedy: Record the test for a view that holds the requirement, for example with `--variant` of `evidence enrich-junit` or `evidence record`.
+  evidence.criteria-not-applying:
+    title: Record for criteria outside its view
+    cause: A verification record of the current version of a requirement names only acceptance criteria that do not hold in its view (the variant it names, or the core without one), so it counts for none of them; for a record without variant, none of them holds in a variant that counts it through a repository marked `variant-independent` either. No other record of the same test case counts for one of them.
+    remedy: Name the acceptance criteria the test checks in that view, or record the test for a view where they hold, for example with `--variant` of `evidence enrich-junit` or `evidence record`.
   evidence.unknown-criterion:
     title: Unknown acceptance criterion
     cause: An evidence record names an acceptance criterion by a number that the version of the requirement it names does not have. That number counts for no criterion, and for a requirement without acceptance criteria the record counts for the whole requirement; the record stays readable.
