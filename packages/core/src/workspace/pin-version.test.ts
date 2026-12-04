@@ -94,6 +94,69 @@ describe("pinnedText (SR-255 AK4)", () => {
     expect(pinned("a: 1\nb: 2\n... # end\n# after\n")).toEqual(ended);
   });
 
+  describe("a file that ends without a line ending in a block scalar (#2767)", () => {
+    const refused = (line: number) => ({
+      line,
+      reason:
+        "the file ends without a line ending in a block scalar starting here, whose value a line ending can change",
+    });
+
+    it("[SR-255/AK-k0qq] refuses to append after a block scalar of any kind, with the line of its header", () => {
+      for (const header of ["|", ">", "|-", ">+", "|2+", "&a |", "!!str >", "|+ # keep", "!t &a >-2"]) {
+        expect(pinned(`a: 1\nname: ${header}\n  Demo`), header).toEqual(refused(2));
+      }
+      // As a list entry, nested, empty, with a last line of only spaces.
+      expect(pinned("a: 1\nb:\n  - x\n  - |\n    Demo")).toEqual(refused(4));
+      expect(pinned("a:\n  name: |+\n    Demo\n ")).toEqual(refused(2));
+      expect(pinned("a: 1\nname: |+\n  Demo\n  ")).toEqual(refused(2));
+      expect(pinned("a: 1\nname: |")).toEqual(refused(2));
+      // Header and props on different lines: the line of the header.
+      expect(pinned("a: !!str\n  |\n  Demo")).toEqual(refused(2));
+      // A comment line or an indented `...` after it.
+      expect(pinned("a: 1\nname: |\n  Demo\n# end")).toEqual(refused(2));
+      expect(pinned("a: 1\nname: |\n  Demo\n  ...")).toEqual(refused(2));
+      // CRLF line endings, and an explicit key without a value.
+      expect(pinned("a: 1\r\nname: >\r\n  Demo")).toEqual(refused(2));
+      expect(pinned("a: 1\n? |\n  Demo")).toEqual(refused(2));
+    });
+
+    it("[SR-255/AK-k0qq] appends after another last value, also without a line ending", () => {
+      expect(pinned("a: |\n  x\nb: plain")).toBe("a: |\n  x\nb: plain\nreqseq-version: 1.2.3\n");
+      expect(pinned("a: |\n  x\nb: 'quoted\n  text'")).toBe(
+        "a: |\n  x\nb: 'quoted\n  text'\nreqseq-version: 1.2.3\n",
+      );
+      expect(pinned("a: |\n  x\nb:\n  - one")).toBe("a: |\n  x\nb:\n  - one\nreqseq-version: 1.2.3\n");
+      expect(pinned("a: |\n  x\nb:\n  c: d")).toBe("a: |\n  x\nb:\n  c: d\nreqseq-version: 1.2.3\n");
+      expect(pinned("a: |\n  x\nb: []")).toBe("a: |\n  x\nb: []\nreqseq-version: 1.2.3\n");
+      expect(pinned("a: |\n  x\nb:")).toBe("a: |\n  x\nb:\nreqseq-version: 1.2.3\n");
+    });
+
+    it("[SR-255/AK-k0qq] appends after a block scalar when the file ends with a line ending", () => {
+      expect(pinned("a: 1\nname: |+\n  Demo\n")).toBe("a: 1\nname: |+\n  Demo\nreqseq-version: 1.2.3\n");
+      expect(pinned("a: 1\r\nname: >\r\n  Demo\r\n")).toBe(
+        "a: 1\r\nname: >\r\n  Demo\r\nreqseq-version: 1.2.3\r\n",
+      );
+    });
+
+    it("[SR-255/AK-k0qq] refuses with the line of the marker when a block scalar ends with `...`", () => {
+      expect(pinned("a: 1\nname: |\n  Demo\n...")).toEqual({
+        line: 4,
+        reason: "the document ends with `...` here, so a line after it would start a second document",
+      });
+    });
+
+    it("[SR-255/AK-k0qq] replaces a pinned ReqSeq version before a last block scalar", () => {
+      expect(pinned("reqseq-version: 0.1.0\nname: |+\n  Demo\n  ")).toBe(
+        "reqseq-version: 1.2.3\nname: |+\n  Demo\n  ",
+      );
+    });
+
+    it("[SR-255/AK-k0qq] appends at the indent of indented top-level keys, after the byte order mark", () => {
+      expect(pinned(`${BOM}  a: 1\n  b: 2\n`)).toBe(`${BOM}  a: 1\n  b: 2\n  reqseq-version: 1.2.3\n`);
+      expect(pinned(`${BOM}  a: 1`)).toBe(`${BOM}  a: 1\n  reqseq-version: 1.2.3\n`);
+    });
+  });
+
   it("refuses a text that holds no mapping, or an edit that would change another value", () => {
     expect(() => pinned("- a\n")).toThrow(
       new CommandError("internal", "Not written: the workspace file holds no mapping"),
