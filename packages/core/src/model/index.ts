@@ -60,6 +60,7 @@ export {
   isCriterionKey,
   isCriterionMapping,
   isKeyedCriterion,
+  mapCriterionEntries,
 } from "./criterion-items.js";
 export {
   criterionKeysOf,

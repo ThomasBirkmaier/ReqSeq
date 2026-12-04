@@ -10,7 +10,7 @@ import { editElementFile } from "../files/index.js";
 import type { ReqifObject } from "../generated/types.js";
 import { typeName } from "../metamodel/index.js";
 import type { VersionForms } from "../model/index.js";
-import { NORMAL_FORM, formOf, hasId } from "../model/index.js";
+import { NORMAL_FORM, acceptanceCriteriaKeyOf, formOf, hasId } from "../model/index.js";
 import type { ExistingElement, RelationItem } from "./repeat.js";
 import { propertyTargetsDiffer, relationEdits, sameUpToForm, targetsDiffer } from "./repeat.js";
 import type { ReqifSpecObject, ReqifSpecType } from "./model.js";
@@ -142,6 +142,9 @@ export const planUpdates = (
   const relationProperties = context.metamodel.properties
     .filter((p) => p.kind === "relation")
     .map((p) => p.key);
+  // The acceptance criteria hold the entries of their own validities (SR-052 AK4).
+  const criteria = acceptanceCriteriaKeyOf(context.metamodel);
+  const withTargets = criteria === undefined ? relationProperties : [...relationProperties, criteria];
   const uncountedTargets = context.metamodel.properties
     .filter((p) => p.kind === "relation" && p.content !== true)
     .map((p) => p.key);
@@ -200,8 +203,9 @@ export const planUpdates = (
       };
     });
     const extra = relations.flatMap((r) => r.edits);
-    // A relation-valued property that differs only in the normal form of its versions (ADR-0005).
-    const sameTargets = relationProperties.filter(
+    // A relation-valued property, or the acceptance criteria, that differ only in the normal form
+    // of the versions of their targets (ADR-0005).
+    const sameTargets = withTargets.filter(
       (key) => draft.properties.has(key) && sameUpToForm(data[key], draft.properties.get(key), targetForms),
     );
     if (

@@ -19,6 +19,10 @@
 //   property (validity, packages; also a readable STRING of short IDs) of an exported element, in the
 //   order of the elements and of `ownRelationKeys`, as `_sr-<hash of source, key, target>`; a
 //   relation named twice is written once.
+// - The own validity of an acceptance criterion (SR-261) is no relation (AK5): it stays at its
+//   criterion in `reqseq-values` only, without SPEC-RELATION or stub; an entry on a variant outside
+//   the export holds its ID, version and repository without the cached title, as a relation item
+//   (SR-052 AK4, SR-059 AK2). Omitting `validity` keeps it: it belongs to the acceptance criteria.
 // - One flat SPECIFICATION `_sp-<hash of the list>` with a SPEC-HIERARCHY `_sh-<uuid>` per element.
 // - Omitted properties (`omit`, SR-059 AK1) are left out of the file: no attribute definition, no
 //   readable value, not in `reqseq-values`, and for a relation-valued property no SPEC-RELATION (so
@@ -28,7 +32,14 @@ import { createHash } from "node:crypto";
 import type { Metamodel } from "../metamodel/index.js";
 import { findType } from "../metamodel/index.js";
 import type { ElementRecord, TargetItem } from "../model/index.js";
-import { hasId, isUuid, relationItems, titleKeyOrEmpty } from "../model/index.js";
+import {
+  acceptanceCriteriaKeyOf,
+  hasId,
+  isUuid,
+  mapCriterionEntries,
+  relationItems,
+  titleKeyOrEmpty,
+} from "../model/index.js";
 import type { OwnAttribute } from "./own.js";
 import {
   MISSING_TYPE,
@@ -215,27 +226,32 @@ const withoutOutsideTitle = (item: unknown, titled: ReadonlySet<string>): unknow
 
 /**
  * The frontmatter of an exported element as the file holds it: without the `omit` keys (SR-059 AK1),
- * and the items of each relation key of `kinds` without the cached title of a target that is not
- * `titled` (SR-059 AK2: of a target outside the export the file holds the ID only; with the title
- * omitted, no target is `titled`).
+ * and the items of each relation key of `kinds`, and the entries of the own validity of each
+ * acceptance criterion under `criteria` (SR-052 AK4), without the cached title of a target that is
+ * not `titled` (SR-059 AK2: of a target outside the export the file holds the ID only; with the
+ * title omitted, no target is `titled`).
  */
 const exportedData = (
   data: Readonly<Record<string, unknown>>,
   omit: ReadonlySet<string>,
   kinds: readonly RelationKind[],
+  criteria: string | undefined,
   titled: ReadonlySet<string>,
 ): Record<string, unknown> => {
   const relationKeys = new Set(kinds.map((k) => k.key));
+  const outside = (item: unknown): unknown => withoutOutsideTitle(item, titled);
   return Object.fromEntries(
     Object.entries(data)
       .filter(([key]) => !omit.has(key))
       .map(([key, value]) => [
         key,
-        !relationKeys.has(key)
-          ? value
-          : Array.isArray(value)
-            ? value.map((item) => withoutOutsideTitle(item, titled))
-            : withoutOutsideTitle(value, titled),
+        key === criteria && Array.isArray(value)
+          ? value.map((item) => mapCriterionEntries(item, outside))
+          : !relationKeys.has(key)
+            ? value
+            : Array.isArray(value)
+              ? value.map(outside)
+              : outside(value),
       ]),
   );
 };
@@ -251,6 +267,7 @@ export const planExport = (input: ExportInput): ExportPlan => {
       .filter((p) => p.kind === "relation" && !omit.has(p.key))
       .map((p) => ({ key: p.key, name: p.name, many: p.many === true })),
   ];
+  const criteria = acceptanceCriteriaKeyOf(metamodel);
   const exported = new Set(input.elements.map((e) => e.record.id));
   // An omitted title is dropped from every relation item, inside targets too (SR-059 AK1).
   const titled = omit.has(titleKey) ? new Set<string>() : exported;
@@ -269,7 +286,7 @@ export const planExport = (input: ExportInput): ExportPlan => {
       );
       attributesOf.set(record.type, attributes);
     }
-    const data = exportedData(record.data, omit, kinds, titled);
+    const data = exportedData(record.data, omit, kinds, criteria, titled);
     const values = readableValues(metamodel, attributes, { data, text }, titleKey, {
       shortId: (item) => input.shortId(record, item),
       image: (url) => input.image(element, url),

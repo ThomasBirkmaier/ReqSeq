@@ -81,6 +81,24 @@ export const criterionValidityFields = (item: unknown): Readonly<Record<string, 
   );
 };
 
+/**
+ * `item` with `map` applied to each entry of its validity fields (`criterionValidityFields`): each
+ * item of a list, any other value as one entry. The new item holds the results themselves, so an
+ * object `map` returns is the one the item holds. `item` itself when it names no validity.
+ */
+export const mapCriterionEntries = (item: unknown, map: (entry: unknown) => unknown): unknown => {
+  const fields = Object.entries(criterionValidityFields(item));
+  if (fields.length === 0) {
+    return item;
+  }
+  return {
+    ...(item as Readonly<Record<string, unknown>>),
+    ...Object.fromEntries(
+      fields.map(([kind, value]) => [kind, Array.isArray(value) ? value.map(map) : map(value)]),
+    ),
+  };
+};
+
 /** A criterion's validity in its form (D-020): one kind with a list of at least one entry. */
 export interface CriterionValidity {
   readonly kind: CriterionValidityKind;
