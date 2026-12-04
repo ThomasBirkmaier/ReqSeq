@@ -57,7 +57,7 @@ const differenceHtml = (
   }
   for (const c of difference.criteria) {
     const number = c.numberAfter ?? c.numberBefore;
-    const label = `Acceptance criterion AK${String(number)}${c.key === undefined ? "" : ` (${c.key})`}${c.before === undefined ? ", added" : c.after === undefined ? ", removed" : ""}`;
+    const label = `Acceptance criterion AK${String(number)}${c.key === undefined ? "" : ` (${c.key})`}${c.before === undefined ? ", added" : c.after === undefined ? ", removed" : ""}${c.validityChanged === true ? ", validity changed" : ""}`;
     items.push(`<dt>${escapeHtml(label)}</dt><dd>${wording(c.before, c.after)}</dd>`);
   }
   for (const p of difference.properties) {

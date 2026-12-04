@@ -15480,7 +15480,7 @@
                 },
                 "criteriaUnknown": {
                   "title": "Criteria unknown",
-                  "description": "Given, always true, with `verification` when the version in the baseline is not the current version and cannot be read from the Git history: its acceptance criteria and their own validity are unknown, so each criterion a record names counts in every view the requirement applies in, and `criteria` is left out. `versionDate` is then null, and `problems` says why.",
+                  "description": "Given, always true, with rows in `verification` when the version in the baseline is not the current version and cannot be read from the Git history: its acceptance criteria and their own validity are unknown, so each criterion a record names counts in every view the requirement applies in, and `criteria` is left out. `versionDate` is then null, and `problems` says why.",
                   "const": true
                 },
                 "validation": {

@@ -1131,28 +1131,20 @@ const validityWords = (validity: Validity): string =>
     .join(", ")}`;
 
 /**
- * The own validity of a changed criterion (SR-051 AK8, SR-205 AK5): the old one struck and the new one marked
- * when `validityChanged`, else the one it has.
+ * The own validity of a changed criterion (SR-051 AK8, SR-205 AK5): when `validityChanged`, the old one struck and
+ * the new one marked, "no own validity" for the side without one; else the one it has.
  */
 function validityOf(c: Difference["criteria"][number]): HTMLElement[] {
   const { validityBefore: was, validityAfter: is } = c;
-  if (was === undefined && is === undefined) {
-    return [];
+  const words = (validity: Validity | undefined): string =>
+    validity === undefined ? "no own validity" : validityWords(validity);
+  if (c.validityChanged === true) {
+    return [
+      h("p", { class: "dval" }, "Validity: ", h("del", null, words(was)), " ", h("ins", null, words(is))),
+    ];
   }
-  if (c.validityChanged !== true) {
-    const shown = is ?? was;
-    return shown === undefined ? [] : [h("p", { class: "dval" }, `Validity: ${validityWords(shown)}`)];
-  }
-  return [
-    h(
-      "p",
-      { class: "dval" },
-      "Validity: ",
-      was === undefined ? null : h("del", null, validityWords(was)),
-      was === undefined ? null : " ",
-      is === undefined ? h("ins", null, "none") : h("ins", null, validityWords(is)),
-    ),
-  ];
+  const shown = is ?? was;
+  return shown === undefined ? [] : [h("p", { class: "dval" }, `Validity: ${validityWords(shown)}`)];
 }
 
 function differenceOf(diff: Difference, route: Route): HTMLElement[] {

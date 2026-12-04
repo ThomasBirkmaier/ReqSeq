@@ -257,4 +257,29 @@ scenariosOf("baseline.get", [
       expect(d1?.criteriaUnknown).toBeUndefined();
     },
   },
+  {
+    name: "a version Git does not have: each criterion counts wherever the requirement holds, and the output says so (SR-094 AK8)",
+    fixture: {
+      ...CRITERION_VIEWS,
+      files: {
+        "baselines/views-0.yaml":
+          "reqseq-baseline: 1\nname: Views 0\ndate: 2026-12-02T10:00:00Z\nrepositories:\n" +
+          "  - { name: system, commit: 26a026a026a026a026a026a026a026a026a026a0 }\nelements:\n" +
+          "  - { id: 26126126-0000-4000-8000-0000000000d1, version: n2:0000000000000000 }\n",
+      },
+    },
+    input: { baseline: "Views 0", withEvidence: true },
+    tag: "[SR-094/AK-d34z]",
+    expect: "output",
+    check: (results) => {
+      const d1 = baselineEntries(results)["d1"];
+      expect(d1?.criteriaUnknown).toBe(true);
+      expect(d1?.verification?.length).toBe(3);
+      expect(d1?.verification?.some((r) => r.criteria !== undefined)).toBe(false);
+      const { output } = results["core"]?.outcome as { output: { answer: string } };
+      expect(output.answer).toContain(
+        "the acceptance criteria of 1 entry on this page cannot be read from the Git history, so each counts in every view its requirement applies in (criteriaUnknown)",
+      );
+    },
+  },
 ]);

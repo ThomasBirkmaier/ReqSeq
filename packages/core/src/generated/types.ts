@@ -5733,7 +5733,7 @@ export interface BaselineGetOutput {
       /** The records of the baseline version in this view dated after the baseline, newest first: they do not count (SR-094 AK2). Left out when there is none. */
       readonly later?: readonly DataExportEvidenceRecord[];
     }[];
-    /** Given, always true, with `verification` when the version in the baseline is not the current version and cannot be read from the Git history: its acceptance criteria and their own validity are unknown, so each criterion a record names counts in every view the requirement applies in (SR-094 AK8), and `criteria` is left out. `versionDate` is then null, and `problems` says why. */
+    /** Given, always true, with rows in `verification` when the version in the baseline is not the current version and cannot be read from the Git history: its acceptance criteria and their own validity are unknown, so each criterion a record names counts in every view the requirement applies in (SR-094 AK8), and `criteria` is left out. `versionDate` is then null, and `problems` says why. */
     readonly criteriaUnknown?: true;
     /** With withEvidence, for entries of the file (not added, missing or inaccessible) of a type with the meaning need and for one with the meaning requirement with a validation record (SR-038 AK5, SR-094 AK7): the status at the baseline version from the validation records that count for the baseline, without view. Open without such records. */
     readonly validation?: ValidationStatus;

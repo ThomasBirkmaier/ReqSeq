@@ -305,8 +305,11 @@ export const baselineEvidence =
       : undefined;
     return {
       ...(verification === undefined ? {} : { verification }),
-      // SR-094 AK8: the version's criteria and their validity are unknown, so each holds wherever the requirement does.
-      ...(verification !== undefined && values === undefined ? { criteriaUnknown: true as const } : {}),
+      // SR-094 AK8: the version's criteria and their validity are unknown, so each holds wherever the requirement
+      // does; said only for an entry with rows.
+      ...(verification !== undefined && verification.length > 0 && values === undefined
+        ? { criteriaUnknown: true as const }
+        : {}),
       ...validationFields(validation ? validating : undefined, version),
       ...(validation && validationLater.length > 0
         ? { validationLater: validationLater.map(withEvidenceSource) }
