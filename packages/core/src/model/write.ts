@@ -64,8 +64,9 @@ import type { ValidityContext } from "./criterion-validity.js";
 import {
   checkCriterionValidityInput,
   namedAt,
+  namesCriterionValidity,
   setCriterionValidity,
-  storedCriterionWithKey,
+  storedCriteriaOf,
 } from "./criterion-validity.js";
 import { itemsEmptied, propertiesEmptied, textEmptied } from "./emptied.js";
 import type { NewFileRule } from "./discover.js";
@@ -589,13 +590,14 @@ const withCriteria = async (
     return keyed;
   }
   const items = keyed as unknown[];
+  const storedOf = storedCriteriaOf(previous, items);
   return (await setCriterionValidity(
     context,
     sourceRepository,
     key,
     items,
     namedAt(value as unknown[]),
-    (index) => storedCriterionWithKey(previous, items[index]),
+    (index) => storedOf[index],
   )) as ElementValue;
 };
 
@@ -1123,8 +1125,8 @@ const itemNumbers = (key: string, positions: readonly string[], checked: Element
 
 /**
  * The entry of the criterion at `position` (from 1) that `setItems` gives as a mapping (SR-261 AK8):
- * its `text` or the one `held` there now, and the validity it names; the held criterion's key and,
- * where the mapping names none, its validity. Appending needs a text (`input.invalid`,
+ * its `text` or the one `held` there now, and the validity it names in place of the held one; the
+ * held criterion's key and, when the mapping names no validity, the held validity as stored. Appending needs a text (`input.invalid`,
  * `reason: "criterion-text-missing"`).
  */
 const criterionPatch = (
@@ -1142,11 +1144,11 @@ const criterionPatch = (
     });
   }
   const { text: _text, ...validity } = given;
-  return {
-    ...(isCriterionMapping(held) ? held : {}),
-    text,
-    ...validity,
-  };
+  const kept = isCriterionMapping(held) ? (held as Readonly<Record<string, unknown>>) : {};
+  // A mapping that names only-in or not-in sets the validity as a whole, so the stored fields of
+  // both kinds go; one that names neither keeps them as stored, of any form (AK3).
+  const { "only-in": _onlyIn, "not-in": _notIn, ...base } = kept;
+  return { ...(namesCriterionValidity(given) ? base : kept), text, ...validity };
 };
 
 /**
@@ -1178,7 +1180,9 @@ const placeItems = (
         held,
         value as unknown as Readonly<Record<string, unknown>>,
       );
-      named.add(position - 1);
+      if (namesCriterionValidity(value)) {
+        named.add(position - 1);
+      }
       continue;
     }
     list[position - 1] =

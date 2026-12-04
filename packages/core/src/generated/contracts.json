@@ -2657,7 +2657,7 @@
             },
             "validity": {
               "title": "Validity",
-              "description": "Its own validity: it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each as the file stores it. Left out without one, or for one of another form, which the workspace check reports.",
+              "description": "Its own validity: it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each as the file stores it. Left out without one, or for one of another form.",
               "type": "object",
               "required": [
                 "kind",
@@ -2927,7 +2927,7 @@
           "additionalProperties": false
         },
         "criterionVariants": {
-          "description": "Variants of the own validity of an acceptance criterion, as element references; null for none.",
+          "description": "The variants, as element references; null for none.",
           "anyOf": [
             {
               "type": "array",
@@ -2973,12 +2973,10 @@
               "type": "string"
             },
             "only-in": {
-              "$ref": "#/$defs/criterionVariants",
-              "description": "Holds only in these."
+              "$ref": "#/$defs/criterionVariants"
             },
             "not-in": {
-              "$ref": "#/$defs/criterionVariants",
-              "description": "Holds in all but these."
+              "$ref": "#/$defs/criterionVariants"
             }
           },
           "minProperties": 1,

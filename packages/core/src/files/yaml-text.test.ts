@@ -342,6 +342,19 @@ describe("renderCriterionValidity", () => {
       ),
     ).toBe("\r\n    only-in:\r\n      - { id: a, version: n2:1, title: A }");
   });
+
+  it("renders a validity of another form with its value: a scalar on the key line, else block YAML", () => {
+    expect(
+      renderCriterionValidity(
+        { key: "kone", text: "t", "only-in": "VAR-1", "not-in": [["a"], { id: { x: 1 } }] },
+        4,
+        "\n",
+      ),
+    ).toBe("\n    only-in: VAR-1\n    not-in:\n      - - a\n      - id:\n          x: 1");
+    expect(renderCriterionValidity({ key: "kone", text: "t", "only-in": { id: "a" } }, 2, "\r\n")).toBe(
+      "\r\n  only-in:\r\n    id: a",
+    );
+  });
 });
 
 describe("renderItem and renderValue", () => {

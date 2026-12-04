@@ -73,7 +73,7 @@
       "additionalProperties": false
     },
     "criterionVariants": {
-      "description": "Variants of the own validity of an acceptance criterion (SR-261), as element references; null for none.",
+      "description": "The variants, as element references; null for none (SR-261).",
       "anyOf": [
         {
           "type": "array",
@@ -102,11 +102,8 @@
       "type": "object",
       "properties": {
         "text": { "description": "Its new text.", "type": "string" },
-        "only-in": { "$ref": "#/$defs/criterionVariants", "description": "Holds only in these." },
-        "not-in": {
-          "$ref": "#/$defs/criterionVariants",
-          "description": "Holds in all but these."
-        }
+        "only-in": { "$ref": "#/$defs/criterionVariants" },
+        "not-in": { "$ref": "#/$defs/criterionVariants" }
       },
       "minProperties": 1,
       "additionalProperties": false

@@ -36,7 +36,7 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
  * Whether `value` is a mapping with a string `text` and no key other than `key`, `text`, `only-in`
  * and `not-in`: a criterion as a caller gives it (`key` optional, of any type) or as a file holds
  * it, with or without its own validity (SR-261). The form of a validity is not checked here; the
- * workspace check reports a malformed one.
+ * workspace check is to report a malformed one (SR-261 AK4, #2772).
  */
 export const isCriterionMapping = (
   value: unknown,

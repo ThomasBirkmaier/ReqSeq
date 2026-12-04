@@ -26,11 +26,12 @@ import { CommandError, commandErrorOrThrow } from "../catalog.js";
 import type { ElementInputValue, MetamodelEffectiveType } from "../generated/types.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { propertyWithMeaning, typesWithMeaning } from "../metamodel/index.js";
-import { acceptanceCriteriaKeyOf } from "./acceptance-criteria.js";
+import { acceptanceCriteriaKeyOf, carriedCriteria } from "./acceptance-criteria.js";
 import type { CriterionValidityKind } from "./criterion-items.js";
 import {
   CRITERION_VALIDITY_KINDS,
   criterionKey,
+  criterionText,
   criterionValidityFields,
   hasCriterionValidity,
   isCriterionMapping,
@@ -44,7 +45,7 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Whether a given item names `only-in` or `not-in` (of any value). */
-const namesValidity = (item: unknown): item is Readonly<Record<string, unknown>> =>
+export const namesCriterionValidity = (item: unknown): item is Readonly<Record<string, unknown>> =>
   isRecord(item) && CRITERION_VALIDITY_KINDS.some((kind) => Object.hasOwn(item, kind));
 
 const refused = (
@@ -129,7 +130,7 @@ export const checkCriterionValidityInput = (
 ): void => {
   const criteria = acceptanceCriteriaKeyOf(metamodel);
   const check = (key: string, index: number, item: unknown): void => {
-    if (!namesValidity(item)) {
+    if (!namesCriterionValidity(item)) {
       return;
     }
     if (key !== criteria) {
@@ -286,16 +287,33 @@ export const setCriterionValidity = async (
     }),
   );
 
-/** The criterion the stored list `previous` holds with the key of `item`, if any (its first one). */
-export const storedCriterionWithKey = (previous: unknown, item: unknown): unknown => {
-  const key = criterionKey(item);
-  return key === undefined || !Array.isArray(previous)
-    ? undefined
-    : (previous as unknown[]).find((stored) => criterionKey(stored) === key);
+/**
+ * The stored criterion of each entry of `items` (the acceptance criteria as `reconcileCriteria` keyed
+ * them) in the stored list `previous`, the way `reconcileCriteria` matched it: the one with the
+ * entry's key, else the first stored criterion without a usable key (`carriedCriteria`) with the
+ * entry's text that no earlier entry took (D-042).
+ */
+export const storedCriteriaOf = (previous: unknown, items: readonly unknown[]): unknown[] => {
+  const carried = carriedCriteria(previous);
+  const byKey = new Map<string, unknown>();
+  const unkeyed = new Map<unknown, unknown[]>();
+  for (const stored of carried) {
+    const key = criterionKey(stored);
+    if (key === undefined) {
+      const text = criterionText(stored);
+      unkeyed.set(text, [...(unkeyed.get(text) ?? []), stored]);
+    } else {
+      byKey.set(key, stored);
+    }
+  }
+  return items.map((item) => {
+    const key = criterionKey(item);
+    return key !== undefined && byKey.has(key) ? byKey.get(key) : unkeyed.get(criterionText(item))?.shift();
+  });
 };
 
 /** Whether the given entry at `index` of `given` names `only-in` or `not-in` (`setCriterionValidity`). */
 export const namedAt =
   (given: readonly unknown[]) =>
   (index: number): boolean =>
-    namesValidity(given[index]);
+    namesCriterionValidity(given[index]);

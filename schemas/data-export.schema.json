@@ -642,7 +642,7 @@
         "text": { "title": "Text", "type": "string", "description": "The text of the acceptance criterion." },
         "validity": {
           "title": "Validity",
-          "description": "Its own validity (D-020, SR-261 AK1): it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each as the file stores it. Left out without one, or for one of another form, which the workspace check reports.",
+          "description": "Its own validity (D-020, SR-261 AK1): it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each as the file stores it. Left out without one, or for one of another form.",
           "type": "object",
           "required": ["kind", "variants"],
           "additionalProperties": false,

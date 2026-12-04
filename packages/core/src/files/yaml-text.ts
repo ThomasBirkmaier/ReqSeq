@@ -9,7 +9,7 @@
 //   first, so its text reads as plain Markdown text at its key (AK11):
 //   `- key: k7f3` and `  text: Gegeben …` on the next line. Its own validity (SR-261, ADR-0004)
 //   follows on the next lines, `  only-in:` or `  not-in:`, with one relation target per line.
-import { isMap, isScalar, isSeq, parseDocument, Scalar } from "yaml";
+import { isMap, isScalar, isSeq, parseDocument, Scalar, stringify } from "yaml";
 import { CommandError } from "../catalog.js";
 import type { LineEnding } from "./frontmatter.js";
 
@@ -18,13 +18,13 @@ export type ScalarValue = string | number | boolean | null;
 export type FlowMappingValue = Readonly<Record<string, ScalarValue>>;
 /**
  * An acceptance criterion with its criterion key and its own validity (SR-261 AK1): `only-in` or
- * `not-in` with a list of relation targets.
+ * `not-in` with a list of relation targets, or, as a file may hold it by hand, a value of another form.
  */
 export interface CriterionItemValue {
   readonly key: string;
   readonly text: string;
-  readonly "only-in"?: readonly FlowMappingValue[];
-  readonly "not-in"?: readonly FlowMappingValue[];
+  readonly "only-in"?: unknown;
+  readonly "not-in"?: unknown;
 }
 export type ItemValue = ScalarValue | FlowMappingValue | CriterionItemValue;
 /**
@@ -228,18 +228,23 @@ export const isCriterionItem = (
 
 /**
  * Whether `value` is an acceptance criterion with its key and its own validity (SR-261): `key` and
- * `text` strings, and one or both of `only-in` and `not-in` holding a list, nothing else.
+ * `text` strings, and one or both of `only-in` and `not-in` of any value, nothing else.
  */
 export const isCriterionWithValidity = (value: ItemValue): value is CriterionItemValue => {
   if (!isFlowMapping(value) || typeof value.key !== "string" || typeof value.text !== "string") {
     return false;
   }
   const rest = Object.keys(value).filter((k) => k !== "key" && k !== "text");
-  const record = value as Readonly<Record<string, unknown>>;
-  return (
-    rest.length > 0 && rest.every((k) => (k === "only-in" || k === "not-in") && Array.isArray(record[k]))
-  );
+  return rest.length > 0 && rest.every((k) => k === "only-in" || k === "not-in");
 };
+
+const isScalarValue = (value: unknown): value is ScalarValue =>
+  value === null || ["string", "number", "boolean"].includes(typeof value);
+
+/** Whether `value` is a list item `renderItem` writes on one line: a scalar or a mapping of scalars. */
+const isOneLineItem = (value: unknown): value is ScalarValue | FlowMappingValue =>
+  isScalarValue(value) ||
+  (typeof value === "object" && !Array.isArray(value) && Object.values(value).every(isScalarValue));
 
 /** The `text:` line of a criterion item without its indent: as a top-level value is written. */
 export const renderCriterionText = (text: string): string => `text: ${renderScalar(text, "value")}`;
@@ -247,19 +252,28 @@ export const renderCriterionText = (text: string): string => `text: ${renderScal
 /**
  * The lines of a criterion's validity after its `text:` line (SR-261), each starting with `eol` and
  * the indent `column`: `only-in:` or `not-in:`, then one relation target per line two spaces deeper.
+ * A validity of another form, as a file may hold it by hand, keeps its value: a scalar on the key
+ * line, anything else as block YAML two spaces deeper.
  */
 export const renderCriterionValidity = (value: CriterionItemValue, column: number, eol: LineEnding): string =>
   (["only-in", "not-in"] as const)
     .flatMap((kind) => {
-      const entries = value[kind];
-      if (entries === undefined) {
+      if (!Object.hasOwn(value, kind)) {
         return [];
       }
+      const entries: unknown = value[kind];
       const at = " ".repeat(column);
-      return [
-        `${eol}${at}${kind}:${entries.length === 0 ? " []" : ""}`,
-        ...entries.map((entry) => `${eol}${at}  - ${renderItem(entry)}`),
-      ];
+      if (isScalarValue(entries)) {
+        return [`${eol}${at}${kind}: ${renderScalar(entries, "value")}`];
+      }
+      if (Array.isArray(entries) && entries.every(isOneLineItem)) {
+        return [
+          `${eol}${at}${kind}:${entries.length === 0 ? " []" : ""}`,
+          ...entries.map((entry) => `${eol}${at}  - ${renderItem(entry)}`),
+        ];
+      }
+      const lines = stringify(entries, { lineWidth: 0 }).trimEnd().split("\n");
+      return [`${eol}${at}${kind}:`, ...lines.map((line) => `${eol}${at}  ${line}`)];
     })
     .join("");
 

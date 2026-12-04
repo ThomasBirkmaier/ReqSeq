@@ -354,10 +354,13 @@ const lineEndAfter = (text: string, offset: number): number => text.indexOf("\n"
 const rangeOf = (node: unknown): readonly [number, number, number] =>
   (node as Node).range as [number, number, number];
 
-/** End of a node's content without the line breaks that the range of a block value includes. */
-const contentEnd = (text: string, node: unknown): number => {
+/**
+ * End of a node's content without the line breaks that the range of a block value includes; `text`
+ * starts at offset `start` of the frontmatter.
+ */
+const contentEnd = (text: string, node: unknown, start = 0): number => {
   let end = rangeOf(node)[1];
-  while (text[end - 1] === "\n" || text[end - 1] === "\r") {
+  while (text[end - start - 1] === "\n" || text[end - start - 1] === "\r") {
     end--;
   }
   return end;
@@ -406,8 +409,8 @@ interface ItemPart {
 
 /**
  * Whether `value` is a criterion with its key (`isCriterionItem`, `isCriterionWithValidity`) whose
- * other keys and values are exactly those of the block mapping `node` besides `key` and `text`: its
- * own validity, or none (SR-204, SR-261).
+ * other keys and values are exactly those of the mapping `node` besides `key` and `text`: its own
+ * validity of any form, or none (SR-204, SR-261).
  */
 const sameCriterionRest = (node: YAMLMap, value: ItemValue): boolean => {
   if (!isCriterionItem(value) && !isCriterionWithValidity(value)) {
@@ -426,6 +429,27 @@ const sameCriterionRest = (node: YAMLMap, value: ItemValue): boolean => {
   );
 };
 
+/**
+ * The lines of `old` with each scalar node of `scalars` holding its new text, the rest byte for byte.
+ * A text on one line keeps its quoting; inside a flow mapping (`flow`) it is quoted for that context,
+ * e.g. `a, b`.
+ */
+const withScalars = (
+  old: ItemPart,
+  flow: boolean,
+  scalars: readonly (readonly [Scalar, string])[],
+): string => {
+  const context = flow ? "flow-value" : "value";
+  let out = old.text;
+  for (const [node, scalar] of [...scalars].sort(([a], [b]) => rangeOf(b)[0] - rangeOf(a)[0])) {
+    const start = rangeOf(node)[0];
+    const end = contentEnd(old.text, node, old.start);
+    const written = isOneLineText(node) ? requoted(node, scalar, context) : renderScalar(scalar, context);
+    out = `${out.slice(0, start - old.start)}${written}${out.slice(end - old.start)}`;
+  }
+  return out;
+};
+
 /** The lines of a replaced item with `value` as its content. */
 const replacedItem = (
   old: ItemPart,
@@ -440,24 +464,17 @@ const replacedItem = (
   const column = from - (old.text.lastIndexOf("\n", from - 1) + 1);
   const before = textNodeOf(old.node);
   // A criterion that replaces one with its key changes the scalars of key and text only, so the
-  // spacing and a comment of the mapping stay, and so do the lines of its own validity when the new
-  // criterion holds the same one (SR-261 AK3).
+  // spacing and a comment of the mapping stay, and so do the lines of its own validity, of any form,
+  // when the new criterion holds the same one (SR-261 AK3, ADR-0004). A text on one line keeps its
+  // quoting; a block scalar becomes a scalar on the key line.
   const map = isMap(old.node) && sameCriterionRest(old.node, value) ? old.node : undefined;
   const keyNode: unknown = map?.get("key", true);
-  if (map !== undefined && isOneLineText(before) && isOneLineText(keyNode)) {
+  if (map !== undefined && isScalar(before) && isScalar(keyNode)) {
     const criterion = value as CriterionItemValue;
-    const scalars: [Scalar, string][] = [
+    return withScalars(old, map.flow === true, [
       [keyNode, criterion.key],
       [before, criterion.text],
-    ];
-    // Inside a flow mapping `{ key: …, text: … }` a text is quoted for that context, e.g. `a, b`.
-    const context = map.flow === true ? "flow-value" : "value";
-    let out = old.text;
-    for (const [node, scalar] of scalars.sort(([a], [b]) => rangeOf(b)[0] - rangeOf(a)[0])) {
-      const [start, end] = rangeOf(node);
-      out = `${out.slice(0, start - old.start)}${requoted(node, scalar, context)}${out.slice(end - old.start)}`;
-    }
-    return out;
+    ]);
   }
   const rendered =
     typeof value === "string" && isOneLineText(old.node)

@@ -77,10 +77,10 @@ const STUB_SELECTION_MAX_BYTES = 2.75 * 1024 + 705;
 /** Where the selection part starts (see above). */
 const SELECTION_ROOTS = ["common.selection", "filter.condition"];
 /**
- * Each tool without its selection part; 1,201 bytes more for the own validity of an acceptance criterion in
- * `element_update` and `element_create` (SR-261 AK1, AK8; #2770), the measured size of its input.
+ * Each tool without its selection part; 1,081 bytes more since the own validity of an acceptance criterion
+ * (SR-261 AK1, AK8; #2770) added 1,084 bytes to `element_update` (6,140 to 7,224): the bound is that size + 1.
  */
-const TOOL_MAX_BYTES = 6 * 1024 + 1201;
+const TOOL_MAX_BYTES = 6 * 1024 + 1081;
 /**
  * The tools that carry the selection part, exactly. A new selection tool fails the test until it is named
  * here, which raises the bound of the whole list by one stub selection part: the deliberate raise (ADR-0009).

@@ -53,6 +53,16 @@ const IDENTIFIERS_WITHOUT_VAULT = identifiersWith({
     "metamodel: { repository: spec, path: metamodel }\n",
 });
 
+/** A variant beside the system requirement of SR-004/one-repository (SR-261). */
+const VARIANT = "26126126-0000-4000-8000-00000000aa01";
+const WITH_VARIANT: FixtureOptions = {
+  fixture: "SR-004/one-repository",
+  git: true,
+  files: {
+    "variants/VAR-00000000aa01.md": `---\nid: ${VARIANT}\ntype: variant\nstatus: draft\ntitle: Coast\n---\n`,
+  },
+};
+
 /** The identifier of the new element core gives (SR-245). */
 const identifierOf = (result: Result | undefined): unknown =>
   (result?.outcome as { output: Written }).output.element.properties["spec-id"];
@@ -160,6 +170,31 @@ scenariosOf("element.create", [
           { key: "<masked>", text: "Given a gust, then it is shown." },
         ]);
       }
+    },
+  },
+  {
+    name: "a new element's criterion holds only in a variant named by short ID (SR-261)",
+    fixture: WITH_VARIANT,
+    input: {
+      type: "system-requirement",
+      title: "Show gusts",
+      properties: {
+        "acceptance-criteria": [{ text: "Given a gust, then it is shown.", "only-in": ["VAR-00aa01"] }],
+      },
+    },
+    tag: "[SR-261/AK-gjxq]",
+    expect: "output",
+    newElement: true,
+    masks: NEW_CRITERION_KEYS,
+    check: (results) => {
+      const file = "system-requirement/SR-<tail12>.md";
+      expect(results["core"]?.files[file]).toMatch(
+        new RegExp(
+          "\\nacceptance-criteria:\\n  - key: \\S+\\n    text: Given a gust, then it is shown\\.\\n" +
+            `    only-in:\\n      - \\{ id: ${VARIANT}, version: n2:[0-9a-f]{16}, title: Coast \\}\\n---\\n$`,
+          "u",
+        ),
+      );
     },
   },
   {

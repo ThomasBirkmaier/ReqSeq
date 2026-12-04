@@ -160,6 +160,16 @@ scenariosOf("element.update", [
     },
     tag: "[SR-261/AK-bwhk]",
     expect: "output",
+    // The stored only-in goes, the not-in of the input takes its place; the text stays.
+    check: (results) => {
+      expect(results["core"]?.files["requirements/SR-0000000000a1.md"]).toMatch(
+        new RegExp(
+          "  - key: konl\\n    text: Given the coast, then it holds there\\.\\n" +
+            `    not-in:\\n      - \\{ id: ${VARIANT_B}, version: n2:[0-9a-f]{16}, title: Mountain \\}\\n---\\n$`,
+          "u",
+        ),
+      );
+    },
   },
   {
     name: "setItems replaces criterion 2 and appends one with a reqseq: link by short ID (#177)",

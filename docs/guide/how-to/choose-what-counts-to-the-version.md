@@ -24,7 +24,7 @@ properties:
     content: true
 ```
 
-The criterion key of an acceptance criterion does not count: only its text does, so giving the criteria keys, or changing them, keeps the version (SR-091 AK6, D-027).
+The criterion key of an acceptance criterion does not count, so giving the criteria keys, or changing them, keeps the version (SR-091 AK6, D-027). Its text counts, and so does its own validity: a change of `only-in` or `not-in` gives another version, while the order of its variants, a variant named twice and their stored titles and versions do not count (SR-091 AK7, SR-261).
 
 `reqseq metamodel get` shows `content: true` or `content: false` for every property.
 

@@ -120,7 +120,7 @@ export const criterionKeysOf = (
 /**
  * The own validity of a criterion as element.get gives it (SR-261 AK1): its kind and its entries as
  * stored, when it has one in its form (`criterionValidity`) of entries that are mappings; nothing
- * otherwise, which the workspace check reports.
+ * otherwise (the workspace check is to report one of another form, SR-261 AK4, #2772).
  */
 const validityOf = (item: unknown): Pick<DataExportCriterionEntry, "validity"> => {
   const validity = criterionValidity(item);

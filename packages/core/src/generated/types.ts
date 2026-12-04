@@ -1258,7 +1258,7 @@ export interface DataExportCriterionEntry {
   readonly key?: CriterionKey;
   /** The text of the acceptance criterion. */
   readonly text: string;
-  /** Its own validity (D-020, SR-261 AK1): it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each as the file stores it. Left out without one, or for one of another form, which the workspace check reports. */
+  /** Its own validity (D-020, SR-261 AK1): it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each as the file stores it. Left out without one, or for one of another form. */
   readonly validity?: {
     /** only-in or not-in, as the file stores it. */
     readonly kind: "only-in" | "not-in";
@@ -1366,7 +1366,7 @@ export interface ElementCriterionInput {
 }
 
 /**
- * Variants of the own validity of an acceptance criterion (SR-261), as element references; null for none.
+ * The variants, as element references; null for none (SR-261).
  * Schema: `schemas/element.schema.json#/$defs/criterionVariants`.
  */
 export type ElementCriterionVariants = readonly (ElementRef | RelationTargetInput)[] | null;
@@ -1389,9 +1389,7 @@ export interface ElementBulkCriterionInput {
 export interface ElementCriterionItemInput {
   /** Its new text. */
   readonly text?: string;
-  /** Holds only in these. */
   readonly "only-in"?: ElementCriterionVariants;
-  /** Holds in all but these. */
   readonly "not-in"?: ElementCriterionVariants;
 }
 

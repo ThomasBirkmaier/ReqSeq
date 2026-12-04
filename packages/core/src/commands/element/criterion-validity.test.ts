@@ -757,3 +757,168 @@ describe("criterion validity: around the write", () => {
     ]);
   });
 });
+
+describe("criterion validity: a mapping by number names or keeps it (SR-261 AK3, AK8)", () => {
+  it("[SR-261/AK-bwhk] a list of not-in replaces a stored only-in by number", async () => {
+    const opened = await open();
+    await updateItems(opened, { "2": { "not-in": [C] } });
+    expect(criteria(await read(opened)).slice(2, 6)).toEqual([
+      "  - key: konl",
+      "    text: Given the coast, then it holds there.",
+      "    not-in:",
+      `      - { id: ${C}, version: n2:<v>, title: Desert }`,
+    ]);
+  });
+
+  it("[SR-261/AK-bwhk] null of the other kind by number removes a stored validity", async () => {
+    const opened = await open();
+    await updateItems(opened, { "3": { "only-in": null } });
+    expect(criteria(await read(opened)).slice(-2)).toEqual([
+      "  - key: knot",
+      "    text: 'Given no mountain, then it holds.'",
+    ]);
+  });
+
+  const handWritten: readonly (readonly [string, readonly string[]])[] = [
+    ["both kinds", ["    only-in:", `      - { id: ${A} }`, "    not-in:", `      - { id: ${B} }`]],
+    ["a mapping in place of a list", ["    only-in:", `      id: ${A}`]],
+    ["a scalar in place of a list", ["    only-in: VAR-00000000aa01"]],
+    ["an entry that names no element", ["    only-in:", "      - { name: broken }"]],
+  ];
+
+  for (const [form, validity] of handWritten) {
+    const file = [
+      "---",
+      `id: ${REQ.id}`,
+      "type: system-requirement",
+      "status: draft",
+      "title: Criteria with validity",
+      "acceptance-criteria:",
+      "  - key: kone",
+      "    text: One.",
+      ...validity,
+      "---",
+      "",
+    ].join("\n");
+
+    it(`[SR-261/AK-kg2g] a text by number keeps a validity of another form byte for byte: ${form}`, async () => {
+      const opened = await open({ [REQ.file]: file });
+      await updateItems(opened, { "1": "One, new." });
+      expect(await read(opened)).toBe(file.replace("text: One.", "text: One, new."));
+    });
+
+    it(`[SR-261/AK-kg2g] a mapping with a text alone keeps a validity of another form: ${form}`, async () => {
+      const opened = await open({ [REQ.file]: file });
+      await updateItems(opened, { "1": { text: "One, new." } });
+      expect(await read(opened)).toBe(file.replace("text: One.", "text: One, new."));
+    });
+  }
+
+  it("[SR-261/AK-kg2g] a text by number in place of a block scalar keeps the validity lines", async () => {
+    const lines = (text: readonly string[]): string =>
+      [
+        "---",
+        `id: ${REQ.id}`,
+        "type: system-requirement",
+        "status: draft",
+        "title: Criteria with validity",
+        "acceptance-criteria:",
+        "  - key: kone",
+        ...text,
+        "    only-in: VAR-00000000aa01",
+        "---",
+        "",
+      ].join("\n");
+    const opened = await open({ [REQ.file]: lines(["    text: |", "      One,", "      two."]) });
+    await updateItems(opened, { "1": "One, new." });
+    expect(await read(opened)).toBe(lines(["    text: One, new."]));
+  });
+
+  it("[SR-261/AK-bwhk] a validity set by number replaces both stored kinds", async () => {
+    const opened = await open({
+      [REQ.file]: [
+        "---",
+        `id: ${REQ.id}`,
+        "type: system-requirement",
+        "status: draft",
+        "title: Criteria with validity",
+        "acceptance-criteria:",
+        "  - key: kone",
+        "    text: One.",
+        "    only-in:",
+        `      - { id: ${A}, version: n2:1111111111111111, title: Coast }`,
+        "    not-in:",
+        `      - { id: ${B}, version: n2:2222222222222222, title: Mountain }`,
+        "---",
+        "",
+      ].join("\n"),
+    });
+    await updateItems(opened, { "1": { "not-in": [B] } });
+    expect(criteria(await read(opened))).toEqual([
+      "  - key: kone",
+      "    text: One.",
+      "    not-in:",
+      `      - { id: ${B}, version: n2:2222222222222222, title: Mountain }`,
+    ]);
+  });
+
+  it("set keeps the stored entry of a criterion without key matched by its text (D-042)", async () => {
+    const opened = await open({
+      [REQ.file]: [
+        "---",
+        `id: ${REQ.id}`,
+        "type: system-requirement",
+        "status: draft",
+        "title: Criteria with validity",
+        "acceptance-criteria:",
+        "  - text: Given the coast, then it holds there.",
+        "    only-in:",
+        `      - { id: ${A}, version: n2:1111111111111111, title: Coast }`,
+        "---",
+        "",
+      ].join("\n"),
+    });
+    await update(opened, {
+      set: {
+        "acceptance-criteria": [{ text: "Given the coast, then it holds there.", "only-in": [A, C] }],
+      },
+    });
+    expect(criteria(await read(opened)).slice(1)).toEqual([
+      "    text: Given the coast, then it holds there.",
+      "    only-in:",
+      `      - { id: ${A}, version: n2:1111111111111111, title: Coast }`,
+      `      - { id: ${C}, version: n2:<v>, title: Desert }`,
+    ]);
+  });
+
+  it("keeps a validity of another form when the criteria are set in another order", async () => {
+    const file = [
+      "---",
+      `id: ${REQ.id}`,
+      "type: system-requirement",
+      "status: draft",
+      "title: Criteria with validity",
+      "acceptance-criteria:",
+      "  - key: kone",
+      "    text: One.",
+      "    only-in:",
+      `      id: ${A}`,
+      "  - key: ktwo",
+      "    text: Two.",
+      "    only-in: VAR-00000000aa01",
+      "---",
+      "",
+    ].join("\n");
+    const opened = await open({ [REQ.file]: file });
+    await update(opened, { set: { "acceptance-criteria": ["Two.", "One."] } });
+    expect(criteria(await read(opened))).toEqual([
+      "  - key: ktwo",
+      "    text: Two.",
+      "    only-in: VAR-00000000aa01",
+      "  - key: kone",
+      "    text: One.",
+      "    only-in:",
+      `      id: ${A}`,
+    ]);
+  });
+});
