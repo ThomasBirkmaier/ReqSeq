@@ -202,4 +202,41 @@ describe("criterion keys on reqif.import (SR-204)", () => {
     expect([before[0]?.key, before[1]?.key]).not.toContain(after[1]?.key);
     expect(KEY.test(after[1]?.key ?? "")).toBe(true);
   });
+
+  it("[SR-261/AK-kg2g] a repeated import keeps the validity of a criterion that keeps its key", async () => {
+    const { fixture, workspace } = await open("SR-004/one-repository", {
+      "in/1.reqif": withCriteria(sample("lieferung-1.reqif"), ["Alpha", "Beta"]),
+      "in/2.reqif": withCriteria(sample("lieferung-2.reqif"), ["Beta", "Gamma"]),
+      "reqif/kunde-a.yaml": sample("kunde-a.yaml").replace(
+        "relations:",
+        "  - { source: Criteria, property: acceptance-criteria }\nrelations:",
+      ),
+    });
+    const input = (n: number): Record<string, unknown> => ({
+      file: `in/${String(n)}.reqif`,
+      mapping: "reqif/kunde-a.yaml",
+      delivery: `D${String(n)}`,
+    });
+    const first = (await invoke("reqif.import", input(1), { workspace })) as Imported;
+    const id = String(first.created.find((c) => c.identifier === "REQ-1")?.id);
+    const file = first.files.find((f) => f.endsWith(`${id.slice(-12)}.md`)) ?? "";
+    const entry = "{ id: 26126126-0000-4000-8000-00000000aa01, version: n2:1111111111111111, title: Coast }";
+    const text = await fs.readFile(fixture.path(file), "utf8");
+    await fs.writeFile(
+      fixture.path(file),
+      text.replace("    text: Beta\n", `    text: Beta\n    only-in:\n      - ${entry}\n`),
+    );
+    const again = new Workspace(fixture.root);
+    onTestFinished(() => again.close());
+    // Setting the validity is a local change, so the repeated import takes the delivery for it.
+    await invoke("reqif.import", { ...input(2), take: ["REQ-1"] }, { workspace: again });
+    const after = (await criteriaIn(fixture, file)) as Record<string, unknown>[];
+    expect(after.map((c) => [c["text"], c["only-in"]])).toEqual([
+      [
+        "Beta",
+        [{ id: "26126126-0000-4000-8000-00000000aa01", version: "n2:1111111111111111", title: "Coast" }],
+      ],
+      ["Gamma", undefined],
+    ]);
+  });
 });

@@ -399,6 +399,36 @@ describe("criterion keys (D-027, D-072)", () => {
     ).toEqual(plain);
   });
 
+  it("[SR-091/AK-f3ws] counts a criterion's validity by its kind and set of variants, in every normal form", () => {
+    const A = "26126126-0000-4000-8000-00000000aa01";
+    const B = "26126126-0000-4000-8000-00000000bb02";
+    const C = "26126126-0000-4000-8000-00000000cc03";
+    const entry = (id: string, version = "n2:1111111111111111", title = "T"): Record<string, string> => ({
+      id,
+      version,
+      title,
+    });
+    const versions = (validity: Record<string, unknown>, key = "abcd"): string[] =>
+      both(criteria([{ key, text: "Given A, when B, then C.", ...validity }, "Given D, when E, then F."]));
+    const onlyAB = versions({ "only-in": [entry(A), entry(B)] });
+    // A validity changes the version; so do another kind and another set of variants.
+    expect(onlyAB).not.toEqual(both(base));
+    expect(versions({ "not-in": [entry(A), entry(B)] })).not.toEqual(onlyAB);
+    expect(versions({ "only-in": [entry(A)] })).not.toEqual(onlyAB);
+    expect(versions({ "only-in": [entry(A), entry(B), entry(C)] })).not.toEqual(onlyAB);
+    // The order of the variants, a duplicate, the stored title, version and repository, and the
+    // criterion key do not.
+    expect(versions({ "only-in": [entry(B), entry(A)] })).toEqual(onlyAB);
+    expect(versions({ "only-in": [entry(A), entry(B), entry(A, "n2:2222222222222222")] })).toEqual(onlyAB);
+    expect(
+      versions({ "only-in": [entry(A, "n1:3333333333333333", "Other"), entry(B, "n2:4444444444444444")] }),
+    ).toEqual(onlyAB);
+    expect(
+      versions({ "only-in": [{ id: A, version: "n2:1111111111111111", repository: "x" }, entry(B)] }),
+    ).toEqual(onlyAB);
+    expect(versions({ "only-in": [entry(A), entry(B)] }, "wxyz")).toEqual(onlyAB);
+  });
+
   it("counts any other mapping in a list as it is", () => {
     const plain = both(base);
     for (const item of [

@@ -7,15 +7,26 @@
 //   `- { id: \u2026, version: \u2026, title: \u2026 }`, so a Git diff shows one line per relation (SR-102).
 // - An acceptance criterion with its criterion key (`{ key, text }`, SR-204) is a block mapping, key
 //   first, so its text reads as plain Markdown text at its key (AK11):
-//   `- key: k7f3` and `  text: Gegeben …` on the next line.
-import { isMap, isScalar, isSeq, parseDocument, Scalar } from "yaml";
+//   `- key: k7f3` and `  text: Gegeben …` on the next line. Its own validity (SR-261, ADR-0004)
+//   follows on the next lines, `  only-in:` or `  not-in:`, with one relation target per line.
+import { isMap, isScalar, isSeq, parseDocument, Scalar, stringify } from "yaml";
 import { CommandError } from "../catalog.js";
 import type { LineEnding } from "./frontmatter.js";
 
 export type ScalarValue = string | number | boolean | null;
 /** A mapping in a list, for example a relation target `{ id, version, title }`. */
 export type FlowMappingValue = Readonly<Record<string, ScalarValue>>;
-export type ItemValue = ScalarValue | FlowMappingValue;
+/**
+ * An acceptance criterion with its criterion key and its own validity (SR-261 AK1): `only-in` or
+ * `not-in` with a list of relation targets, or, as a file may hold it by hand, a value of another form.
+ */
+export interface CriterionItemValue {
+  readonly key: string;
+  readonly text: string;
+  readonly "only-in"?: unknown;
+  readonly "not-in"?: unknown;
+}
+export type ItemValue = ScalarValue | FlowMappingValue | CriterionItemValue;
 /**
  * What a command may write under a top-level key: a scalar, one relation target (a property with
  * one target, `element.schema.json#/$defs/value`) or a list (ADR-0004).
@@ -201,8 +212,8 @@ export const renderScalar = (value: ScalarValue, context: Context): string => {
 
 export const renderKey = (key: string): string => renderScalar(key, "key");
 
-const isFlowMapping = (value: PropertyValue): value is FlowMappingValue =>
-  typeof value === "object" && value !== null;
+const isFlowMapping = (value: PropertyValue | ItemValue): value is FlowMappingValue | CriterionItemValue =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Whether `value` is an acceptance criterion with its key: exactly `key` and `text`, both strings (SR-204). */
 export const isCriterionItem = (
@@ -212,26 +223,76 @@ export const isCriterionItem = (
     return false;
   }
   const keys = Object.keys(value);
-  return keys.length === 2 && typeof value["key"] === "string" && typeof value["text"] === "string";
+  return keys.length === 2 && typeof value.key === "string" && typeof value.text === "string";
 };
+
+/**
+ * Whether `value` is an acceptance criterion with its key and its own validity (SR-261): `key` and
+ * `text` strings, and one or both of `only-in` and `not-in` of any value, nothing else.
+ */
+export const isCriterionWithValidity = (value: ItemValue): value is CriterionItemValue => {
+  if (!isFlowMapping(value) || typeof value.key !== "string" || typeof value.text !== "string") {
+    return false;
+  }
+  const rest = Object.keys(value).filter((k) => k !== "key" && k !== "text");
+  return rest.length > 0 && rest.every((k) => k === "only-in" || k === "not-in");
+};
+
+const isScalarValue = (value: unknown): value is ScalarValue =>
+  value === null || ["string", "number", "boolean"].includes(typeof value);
+
+/** Whether `value` is a list item `renderItem` writes on one line: a scalar or a mapping of scalars. */
+const isOneLineItem = (value: unknown): value is ScalarValue | FlowMappingValue =>
+  isScalarValue(value) ||
+  (typeof value === "object" && !Array.isArray(value) && Object.values(value).every(isScalarValue));
 
 /** The `text:` line of a criterion item without its indent: as a top-level value is written. */
 export const renderCriterionText = (text: string): string => `text: ${renderScalar(text, "value")}`;
 
 /**
+ * The lines of a criterion's validity after its `text:` line (SR-261), each starting with `eol` and
+ * the indent `column`: `only-in:` or `not-in:`, then one relation target per line two spaces deeper.
+ * A validity of another form, as a file may hold it by hand, keeps its value: a scalar on the key
+ * line, anything else as block YAML two spaces deeper.
+ */
+export const renderCriterionValidity = (value: CriterionItemValue, column: number, eol: LineEnding): string =>
+  (["only-in", "not-in"] as const)
+    .flatMap((kind) => {
+      if (!Object.hasOwn(value, kind)) {
+        return [];
+      }
+      const entries: unknown = value[kind];
+      const at = " ".repeat(column);
+      if (isScalarValue(entries)) {
+        return [`${eol}${at}${kind}: ${renderScalar(entries, "value")}`];
+      }
+      if (Array.isArray(entries) && entries.every(isOneLineItem)) {
+        return [
+          `${eol}${at}${kind}:${entries.length === 0 ? " []" : ""}`,
+          ...entries.map((entry) => `${eol}${at}  - ${renderItem(entry)}`),
+        ];
+      }
+      const lines = stringify(entries, { lineWidth: 0 }).trimEnd().split("\n");
+      return [`${eol}${at}${kind}:`, ...lines.map((line) => `${eol}${at}  ${line}`)];
+    })
+    .join("");
+
+/**
  * One list item without the `- `: a scalar, or a relation target as one flow mapping. Keys are
  * written in `Object.entries` order, so callers build `{ id, version, title }` in that order. With
  * `column`, the column the item's content starts in, an acceptance criterion with its key is a block
- * mapping on two lines (`isCriterionItem`, SR-204), joined by `eol`.
+ * mapping on two lines (`isCriterionItem`, SR-204), and one with its own validity on more
+ * (`isCriterionWithValidity`, SR-261), joined by `eol`.
  */
 export const renderItem = (value: ItemValue, column?: number, eol: LineEnding = "\n"): string => {
   if (!isFlowMapping(value)) {
     return renderScalar(value, "item");
   }
-  if (column !== undefined && isCriterionItem(value)) {
-    return `key: ${renderScalar(value.key, "value")}${eol}${" ".repeat(column)}${renderCriterionText(value.text)}`;
+  if (column !== undefined && (isCriterionItem(value) || isCriterionWithValidity(value))) {
+    const head = `key: ${renderScalar(value.key, "value")}${eol}${" ".repeat(column)}${renderCriterionText(value.text)}`;
+    return isCriterionWithValidity(value) ? `${head}${renderCriterionValidity(value, column, eol)}` : head;
   }
-  const entries = Object.entries(value).map(
+  const entries = Object.entries(value as FlowMappingValue).map(
     ([k, v]) => `${renderScalar(k, "flow-key")}: ${renderScalar(v, "flow-value")}`,
   );
   return entries.length === 0 ? "{}" : `{ ${entries.join(", ")} }`;

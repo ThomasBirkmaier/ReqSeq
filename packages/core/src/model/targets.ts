@@ -159,6 +159,24 @@ const current = async (
 };
 
 /**
+ * The one element `target` names as a target of a source in `sourceRepository` (`resolveTarget`, in
+ * the source's own repository when it names none); `ref.unknown` or `ref.ambiguous` otherwise.
+ */
+export const targetRecord = (
+  context: TargetContext,
+  sourceRepository: string,
+  target: { readonly id: string; readonly repository?: string },
+): ElementRecord => {
+  const repository = target.repository ?? sourceRepository;
+  return single(
+    context,
+    resolveTarget(context.store, sourceRepository, { id: target.id, repository }),
+    target.id,
+    repository,
+  );
+};
+
+/**
  * The target `target` names as a source in `sourceRepository` stores it now (ADR-0004, D-058): its
  * UUID and current version, plus its title within the same repository, or the workspace name of
  * its repository (never a title) across repositories. The target is looked up with
@@ -170,12 +188,7 @@ export const currentTarget = async (
   target: { readonly id: string; readonly repository?: string },
 ): Promise<RelationTarget> => {
   const repository = target.repository ?? sourceRepository;
-  const record = single(
-    context,
-    resolveTarget(context.store, sourceRepository, { id: target.id, repository }),
-    target.id,
-    repository,
-  );
+  const record = targetRecord(context, sourceRepository, target);
   const { version, title } = await current(context, record);
   if (repository !== sourceRepository) {
     return { id: target.id, version, repository };

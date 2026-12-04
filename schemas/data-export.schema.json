@@ -640,6 +640,29 @@
           "description": "The criterion key (D-072, SR-204); left out when the criterion has none."
         },
         "text": { "title": "Text", "type": "string", "description": "The text of the acceptance criterion." },
+        "validity": {
+          "title": "Validity",
+          "description": "Its own validity (D-020, SR-261 AK1): it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each as the file stores it. Left out without one, or for one of another form.",
+          "type": "object",
+          "required": ["kind", "variants"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "title": "Kind",
+              "description": "only-in or not-in, as the file stores it.",
+              "enum": ["only-in", "not-in"]
+            },
+            "variants": {
+              "title": "Variants",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "description": "An entry as the file stores it: id, version and title, or repository across repositories (ADR-0004)."
+              }
+            }
+          }
+        },
         "reference": {
           "title": "Test name reference",
           "type": "string",

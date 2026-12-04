@@ -1258,6 +1258,12 @@ export interface DataExportCriterionEntry {
   readonly key?: CriterionKey;
   /** The text of the acceptance criterion. */
   readonly text: string;
+  /** Its own validity (D-020, SR-261 AK1): it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each as the file stores it. Left out without one, or for one of another form. */
+  readonly validity?: {
+    /** only-in or not-in, as the file stores it. */
+    readonly kind: "only-in" | "not-in";
+    readonly variants: readonly Readonly<Record<string, unknown>>[];
+  };
   /** The reference for a test name, `[<name>/AK-<key>]` (SR-205 AK1, SR-029 AK10): the name is the identifier of the requirement when a test name with it leads back to this requirement (no `/`, `[` or `]`, not blank, no other element has it), else its short ID. Left out for a criterion without key and for both criteria that carry the same key (SR-204; spec question #1525, assumption). */
   readonly reference?: string;
 }
@@ -1330,7 +1336,7 @@ export interface ElementFile {
 export type ElementScalar = string | number | boolean;
 
 /**
- * An acceptance criterion with its criterion key, as the element file stores it (D-072, SR-204, ADR-0004): a block mapping, key first. Only in the list of the property with the meaning acceptance-criteria; the key never counts to the version (D-027).
+ * An acceptance criterion with its criterion key, as the element file stores it (D-072, SR-204, ADR-0004): a block mapping, key first, then its text and, if it has one, its own validity (D-020, SR-261): `only-in` or `not-in`, never both. Only in the list of the property with the meaning acceptance-criteria; the key never counts to the version, the kind and the set of variants of a validity do (D-027).
  * Schema: `schemas/element.schema.json#/$defs/criterion`.
  */
 export interface ElementCriterion {
@@ -1338,14 +1344,53 @@ export interface ElementCriterion {
   readonly key: string;
   /** The text of the acceptance criterion, Markdown. */
   readonly text: string;
+  /** It holds only in the views of these variants, not in the core (D-020); one entry per variant, as the validity stores it. */
+  readonly "only-in"?: readonly RelationTarget[];
+  /** It holds in the core and in the views of every variant but these (D-020); one entry per variant, as the validity stores it. */
+  readonly "not-in"?: readonly RelationTarget[];
 }
 
-/** Schema: `schemas/element.schema.json#/$defs/criterionInput`. */
+/**
+ * An acceptance criterion as element.create and element.update take it: its text, optionally its key (SR-204) and its own validity (SR-261).
+ * Schema: `schemas/element.schema.json#/$defs/criterionInput`.
+ */
 export interface ElementCriterionInput {
   /** Its key (SR-204). */
   readonly key?: unknown;
   /** Its text. */
   readonly text: string;
+  /** Holds only in these. */
+  readonly "only-in"?: ElementCriterionVariants;
+  /** Holds in all but these. */
+  readonly "not-in"?: ElementCriterionVariants;
+}
+
+/**
+ * The variants, as element references; null for none (SR-261).
+ * Schema: `schemas/element.schema.json#/$defs/criterionVariants`.
+ */
+export type ElementCriterionVariants = readonly (ElementRef | RelationTargetInput)[] | null;
+
+/**
+ * An acceptance criterion as element.bulkUpdate takes it: its text and optionally its criterion key (SR-204). It sets no validity; a criterion keeps the one it has while it keeps its key (SR-261 AK1, AK3).
+ * Schema: `schemas/element.schema.json#/$defs/bulkCriterionInput`.
+ */
+export interface ElementBulkCriterionInput {
+  /** Its key (SR-204). */
+  readonly key?: unknown;
+  /** Its text. */
+  readonly text: string;
+}
+
+/**
+ * An acceptance criterion by number in setItems (SR-261 AK8): what it leaves out stays as stored; a new one needs its text.
+ * Schema: `schemas/element.schema.json#/$defs/criterionItemInput`.
+ */
+export interface ElementCriterionItemInput {
+  /** Its new text. */
+  readonly text?: string;
+  readonly "only-in"?: ElementCriterionVariants;
+  readonly "not-in"?: ElementCriterionVariants;
 }
 
 /**
@@ -1357,6 +1402,16 @@ export type ElementInputValue =
   | null
   | RelationTargetInput
   | readonly (ElementScalar | ElementCriterionInput | RelationTargetInput)[];
+
+/**
+ * Property value of element.bulkUpdate: like `inputValue`, but an acceptance criterion carries no validity (SR-261 AK1).
+ * Schema: `schemas/element.schema.json#/$defs/bulkInputValue`.
+ */
+export type ElementBulkInputValue =
+  | ElementScalar
+  | null
+  | RelationTargetInput
+  | readonly (ElementScalar | ElementBulkCriterionInput | RelationTargetInput)[];
 
 /**
  * Property value (text, number, date as YYYY-MM-DD, choice key, list) or relation targets. Which one is expected comes from the metamodel; a mismatch is a hint, not a parse error (SR-012 AK3).
@@ -3719,8 +3774,8 @@ export interface ElementUpdateInput {
   readonly set?: Readonly<Record<string, ElementInputValue>>;
   /** Keys to remove. */
   readonly unset?: readonly Key[];
-  /** List items by position from 1: 1..n replace, n+1.. append; other items keep their bytes, but each acceptance criterion is written with its key (SR-204). */
-  readonly setItems?: Readonly<Record<string, Readonly<Record<string, ElementScalar>>>>;
+  /** List items by position from 1: 1..n replace, n+1.. append; other items keep their bytes, but each acceptance criterion is written with its key (SR-204). An acceptance criterion may be { text?, only-in?, not-in? } (SR-261 AK8). */
+  readonly setItems?: Readonly<Record<string, Readonly<Record<string, ElementScalar | ElementCriterionItemInput>>>>;
   /** Relations to add by kind, as relation.add adds them, in the same write (#175). A relation the element has with a valid version is kept. */
   readonly addRelations?: RelationRefs;
   /** Relations to remove by kind, as relation.remove removes them (a UUID as given), in the same write (#175). Nothing to remove is an info problem relation.not-found. */
@@ -3824,8 +3879,8 @@ export interface ElementBulkUpdateInput {
   readonly property: Key;
   /** set: replace the value. add: append the items an element does not hold yet (a property with many). remove: without value the property, with value these items (many). */
   readonly operation: "set" | "add" | "remove";
-  /** For set and add. A choice by key or name; relation targets as for element.update. */
-  readonly value?: ElementInputValue;
+  /** For set and add. A choice by key or name; relation targets as for element.update. An acceptance criterion sets no validity and keeps its own while it keeps its key (SR-261 AK1, AK3). */
+  readonly value?: ElementBulkInputValue;
   /** Write the change; without it nothing is written. A written file also gets the current titles of its same-repository relation targets (decision on ThomasBirkmaier/ReqSeq-archive#307), which the preview does not show. */
   readonly confirm: boolean;
   /** The count of the preview: with confirm, refused (nothing written) when the change now affects another number of elements. Prefer plan. */

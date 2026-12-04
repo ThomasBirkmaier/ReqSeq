@@ -10,8 +10,14 @@ import { isDeepStrictEqual } from "node:util";
 import { CommandError } from "../catalog.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { acceptanceCriteriaProblem, propertyWithMeaning } from "../metamodel/index.js";
-import type { KeyedCriterion } from "./criterion-items.js";
-import { criterionKey, criterionText, isCriterionKey, isCriterionMapping } from "./criterion-items.js";
+import {
+  criterionKey,
+  criterionText,
+  criterionValidityFields,
+  hasCriterionValidity,
+  isCriterionKey,
+  isCriterionMapping,
+} from "./criterion-items.js";
 import type { RandomInt } from "./criterion-lines.js";
 import { drawCriterionKey } from "./criterion-lines.js";
 
@@ -67,8 +73,9 @@ export const seededRandom = (seed: string): RandomInt => {
 /**
  * The stored items as entries of a new list that keeps their keys: an item with a key in its form
  * keeps it at its first occurrence; an item with a key in another form, or one an earlier item
- * holds already, becomes its text, so it is matched by its text or gets a new key (SR-204 AK1).
- * Other items stay as they are.
+ * holds already, loses its key, so it is matched by its text or gets a new key (SR-204 AK1). A
+ * criterion keeps its own validity (`only-in`, `not-in`, SR-261 AK3) also when it loses its key, as
+ * a mapping of its text and its validity. Other items stay as they are.
  */
 export const carriedCriteria = (stored: unknown): unknown[] => {
   const seen = new Set<string>();
@@ -76,12 +83,13 @@ export const carriedCriteria = (stored: unknown): unknown[] => {
     if (!isCriterionMapping(item)) {
       return item;
     }
+    const validity = criterionValidityFields(item);
     const key = criterionKey(item);
     if (key === undefined || !isCriterionKey(key) || seen.has(key)) {
-      return item.text;
+      return Object.keys(validity).length === 0 ? item.text : { text: item.text, ...validity };
     }
     seen.add(key);
-    return { key, text: item.text };
+    return { key, text: item.text, ...validity };
   });
 };
 
@@ -133,7 +141,7 @@ export const passedKeys = (property: string, next: readonly unknown[]): Set<stri
 
 /**
  * The acceptance criteria `next` as the file stores them, compared with the items `previous` the
- * file holds now (SR-204). An entry is a text, or `{ text, key? }`:
+ * file holds now (SR-204). An entry is a text, or `{ text, key?, "only-in"?, "not-in"? }`:
  *
  * - a passed key is kept; one not in its form, `true`, `null`, or one two entries pass, is
  *   `input.invalid` (`reason: criterion-key-invalid`, `criterion-key-duplicate`), so nothing is
@@ -143,9 +151,14 @@ export const passedKeys = (property: string, next: readonly unknown[]): Set<stri
  *   one key only the first counts, so the earlier one keeps it (AK1);
  * - every other entry gets a new key (AK1).
  *
- * When no key is passed and the texts are those of `previous` in their order, `previous` is kept as
- * it is, so a repeated import or a set of unchanged texts changes nothing. An item that is no text
- * stays as it is, without a key (SR-085 reports it).
+ * The validity of a criterion (SR-261 AK3): an entry that names `only-in` or `not-in` keeps them as
+ * given (`setCriterionValidity` stores a given one); any other entry carries the validity of the
+ * previous criterion whose key it takes, or, with a new key, of the first previous criterion without
+ * a usable key (`carriedCriteria`) with the same text that no earlier entry took.
+ *
+ * When no key and no validity is passed and the texts are those of `previous` in their order,
+ * `previous` is kept as it is, so a repeated import or a set of unchanged texts changes nothing. An
+ * item that is no text stays as it is, without a key (SR-085 reports it).
  */
 export const reconcileCriteria = (
   property: string,
@@ -158,21 +171,31 @@ export const reconcileCriteria = (
   if (
     passed.size === 0 &&
     before !== undefined &&
+    !next.some(hasCriterionValidity) &&
     isDeepStrictEqual(before.map(criterionText), next.map(criterionText))
   ) {
     return before;
   }
-  // The keys of the previous criteria by text, each key at its first item only (AK1).
+  // The keys of the previous criteria by text, each key at its first item only (AK1); the validity
+  // of each previous criterion by its key, and of those without a usable key by their text.
   const byText = new Map<string, string[]>();
+  const validityByKey = new Map<string, Readonly<Record<string, unknown>>>();
+  const unkeyedByText = new Map<string, Readonly<Record<string, unknown>>[]>();
   const all = new Set<string>(passed);
   for (const item of carriedCriteria(before)) {
+    if (!isCriterionMapping(item)) {
+      continue;
+    }
     const key = criterionKey(item);
-    if (key !== undefined) {
-      all.add(key);
-      if (!passed.has(key)) {
-        const text = (item as KeyedCriterion).text;
-        byText.set(text, [...(byText.get(text) ?? []), key]);
-      }
+    const validity = criterionValidityFields(item);
+    if (key === undefined) {
+      unkeyedByText.set(item.text, [...(unkeyedByText.get(item.text) ?? []), validity]);
+      continue;
+    }
+    all.add(key);
+    validityByKey.set(key, validity);
+    if (!passed.has(key)) {
+      byText.set(item.text, [...(byText.get(item.text) ?? []), key]);
     }
   }
   return next.map((entry) => {
@@ -181,12 +204,15 @@ export const reconcileCriteria = (
       return entry;
     }
     const given = isCriterionMapping(entry) ? entry.key : undefined;
-    if (typeof given === "string") {
-      return { key: given, text };
-    }
-    const key = byText.get(text)?.shift() ?? newCriterionKey(all, random);
+    const matched = typeof given === "string" ? undefined : byText.get(text)?.shift();
+    const key = typeof given === "string" ? given : (matched ?? newCriterionKey(all, random));
     all.add(key);
-    return { key, text };
+    const validity = hasCriterionValidity(entry)
+      ? criterionValidityFields(entry)
+      : typeof given === "string" || matched !== undefined
+        ? validityByKey.get(key)
+        : unkeyedByText.get(text)?.shift();
+    return { key, text, ...validity };
   });
 };
 

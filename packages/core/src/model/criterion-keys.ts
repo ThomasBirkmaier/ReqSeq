@@ -16,7 +16,7 @@ import { defineWorkspaceState } from "../runtime/workspace.js";
 import { workspaceLayoutState } from "../workspace/index.js";
 import { acceptanceCriteriaKeyOf } from "./acceptance-criteria.js";
 import { carryProblems } from "./carry.js";
-import { isCriterionKey, isKeyedCriterion } from "./criterion-items.js";
+import { isCriterionKey, isCriterionMapping, isKeyedCriterion } from "./criterion-items.js";
 import type { ElementRecord } from "./elements.js";
 import type { LocatableFinding } from "./locate.js";
 import { locateFindings } from "./locate.js";
@@ -50,7 +50,10 @@ export const criterionKeyFindings = (
     key,
   };
   const items = value as unknown[];
-  const missing = items.filter((item) => typeof item === "string").length;
+  // A text, or a criterion with its own validity but no key (SR-261).
+  const missing = items.filter(
+    (item) => typeof item === "string" || (isCriterionMapping(item) && item.key === undefined),
+  ).length;
   const found: LocatableFinding[] = [];
   if (missing > 0) {
     found.push({

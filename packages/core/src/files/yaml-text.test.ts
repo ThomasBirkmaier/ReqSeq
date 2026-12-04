@@ -8,6 +8,7 @@ import {
   isPlainSafeByProbe,
   PROBE_CACHE_SIZE,
   probeCacheSize,
+  renderCriterionValidity,
   renderItem,
   renderKey,
   renderScalar,
@@ -325,6 +326,34 @@ describe("isPlainSafe by characters (#696)", () => {
     expect(probeCacheSize("item")).toBeLessThan(PROBE_CACHE_SIZE);
     expect(isPlainSafe("12:30", "item")).toBe(false);
     expect(isPlainSafe("0:x", "item")).toBe(true);
+  });
+});
+
+describe("renderCriterionValidity", () => {
+  it("renders an empty list of a validity as a flow list, so it stays a list (SR-261)", () => {
+    expect(renderCriterionValidity({ key: "kemp", text: "t", "not-in": [] }, 4, "\n")).toBe(
+      "\n    not-in: []",
+    );
+    expect(
+      renderCriterionValidity(
+        { key: "konl", text: "t", "only-in": [{ id: "a", version: "n2:1", title: "A" }] },
+        4,
+        "\r\n",
+      ),
+    ).toBe("\r\n    only-in:\r\n      - { id: a, version: n2:1, title: A }");
+  });
+
+  it("renders a validity of another form with its value: a scalar on the key line, else block YAML", () => {
+    expect(
+      renderCriterionValidity(
+        { key: "kone", text: "t", "only-in": "VAR-1", "not-in": [["a"], { id: { x: 1 } }] },
+        4,
+        "\n",
+      ),
+    ).toBe("\n    only-in: VAR-1\n    not-in:\n      - - a\n      - id:\n          x: 1");
+    expect(renderCriterionValidity({ key: "kone", text: "t", "only-in": { id: "a" } }, 2, "\r\n")).toBe(
+      "\r\n  only-in:\r\n    id: a",
+    );
   });
 });
 
