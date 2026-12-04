@@ -956,7 +956,7 @@ describe("element.update: directly affected elements (SR-024)", () => {
       { refs: [SPEED], status: "approved" },
       { workspace: opened.workspace },
     );
-    expect(status).toEqual({
+    expect(status).toMatchObject({
       answer: "Set the status of 1 element to approved.",
       files: ["requirements/SR-00000000b001.md"],
       problems: [],

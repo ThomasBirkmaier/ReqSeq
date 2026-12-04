@@ -22,7 +22,7 @@
 //   mapping is a value of its own (AK2: the snippet comes from the value with the match). A choice
 //   shows its name, the key when the metamodel names none. Left out, as no snippet shows them (AK4):
 //   the title (marked in `titleMarks` instead), `id`, relation
-//   keys, type, status and the identifier. A choice found by its key shows its name, marked whole.
+//   keys, type, status, the status version and the identifier. A choice found by its key shows its name, marked whole.
 // - Visible text (AK1): the text and Markdown properties (`markdownKeysOf`) are read as the reader
 //   sees them. A cheap pass over the raw value finds the first word that matches; only the line it
 //   stands in is parsed (`visibleMarkdown`, visible-markdown.ts: from the events of one CommonMark
@@ -51,7 +51,7 @@
 //   status name, in words the reader does not see, or the file changed since the index read it and
 //   no longer holds the word (then `fields` may still name `text`).
 import type { Metamodel } from "../metamodel/index.js";
-import { findType, keyDefinition, markdownKeysOf } from "../metamodel/index.js";
+import { STATUS_VERSION_KEY, findType, keyDefinition, markdownKeysOf } from "../metamodel/index.js";
 import type { BodyReadResult } from "../files/index.js";
 import type { ElementRecord, MarkdownBlock } from "../model/index.js";
 import {
@@ -695,7 +695,14 @@ const propertyValues = (
   element: ElementRecord,
   metamodel: Metamodel,
 ): { readonly key: string; readonly values: readonly Value[] }[] => {
-  const skipped = new Set(["id", "type", "status", titleKeyOf(metamodel), identifierKeyOf(metamodel)]);
+  const skipped = new Set([
+    "id",
+    "type",
+    "status",
+    STATUS_VERSION_KEY,
+    titleKeyOf(metamodel),
+    identifierKeyOf(metamodel),
+  ]);
   const typeKeys = metamodel.valid ? (findType(metamodel, element.type)?.properties ?? []) : [];
   const keys = [...new Set([...typeKeys.filter((key) => key in element.data), ...Object.keys(element.data)])];
   const criteria = criterionKeysOf(metamodel, element.type, element.data);

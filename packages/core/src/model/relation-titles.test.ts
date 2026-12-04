@@ -55,6 +55,9 @@ const run = async <C extends CommandName>(
 
 const read = ({ ws }: Opened, file: string): string => fs.readFileSync(ws.path(file), "utf8");
 
+/** The value of the `status-version` line of a file's text (SR-175), undefined without one. */
+const statusVersion = (text: string): string | undefined => /^status-version: (.*)$/m.exec(text)?.[1];
+
 /** The current version of `ref` as `element.get` shows it. */
 const versionOf = async (opened: Opened, ref: string): Promise<string> =>
   (await run(opened, "element.get", { ref })).element.version ?? "";
@@ -136,7 +139,10 @@ describe("stored titles of relation targets (decision on ThomasBirkmaier/ReqSeq-
     const afterStatus = a
       .replace("status: draft", "status: approved")
       .replace(N_LINE, N_LINE.replace("See the wind }", "See the gusts }"))
-      .replace(V_LINE, V_LINE.replace("Pro }", "Pro 2 }"));
+      .replace(V_LINE, V_LINE.replace("Pro }", "Pro 2 }"))
+      // approved records the status version, appended at the end of the frontmatter (SR-175).
+      .replace(/\n---\n/, (end) => `\nstatus-version: ${String(statusVersion(read(opened, A_FILE)))}${end}`);
+    expect(statusVersion(read(opened, A_FILE))).toMatch(/^n2:[0-9a-f]{16}$/);
     expect(read(opened, A_FILE)).toBe(afterStatus);
 
     // B refines A; A is renamed, then B gets a new relation: its stored title of A follows too.

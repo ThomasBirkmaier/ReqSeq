@@ -89,6 +89,20 @@ describe("element.search (SR-068)", () => {
     expect(await hits(ws, "Software Requirement")).toEqual([F1, F2]);
   });
 
+  it("finds no element by the value of its status version (SR-175, ADR-0004)", async () => {
+    const hex = "5e5e5e5e5e5e5e5e";
+    const ws = await open({
+      ...FILTER,
+      files: {
+        "requirements/SR-0000000000c1.md": `---\nid: ${P}c1\ntype: system-requirement\nstatus: approved\ntitle: Recorded\nstatus-version: n2:${hex}\n---\n`,
+        "requirements/SR-0000000000c2.md": `---\nid: ${P}c2\ntype: system-requirement\nstatus: approved\ntitle: Noted\nnote: n2:${hex}\n---\n`,
+      },
+    });
+    // The same value in an unknown property is found (SR-016), not the status version.
+    expect(await hits(ws, hex)).toEqual([`${P}c2`]);
+    expect(await hits(ws, `n2:${hex}`)).toEqual([`${P}c2`]);
+  });
+
   it("[SR-068/AK-fxhq] finds an element by its short ID only, in any case, also by a longer tail", async () => {
     const ws = await open();
     const out = await search(ws, { query: "sr-0000B3" });

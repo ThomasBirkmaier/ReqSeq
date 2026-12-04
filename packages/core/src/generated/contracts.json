@@ -2014,6 +2014,11 @@
               "$ref": "common.schema.json#/$defs/key",
               "description": "The status key as written; left out when the element has none (a type without status)."
             },
+            "statusVersion": {
+              "title": "Status version",
+              "type": "string",
+              "description": "The status version as its file holds it, a value that is no string as its JSON text; left out without one."
+            },
             "title": {
               "title": "Title",
               "description": "Title of the element; empty without one.",
@@ -2795,7 +2800,7 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$id": "https://reqseq.dev/schemas/element.schema.json",
       "title": "Element file frontmatter",
-      "description": "YAML frontmatter of an element file. The Markdown text follows the closing `---`. Only `id`, `type` and `status` are structural (`status` only for a type with statuses); every other key is a property or relation kind key from the metamodel. Keys the metamodel does not know are kept unchanged and reported as hints. See docs/adr/0004-element-file-format.md. File name: type prefix, dash, last 12 hex characters of the UUID, never changed. Value kinds are checked against the metamodel, not by this schema, so any value of an unknown key is kept; `$defs/value` describes the values ReqSeq writes.",
+      "description": "YAML frontmatter of an element file. The Markdown text follows the closing `---`. Only `id`, `type`, `status` and `status-version` are structural (`status` only for a type with statuses); every other key is a property or relation kind key from the metamodel. Keys the metamodel does not know are kept unchanged and reported as hints. See docs/adr/0004-element-file-format.md. File name: type prefix, dash, last 12 hex characters of the UUID, never changed. Value kinds are checked against the metamodel, not by this schema, so any value of an unknown key is kept; `$defs/value` describes the values ReqSeq writes.",
       "type": "object",
       "required": [
         "id",
@@ -2812,6 +2817,10 @@
         "status": {
           "$ref": "common.schema.json#/$defs/key",
           "description": "Status key from the metamodel, one of the statuses of the element's type. Left out for a type without status. Only ever set by a person."
+        },
+        "status-version": {
+          "$ref": "common.schema.json#/$defs/version",
+          "description": "The status version: the version of the element in the normal form ReqSeq writes, recorded when a status the metamodel marks neither initial nor invalid is set. Only element.setStatus and element.supersede write or remove it; it never counts to the version. Any other value is kept as written."
         },
         "normal-form": {
           "description": "Reserved. Never written; the normal-form version is part of every stored version string.",
@@ -14967,6 +14976,10 @@
             "title": "Status"
           },
           {
+            "path": "element.statusVersion",
+            "title": "Status version"
+          },
+          {
             "path": "element.title",
             "title": "Title"
           },
@@ -15547,6 +15560,7 @@
           "SR-091",
           "SR-152",
           "SR-171",
+          "SR-175",
           "SR-205",
           "SR-226"
         ],
@@ -15698,6 +15712,10 @@
           {
             "path": "element.status",
             "title": "Status"
+          },
+          {
+            "path": "element.statusVersion",
+            "title": "Status version"
           },
           {
             "path": "element.title",
@@ -16288,6 +16306,10 @@
           {
             "path": "element.status",
             "title": "Status"
+          },
+          {
+            "path": "element.statusVersion",
+            "title": "Status version"
           },
           {
             "path": "element.title",
@@ -17027,6 +17049,10 @@
             "title": "Status"
           },
           {
+            "path": "elements[].statusVersion",
+            "title": "Status version"
+          },
+          {
             "path": "elements[].title",
             "title": "Title"
           },
@@ -17399,6 +17425,10 @@
           {
             "path": "partial[].status",
             "title": "Status"
+          },
+          {
+            "path": "partial[].statusVersion",
+            "title": "Status version"
           },
           {
             "path": "partial[].title",
@@ -18891,6 +18921,10 @@
             "title": "Status"
           },
           {
+            "path": "element.statusVersion",
+            "title": "Status version"
+          },
+          {
             "path": "element.title",
             "title": "Title"
           },
@@ -19480,7 +19514,7 @@
         "name": "element.setStatus",
         "title": "Set status",
         "summary": "Set or remove the status of elements on explicit request of the caller. Besides element.supersede the only command that changes a status; no command changes one on its own. A required property without a value blocks no status.",
-        "details": "Only a status of each element's type is taken (`statuses` of the type in metamodel.get); an element of a type without status gets none. `status: null` removes the status line where the type's status is optional.",
+        "details": "Records or removes the status version with the status: a status the metamodel marks neither initial nor invalid records the current version of each element as its status version, also when the element has the status already, unless the recorded one equals it; any other status, null and an element whose version cannot be computed remove it. Only a status of each element's type is taken (`statuses` of the type in metamodel.get); an element of a type without status gets none. `status: null` removes the status line where the type's status is optional.",
         "effect": "write-files",
         "loadUpfront": true,
         "whileReadOnly": "refuse",
@@ -19489,6 +19523,7 @@
         "implements": [
           "SR-017",
           "SR-087",
+          "SR-175",
           "SR-243"
         ],
         "arguments": [
@@ -19541,12 +19576,48 @@
               "type": "array",
               "items": {
                 "$ref": "../common.schema.json#/$defs/outputPath",
-                "description": "Written file, relative to the workspace root."
+                "description": "Written file, relative to the workspace root: its status or its status version changed."
               }
+            },
+            "statusChanged": {
+              "title": "Status changed",
+              "description": "The written files whose status line changed; the others changed only their status version.",
+              "type": "array",
+              "items": {
+                "$ref": "../common.schema.json#/$defs/outputPath"
+              }
+            },
+            "statusVersions": {
+              "title": "Status versions",
+              "description": "The written files whose status version was recorded or removed.",
+              "type": "object",
+              "properties": {
+                "recorded": {
+                  "title": "Recorded",
+                  "description": "Files whose status version was written: the current version of the element.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "../common.schema.json#/$defs/outputPath"
+                  }
+                },
+                "removed": {
+                  "title": "Removed",
+                  "description": "Files whose status version was removed.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "../common.schema.json#/$defs/outputPath"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "recorded",
+                "removed"
+              ]
             },
             "problems": {
               "title": "Problems",
-              "description": "For each element, element.missing-required for each required property without a value; then, with a status the metamodel marks invalid, the hints on relations to these elements.",
+              "description": "For each element, file.faulty when its version cannot be computed and element.missing-required for each required property without a value; then, with a status the metamodel marks invalid, the hints on relations to these elements.",
               "type": "array",
               "items": {
                 "$ref": "../common.schema.json#/$defs/problem"
@@ -19557,7 +19628,9 @@
           "additionalProperties": false,
           "required": [
             "answer",
-            "files"
+            "files",
+            "statusChanged",
+            "statusVersions"
           ]
         },
         "outputFields": [
@@ -19568,6 +19641,25 @@
           {
             "path": "files",
             "title": "Files",
+            "technical": true
+          },
+          {
+            "path": "statusChanged",
+            "title": "Status changed",
+            "technical": true
+          },
+          {
+            "path": "statusVersions",
+            "title": "Status versions"
+          },
+          {
+            "path": "statusVersions.recorded",
+            "title": "Recorded",
+            "technical": true
+          },
+          {
+            "path": "statusVersions.removed",
+            "title": "Removed",
             "technical": true
           },
           {
@@ -19739,7 +19831,7 @@
       {
         "name": "element.supersede",
         "title": "Supersede element",
-        "summary": "Supersede an element: set an invalid status of its type and optionally name a successor (relation with meaning succession, written into the successor's file). There is no delete.",
+        "summary": "Supersede an element: set an invalid status of its type and optionally name a successor (relation with meaning succession, written into the successor's file). There is no delete. The element's status version is removed.",
         "effect": "write-files",
         "loadUpfront": true,
         "whileReadOnly": "refuse",
@@ -19748,7 +19840,8 @@
         "implements": [
           "SR-072",
           "SR-087",
-          "SR-099"
+          "SR-099",
+          "SR-175"
         ],
         "arguments": [
           {
@@ -20004,7 +20097,7 @@
       {
         "name": "element.bulkUpdate",
         "title": "Bulk update elements",
-        "summary": "Set, add to or remove one property for all elements of a selection; without confirm it only previews what changes. Never id, type or status.",
+        "summary": "Set, add to or remove one property for all elements of a selection; without confirm it only previews what changes. Never id, type, status or status version.",
         "details": "Without `confirm` only previews: the number of affected elements and the skipped ones, whose type does not have the property. With `confirm` writes only that property's lines. element.setStatus takes several refs for a status. A failed write is rolled back, but a crash can leave part of the selection written: repeat the same call without `expected` and `plan`, which writes only the remaining elements.",
         "effect": "write-files",
         "whileReadOnly": "refuse",
@@ -20065,7 +20158,8 @@
                     "enum": [
                       "id",
                       "type",
-                      "status"
+                      "status",
+                      "status-version"
                     ]
                   }
                 }
@@ -23022,6 +23116,10 @@
           {
             "path": "elements[].status",
             "title": "Status"
+          },
+          {
+            "path": "elements[].statusVersion",
+            "title": "Status version"
           },
           {
             "path": "elements[].title",
@@ -32607,6 +32705,10 @@
             "title": "Status"
           },
           {
+            "path": "elements[].statusVersion",
+            "title": "Status version"
+          },
+          {
             "path": "elements[].title",
             "title": "Title"
           },
@@ -33566,6 +33668,10 @@
             "title": "Status"
           },
           {
+            "path": "elements[].statusVersion",
+            "title": "Status version"
+          },
+          {
             "path": "elements[].title",
             "title": "Title"
           },
@@ -34242,6 +34348,10 @@
           {
             "path": "elements[].status",
             "title": "Status"
+          },
+          {
+            "path": "elements[].statusVersion",
+            "title": "Status version"
           },
           {
             "path": "elements[].title",

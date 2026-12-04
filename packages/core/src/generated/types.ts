@@ -896,6 +896,8 @@ export interface DataExportElement {
   readonly type: Key;
   /** The status key as written; left out when the element has none (a type without status, ThomasBirkmaier/ReqSeq-archive#306). */
   readonly status?: Key;
+  /** The status version as its file holds it (SR-175 AK11), a value that is no string as its JSON text; left out without one. */
+  readonly statusVersion?: string;
   /** Title of the element; empty without one. */
   readonly title: string;
   /** Markdown text below the frontmatter, without the blank line after the closing `---` (ADR-0004). Left out by list commands unless asked for. */
@@ -948,6 +950,8 @@ export interface DataExportElementPart {
   readonly type?: Key;
   /** The status key as written; left out when the element has none (a type without status, ThomasBirkmaier/ReqSeq-archive#306). */
   readonly status?: Key;
+  /** The status version as its file holds it (SR-175 AK11), a value that is no string as its JSON text; left out without one. */
+  readonly statusVersion?: string;
   /** Title of the element; empty without one. */
   readonly title?: string;
   /** Markdown text below the frontmatter, without the blank line after the closing `---` (ADR-0004). Left out by list commands unless asked for. */
@@ -1000,6 +1004,8 @@ export interface DataExportLine {
   readonly type: Key;
   /** The status key as written; left out when the element has none (a type without status, ThomasBirkmaier/ReqSeq-archive#306). */
   readonly status?: Key;
+  /** The status version as its file holds it (SR-175 AK11), a value that is no string as its JSON text; left out without one. */
+  readonly statusVersion?: string;
   /** Title of the element; empty without one. */
   readonly title: string;
   /** Markdown text below the frontmatter, without the blank line after the closing `---` (ADR-0004). Left out by list commands unless asked for. */
@@ -1062,6 +1068,8 @@ export interface DataExportElementFields {
   readonly type?: Key;
   /** The status key as written; left out when the element has none (a type without status, ThomasBirkmaier/ReqSeq-archive#306). */
   readonly status?: Key;
+  /** The status version as its file holds it (SR-175 AK11), a value that is no string as its JSON text; left out without one. */
+  readonly statusVersion?: string;
   /** Title of the element; empty without one. */
   readonly title?: string;
   /** Markdown text below the frontmatter, without the blank line after the closing `---` (ADR-0004). Left out by list commands unless asked for. */
@@ -1302,7 +1310,7 @@ export interface DataExportVerificationDegree {
 }
 
 /**
- * YAML frontmatter of an element file (D-015, D-056). The Markdown text follows the closing `---`. Only `id`, `type` and `status` are structural (`status` only for a type with statuses, ThomasBirkmaier/ReqSeq-archive#306); every other key is a property or relation kind key from the metamodel (D-043). Keys the metamodel does not know are kept unchanged and reported as hints (D-012, SR-016). See docs/adr/0004-element-file-format.md. File name: type prefix, dash, last 12 hex characters of the UUID, never changed (D-056). Value kinds are checked against the metamodel, not by this schema, so any value of an unknown key is kept (SR-016); `$defs/value` describes the values ReqSeq writes.
+ * YAML frontmatter of an element file (D-015, D-056). The Markdown text follows the closing `---`. Only `id`, `type`, `status` and `status-version` are structural (`status` only for a type with statuses, ThomasBirkmaier/ReqSeq-archive#306); every other key is a property or relation kind key from the metamodel (D-043). Keys the metamodel does not know are kept unchanged and reported as hints (D-012, SR-016). See docs/adr/0004-element-file-format.md. File name: type prefix, dash, last 12 hex characters of the UUID, never changed (D-056). Value kinds are checked against the metamodel, not by this schema, so any value of an unknown key is kept (SR-016); `$defs/value` describes the values ReqSeq writes.
  * Schema: `schemas/element.schema.json#`.
  */
 export interface ElementFile {
@@ -1311,6 +1319,8 @@ export interface ElementFile {
   readonly type: Key;
   /** Status key from the metamodel, one of the statuses of the element's type (ThomasBirkmaier/ReqSeq-archive#306). Left out for a type without status. Only ever set by a person (D-030, SR-017). */
   readonly status?: Key;
+  /** The status version (SR-175, ADR-0004): the version of the element in the normal form ReqSeq writes, recorded when a status the metamodel marks neither initial nor invalid is set. Only element.setStatus and element.supersede write or remove it; it never counts to the version (ADR-0005). Any other value is kept as written. */
+  readonly "status-version"?: Version;
   /** Reserved. Never written; the normal-form version is part of every stored version string (D-027). */
   readonly "normal-form"?: never;
   readonly [key: string]: unknown;
@@ -3765,12 +3775,21 @@ export interface ElementSetStatusInput {
 export interface ElementSetStatusOutput {
   readonly answer: Answer;
   readonly files: readonly OutputPath[];
-  /** For each element, element.missing-required for each required property without a value (SR-243); then, with a status the metamodel marks invalid, the hints on relations to these elements (SR-072 AK2). */
+  /** The written files whose status line changed; the others changed only their status version. */
+  readonly statusChanged: readonly OutputPath[];
+  /** The written files whose status version was recorded or removed (SR-175). */
+  readonly statusVersions: {
+    /** Files whose status version was written: the current version of the element (SR-175 AK1, AK3). */
+    readonly recorded: readonly OutputPath[];
+    /** Files whose status version was removed (SR-175 AK2, AK13). */
+    readonly removed: readonly OutputPath[];
+  };
+  /** For each element, file.faulty when its version cannot be computed (SR-175 AK13) and element.missing-required for each required property without a value (SR-243); then, with a status the metamodel marks invalid, the hints on relations to these elements (SR-072 AK2). */
   readonly problems?: readonly Problem[];
 }
 
 /**
- * Input of `element.supersede` as `run` gets it: validated, properties with a `default` filled in. Supersede an element: set an invalid status of its type and optionally name a successor (relation with meaning succession, written into the successor's file). There is no delete (D-045).
+ * Input of `element.supersede` as `run` gets it: validated, properties with a `default` filled in. Supersede an element: set an invalid status of its type and optionally name a successor (relation with meaning succession, written into the successor's file). There is no delete (D-045). The element's status version is removed (SR-175).
  * Schema: `schemas/commands/element.supersede.json input`.
  */
 export interface ElementSupersedeInput {
@@ -3785,7 +3804,7 @@ export interface ElementSupersedeInput {
 }
 
 /**
- * Output of `element.supersede`. Supersede an element: set an invalid status of its type and optionally name a successor (relation with meaning succession, written into the successor's file). There is no delete (D-045).
+ * Output of `element.supersede`. Supersede an element: set an invalid status of its type and optionally name a successor (relation with meaning succession, written into the successor's file). There is no delete (D-045). The element's status version is removed (SR-175).
  * Schema: `schemas/commands/element.supersede.json output`.
  */
 export interface ElementSupersedeOutput {
@@ -3795,7 +3814,7 @@ export interface ElementSupersedeOutput {
 }
 
 /**
- * Input of `element.bulkUpdate` as `run` gets it: validated, properties with a `default` filled in. Set, add to or remove one property for all elements of a selection; without confirm it only previews what changes. Never id, type or status.
+ * Input of `element.bulkUpdate` as `run` gets it: validated, properties with a `default` filled in. Set, add to or remove one property for all elements of a selection; without confirm it only previews what changes. Never id, type, status or status version.
  * Schema: `schemas/commands/element.bulkUpdate.json input`.
  */
 export interface ElementBulkUpdateInput {
@@ -3816,7 +3835,7 @@ export interface ElementBulkUpdateInput {
 }
 
 /**
- * Output of `element.bulkUpdate`. Set, add to or remove one property for all elements of a selection; without confirm it only previews what changes. Never id, type or status.
+ * Output of `element.bulkUpdate`. Set, add to or remove one property for all elements of a selection; without confirm it only previews what changes. Never id, type, status or status version.
  * Schema: `schemas/commands/element.bulkUpdate.json output`.
  */
 export interface ElementBulkUpdateOutput {

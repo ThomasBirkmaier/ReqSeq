@@ -2,13 +2,13 @@
   "name": "element.setStatus",
   "title": "Set status",
   "summary": "Set or remove the status of elements on explicit request of the caller. Besides element.supersede the only command that changes a status; no command changes one on its own (D-030, SR-087). A required property without a value blocks no status (SR-243).",
-  "details": "Only a status of each element's type is taken (`statuses` of the type in metamodel.get, ThomasBirkmaier/ReqSeq-archive#306); an element of a type without status gets none. `status: null` removes the status line where the type's status is optional (ThomasBirkmaier/ReqSeq-archive#343).",
+  "details": "Records or removes the status version with the status (SR-175): a status the metamodel marks neither initial nor invalid records the current version of each element as its status version, also when the element has the status already, unless the recorded one equals it; any other status, null and an element whose version cannot be computed remove it (SR-175). Only a status of each element's type is taken (`statuses` of the type in metamodel.get, ThomasBirkmaier/ReqSeq-archive#306); an element of a type without status gets none. `status: null` removes the status line where the type's status is optional (ThomasBirkmaier/ReqSeq-archive#343).",
   "effect": "write-files",
   "loadUpfront": true,
   "whileReadOnly": "refuse",
   "whileReadOnlyReason": "Sets a status from the statuses of the metamodel, and no change can be checked against a missing or faulty metamodel.",
   "stage": 1,
-  "implements": ["SR-017", "SR-087", "SR-243"],
+  "implements": ["SR-017", "SR-087", "SR-175", "SR-243"],
   "arguments": [
     { "field": "refs", "complete": "element" },
     { "field": "status", "complete": "status", "of": "refs" }
@@ -40,12 +40,39 @@
         "type": "array",
         "items": {
           "$ref": "../common.schema.json#/$defs/outputPath",
-          "description": "Written file, relative to the workspace root."
+          "description": "Written file, relative to the workspace root: its status or its status version changed (SR-175)."
         }
+      },
+      "statusChanged": {
+        "title": "Status changed",
+        "description": "The written files whose status line changed; the others changed only their status version.",
+        "type": "array",
+        "items": { "$ref": "../common.schema.json#/$defs/outputPath" }
+      },
+      "statusVersions": {
+        "title": "Status versions",
+        "description": "The written files whose status version was recorded or removed (SR-175).",
+        "type": "object",
+        "properties": {
+          "recorded": {
+            "title": "Recorded",
+            "description": "Files whose status version was written: the current version of the element (SR-175 AK1, AK3).",
+            "type": "array",
+            "items": { "$ref": "../common.schema.json#/$defs/outputPath" }
+          },
+          "removed": {
+            "title": "Removed",
+            "description": "Files whose status version was removed (SR-175 AK2, AK13).",
+            "type": "array",
+            "items": { "$ref": "../common.schema.json#/$defs/outputPath" }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["recorded", "removed"]
       },
       "problems": {
         "title": "Problems",
-        "description": "For each element, element.missing-required for each required property without a value (SR-243); then, with a status the metamodel marks invalid, the hints on relations to these elements (SR-072 AK2).",
+        "description": "For each element, file.faulty when its version cannot be computed (SR-175 AK13) and element.missing-required for each required property without a value (SR-243); then, with a status the metamodel marks invalid, the hints on relations to these elements (SR-072 AK2).",
         "type": "array",
         "items": {
           "$ref": "../common.schema.json#/$defs/problem"
@@ -54,6 +81,6 @@
       }
     },
     "additionalProperties": false,
-    "required": ["answer", "files"]
+    "required": ["answer", "files", "statusChanged", "statusVersions"]
   }
 }

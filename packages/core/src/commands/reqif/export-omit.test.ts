@@ -93,6 +93,22 @@ describe("reqif.export (SR-059)", () => {
     expect(valuesOf(file, WIND)["topic"]).toBe("Display");
   });
 
+  it("leaves the status version out of reqseq-values, like id and type (SR-175, ADR-0013)", async () => {
+    const wind = "requirements/SR-0000000052a1.md";
+    const base = await fs.readFile(
+      new URL(`../../../../../fixtures/SR-052/package/${wind}`, import.meta.url),
+      "utf8",
+    );
+    const { exported, text, parsed } = await open({
+      [wind]: base.replace(/^(status:.*)$/m, "$1\nstatus-version: n2:5e5e5e5e5e5e5e5e"),
+    });
+    await exported({ output: "wind.reqif", selection: { ids: [WIND] } });
+    const values = valuesOf(await parsed("wind.reqif"), WIND);
+    expect(values["status"]).toBeDefined();
+    expect(Object.keys(values)).not.toContain("status-version");
+    expect(await text("wind.reqif")).not.toContain("5e5e5e5e5e5e5e5e");
+  });
+
   it("[SR-059/AK-trx1] names a target outside the export by its ID only: a SPEC-OBJECT with IDENTIFIER and type, and no title or text of it anywhere in the file", async () => {
     const { exported, text, parsed } = await open();
     await exported({ output: "wind.reqif", selection: { ids: [WIND] } });

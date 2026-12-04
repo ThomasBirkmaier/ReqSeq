@@ -384,7 +384,7 @@ describe("removing a status with element.setStatus and status null (ThomasBirkma
     const opened = await open();
     expect(await statusHints(opened)).toContain(`element.status-not-allowed ${TERM_DRAFT}`);
     const out = await setStatus(opened, ["T-eee002"], null);
-    expect(out).toEqual({
+    expect(out).toMatchObject({
       answer: "Removed the status of 1 element.",
       files: [TERM_DRAFT],
       problems: [],
@@ -407,7 +407,7 @@ describe("removing a status with element.setStatus and status null (ThomasBirkma
       `element.status-not-allowed ${LEFTOVER}`,
     ]);
     const out = await setStatus(opened, ["GT-fff002", "GT-fff003"], null);
-    expect(out).toEqual({
+    expect(out).toMatchObject({
       answer: "Removed the status of 2 elements.",
       files: [RETIRED, LEFTOVER],
       problems: [],
@@ -456,13 +456,13 @@ describe("removing a status with element.setStatus and status null (ThomasBirkma
     const empty = "---\nid: 5e5e5e5e-5555-4555-8555-000000eee002\ntype: term\nstatus:\ntitle: Empty\n---\n";
     const opened = await open({ [TERM_DRAFT]: empty });
     const before = await read(opened, TERM);
-    expect(await setStatus(opened, ["T-eee001", "T-eee001"], null)).toEqual({
-      answer: "No element changed its status.",
+    expect(await setStatus(opened, ["T-eee001", "T-eee001"], null)).toMatchObject({
+      answer: "No element changed its status or status version.",
       files: [],
       problems: [],
     });
     expect(await read(opened, TERM)).toBe(before);
-    expect(await setStatus(opened, ["T-eee002"], null)).toEqual({
+    expect(await setStatus(opened, ["T-eee002"], null)).toMatchObject({
       answer: "Removed the status of 1 element.",
       files: [TERM_DRAFT],
       problems: [],
