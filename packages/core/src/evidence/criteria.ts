@@ -40,8 +40,9 @@ const NO_OWNER: Pick<ElementRecord, "repository"> = Object.freeze({ repository: 
 /**
  * How the holding rule reads an entry of a criterion's validity: the variant it names, or undefined
  * when it names none in its form. The default reads it as the validity of a requirement does
- * (`validityTarget`: UUID, and the repository it names or the requirement's own, D-058); the
- * workspace check of SR-261 AK4 (#2772) may pass one that also asks the store.
+ * (`validityTarget`: UUID, and the repository it names or the requirement's own, D-058); the status
+ * passes `criterionEntryTargetFor` of its store (`model/criterion-entries.ts`), so an entry the
+ * workspace check reports as an error names no view (SR-261 AK4).
  */
 export type CriterionEntryTarget = (
   entry: unknown,

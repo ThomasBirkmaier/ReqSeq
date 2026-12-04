@@ -27,6 +27,7 @@ import { requiredFindings } from "./required.js";
 import { statementFindings } from "./statement-findings.js";
 import { itemLimitFindings } from "./item-limits.js";
 import { criterionKeyFindings } from "./criterion-keys.js";
+import { criterionValidityFindings } from "./criterion-validity-findings.js";
 import { statusFindings } from "./status-findings.js";
 import type { ShortIds } from "./short-id.js";
 import { UNKNOWN_TYPE_PREFIX, identifierField } from "./short-id.js";
@@ -403,6 +404,7 @@ export const elementView = (
         ...valueFindings(record, metamodel),
         ...itemLimitFindings(record, metamodel),
         ...criterionKeyFindings(record, metamodel),
+        ...criterionValidityFindings(record, { layout: input.layout, store: input.store, metamodel }),
         ...duplicateIdentifierFindings(record, { metamodel, shortIds }),
         ...relationTypeFindings(record, { store: input.store, metamodel, shortIds }),
         ...relationLimitFindings(record, { layout: input.layout, store: input.store, metamodel, shortIds }),

@@ -75,6 +75,7 @@ import {
   elementStoreState,
   itemLimitProblemsState,
   criterionKeyProblemsState,
+  criterionValidityProblemsState,
   crossRepositoryTitleProblemsState,
   missingTargetProblemsState,
   relationLimitProblemsState,
@@ -130,6 +131,7 @@ export const FINDING_STATES = [
   valueKindProblemsState, // SR-085
   itemLimitProblemsState, // SR-171
   criterionKeyProblemsState, // SR-204
+  criterionValidityProblemsState, // SR-261 AK4
   relationTypeProblemsState, // SR-086
   relationLimitProblemsState, // SR-152
   duplicateIdProblemsState, // SR-088

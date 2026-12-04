@@ -438,3 +438,56 @@ export const CRITERION_VIEWS: FixtureOptions = { fixture: "SR-261/views", git: t
 
 /** The UUID of variant `n` (a1 Coast, b2 Mountain) of CRITERION_VIEWS. */
 export const CRITERION_VARIANT = (tail: "a1" | "b2"): string => `26126126-0000-4000-8000-0000000000${tail}`;
+
+/** A requirement of CRITERION_CHECKS with `lines` after its type. */
+const checkedRequirement = (tail: string, title: string, lines: readonly string[]): string =>
+  [
+    "---",
+    `id: 26126126-0000-4000-8000-0000000000${tail}`,
+    "type: system-requirement",
+    "status: draft",
+    `title: ${title}`,
+    "requirement-type: functional",
+    ...lines,
+    "---",
+    "",
+  ].join("\n");
+
+/** An entry of a criterion validity of CRITERION_CHECKS on the variant `tail` with `version`. */
+const checkedEntry = (tail: string, version = "n2:22b0303ec030d854"): string =>
+  `{ id: 26126126-0000-4000-8000-0000000000${tail}, version: ${version}, title: Coast }`;
+
+/**
+ * CRITERION_VIEWS with checked criterion validities (SR-261 AK4 to AK6): SR-0000e1 has one on a
+ * missing variant and one with both kinds (AK4); SR-0000e2, valid in Coast, has a criterion only in
+ * Mountain, which holds in no view, so no criterion holds in Coast (AK6); SR-0000e3 has a criterion
+ * not in Coast with an outdated version of Coast (AK5).
+ */
+export const CRITERION_CHECKS: FixtureOptions = {
+  ...CRITERION_VIEWS,
+  files: {
+    "requirements/SR-0000000000e1.md": checkedRequirement("e1", "Show the rain", [
+      "acceptance-criteria:",
+      "  - key: kone",
+      "    text: Given rain, then it shows.",
+      `    only-in: [${checkedEntry("e9")}]`,
+      "  - key: ktwo",
+      "    text: Given hail, then it shows.",
+      `    only-in: [${checkedEntry("a1")}]`,
+      `    not-in: [${checkedEntry("b2")}]`,
+    ]),
+    "requirements/SR-0000000000e2.md": checkedRequirement("e2", "Show the frost", [
+      `validity: [${checkedEntry("a1")}]`,
+      "acceptance-criteria:",
+      "  - key: kthr",
+      "    text: Given frost, then it shows.",
+      `    only-in: [${checkedEntry("b2")}]`,
+    ]),
+    "requirements/SR-0000000000e3.md": checkedRequirement("e3", "Show the mist", [
+      "acceptance-criteria:",
+      "  - key: kfou",
+      "    text: Given mist, then it shows.",
+      `    not-in: [${checkedEntry("a1", "n2:0000000000000000")}]`,
+    ]),
+  },
+};

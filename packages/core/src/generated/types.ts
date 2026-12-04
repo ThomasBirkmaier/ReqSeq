@@ -377,12 +377,12 @@ export interface Problem {
   readonly currentCommit?: Commit | null;
   /** Stable ID of a confirmable hint (D-042); on the hint.* problems of hint.confirm, the ID as given. */
   readonly hintId?: string;
-  /** The key (property or relation kind) a problem about one key is about, so that an access can tell it without reading the message (#222): the relation kind or property of a count hint (`relation.too-many`, `relation.too-few`, SR-152; `element.too-many-items`, SR-171), the acceptance criteria of `element.criterion-key-missing`, `element.criterion-key-duplicate` and `element.criterion-key-invalid` (SR-204), the property of `element.text-emptied` (#841), `element.wrong-value-kind`, `element.missing-required`, `element.duplicate-identifier` and `element.statement-without-text`, the property of `element.unknown-property` when its key has the form of a metamodel key (a frontmatter key can be any text), the key of the relation item of `relation.outdated`, `variant.core-changed`, `relation.missing-target`, `relation.cross-repository-title`, `relation.not-allowed`, `relation.target-superseded`, `variant.superseded-in-validity` and `variant.nested`, and the property marked `markdown` that holds a reference of `relation.outdated`, `relation.missing-target`, `relation.unresolved-link` or `relation.reference-style` (SR-127). A reference in the text has none. */
+  /** The key (property or relation kind) a problem about one key is about, so that an access can tell it without reading the message (#222): the relation kind or property of a count hint (`relation.too-many`, `relation.too-few`, SR-152; `element.too-many-items`, SR-171), the acceptance criteria of `element.criterion-key-missing`, `element.criterion-key-duplicate` and `element.criterion-key-invalid` (SR-204), the property of `element.text-emptied` (#841), `element.wrong-value-kind`, `element.missing-required`, `element.duplicate-identifier` and `element.statement-without-text`, the property of `element.unknown-property` when its key has the form of a metamodel key (a frontmatter key can be any text), the key of the relation item of `relation.outdated`, `variant.core-changed`, `relation.missing-target`, `relation.cross-repository-title`, `relation.not-allowed`, `relation.target-superseded`, `variant.superseded-in-validity` and `variant.nested`, the acceptance criteria of `element.criterion-validity-invalid`, `element.criterion-holds-nowhere` and `element.criteria-hold-nowhere-in-views`, and of a hint on an entry of a criterion's own validity (`criteria`, SR-261), and the property marked `markdown` that holds a reference of `relation.outdated`, `relation.missing-target`, `relation.unresolved-link` or `relation.reference-style` (SR-127). A reference in the text has none. */
   readonly key?: Key;
   /** Where a confirmable hint (`relation.outdated`, `variant.core-changed`) is, as data next to its `hintId` (#222): with `key`, `targetId` and `storedVersion` it names what the ID names. */
   readonly place?: {
-    /** `relation`: an item of the relation kind or relation-valued property `key`. `text`: an inline reference in the text, or with `key` in a value of that property marked `markdown` (SR-127). */
-    readonly in: "relation" | "text";
+    /** `relation`: an item of the relation kind or relation-valued property `key`. `text`: an inline reference in the text, or with `key` in a value of that property marked `markdown` (SR-127). `criterion`: an entry of the own validity of an acceptance criterion of the property `key` (`only-in`, `not-in`; SR-261 AK5), of each criterion `criteria` names. */
+    readonly in: "relation" | "text" | "criterion";
     /** The repository the item or reference names (D-058), as it writes it; absent when it names none. */
     readonly repository?: string;
     /** `text` only: the reference is the n-th (from 1) of that text with the same target, repository and stored version (`&n=` of the hint ID). */
@@ -392,12 +392,14 @@ export interface Problem {
   readonly targetType?: Key;
   /** How many relations the element has that the limit counts (SR-152), how many entries its list property has (SR-171), or how many of its acceptance criteria have no criterion key (`element.criterion-key-missing`, SR-204). */
   readonly count?: number;
-  /** The acceptance criteria of the element the problem is about, with number, criterion key and text (SR-205 AK2), each left out where it does not apply, as the message names them: the criteria whose status is outdated (`evidence.outdated`), the two that carry one key and the one with a key of another form (`element.criterion-key-duplicate`, `element.criterion-key-invalid`, SR-204), and those a record names that the version it names lacks (`evidence.unknown-criterion`, SR-028 AK5: key or number as named, without text). */
+  /** The acceptance criteria of the element the problem is about, with number, criterion key and text (SR-205 AK2), each left out where it does not apply, as the message names them: the criteria whose status is outdated (`evidence.outdated`), the two that carry one key and the one with a key of another form (`element.criterion-key-duplicate`, `element.criterion-key-invalid`, SR-204), those a record names that the version it names lacks (`evidence.unknown-criterion`, SR-028 AK5: key or number as named, without text), and the criteria whose own validity an entry of `element.criterion-validity-invalid`, `element.criterion-holds-nowhere`, `relation.missing-target`, `relation.outdated`, `relation.cross-repository-title` or `variant.superseded-in-validity` is about (SR-261 AK4 to AK6): there `key` is the acceptance criteria property. */
   readonly criteria?: readonly DataExportCriterionName[];
   /** The maximum (`relation.too-many`, `element.too-many-items`) or minimum (`relation.too-few`) the metamodel sets (SR-152, SR-171). */
   readonly limit?: number;
   /** The view whose verification or validation status an `evidence.outdated` hint is about (SR-025 AK4, SR-026): `core` or the UUID of the variant, also when the record it names holds in every variant (SR-173). */
   readonly view?: ViewId;
+  /** The views of `element.criteria-hold-nowhere-in-views` (SR-261 AK6): those the requirement stands in where none of its acceptance criteria holds, `core` first, then each variant by UUID in store order. */
+  readonly views?: readonly ViewId[];
 }
 
 /**
@@ -428,6 +430,9 @@ export type ProblemCode =
   | "element.criterion-key-missing"
   | "element.criterion-key-duplicate"
   | "element.criterion-key-invalid"
+  | "element.criterion-validity-invalid"
+  | "element.criterion-holds-nowhere"
+  | "element.criteria-hold-nowhere-in-views"
   | "element.text-emptied"
   | "relation.missing-target"
   | "relation.cross-repository-title"

@@ -66,6 +66,7 @@ import type {
 import {
   acceptanceCriteriaKeyOf,
   criteriaItemsOf,
+  criterionEntryTargetFor,
   currentFormsOf,
   currentVersionsOf,
   currentVersionsState,
@@ -284,13 +285,16 @@ export const outdatedEvidenceProblemsState = defineWorkspaceState(
     const marked = variantIndependentOf(await workspace.get(workspaceLayoutState));
     const criteriaKey = acceptanceCriteriaKeyOf(metamodel);
     const older = await workspace.get(olderCriteriaState);
+    const layout = await workspace.get(workspaceLayoutState);
+    const targetOf = criterionEntryTargetFor({ layout, store: versions.store, metamodel });
     return outdatedEvidenceFindings(
       versions.store.elements,
       records,
       (element) => currentFormsOf(versions, element),
       (element) => elementLabel({ metamodel, shortIds }, element),
       (element) => marked.has(element.repository),
-      (element) => elementCriteria(element.id, criteriaItemsOf(element.data, criteriaKey), older, element),
+      (element) =>
+        elementCriteria(element.id, criteriaItemsOf(element.data, criteriaKey), older, element, targetOf(element)),
       variantLabelOf(versions.store, shortIds),
     );
   },
@@ -367,7 +371,14 @@ export const elementEvidenceFindings = async (
     (r) => currentFormsOf(versions, r),
     (r) => elementLabel({ metamodel, shortIds }, r),
     (r) => variantIndependentOf(layout).has(r.repository),
-    (r) => elementCriteria(r.id, criteriaItemsOf(r.data, criteriaKey), older, r),
+    (r) =>
+      elementCriteria(
+        r.id,
+        criteriaItemsOf(r.data, criteriaKey),
+        older,
+        r,
+        criterionEntryTargetFor({ layout, store, metamodel })(r),
+      ),
     variantLabelOf(store, shortIds),
   ).map(toFinding);
 };

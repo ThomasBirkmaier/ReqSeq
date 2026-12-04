@@ -57,6 +57,14 @@ export const hasCriterionValidity = (value: unknown): boolean =>
   isCriterionMapping(value) && CRITERION_VALIDITY_KINDS.some((kind) => Object.hasOwn(value, kind));
 
 /**
+ * Whether an item names `only-in` or `not-in` (of any value): a criterion with a validity of its own,
+ * also one that is no criterion mapping (another key beside them, no text), which the workspace check
+ * reports (SR-261 AK4).
+ */
+export const namesCriterionValidity = (item: unknown): item is Readonly<Record<string, unknown>> =>
+  isRecord(item) && CRITERION_VALIDITY_KINDS.some((kind) => Object.hasOwn(item, kind));
+
+/**
  * The validity fields of a criterion mapping (`only-in`, `not-in`) as it holds them, in that order;
  * empty for any other item.
  */

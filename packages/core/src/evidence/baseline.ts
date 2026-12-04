@@ -296,7 +296,7 @@ export const baselineEvidence =
           records,
           values === undefined
             ? undefined
-            : source.criteriaOf({ id: element.id, repository: element.repository, data: values }),
+            : source.criteriaOf({ id: element.id, repository: element.repository, type: element.type, data: values }),
         )
       : undefined;
     return {

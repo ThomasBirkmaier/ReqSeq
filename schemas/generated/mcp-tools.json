@@ -837,7 +837,7 @@
             "key": {
               "title": "Key",
               "$ref": "#/$defs/common/$defs/key",
-              "description": "The key (property or relation kind) a problem about one key is about, so that an access can tell it without reading the message: the relation kind or property of a count hint (`relation.too-many`, `relation.too-few`; `element.too-many-items`), the acceptance criteria of `element.criterion-key-missing`, `element.criterion-key-duplicate` and `element.criterion-key-invalid`, the property of `element.text-emptied`, `element.wrong-value-kind`, `element.missing-required`, `element.duplicate-identifier` and `element.statement-without-text`, the property of `element.unknown-property` when its key has the form of a metamodel key (a frontmatter key can be any text), the key of the relation item of `relation.outdated`, `variant.core-changed`, `relation.missing-target`, `relation.cross-repository-title`, `relation.not-allowed`, `relation.target-superseded`, `variant.superseded-in-validity` and `variant.nested`, and the property marked `markdown` that holds a reference of `relation.outdated`, `relation.missing-target`, `relation.unresolved-link` or `relation.reference-style`. A reference in the text has none."
+              "description": "The key (property or relation kind) a problem about one key is about, so that an access can tell it without reading the message: the relation kind or property of a count hint (`relation.too-many`, `relation.too-few`; `element.too-many-items`), the acceptance criteria of `element.criterion-key-missing`, `element.criterion-key-duplicate` and `element.criterion-key-invalid`, the property of `element.text-emptied`, `element.wrong-value-kind`, `element.missing-required`, `element.duplicate-identifier` and `element.statement-without-text`, the property of `element.unknown-property` when its key has the form of a metamodel key (a frontmatter key can be any text), the key of the relation item of `relation.outdated`, `variant.core-changed`, `relation.missing-target`, `relation.cross-repository-title`, `relation.not-allowed`, `relation.target-superseded`, `variant.superseded-in-validity` and `variant.nested`, the acceptance criteria of `element.criterion-validity-invalid`, `element.criterion-holds-nowhere` and `element.criteria-hold-nowhere-in-views`, and of a hint on an entry of a criterion's own validity (`criteria`), and the property marked `markdown` that holds a reference of `relation.outdated`, `relation.missing-target`, `relation.unresolved-link` or `relation.reference-style`. A reference in the text has none."
             },
             "place": {
               "title": "Place",
@@ -851,9 +851,10 @@
                   "title": "In",
                   "enum": [
                     "relation",
-                    "text"
+                    "text",
+                    "criterion"
                   ],
-                  "description": "`relation`: an item of the relation kind or relation-valued property `key`. `text`: an inline reference in the text, or with `key` in a value of that property marked `markdown`."
+                  "description": "`relation`: an item of the relation kind or relation-valued property `key`. `text`: an inline reference in the text, or with `key` in a value of that property marked `markdown`. `criterion`: an entry of the own validity of an acceptance criterion of the property `key` (`only-in`, `not-in`), of each criterion `criteria` names."
                 },
                 "repository": {
                   "title": "Repository",
@@ -887,7 +888,7 @@
               "items": {
                 "$ref": "#/$defs/data-export/$defs/criterionName"
               },
-              "description": "The acceptance criteria of the element the problem is about, with number, criterion key and text, each left out where it does not apply, as the message names them: the criteria whose status is outdated (`evidence.outdated`), the two that carry one key and the one with a key of another form (`element.criterion-key-duplicate`, `element.criterion-key-invalid`), and those a record names that the version it names lacks (`evidence.unknown-criterion`, key or number as named, without text)."
+              "description": "The acceptance criteria of the element the problem is about, with number, criterion key and text, each left out where it does not apply, as the message names them: the criteria whose status is outdated (`evidence.outdated`), the two that carry one key and the one with a key of another form (`element.criterion-key-duplicate`, `element.criterion-key-invalid`), those a record names that the version it names lacks (`evidence.unknown-criterion`, key or number as named, without text), and the criteria whose own validity an entry of `element.criterion-validity-invalid`, `element.criterion-holds-nowhere`, `relation.missing-target`, `relation.outdated`, `relation.cross-repository-title` or `variant.superseded-in-validity` is about: there `key` is the acceptance criteria property."
             },
             "limit": {
               "title": "Limit",
@@ -899,6 +900,15 @@
               "title": "View",
               "$ref": "#/$defs/common/$defs/viewId",
               "description": "The view whose verification or validation status an `evidence.outdated` hint is about: `core` or the UUID of the variant, also when the record it names holds in every variant."
+            },
+            "views": {
+              "title": "Views",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/common/$defs/viewId"
+              },
+              "description": "The views of `element.criteria-hold-nowhere-in-views`: those the requirement stands in where none of its acceptance criteria holds, `core` first, then each variant by UUID in store order."
             }
           },
           "additionalProperties": false
@@ -929,6 +939,9 @@
             "element.criterion-key-missing",
             "element.criterion-key-duplicate",
             "element.criterion-key-invalid",
+            "element.criterion-validity-invalid",
+            "element.criterion-holds-nowhere",
+            "element.criteria-hold-nowhere-in-views",
             "element.text-emptied",
             "relation.missing-target",
             "relation.cross-repository-title",

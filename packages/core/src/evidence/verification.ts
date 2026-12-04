@@ -44,6 +44,7 @@ import {
   CARRY_LIMIT,
   LayeredMap,
   carryStoreUpdate,
+  criterionEntryTargetFor,
   currentVersionsOf,
   elementStoreState,
   formsOfEntry,
@@ -469,10 +470,24 @@ export interface StateStatus extends KeptStatus {
   readonly inputs: StatusInputs;
 }
 
+/**
+ * The status source of `inputs`: its records and the criteria of older versions, with the holding
+ * rule reading the criterion validities against its store and layout (`criterionEntryTargetFor`,
+ * SR-261 AK4). Every status of this file takes its source from here.
+ */
+const sourceOfInputs = (inputs: StatusInputs): StatusSource =>
+  statusSource(
+    inputs.metamodel,
+    inputs.index,
+    variantIndependentOf(inputs.layout),
+    inputs.older,
+    criterionEntryTargetFor(inputs),
+  );
+
 const statusOfInputs = (inputs: StatusInputs, read: VersionReader): StateStatus => {
-  const { metamodel, layout, store, index, incoming } = inputs;
+  const { metamodel, layout, store, incoming } = inputs;
   const children = incoming === undefined ? undefined : childRulesOf({ layout, metamodel, store, incoming });
-  const source = statusSource(metamodel, index, variantIndependentOf(layout), inputs.older);
+  const source = sourceOfInputs(inputs);
   const scope = ruleScope(inputs.rules);
   const status = statusWith(
     source,
@@ -530,7 +545,8 @@ const upwardsFrom = (
  * and after it (in the new one); a child stores its derivation (ADR-0004), so the old and the new
  * parents of a changed element are among them. The new store's status is built afresh (no versions
  * kept) when the metamodel is not valid or has no derivation, or the variants changed (the views
- * change). `memo` is the incoming index memo and `ruleMemo` the view rule index memo as the hook took
+ * change), or the change names the UUID of a variant (the entries of criterion validities may name
+ * something else, SR-261 AK4). `memo` is the incoming index memo and `ruleMemo` the view rule index memo as the hook took
  * them, so no `get` runs later (review B5 of the ThomasBirkmaier/ReqSeq-archive#698 plan): a second change before this one resolved
  * pairs its own store and indexes.
  */
@@ -546,11 +562,16 @@ const carriedStatus = (
   const variants = variantsOf(update.to, metamodel);
   const sameViews =
     variants.length === old.variants.length && variants.every((v, i) => v === old.variants[i]);
+  // The holding rule of the criteria reads the entries of their validities against the store
+  // (SR-261 AK4): a changed UUID of a variant, before or after (a twin, another type), may change
+  // what an entry names, so the source is not kept.
+  const variantIds = new Set([...variants, ...old.variants].map((v) => v.id));
+  const sameEntries = ![...update.ids].some((id) => variantIds.has(id));
   // Without children (an invalid metamodel, no derivation) nothing was walked; other variants
   // change the views; a status of another store than the one changed (the store is replaced by
   // compare and set, so only a value put in place by hand) cannot be carried by the change. Built
   // afresh from the values of the change, still without any `get`.
-  if (old.children === undefined || !sameViews || old.inputs.store !== update.from) {
+  if (old.children === undefined || !sameViews || !sameEntries || old.inputs.store !== update.from) {
     const incoming = old.inputs.incoming === undefined ? undefined : incomingIn(memo, update.to, metamodel);
     return statusOfInputs({ ...old.inputs, store: update.to, incoming, rules }, read);
   }
@@ -658,7 +679,7 @@ const recordedStatus = (
     { from: store, to: store, ids: new Set([record.element]) },
     {
       inputs,
-      source: statusSource(inputs.metamodel, index, variantIndependentOf(inputs.layout), inputs.older),
+      source: sourceOfInputs(inputs),
       children: old.children,
       versionsOfChanged: true,
     },
@@ -716,7 +737,7 @@ const withOlder = (status: StateStatus, older: OlderCriteria, read: VersionReade
     { from: store, to: store, ids },
     {
       inputs,
-      source: statusSource(inputs.metamodel, inputs.index, variantIndependentOf(inputs.layout), older),
+      source: sourceOfInputs(inputs),
       children: status.children,
       versionsOfChanged: true,
     },
