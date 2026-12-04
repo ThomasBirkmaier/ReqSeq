@@ -368,7 +368,8 @@ const schemaReader = (schemas: readonly JsonSchema[]): ((located: Located, flag:
 
   /**
    * The one branch of an `anyOf` or `oneOf` besides `{ type: "null" }`, else the schema itself: a selection
-   * that may also be `null` keeps its part flags, and `null` is given with `--input` (#2549).
+   * that may also be `null` keeps its part flags; `null` is given with `--input`, and a part flag replaces it
+   * (`withParts` in input.ts, #2549).
    */
   const withoutNull = (located: Located): Located => {
     const branches: unknown = located.schema["anyOf"] ?? located.schema["oneOf"];

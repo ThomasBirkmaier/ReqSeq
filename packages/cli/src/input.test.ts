@@ -551,6 +551,18 @@ describe("buildInput with part flags (#149, #173)", () => {
     expect(await withFlags("element.list", { ids: ["a"] }, '{"selection":"x"}')).toEqual({
       selection: "x",
     });
+    // null in --input, as baseline.create allows it, gives way to the flags (#2549); without flags it stays.
+    expect(
+      await withFlags(
+        "baseline.create",
+        { package: "PKG-1", "where-type": ["sr"] },
+        '{"name":"B","selection":null}',
+      ),
+    ).toEqual({ name: "B", selection: { package: "PKG-1", where: { type: ["sr"] } } });
+    expect(await withFlags("baseline.create", {}, '{"name":"B","selection":null}')).toEqual({
+      name: "B",
+      selection: null,
+    });
     const invalid = await rejection(withFlags("element.list", { where: "{nope" }));
     expect(invalid.message).toBe(
       "--where is not valid JSON (if the shell removed the quotes, as PowerShell and cmd.exe do, use --where @file or --where -)",

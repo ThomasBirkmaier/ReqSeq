@@ -7,6 +7,10 @@ import type { Result } from "../../scenario.js";
 import { scenariosOf } from "../../scenario.js";
 import { EXPORT } from "../../fixtures.js";
 
+/** The text of the baseline file `name` in the core's copy. */
+const coreFile = (results: Readonly<Record<string, Result>>, name: string): string | undefined =>
+  Object.entries(results["core"]?.files ?? {}).find(([file]) => file.endsWith(`baselines/${name}.yaml`))?.[1];
+
 /** The core output of a scenario. */
 const coreOutput = (results: Readonly<Record<string, Result>>): BaselineCreateOutput =>
   (results["core"]?.outcome as { output: BaselineCreateOutput }).output;
@@ -21,6 +25,7 @@ scenariosOf("baseline.create", [
     expect: "output",
     check: (results) => {
       expect(coreOutput(results).baseline.elements).toBe(9);
+      expect(coreFile(results, "Whole")).toContain("\nselection: {}\nrepositories:\n");
     },
   },
   {
@@ -32,6 +37,7 @@ scenariosOf("baseline.create", [
     expect: "output",
     check: (results) => {
       expect(coreOutput(results).baseline.elements).toBe(9);
+      expect(coreFile(results, "Whole")).toContain("\nselection: {}\nrepositories:\n");
     },
   },
   {

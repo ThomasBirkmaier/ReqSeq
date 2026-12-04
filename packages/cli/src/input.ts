@@ -259,7 +259,8 @@ const withParts = async (
   parts: readonly { readonly part: PartFlag; readonly value: unknown }[],
   source: TextSource,
 ): Promise<unknown> => {
-  let value = given;
+  // A field that may be null (a selection of baseline.create, #2549): null in --input is no part to keep, so the flags win.
+  let value: unknown = given === null ? undefined : given;
   const keyConditions = new Map<string, { path: readonly string[]; conditions: unknown[] }>();
   for (const { part, value: raw } of parts) {
     const items = (Array.isArray(raw) ? raw : [raw]).map(String);
