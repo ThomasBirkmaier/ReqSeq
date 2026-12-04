@@ -55,6 +55,7 @@ import { metamodelState, typeName, typesWithMeaning } from "../metamodel/index.j
 import type { CurrentVersions, ElementRecord, VersionForms } from "../model/index.js";
 import type { CriterionRef } from "../model/index.js";
 import {
+  criterionEntryTargetFor,
   acceptanceCriteriaKeyOf,
   criteriaItemsOf,
   criterionKey,
@@ -345,6 +346,7 @@ export const evidenceProblemsState = defineWorkspaceState(
           recordViewContext(
             { workspace, store, metamodel, shortIds: await workspace.get(shortIdState) },
             variantIndependentOf(layout),
+            criterionEntryTargetFor({ layout, store, metamodel }),
           ),
           records,
           criteria === undefined
