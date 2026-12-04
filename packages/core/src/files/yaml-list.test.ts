@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CommandError } from "../catalog.js";
 import { parseYamlFileBytes } from "./parse.js";
 import type { YamlPath } from "./yaml-list.js";
-import { appendListItem, removeListItem, setMapValue } from "./yaml-list.js";
+import { appendListItem, endingBlockLine, removeListItem, setMapValue } from "./yaml-list.js";
 
 const decode = (bytes: Uint8Array): string => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 
@@ -460,6 +460,82 @@ describe("a comment at the end of a line changed within the line (SR-236 AK3, #1
     expect(append("s: [a#b, 'c #d']\n", "e", ["s"])).toBe("s: [a#b, 'c #d', e]\n");
     // The same value again: the line reads as before.
     expect(set("s:\n  - { key: a } # c\n", ["s", 0], "key", "a")).toBe("s:\n  - { key: a } # c\n");
+  });
+});
+
+describe("a file that ends without a line ending in a block scalar (SR-236 AK5, #2786)", () => {
+  const REFUSAL =
+    "ends without a line ending in a block scalar that starts on this line, whose value a line ending can change; ReqSeq writes no line after it";
+  const refusal = (line: number): readonly unknown[] => [
+    "file.faulty",
+    `Not written: m.yaml:${String(line)} ${REFUSAL}`,
+    { file: "m.yaml", line },
+  ];
+  const of = (error: CommandError): readonly unknown[] => [error.code, error.message, error.details];
+  const HEADERS = ["|", ">", "|-", ">+", "|2+", "&text |", "!!str >-", "| # a comment", ">2-  # a comment"];
+
+  it("[SR-236/AK-cv7t] refuses lines after a block scalar of any kind, an empty one too, with the line where it starts", () => {
+    for (const header of HEADERS) {
+      const text = `types:\n  - key: a\n    description: ${header}\n      A.`;
+      expect(of(errorOf(() => append(text, { key: "b" })))).toEqual(refusal(3));
+      expect(endingBlockLine(fileOf(text))).toBe(3);
+    }
+    expect(of(errorOf(() => append("types:\n  - key: a\n    description: |", { key: "b" })))).toEqual(
+      refusal(3),
+    );
+    // A new list at the end of the file, a new field and a new list in the last definition.
+    const text = "types:\n  - key: a\n    description: >-\n      A.\n      B.";
+    expect(of(errorOf(() => append(text, { key: "s" }, ["statuses"])))).toEqual(refusal(3));
+    expect(of(errorOf(() => append(text, "draft", ["types", 0, "statuses"])))).toEqual(refusal(3));
+    expect(of(errorOf(() => setMapValue(fileOf(text), "m.yaml", ["types", 0], "name", "A")))).toEqual(
+      refusal(3),
+    );
+  });
+
+  it("[SR-236/AK-cv7t] refuses also when only comment lines or the marker ... follow it, and when its last line holds only spaces", () => {
+    const text = "types:\n  - key: a\n    description: |+\n      A.\n";
+    for (const tail of [
+      "# end",
+      "    # end",
+      "...",
+      "...\n# end",
+      "# end\n...",
+      "  # end\n...\n# after",
+      "      ",
+    ]) {
+      expect(of(errorOf(() => append(`${text}${tail}`, { key: "b" })))).toEqual(refusal(3));
+      expect(of(errorOf(() => append(`${text}${tail}`, { key: "s" }, ["statuses"])))).toEqual(refusal(3));
+    }
+  });
+
+  it("[SR-236/AK-k2s3] writes elsewhere, within a line, and over the block scalar's own lines as before", () => {
+    const text = "types: [a]\nlist:\n  - x\nother:\n  key: 1\n  description: |\n    A.";
+    expect(append(text, "b")).toBe(text.replace("types: [a]", "types: [a, b]"));
+    expect(append(text, "y", ["list"])).toBe(text.replace("  - x\n", "  - x\n  - y\n"));
+    const set = (key: string, value: unknown): string =>
+      new TextDecoder().decode(setMapValue(fileOf(text), "m.yaml", ["other"], key, value).bytes);
+    expect(set("description", "B")).toBe(text.replace("|\n    A.", "B"));
+    expect(set("description", undefined)).toBe(text.replace("\n  description: |\n    A.", "\n"));
+    expect(set("key", 2)).toBe(text.replace("key: 1", "key: 2"));
+    const flow = "types:\n  - { key: a, description: x }\n  - key: b\n    description: |\n      B.";
+    expect(
+      new TextDecoder().decode(setMapValue(fileOf(flow), "m.yaml", ["types", 0], "name", "A").bytes),
+    ).toBe(flow.replace("description: x }", "description: x, name: A }"));
+  });
+
+  it("[SR-236/AK-k2s3] adds the line ending of the file after a last value that is no block scalar, or a file without a value", () => {
+    expect(append("types:\n  - key: a\n    description: A.", { key: "b" })).toBe(
+      "types:\n  - key: a\n    description: A.\n  - key: b\n",
+    );
+    expect(append("x: 1\r\ntypes:\n  - key: a\n    description: A.", { key: "b" })).toBe(
+      "x: 1\r\ntypes:\n  - key: a\n    description: A.\r\n  - key: b\r\n",
+    );
+    expect(append("# only a comment", { key: "b" })).toBe("# only a comment\ntypes:\n  - key: b\n");
+    expect(append("types:\n  - key: a\n    description: |\n      A.\n", { key: "b" })).toBe(
+      "types:\n  - key: a\n    description: |\n      A.\n  - key: b\n",
+    );
+    expect(endingBlockLine(fileOf("types:\n  - key: a\n    description: |\n      A.\n"))).toBeUndefined();
+    expect(endingBlockLine(fileOf("types:\n  - key: a\n    description: A."))).toBeUndefined();
   });
 });
 
