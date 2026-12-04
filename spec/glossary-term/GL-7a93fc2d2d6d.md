@@ -4,7 +4,7 @@ type: glossary-term
 title: Ungültig
 area: fachlich
 distinct-from:
-  - { id: 6adc52ea-51e2-4e4f-8583-885837c736b0, version: n2:66c70c0ee6c77bf4, title: Gültigkeit }
+  - { id: 6adc52ea-51e2-4e4f-8583-885837c736b0, version: n2:70e4bffacd9b5320, title: Gültigkeit }
 english-term: invalid
 ---
 

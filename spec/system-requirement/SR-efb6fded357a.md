@@ -21,7 +21,7 @@ derives-from:
   - { id: 6adc50a5-7bcc-4472-8749-22e86aaf86bd, version: n1:c914d49307741010, title: Filter speichern }
   - { id: 6adc6939-8613-4ad1-bcbe-36c978755079, version: n1:0aaaa75a8f382d15, title: Nachweisgrad einer Auswahl }
 based-on:
-  - { id: 6adc5316-641d-4817-964e-8803a78ac710, version: n2:0cd25f27b89543f2, title: Varianten über eine Gültigkeitsliste }
+  - { id: 6adc5316-641d-4817-964e-8803a78ac710, version: n2:f4fd463e92f19776, title: Varianten über eine Gültigkeitsliste }
   - { id: 6adc691f-cfbf-4934-9504-21c1fc5849f7, version: n2:310c324700784a6f, title: Baseline als Datei }
   - { id: 6adc6920-0efc-478d-b91c-4ca42caaa8a8, version: n2:e84656cd8b820df6, title: Paket als Element }
 ---
