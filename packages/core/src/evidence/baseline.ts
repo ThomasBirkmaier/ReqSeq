@@ -294,7 +294,9 @@ export const baselineEvidence =
           { counting, later },
           source.independent(element),
           records,
-          values === undefined ? undefined : source.criteriaOf({ id: element.id, data: values }),
+          values === undefined
+            ? undefined
+            : source.criteriaOf({ id: element.id, repository: element.repository, data: values }),
         )
       : undefined;
     return {

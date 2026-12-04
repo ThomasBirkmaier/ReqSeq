@@ -160,6 +160,17 @@ describe("element page sections (SR-232 AK1, AK2)", () => {
     );
   });
 
+  it("shows a criterion's status only in the views it holds in (D-020)", async () => {
+    const criteria = { property: "ak", criteria: [{ criterion: 1, text: "Given." }] };
+    const criterionStatuses = [
+      { view: "core", statuses: [undefined] },
+      { view: ID, statuses: ["verified"] },
+    ] as unknown as NonNullable<ElementData["criterionStatuses"]>;
+    const html = await criteriaSection(context(), page({ element: element(), criteria, criterionStatuses }));
+    expect(html).toContain(`title="${ID}: verified"`);
+    expect(html).not.toContain("core:");
+  });
+
   it("[SR-232/AK-zr5v] shows a criterion as written when the property is no Markdown, and no section without criteria", async () => {
     const plain = context({
       properties: [{ key: "ak", name: "AK", kind: "text", many: true }] as unknown as Metamodel["properties"],

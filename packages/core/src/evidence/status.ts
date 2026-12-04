@@ -10,6 +10,9 @@
 //   the newest decides, and a failed one wins a tie. Without the mark a record without `variant`
 //   counts only in the core (SR-173 AK2). The element's repository decides, not the record's
 //   folder (spec question #817 Q1, assumption); twins of one UUID each follow their own (#817 Q8).
+// - Of the acceptance criteria only those that hold in the view count (D-020, SR-031 AK14 to AK16,
+//   `positionsInView`): a record that names only others counts nowhere there, and where none holds only
+//   a record naming none counts; the others are named in `notApplying`.
 // - Of these, the newest records of the current version decide (`date` as an instant): passed gives
 //   `verified` (AK2), failed gives `failed` (AK3). When several have that newest date and one of them
 //   failed, the status is `failed` (spec question ThomasBirkmaier/ReqSeq-archive#525 Q2, assumption).
@@ -59,7 +62,7 @@ import { holdsIn } from "./holds.js";
 import type { VersionForms } from "../model/index.js";
 import { sameVersion } from "../model/index.js";
 import type { EvidenceRecord } from "./record.js";
-import type { ElementCriteria, OlderCriteria } from "./criteria.js";
+import type { ElementCriteria, OlderCriteria, ViewCriteria } from "./criteria.js";
 import { criteriaFrom, criterionNameAt, elementCriteria, NO_OLDER_CRITERIA } from "./criteria.js";
 
 /** What the records of one kind say about an element in a view, before it is named for its kind. */
@@ -143,8 +146,10 @@ export interface CriteriaCount {
 /** The verification status of an element from its own records, with its criteria counted (SR-031). */
 export interface OwnVerification {
   readonly status: RecordVerificationStatus;
-  /** Left out for an element without acceptance criteria (AK7). */
+  /** Left out for an element without acceptance criteria (AK7) and in a view where none holds (AK15). */
   readonly criteria?: CriteriaCount;
+  /** The criteria that do not hold in the view (SR-031 AK16, `ViewCriteria.notApplying`); left out when all hold. */
+  readonly notApplying?: readonly DataExportCriterionName[];
 }
 
 /** What the records counted for one criterion (or for all, `criteria` left out) say, before they are merged. */
@@ -192,44 +197,53 @@ const criterionStatus = (all: Tally, own: Tally | undefined): RecordVerification
   return all.counted || own?.counted === true ? "outdated" : "open";
 };
 
-/** The results in which every criterion has one status, one frozen object per status (by the criteria items). */
+/** The results in which every criterion has one status, one frozen object per status (by the view's criteria). */
 type Uniform = Partial<Record<RecordVerificationStatus, OwnVerification>>;
 
-const uniform = new WeakMap<readonly unknown[], Uniform>();
+const uniform = new WeakMap<ViewCriteria, Uniform>();
 
-/** The results that name no criterion (none, or all verified), shared by count across elements. */
+/** The results that name no criterion (none, or all verified, and all holding), shared by count across elements. */
 const uniformByCount = new Map<number, Uniform>();
 
-/** The cache of `uniformWith` for `status` and `criteria`: by count where no criterion is named. */
-const uniformCache = (status: RecordVerificationStatus, criteria: ElementCriteria): Uniform => {
-  const byCount = criteria.count === 0 || status === "verified";
-  const known = (byCount ? uniformByCount.get(criteria.count) : uniform.get(criteria.items)) ?? {};
+/** The cache of `uniformWith` for `status` and `inView`: by count where no criterion is named. */
+const uniformCache = (status: RecordVerificationStatus, inView: ViewCriteria): Uniform => {
+  const byCount = inView.notApplying === undefined && (inView.count === 0 || status === "verified");
+  const found = byCount ? uniformByCount.get(inView.count) : uniform.get(inView);
+  if (found !== undefined) {
+    return found;
+  }
+  const known: Uniform = {};
   if (byCount) {
-    uniformByCount.set(criteria.count, known);
+    uniformByCount.set(inView.count, known);
   } else {
-    uniform.set(criteria.items, known);
+    uniform.set(inView, known);
   }
   return known;
 };
 
 /**
- * The result when every criterion of `criteria` has `status` (none: no criteria, AK7): all verified,
- * or none (AK1, D-072: the tool shows how many are verified). Frozen and shared, by count where it
- * names no criterion and else per criteria items: no object per call (N-036, a baseline page asks it
- * for hundreds of thousands of rows).
+ * The result when every criterion that holds in the view (`inView`) has `status` (none: no criteria,
+ * AK7, or none holds there, AK15): all verified, or none (AK1, D-072: the tool shows how many are
+ * verified), with the criteria that do not hold (AK16). Frozen and shared, by count where it names no
+ * criterion and else per view criteria: no object per call (N-036, a baseline page asks it for
+ * hundreds of thousands of rows).
  */
-const uniformWith = (status: RecordVerificationStatus, criteria: ElementCriteria): OwnVerification => {
-  const known = uniformCache(status, criteria);
+const uniformWith = (
+  status: RecordVerificationStatus,
+  criteria: ElementCriteria,
+  inView: ViewCriteria,
+): OwnVerification => {
+  const known = uniformCache(status, inView);
   const cached = known[status];
   if (cached !== undefined) {
     return cached;
   }
-  const { count, items } = criteria;
-  const result: OwnVerification = Object.freeze(
-    count === 0
-      ? { status }
+  const { count, positions, notApplying } = inView;
+  const result: OwnVerification = Object.freeze({
+    status,
+    ...(count === 0
+      ? {}
       : {
-          status,
           criteria: Object.freeze(
             status === "verified"
               ? { verified: count, total: count }
@@ -237,32 +251,69 @@ const uniformWith = (status: RecordVerificationStatus, criteria: ElementCriteria
                   verified: 0,
                   total: count,
                   notVerified: Object.freeze(
-                    Array.from({ length: count }, (_, i) => Object.freeze(criterionNameAt(items, i + 1))),
+                    positions.map((n) => Object.freeze(criterionNameAt(criteria.items, n))),
                   ),
                 },
           ),
-        },
-  );
+        }),
+    ...(notApplying === undefined ? {} : { notApplying }),
+  });
   known[status] = result;
   return result;
 };
 
 /**
+ * The current positions `record` counts for in a view (SR-031 AK6, AK11, AK12, AK14, AK15; SR-028
+ * AK4, SR-093 AK4): undefined when it names no criterion, so it counts for every criterion that holds
+ * there; else those its criteria resolve to (`ElementCriteria.positionsOf`) that hold there, empty
+ * when they resolve to none (it still counts as a record, AK11, AK12); `null` when it does not count
+ * in the view: it names criteria that resolve only to ones that do not hold (AK14), or it names any
+ * criterion where none holds (AK15). The validity is that of the version whose criteria are counted.
+ */
+export const positionsInView = (
+  record: EvidenceRecord,
+  current: VersionForms | undefined,
+  criteria: ElementCriteria,
+  inView: ViewCriteria,
+): readonly number[] | undefined | null => {
+  const { holding } = inView;
+  const positions = criteria.positionsOf(record, current);
+  if (holding === undefined || positions === undefined) {
+    return positions;
+  }
+  if (inView.count === 0) {
+    return null;
+  }
+  if (positions.length === 0 || positions.every((n) => holding[n - 1] === true)) {
+    return positions;
+  }
+  const kept = positions.filter((n) => holding[n - 1] === true);
+  return kept.length === 0 ? null : kept;
+};
+
+/** The records that count where no criterion holds (AK15): those that name none. */
+const namingNone = (records: readonly EvidenceRecord[]): readonly EvidenceRecord[] =>
+  records.filter((r) => r.criteria === undefined);
+
+/**
  * The verification status of an element with the acceptance criteria `criteria` (a count: criteria
- * without keys, `plainCriteria`) in `view` from its records (SR-031 AK1 to AK8, AK11, AK12, D-072;
- * `independent`: its repository is marked `variant-independent`, SR-173). Without criteria the
- * newest record of the current version decides for the whole requirement, whatever criteria it names
- * (AK7; spec answer to Q2 of the #963 plan). Otherwise a record that names no criterion counts for
- * every one (AK6), one that names criteria for the current criteria they resolve to
- * (`ElementCriteria.positionsOf`: by key, or by number in the version it names; one that resolves to
- * none counts for no criterion but still counts as a record, AK11, AK12), and each criterion gets the
- * status of its records by the rule of `recordStatusOf`. Whether the requirement has records at all
- * and whether one is of the current version is judged over all its counted records, whatever they
- * name (plan review B1). The first that holds: a criterion failed gives `failed` (AK3); all verified
- * give `verified` (AK2); no record gives `open` (AK1); no record of the current version gives
- * `outdated` (AK4); a criterion without record gives `open` (AK5, D-072); else some are only of older
- * versions: `outdated` (AK8). `criteria` counts them (frozen and shared without any record). One
- * pass over the records, then one over the criteria.
+ * without keys, `plainCriteria`) in `view` from its records (SR-031 AK1 to AK8, AK11, AK12, AK14 to
+ * AK16, D-072; `independent`: its repository is marked `variant-independent`, SR-173). Without
+ * criteria the newest record of the current version decides for the whole requirement, whatever
+ * criteria it names (AK7; spec answer to Q2 of the #963 plan). Only the criteria that hold in the view
+ * by their own validity count (`ElementCriteria.inView`, D-020); where none holds, the rule of AK7
+ * applies to the records that name no criterion (AK15). Otherwise a record that names no criterion
+ * counts for every holding one (AK6), one that names criteria for the holding current criteria they
+ * resolve to (`positionsInView`: by key, or by number in the version it names; one that resolves to
+ * none counts for no criterion but still counts as a record, AK11, AK12; one that resolves only to
+ * criteria that do not hold does not count at all, AK14), and each criterion gets the status of its
+ * records by the rule of `recordStatusOf`. Whether the requirement has records at all and whether one
+ * is of the current version is judged over all its counted records, whatever they name (plan review
+ * B1). The first that holds: a criterion failed gives `failed` (AK3); all verified give `verified`
+ * (AK2); no record gives `open` (AK1); no record of the current version gives `outdated` (AK4); a
+ * criterion without record gives `open` (AK5, D-072); else some are only of older versions:
+ * `outdated` (AK8). `criteria` counts the holding ones and `notApplying` names the others (AK16;
+ * frozen and shared without any record). One pass over the records, then one over the criteria.
  */
 export const ownVerificationOf = (
   records: readonly EvidenceRecord[],
@@ -272,43 +323,50 @@ export const ownVerificationOf = (
   of: ElementCriteria | number,
 ): OwnVerification => {
   const criteria = criteriaFrom(of);
-  const { count } = criteria;
-  // Without criteria, or when no record names one (the common case): every criterion has the status
-  // of the whole requirement, one shared result per status and criteria (N-036: no allocation per row).
-  if (count === 0 || !records.some((r) => r.criteria !== undefined)) {
-    const status = recordStatusOf(records, "verification", current, view, independent);
+  const inView = criteria.inView(view);
+  // Without criteria (AK7), where none holds (AK15), or when no record names one (the common case):
+  // every holding criterion has the status of the whole requirement, one shared result per status and
+  // view criteria (N-036: no allocation per row).
+  const namesAny = criteria.count > 0 && records.some((r) => r.criteria !== undefined);
+  if (!namesAny || inView.count === 0) {
+    const counted = namesAny ? namingNone(records) : records;
+    const status = recordStatusOf(counted, "verification", current, view, independent);
     // `recordStatusOf` gives `inconclusive` for validation records only (see the file comment).
-    return uniformWith(status === "passed" ? "verified" : (status as RecordVerificationStatus), criteria);
+    return uniformWith(
+      status === "passed" ? "verified" : (status as RecordVerificationStatus),
+      criteria,
+      inView,
+    );
   }
-  const tallies = talliesOf(records, current, view, independent, criteria);
+  const tallies = talliesOf(records, current, view, independent, criteria, inView);
   // No record: open (AK1), none of the criteria verified.
   if (!tallies.counted) {
-    return uniformWith("open", criteria);
+    return uniformWith("open", criteria, inView);
   }
   const { named } = tallies;
+  const { positions } = inView;
   // No counted record names a criterion it has: every criterion has the status of the records for all.
-  const statuses =
-    named === undefined
-      ? new Array<RecordVerificationStatus>(count).fill(criterionStatus(tallies.all, undefined))
-      : Array.from({ length: count }, (_, i) => criterionStatus(tallies.all, named.get(i + 1)));
-  const notVerified = statuses.flatMap((s, i) =>
-    s === "verified" ? [] : [criterionNameAt(criteria.items, i + 1)],
+  const statuses = positions.map((n) => criterionStatus(tallies.all, named?.get(n)));
+  const notVerified = positions.flatMap((n, i) =>
+    statuses[i] === "verified" ? [] : [criterionNameAt(criteria.items, n)],
   );
   return {
     status: combined(statuses, notVerified.length === 0, tallies),
     criteria: {
-      verified: count - notVerified.length,
-      total: count,
+      verified: inView.count - notVerified.length,
+      total: inView.count,
       ...(notVerified.length === 0 ? {} : { notVerified }),
     },
+    ...(inView.notApplying === undefined ? {} : { notApplying: inView.notApplying }),
   };
 };
 
 /**
  * The status of each acceptance criterion of an element in `view` (SR-031, the rule of
- * `ownVerificationOf`), criterion n at position n - 1; without criteria one status for the whole
- * requirement (AK7). The rows of `evidence.list`'s `display` name the views by it (SR-032), so they
- * agree with the status by construction. One pass over the records.
+ * `ownVerificationOf`), criterion n at position n - 1, undefined for one that does not hold there
+ * (AK16); without criteria one status for the whole requirement (AK7). The rows of `evidence.list`'s
+ * `display` name the views by it (SR-032), so they agree with the status by construction. One pass
+ * over the records.
  */
 export const criterionStatusesOf = (
   records: readonly EvidenceRecord[],
@@ -316,15 +374,22 @@ export const criterionStatusesOf = (
   view: View,
   independent: boolean,
   of: ElementCriteria | number,
-): RecordVerificationStatus[] => {
+): (RecordVerificationStatus | undefined)[] => {
   const criteria = criteriaFrom(of);
   if (criteria.count === 0) {
     const status = recordStatusOf(records, "verification", current, view, independent);
     // `recordStatusOf` gives `inconclusive` for validation records only (see the file comment).
     return [status === "passed" ? "verified" : (status as RecordVerificationStatus)];
   }
-  const { all, named } = talliesOf(records, current, view, independent, criteria);
-  return Array.from({ length: criteria.count }, (_, i) => criterionStatus(all, named?.get(i + 1)));
+  const inView = criteria.inView(view);
+  const { holding } = inView;
+  if (inView.count === 0) {
+    return new Array<undefined>(criteria.count).fill(undefined);
+  }
+  const { all, named } = talliesOf(records, current, view, independent, criteria, inView);
+  return Array.from({ length: criteria.count }, (_, i) =>
+    holding === undefined || holding[i] === true ? criterionStatus(all, named?.get(i + 1)) : undefined,
+  );
 };
 
 /** The tallies of the verification records of an element in a view (`ownVerificationOf`). */
@@ -339,13 +404,14 @@ interface Tallies {
   readonly ofCurrent: boolean;
 }
 
-/** One pass over `records` (`ownVerificationOf`). */
+/** One pass over `records` (`ownVerificationOf`); a record that does not count in the view is skipped (AK14). */
 const talliesOf = (
   records: readonly EvidenceRecord[],
   current: VersionForms | undefined,
   view: View,
   independent: boolean,
   criteria: ElementCriteria,
+  inView: ViewCriteria,
 ): Tallies => {
   const all = tally();
   let named: Map<number, Tally> | undefined;
@@ -355,10 +421,13 @@ const talliesOf = (
     if (record.kind !== "verification" || !holdsIn(record, view, independent)) {
       continue;
     }
+    const positions = positionsInView(record, current, criteria, inView);
+    if (positions === null) {
+      continue;
+    }
     const deciding = ofVersion(record, "verification", current);
     counted = true;
     ofCurrent ||= deciding;
-    const positions = criteria.positionsOf(record, current);
     if (positions === undefined) {
       add(all, record, deciding);
       continue;
@@ -515,7 +584,7 @@ export interface StatusSource {
    * The acceptance criteria the element holds (the property with the meaning `acceptance-criteria`,
    * D-072; none without such a property), with the criteria its records count for (`criteria.ts`).
    */
-  readonly criteriaOf: (element: Pick<ElementRecord, "id" | "data">) => ElementCriteria;
+  readonly criteriaOf: (element: Pick<ElementRecord, "id" | "data" | "repository">) => ElementCriteria;
 }
 
 const NO_RECORDS: readonly EvidenceRecord[] = Object.freeze([]);
@@ -549,7 +618,12 @@ export const statusSource = (
       if (found !== undefined) {
         return found;
       }
-      const criteria = elementCriteria(element.id, criteriaItemsOf(element.data, criteriaKey), older);
+      const criteria = elementCriteria(
+        element.id,
+        criteriaItemsOf(element.data, criteriaKey),
+        older,
+        element,
+      );
       known.set(element.data, criteria);
       return criteria;
     },
