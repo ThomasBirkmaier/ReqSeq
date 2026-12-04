@@ -246,6 +246,7 @@ describe("html.export shows every field of an element (SR-232 AK1)", () => {
       "title: See the wind\n",
       "title: See the wind\nstatus-version: [a, 1]\n",
     );
+    expect(need).toContain("status-version: [a, 1]");
     const { fixture, workspace } = await open({
       fixture: "SR-001/two-elements",
       files: { ...FILES, "needs/N-00000000a001.md": String(need) },
