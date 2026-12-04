@@ -5,7 +5,8 @@
 // - 1 % of the system requirements with two or more criteria give the second `only-in` and a third
 //   `not-in` one variant: the rows of SR-082 AK3 (element.get) and AK4 (element.list with the
 //   condition verification) are tagged and asserted, as in evidence.test.ts; evidence.status and
-//   workspace.check are recorded (AK4's 500 ms and SR-020's 60 s for comparison).
+//   workspace.check are recorded (AK4's 500 ms and SR-020's 60 s for comparison), and so are
+//   hint.list of the outdated relations, trace.affected of the variant and a save of it (SR-261 AK5).
 // - 25 % with three variants each: the same rows, untagged and recorded only, to compare a dense
 //   use of validities with the 1 % rows.
 //
@@ -181,11 +182,47 @@ const suite = (setting: Setting) => {
     expect(check.ok).toBe(true);
   };
 
-  return { filter, open, recorded };
+  /**
+   * The hints and affected elements of the criterion entries (SR-261 AK5), recorded: hint.list of the
+   * outdated relations, trace.affected of the variant, and a save of the variant that counts the
+   * requirements whose criteria name it. Last: the save changes the workspace.
+   */
+  const entries = async () => {
+    const { result: hints } = await measure(
+      `${setting.name}: hint.list of the outdated relations`,
+      () => run("hint.list", { kind: ["relation.outdated"] }),
+      { basis: `SR-026, SR-261 AK5 (warm; ${COMPARE_AK4})`, thresholdMs: RESULT_MS },
+    );
+    expect(hints.total).toBeGreaterThanOrEqual(0);
+    const { result: affected } = await measure(
+      `${setting.name}: trace.affected of the variant the most criterion validities name, first page`,
+      () => run("trace.affected", { ref: variant }),
+      { basis: `SR-024, SR-261 AK5 (warm; ${COMPARE_AK4})`, thresholdMs: RESULT_MS },
+    );
+    expect(affected.total).toBeGreaterThan(0);
+    const { fileSha256 } = await run("element.get", { ref: variant });
+    const { result: saved } = await measure(
+      `${setting.name}: element.update of the text of that variant (affected elements counted)`,
+      () =>
+        run("element.update", {
+          ref: variant,
+          expectedFileSha256: fileSha256,
+          text: "Changed for the record.",
+        }),
+      { basis: `SR-024 AK2, SR-261 AK5 (${COMPARE_AK4})`, thresholdMs: RESULT_MS },
+    );
+    expect(saved.affected).toBeGreaterThan(0);
+  };
+
+  return { filter, open, recorded, entries };
 };
 
 describe("criteria with a validity of their own in 1 % of the system requirements, 50,000 elements (SR-261, SR-031, N-036)", () => {
-  const { filter, open, recorded } = suite({ name: "criterion validity 1 %", share: 0.01, variants: 1 });
+  const { filter, open, recorded, entries } = suite({
+    name: "criterion validity 1 %",
+    share: 0.01,
+    variants: 1,
+  });
 
   it("[SR-082/AK-h27y] [SR-258/AK-jg42] applies the filter on the verification status in the view of a variant within the bound of SR-082 AK4 (SR-031 AK14)", async () => {
     const measurement = await filter();
@@ -198,10 +235,16 @@ describe("criteria with a validity of their own in 1 % of the system requirement
   });
 
   it("records evidence.status and workspace.check", recorded, 300_000);
+
+  it("records the hints and affected elements of the criterion entries", entries, 300_000);
 });
 
 describe("criteria with a validity of their own in 25 % of the system requirements, three variants each (comparison only)", () => {
-  const { filter, open, recorded } = suite({ name: "criterion validity 25 %", share: 0.25, variants: 3 });
+  const { filter, open, recorded, entries } = suite({
+    name: "criterion validity 25 %",
+    share: 0.25,
+    variants: 3,
+  });
 
   it("records the filter on the verification status in the view of a variant", async () => {
     await filter();
@@ -212,4 +255,6 @@ describe("criteria with a validity of their own in 25 % of the system requiremen
   });
 
   it("records evidence.status and workspace.check", recorded, 300_000);
+
+  it("records the hints and affected elements of the criterion entries", entries, 300_000);
 });

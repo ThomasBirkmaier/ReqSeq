@@ -49,8 +49,9 @@
 //   warning of an empty selection is then left out, as it would contradict the refusal. `target`
 //   is not checked for them: it would compute every variant.
 // - All hints of one element (ThomasBirkmaier/ReqSeq-archive#310): `ref` selects the open hints its file stores, `target` those
-//   on relations and inline references that point at it (its sources from the incoming index, so
-//   no walk over the store, N-036), both together those of `ref` that point at `target`; `kind`
+//   on relations, inline references and criterion validity entries that point at it (its sources
+//   from the incoming index and the criterion entry index, SR-261 AK5, so no walk over the store,
+//   N-036), both together those of `ref` that point at `target`; `kind`
 //   narrows the selection to some codes. These are the hints `hint.list` gives with a hint ID for
 //   that element, found as an ID is (`outdatedOfShown`). The selected IDs join `hintIds`: one set,
 //   each ID once, confirmed together as AK2 asks ("mehrere ausgewählte Hinweise"); `confirmed`
@@ -82,6 +83,8 @@ import type { ElementRecord } from "../model/index.js";
 import {
   CHANGED_SINCE_STATUS_CODE,
   assertElementWritable,
+  criterionEntryIndexOf,
+  criterionEntrySourcesOf,
   currentVersionsOf,
   elementStoreState,
   incomingFor,
@@ -263,17 +266,29 @@ const notFound = (id: string, target: HintTarget): Problem => ({
   hintId: id,
 });
 
-/** The frontmatter edits of the relation items of `found`: the `version` of each item, nothing else. */
+/**
+ * The frontmatter edits of the relation items and criterion validity entries (SR-261 AK5) of
+ * `found`: the `version` of each item or entry, nothing else.
+ */
 const itemEdits = (found: readonly Found[]): FrontmatterEdit[] =>
   found.flatMap(({ candidates }) =>
     candidates.flatMap((candidate): FrontmatterEdit[] => {
+      const value = candidate.finding.current;
+      if (candidate.paths !== undefined) {
+        return candidate.paths.map(([key, ...rest]) => ({
+          kind: "set-scalar",
+          key,
+          path: [...rest, "version"],
+          value,
+        }));
+      }
       const { path } = candidate;
       if (path === undefined) {
         return [];
       }
       const [key, index] = path;
       const at = index === undefined ? ["version"] : [index, "version"];
-      return [{ kind: "set-scalar", key, path: at, value: candidate.finding.current }];
+      return [{ kind: "set-scalar", key, path: at, value }];
     }),
   );
 
@@ -358,17 +373,47 @@ const isBlockScalar = (file: ParsedFile, path: readonly (string | number)[]): bo
   return isScalar(node) && (node.type === Scalar.BLOCK_LITERAL || node.type === Scalar.BLOCK_FOLDED);
 };
 
+/** A block scalar of `fallback`: the value, or the text of the criterion, at `index` of `key` gets `text`. */
+interface BlockValue {
+  readonly key: string;
+  /** The position in the list; undefined for one value. */
+  readonly index: number | undefined;
+  /** Whether it is the text of a criterion mapping (SR-204). */
+  readonly keyed: boolean;
+  readonly text: string;
+}
+
 /** The edits for the references in properties marked `markdown` (SR-127): most as `set-scalar`, the rest as `fallback`. */
 interface PropertyEdits {
   readonly scalar: FrontmatterEdit[];
-  readonly fallback: FrontmatterEdit[];
+  readonly fallback: BlockValue[];
 }
+
+/**
+ * The edits of the block scalars of `fallback` on `written`, the file after the other edits: an item
+ * is rebuilt from that file, so the versions just written into it (the entries of a criterion's
+ * validity, SR-261 AK5) stay.
+ */
+const blockEdits = (written: ParsedFile, fallback: readonly BlockValue[]): FrontmatterEdit[] =>
+  fallback.map(({ key, index, keyed, text }): FrontmatterEdit => {
+    if (index === undefined) {
+      return { kind: "set", key, value: text };
+    }
+    const item = ((written.data as Readonly<Record<string, unknown>>)[key] as readonly unknown[])[index];
+    return {
+      kind: "replace-item",
+      key,
+      index,
+      value: keyed ? { ...(item as Record<string, ScalarValue>), text } : text,
+    };
+  });
 
 /**
  * The edits for the references of `found` in properties marked `markdown` (SR-127): per value that
  * holds one, the value with the new versions. A value is written by `set-scalar`, which rewrites
  * only that scalar in its own quoting (SR-027 AK1). A block scalar (`|`, `>`) cannot be, so its
- * value is a `fallback` edit: the item replaced (a list) or the key set (one value), as one line.
+ * value is a `fallback` edit: the item replaced (a list) or the key set (one value), as one line,
+ * built from the file after the other edits (`blockEdits`).
  * The two kinds are applied one after the other, as `set-scalar` allows no other edit of its key.
  */
 const propertyEdits = (file: ParsedFile, found: readonly Found[]): PropertyEdits => {
@@ -379,7 +424,7 @@ const propertyEdits = (file: ParsedFile, found: readonly Found[]): PropertyEdits
   );
   const data = file.data as Readonly<Record<string, unknown>>;
   const scalar: FrontmatterEdit[] = [];
-  const fallback: FrontmatterEdit[] = [];
+  const fallback: BlockValue[] = [];
   for (const key of keys) {
     const current = versionsToWrite(found, key);
     const value = data[key];
@@ -398,18 +443,7 @@ const propertyEdits = (file: ParsedFile, found: readonly Found[]): PropertyEdits
       const path = [...(list ? [key, index] : [key]), ...(keyed ? ["text"] : [])];
       const place = [...(list ? [index] : []), ...(keyed ? ["text"] : [])];
       if (isBlockScalar(file, path)) {
-        fallback.push(
-          list
-            ? {
-                kind: "replace-item",
-                key,
-                index,
-                value: keyed
-                  ? { ...(item as Record<string, ScalarValue>), text: text as string }
-                  : (text as string),
-              }
-            : { kind: "set", key, value: text as string },
-        );
+        fallback.push({ key, index: list ? index : undefined, keyed, text: text as string });
         return;
       }
       // The scalar as written, with the versions replaced in it: its quoting stays, whatever it is.
@@ -443,7 +477,7 @@ const planned = (source: Source): Uint8Array => {
   }
   // The block scalars, now that the other scalars of their keys are written.
   const { file: written } = writtenElement(unchanged.repository.name, bytes, file.snapshot);
-  return editElementFile(written, { edits: fallback }).bytes;
+  return editElementFile(written, { edits: blockEdits(written, fallback) }).bytes;
 };
 
 /** A source planned: its new bytes. */
@@ -530,10 +564,19 @@ const assertExpected = (input: ConfirmInput, count: number): void => {
   }
 };
 
-/** The elements whose files store relations or inline references to `target`, each once, in index order. */
+/**
+ * The elements whose files store relations, inline references or criterion validity entries to
+ * `target`, each once, in index order.
+ */
 const sourcesOf = (context: ShownContext, target: ElementRecord): ElementRecord[] => {
   const index = incomingFor(context.workspace, context.store, context.metamodel);
-  return [...new Set(incomingTo(index, target.repository, target.id).map((link) => link.source))];
+  return [
+    ...new Set([
+      ...incomingTo(index, target.repository, target.id).map((link) => link.source),
+      // The criterion validities that name it (SR-261 AK5), which the incoming index does not hold.
+      ...criterionEntrySourcesOf(criterionEntryIndexOf(context.store, context.metamodel), [target.id]),
+    ]),
+  ];
 };
 
 /**

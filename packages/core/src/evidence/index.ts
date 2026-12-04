@@ -26,6 +26,8 @@ export {
 } from "./criteria.js";
 export type { CriterionEntryTarget, ElementCriteria, OlderCriteria, ViewCriteria } from "./criteria.js";
 export { recordNamer, withNamedExecutions } from "./criterion-names.js";
+export { criterionHoldingFindingsOf, criterionHoldingProblemsState } from "./criterion-holding.js";
+export type { CriterionHoldingContext } from "./criterion-holding.js";
 export type { ListedRecords, RecordNamer } from "./criterion-names.js";
 export { changedOlderIds, olderCriteriaOf, olderCriteriaState } from "./older-criteria.js";
 export { coverageOf, coverageRecordsOf, coverageRules } from "./coverage.js";

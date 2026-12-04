@@ -9,6 +9,8 @@ import { expect } from "vitest";
 import type { Result } from "../../scenario.js";
 import { scenariosOf, templateSetup } from "../../scenario.js";
 import {
+  CRITERION_CHECKS,
+  CRITERION_VARIANT,
   EVIDENCE,
   IDENTIFIERS,
   MISSING_TARGETS,
@@ -153,6 +155,20 @@ const OLD_SKILL = ((): string => {
   const sum = createHash("sha256").update(blank, "utf8").digest("hex");
   return blank.replace('"sha256:"', `"sha256:${sum}"`);
 })();
+
+/** The findings of `results` with one of `codes`: code, severity, element tail, criterion key, file. */
+const criterionFindings = (results: Record<string, Result>, codes: readonly string[]): unknown[] => {
+  const { output } = results["core"]?.outcome as { output: { problems: Record<string, unknown>[] } };
+  return output.problems
+    .filter((p) => codes.includes(String(p["code"])))
+    .map((p) => [
+      p["code"],
+      p["severity"],
+      String(p["elementId"]).slice(-2),
+      (p["criteria"] as { key?: string }[] | undefined)?.[0]?.key,
+      p["file"],
+    ]);
+};
 
 scenariosOf("workspace.check", [
   {
@@ -746,5 +762,63 @@ scenariosOf("workspace.check", [
     name: "a commit that is not here (SR-092 AK2)",
     input: { changedSince: "0123456789abcdef0123456789abcdef01234567" },
     expect: "error",
+  },
+  {
+    tag: "[SR-261/AK-sz9x]",
+    name: "a criterion validity on a missing variant is a missing target, one with both kinds an error at the criterion",
+    fixture: CRITERION_CHECKS,
+    input: {},
+    expect: "output",
+    check: (results) => {
+      expect(
+        criterionFindings(results, ["element.criterion-validity-invalid", "relation.missing-target"]),
+      ).toEqual([
+        ["relation.missing-target", "error", "e1", "kone", "requirements/SR-0000000000e1.md"],
+        ["element.criterion-validity-invalid", "error", "e1", "ktwo", "requirements/SR-0000000000e1.md"],
+      ]);
+    },
+  },
+  {
+    tag: "[SR-261/AK-s8q1]",
+    name: "a criterion that holds in no view is a warning, the views where none of its criteria holds an info",
+    fixture: CRITERION_CHECKS,
+    input: {},
+    expect: "output",
+    check: (results) => {
+      expect(
+        criterionFindings(results, [
+          "element.criterion-holds-nowhere",
+          "element.criteria-hold-nowhere-in-views",
+        ]),
+      ).toEqual([
+        // SR-0000d3 and SR-0000e3 have one criterion, not in Coast: none holds in Coast.
+        [
+          "element.criteria-hold-nowhere-in-views",
+          "info",
+          "d3",
+          undefined,
+          "requirements/SR-0000000000d3.md",
+        ],
+        ["element.criterion-holds-nowhere", "warning", "e2", "kthr", "requirements/SR-0000000000e2.md"],
+        [
+          "element.criteria-hold-nowhere-in-views",
+          "info",
+          "e2",
+          undefined,
+          "requirements/SR-0000000000e2.md",
+        ],
+        [
+          "element.criteria-hold-nowhere-in-views",
+          "info",
+          "e3",
+          undefined,
+          "requirements/SR-0000000000e3.md",
+        ],
+      ]);
+      const { output } = results["core"]?.outcome as { output: { problems: Record<string, unknown>[] } };
+      expect(
+        output.problems.find((p) => p["code"] === "element.criteria-hold-nowhere-in-views")?.["views"],
+      ).toEqual([CRITERION_VARIANT("a1")]);
+    },
   },
 ]);

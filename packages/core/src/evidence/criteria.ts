@@ -13,16 +13,17 @@ import type { DataExportCriterionName } from "../generated/types.js";
 import type { ElementRecord, ResolvedCriterion, VersionForms } from "../model/index.js";
 import {
   criterionKey,
+  criterionNameAt,
   criterionText,
   criterionValidity,
   criterionValidityField,
-  isCriterionKey,
+  namedCriterionKey,
   resolveCriterionRefs,
   sameVersion,
 } from "../model/index.js";
 import type { ValidityTarget, View } from "../variants/index.js";
 import { validityTarget } from "../variants/index.js";
-export { criterionLabel } from "../model/criterion-items.js";
+export { criterionLabel, criterionNameAt } from "../model/criterion-items.js";
 import type { EvidenceRecord } from "./record.js";
 
 /**
@@ -40,22 +41,25 @@ const NO_OWNER: Pick<ElementRecord, "repository"> = Object.freeze({ repository: 
 /**
  * How the holding rule reads an entry of a criterion's validity: the variant it names, or undefined
  * when it names none in its form. The default reads it as the validity of a requirement does
- * (`validityTarget`: UUID, and the repository it names or the requirement's own, D-058); the
- * workspace check of SR-261 AK4 (#2772) may pass one that also asks the store.
+ * (`validityTarget`: UUID, and the repository it names or the requirement's own, D-058); the status
+ * passes `criterionEntryTargetFor` of its store (`model/criterion-entries.ts`), so an entry the
+ * workspace check reports as an error names no view (SR-261 AK4).
  */
 export type CriterionEntryTarget = (
   entry: unknown,
   owner: Pick<ElementRecord, "repository">,
-) => ValidityTarget | undefined;
+) => (ValidityTarget & { readonly here?: false }) | undefined;
 
 /**
  * A criterion's validity as the holding rule reads it: the kind and the UUIDs of the variants, which
  * name a view as a record names its variant (SR-047, `holdsIn`), so every path that knows a view only
  * by the variant of its records (hints, the bearing records) reads it alike.
  */
-interface ReadValidity {
+export interface ReadValidity {
   readonly only: boolean;
   readonly targets: ReadonlySet<string>;
+  /** Whether an entry names a variant that is not accessible here (`here: false`): it names no view here (SR-261 AK6). */
+  readonly remote: boolean;
 }
 
 /**
@@ -64,7 +68,7 @@ interface ReadValidity {
  * error is fixed (SR-261 AK4): not exactly one of `only-in` and `not-in` with a list that is not
  * empty, or an entry that names no variant (`target`).
  */
-const readValidity = (
+export const readValidity = (
   item: unknown,
   owner: Pick<ElementRecord, "repository">,
   target: CriterionEntryTarget,
@@ -74,18 +78,20 @@ const readValidity = (
     return undefined;
   }
   const targets = new Set<string>();
+  let remote = false;
   for (const entry of validity.entries) {
     const named = target(entry, owner);
     if (named === undefined) {
       return undefined;
     }
     targets.add(named.id);
+    remote ||= named.here === false;
   }
-  return { only: validity.kind === "only-in", targets };
+  return { only: validity.kind === "only-in", targets, remote };
 };
 
 /** Whether a criterion of the validity `read` holds in `view` (D-020; see `criterionHoldsIn`). */
-const holdsBy = (read: ReadValidity | undefined, view: View): boolean => {
+export const holdsBy = (read: ReadValidity | undefined, view: View): boolean => {
   if (read === undefined) {
     return true;
   }
@@ -325,28 +331,6 @@ export const plainCriteria = (count: number): ElementCriteria => {
 export const criteriaFrom = (criteria: ElementCriteria | number): ElementCriteria =>
   typeof criteria === "number" ? plainCriteria(criteria) : criteria;
 
-/** The key of `item` in the form SR-204 AK5 allows; a key of another form is named as none. */
-const namedKey = (item: unknown): string | undefined => {
-  const key = criterionKey(item);
-  return key !== undefined && isCriterionKey(key) ? key : undefined;
-};
-
-/**
- * The criterion at `position` (from 1) of `items` as an output names it (SR-205 AK2): its number, its
- * key and its text, each where it has one.
- */
-export const criterionNameAt = (items: readonly unknown[], position: number): DataExportCriterionName => {
-  const item = items[position - 1];
-  const key = namedKey(item);
-  const text = criterionText(item);
-  return {
-    criterion: position,
-    ...(key === undefined ? {} : { key }),
-    ...(typeof text === "string" ? { text } : {}),
-    ...criterionValidityField(item),
-  };
-};
-
 /**
  * A criterion a record names, as an output names it (SR-205 AK2): with the number of the current
  * version, whose criteria are counted, its key and text when it resolves there; a key the current
@@ -363,7 +347,7 @@ export const namedCriterion = (
   }
   if (typeof resolved.ref === "number") {
     const item = named?.[resolved.ref - 1];
-    const key = namedKey(item);
+    const key = namedCriterionKey(item);
     const text = criterionText(item);
     // A key gone from the current version (or carried twice there), else the number as named.
     return {

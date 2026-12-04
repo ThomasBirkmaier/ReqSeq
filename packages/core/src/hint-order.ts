@@ -21,6 +21,7 @@ export const CHECK_ORDER: readonly (readonly string[])[] = [
   ["element.wrong-value-kind"],
   ["element.too-many-items"],
   ["element.criterion-key-missing", "element.criterion-key-invalid", "element.criterion-key-duplicate"],
+  ["element.criterion-holds-nowhere"],
   ["relation.not-allowed"],
   ["relation.too-few", "relation.too-many"],
   ["element.duplicate-identifier"],

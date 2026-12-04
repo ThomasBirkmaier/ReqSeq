@@ -103,6 +103,18 @@ problems:
     title: Invalid criterion key
     cause: An acceptance criterion has a criterion key written by hand in another form than a lower-case letter a to z followed by 3 to 15 lower-case letters a to z or digits.
     remedy: Correct the key in the file; or change the acceptance criteria with element.update, which gives this one a new criterion key.
+  element.criterion-validity-invalid:
+    title: Invalid criterion validity
+    cause: An acceptance criterion has a validity of its own that a write would refuse, or one in another form than a list of entries with an ID under exactly one of `only-in` and `not-in`; for example both keys, an empty list, an entry that names an element which is no variant, or a UUID that several files share, or a validity on an element whose type has no validity. Until it is fixed the acceptance criterion holds wherever the requirement holds.
+    remedy: Correct the validity at the line the message gives, or set it again with element.update.
+  element.criterion-holds-nowhere:
+    title: Acceptance criterion that holds nowhere
+    cause: The validity of an acceptance criterion leaves out every view its requirement is in, so the acceptance criterion holds in no view. A variant in a repository that is not on this machine, or in one the workspace file does not list, counts as a view where it holds.
+    remedy: Change the validity of the acceptance criterion with element.update, or the validity of the requirement.
+  element.criteria-hold-nowhere-in-views:
+    title: Views without acceptance criterion
+    cause: In the views the finding names (`views`), the requirement stands, but none of its acceptance criteria holds there.
+    remedy: Change the validities of the acceptance criteria with element.update if a criterion should hold there; otherwise nothing is to do.
   element.text-emptied:
     title: Text removed
     cause: An element.update gave an empty text to an element whose text was not empty, so the whole text was removed, or an element.update or element.bulkUpdate left a Markdown property or a list property (such as the acceptance criteria) without a value that had one; `key` names that property. The save is done (a preview of element.bulkUpdate writes nothing and says the change would empty it); the warning only shows it, since an empty value is mostly a broken shell substitution. A required property emptied this way also gets `element.missing-required`. Multi-choice and relation lists (such as `packages`) count as lists.
@@ -145,7 +157,7 @@ problems:
     remedy: Add the missing relations, or lower or remove the limit in the metamodel.
   relation.outdated:
     title: Outdated relation
-    cause: The target of a relation or inline reference has changed since the relation stored its version, so the relation may need a review. `key` and `place` say where the item or reference is, as data next to `hintId`. A `replaces` item onto a core requirement from a requirement with a validity gives `variant.core-changed` instead; onto an element that is no core requirement or from a requirement without validity it stays `relation.outdated`.
+    cause: The target of a relation or inline reference has changed since the relation stored its version, so the relation may need a review. `key` and `place` say where the item or reference is, as data next to `hintId`; an entry of the validity of an acceptance criterion counts like a relation item, with `place.in` `criterion` and the criteria in `criteria`. A `replaces` item onto a core requirement from a requirement with a validity gives `variant.core-changed` instead; onto an element that is no core requirement or from a requirement without validity it stays `relation.outdated`.
     remedy: Check the source against the changed target, then confirm the hint (`hint.confirm`), which stores the target's current version.
   relation.target-superseded:
     title: Superseded target

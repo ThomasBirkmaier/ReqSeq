@@ -57,11 +57,10 @@ export const criteriaOutOfView = (
     return undefined;
   }
   const views = countingViews(context, element, view);
+  const target = context.criterionTargetOf(element);
   if (
     views.length === 0 ||
-    views.some((one) =>
-      positions.some((p) => criterionHoldsIn(items[p - 1], element, one, context.criterionTarget)),
-    )
+    views.some((one) => positions.some((p) => criterionHoldsIn(items[p - 1], element, one, target)))
   ) {
     return undefined;
   }

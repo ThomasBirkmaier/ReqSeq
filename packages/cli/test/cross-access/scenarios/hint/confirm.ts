@@ -1,6 +1,6 @@
 // Cross-access scenarios of hint.confirm, in addition to the default one (cross-access.test.ts).
 import { scenariosOf } from "../../scenario.js";
-import { HINTS, IN_CRITERIA, SINCE_BASELINE, STATUS_CHANGED } from "../../fixtures.js";
+import { CRITERION_CHECKS, HINTS, IN_CRITERIA, SINCE_BASELINE, STATUS_CHANGED } from "../../fixtures.js";
 
 /** Where SR-0000b1 of HINTS stores its outdated relation and reference, as hint IDs name it (SR-025). */
 const HINT_AT_B1 = `relation.outdated/system/${encodeURIComponent("requirements/SR-0000000000b1.md")}/26a0b000-0000-4000-8000-0000000000b1`;
@@ -8,6 +8,13 @@ const HINT_AT_B1 = `relation.outdated/system/${encodeURIComponent("requirements/
 const CRITERION_HINT = `${HINT_AT_B1}/@text:acceptance-criteria/26a0b000-0000-4000-8000-0000000000a1?version=n1:0000000000000000&n=1`;
 
 scenariosOf("hint.confirm", [
+  {
+    tag: "[SR-261/AK-f11z]",
+    name: "the outdated entry of a criterion validity, by its element (SR-261 AK5)",
+    fixture: CRITERION_CHECKS,
+    input: { ref: "SR-0000e3" },
+    expect: "output",
+  },
   {
     tag: "[SR-175/AK-fpz6]",
     name: "the hint of an element changed since its status was set is refused, its outdated relation is confirmed",

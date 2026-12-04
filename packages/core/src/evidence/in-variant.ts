@@ -10,7 +10,7 @@ import type { Metamodel } from "../metamodel/index.js";
 import type { ElementRecord, ElementStore, ShortIds } from "../model/index.js";
 import type { Workspace } from "../runtime/workspace.js";
 import type { ResolvedView } from "../variants/index.js";
-import { appliesIn, validityOf, validityTarget, variantsOf, viewRuleOf } from "../variants/index.js";
+import { appliesIn, validityOf, variantsOf, viewRuleOf } from "../variants/index.js";
 import type { CriterionEntryTarget } from "./criteria.js";
 
 /** Why a record of an element would count nowhere in a view. */
@@ -71,26 +71,28 @@ export interface RecordViewContext extends ViewContext {
   /** The variants of the workspace (`variantsOf`), listed once per call (N-036). */
   readonly variants: readonly ElementRecord[];
   /**
-   * How an entry of a criterion's validity is read (`CriterionEntryTarget` of `criteria.ts`), the same
-   * reader the status counts with, so a refusal or finding about criteria outside a view
+   * How an entry of a criterion's validity of an element is read (`CriterionEntryTarget` of
+   * `criteria.ts`): the reader the status counts with (`criterionEntryTargetFor` of the store, per
+   * element type, SR-261 AK4), so a refusal or finding about criteria outside a view
    * (`criteria-out-of-view.ts`) agrees with the counting.
    */
-  readonly criterionTarget: CriterionEntryTarget;
+  readonly criterionTargetOf: (element: Pick<ElementRecord, "type">) => CriterionEntryTarget;
 }
 
 /**
  * `context` with the variants of its store, the repositories `independent` names and the reader of
- * criterion validity entries (default: as the status reads them, `validityTarget`).
+ * criterion validity entries per element (the callers pass `criterionEntryTargetFor` of the store,
+ * as the status reads them).
  */
 export const recordViewContext = (
   context: ViewContext,
   independent: ReadonlySet<string>,
-  criterionTarget: CriterionEntryTarget = validityTarget,
+  criterionTargetOf: (element: Pick<ElementRecord, "type">) => CriterionEntryTarget,
 ): RecordViewContext => ({
   ...context,
   independent,
   variants: variantsOf(context.store, context.metamodel),
-  criterionTarget,
+  criterionTargetOf,
 });
 
 /**
