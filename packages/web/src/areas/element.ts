@@ -46,6 +46,7 @@ import type { Route } from "../router.js";
 import { addRoute, fromOf, hashOf, isCurrent, withFrom } from "../router.js";
 import { el, refOf, shownId, store, verificationOf, viewSelection } from "../store.js";
 import { backOf, elementTabs } from "../element-tabs.js";
+import { CHANGED_SINCE_STATUS } from "../queues.js";
 import { decisions, flashBox } from "./changes.js";
 
 type Incoming = NonNullable<TraceNeighbourhoodOutput["incoming"]>;
@@ -454,7 +455,60 @@ function meta(e: DataExportElement): HTMLElement {
           h("b", null, choiceName(mm, methodKey, method).toLowerCase()),
         ),
     e.version === undefined ? null : h("span", null, "Version ", h("b", { class: "num" }, e.version)),
+    e.statusVersion === undefined
+      ? null
+      : h("span", null, "Status version ", h("b", { class: "num" }, e.statusVersion)),
   );
+}
+
+/** What ends the hint of an element changed since its status was set (SR-175 AK4): the status stays until a person sets
+ * it again (D-030), and the hint also ends when the content matches the status version again (AK6). */
+const statusHintEnds = (e: DataExportElement): string =>
+  `The status stays ${statusName(store.mm, e.status)} until someone sets it again; the hint also ends when the content matches the status version again.`;
+
+const hasStatusHint = (e: DataExportElement): boolean =>
+  (e.problems ?? []).some((p) => p.code === CHANGED_SINCE_STATUS);
+
+/** `got` with what ends the hint of an element changed since its status was set added to its message. */
+const withStatusHintEnds = (got: ElementGetOutput): ElementGetOutput =>
+  hasStatusHint(got.element)
+    ? {
+        ...got,
+        element: {
+          ...got.element,
+          problems: (got.element.problems ?? []).map((p) =>
+            p.code === CHANGED_SINCE_STATUS
+              ? { ...p, message: `${p.message}. ${statusHintEnds(got.element)}` }
+              : p,
+          ),
+        },
+      }
+    : got;
+
+/**
+ * Puts the dates into the hint of an element changed since its status was set, as `hint.list` gives them for the
+ * element alone (`element.get` dates it only with the dates of every hint). It runs after the card is drawn, so
+ * opening an element waits for no Git history (ADR-0005, "Where the date is shown"); without an answer the hint stays
+ * undated.
+ */
+async function fillStatusHintDates(cardEl: HTMLElement, e: DataExportElement, route: Route): Promise<void> {
+  if (!hasStatusHint(e)) {
+    return;
+  }
+  const dated = await call("hint.list", {
+    ref: e.id,
+    kind: [CHANGED_SINCE_STATUS],
+    limit: 1,
+    offset: 0,
+  }).then(
+    (out) => out.hints[0],
+    () => undefined,
+  );
+  const shown = cardEl.querySelector(`.probs li[data-code="${CHANGED_SINCE_STATUS}"] .pm`);
+  if (dated === undefined || shown === null || !isCurrent(route) || !cardEl.isConnected) {
+    return;
+  }
+  shown.textContent = `${dated.message}. ${statusHintEnds(e)}`;
 }
 
 const SEVERITY_WORDS: Readonly<Record<ProblemGroupDisplay["severity"], string>> = {
@@ -595,7 +649,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   let got: ElementGetOutput;
   let incoming: Incoming;
   try {
-    got = await call("element.get", { ref });
+    got = withStatusHintEnds(await call("element.get", { ref }));
     incoming = await incomingOf(got.element.id).catch((): Incoming => []);
   } catch (error) {
     if (isCurrent(route)) {
@@ -649,7 +703,10 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
           h(
             "span",
             { class: "el-acts" },
-            decisions(el(e.id)),
+            decisions(el(e.id), {
+              again: hasStatusHint(e),
+              version: e.version,
+            }),
             h(
               "a",
               {
@@ -667,6 +724,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   );
   document.title = `${shownId(e) === "" ? "" : `${shownId(e)} `}${e.title} · ReqSeq`;
   void fillCriterionStatuses(cardEl, e, route);
+  void fillStatusHintDates(cardEl, e, route);
   observer?.disconnect();
   observer = new ResizeObserver(() => {
     drawLinks(trace, svg);

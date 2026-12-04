@@ -32,6 +32,7 @@ import {
 } from "../meaning.js";
 import { swap } from "../motion.js";
 import { PAGE, allPages } from "../pages.js";
+import { dateText } from "../dates.js";
 import type { Route } from "../router.js";
 import { addRoute, hashOf, isCurrent, parseHash, withFrom } from "../router.js";
 import type { ElementPart } from "../store.js";
@@ -152,12 +153,6 @@ export async function newestChanges(): Promise<Newest> {
 }
 
 // ---------- Words ----------
-
-const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const dateText = (iso: string): string => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : DATE.format(d);
-};
 
 const label = (e: Pick<ElementPart, "identifier" | "title" | "shortId"> | undefined, id: string): string => {
   if (e === undefined) {
@@ -466,10 +461,36 @@ function approveDialog(ids: readonly string[]): void {
   statusDialog("Approve", targets, left);
 }
 
+/**
+ * The confirmation of "Approve again" (SR-175 AK3): the element gets the status it already has, so ReqSeq records its
+ * current version as the status version. The page offers it only where ReqSeq reports the element as changed since
+ * its status was set, so which status counts is ReqSeq's rule, not the page's.
+ */
+function approveAgainDialog(e: ElementPart, version: string | undefined): void {
+  statusDialog(
+    "Approve again",
+    e.status === undefined ? [] : [{ id: e.id, status: e.status }],
+    [],
+    h(
+      "p",
+      { class: "note" },
+      version === undefined
+        ? "ReqSeq records the current version as the status version."
+        : [
+            "ReqSeq records the current version ",
+            h("b", { class: "num" }, version),
+            " as the status version.",
+          ],
+      " The change shows in the merge request like any other change.",
+    ),
+  );
+}
+
 function statusDialog(
   title: string,
   targets: readonly StatusTarget[],
   left: readonly { id: string; why: string }[],
+  after: Child = null,
 ): void {
   const confirm =
     targets.length === 0
@@ -495,6 +516,7 @@ function statusDialog(
           : "Only people set a status. Check the elements and the status they get.",
       ),
       targetList(targets, left),
+      after,
     ],
     confirm,
   });
@@ -1259,9 +1281,14 @@ async function differenceBody(baseline: string, entry: Entry, route: Route): Pro
 
 /**
  * The decisions on one element: approve, set its status, supersede it; none for a superseded one. The difference
- * here and the element page offer them, so a status can be set before the first baseline too.
+ * here and the element page offer them, so a status can be set before the first baseline too. With `again` (the
+ * element page, where ReqSeq reports the element as changed since its status was set) "Approve again" comes first;
+ * `version` is the current version it records.
  */
-export function decisions(e: ElementPart | undefined): HTMLButtonElement[] {
+export function decisions(
+  e: ElementPart | undefined,
+  { again = false, version }: { readonly again?: boolean; readonly version?: string | undefined } = {},
+): HTMLButtonElement[] {
   if (e === undefined || isInvalid(store.mm, e.status)) {
     return [];
   }
@@ -1272,6 +1299,18 @@ export function decisions(e: ElementPart | undefined): HTMLButtonElement[] {
   };
   const approval = approvalOf(store.mm, e.type);
   return [
+    // Primary unless "Approve" shows too (a type with another status to approve).
+    ...(again
+      ? [
+          button(
+            "Approve again",
+            () => {
+              approveAgainDialog(e, version);
+            },
+            approval === undefined || e.status === approval,
+          ),
+        ]
+      : []),
     ...(approval !== undefined && e.status !== approval
       ? [
           button(

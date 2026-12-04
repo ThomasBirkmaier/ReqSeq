@@ -22,6 +22,7 @@ import {
 import { verificationMark } from "./marks.js";
 import type { ElementPart } from "./store.js";
 import { allPages, PAGE } from "./pages.js";
+import { dateText } from "./dates.js";
 import { el, hasVariants, listAll, store, verificationOf, viewSelection } from "./store.js";
 
 /** A row of a queue: the element and what the queue says about it. */
@@ -190,6 +191,32 @@ export const queueOf = (key: string): Queue | undefined => queues.get(key);
 /** The queues in the order of the overview. */
 export const allQueues = (): readonly Queue[] => [...queues.values()];
 export const rowsOf = (queue: Queue): readonly QueueRow[] => queue.groups().flatMap((g) => g.rows);
+
+/** The code of the hint of an element whose content changed since its status was set (SR-175 AK4). */
+export const CHANGED_SINCE_STATUS = "element.changed-since-status";
+
+addQueue({
+  key: "changed-since-status",
+  title: () => "Changed since approved",
+  sub: () =>
+    "Each of these changed after its status was set. The hint ends when someone sets the status again, or when the content matches the status version again.",
+  warn: true,
+  head: 5,
+  // Which elements are listed is ReqSeq's rule (the hint), not the page's. The date is that of the status version:
+  // when the content that got the status was committed, not when the status was set; left out without one.
+  groups: () =>
+    single(
+      hintRows(CHANGED_SINCE_STATUS, (hints) => {
+        const status = statusName(store.mm, el(hints[0]?.elementId ?? "")?.status);
+        const date = hints[0]?.storedDate;
+        return cap(
+          [status, typeof date === "string" ? `status version from ${dateText(date)}` : ""]
+            .filter((part) => part !== "")
+            .join(", "),
+        );
+      }),
+    ),
+});
 
 addQueue({
   key: "evidence-outdated",

@@ -206,6 +206,83 @@ test("Supersede gives the element its superseded status and points its successor
   expect(after.element.relations.some((r) => r.direction === "out" && r.id === entry.id)).toBe(true);
 });
 
+test("Approve again records the current version of an element changed since its status was set", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const code = "element.changed-since-status";
+  const mm = await ui.run("metamodel.get", {});
+  // A changed element of a type with a status that is neither initial nor invalid, set to it, so ReqSeq records
+  // its status version; then its text changes, so ReqSeq reports the hint (SR-175 AK1, AK3, AK4).
+  let target: { entry: Entry; status: string } | undefined;
+  for (const entry of await listed(ui.run)) {
+    const status = (mm.types.find((t) => t.key === entry.type)?.statuses ?? []).find((key) => {
+      const d = mm.statuses.find((x) => x.key === key);
+      return d?.initial !== true && d?.invalid !== true;
+    });
+    if (status !== undefined) {
+      target = { entry, status };
+      break;
+    }
+  }
+  if (target === undefined) {
+    throw new Error("No changed element of a type with a status to approve");
+  }
+  const { entry, status } = target;
+  await ui.run("element.setStatus", { refs: [entry.id], status });
+  const before = await ui.run("element.get", { ref: entry.id });
+  await ui.run("element.update", {
+    ref: entry.id,
+    text: `${before.element.text ?? ""}\n\nChanged after its status was set.`,
+    expectedFileSha256: before.fileSha256,
+  });
+  const changed = await ui.run("element.get", { ref: entry.id });
+  expect(changed.element.statusVersion).toBe(before.element.statusVersion);
+  expect(changed.element.version).not.toBe(before.element.statusVersion);
+  const name = mm.statuses.find((s) => s.key === status)?.name ?? status;
+
+  // The queue lists it from ReqSeq's hint.
+  await open("/q/changed-since-status");
+  await expect(page.locator(`[data-id="${entry.id}"]`)).toContainText(name);
+
+  // The element page: the hint with what ends it, the status version, and "Approve again".
+  await open(`/e/${entry.id}`);
+  // The hint as hint.list gives it for the element, with the dates, and what ends it.
+  const [hint] = (await ui.run("hint.list", { ref: entry.id, kind: [code], limit: 1, offset: 0 })).hints;
+  await expect(page.locator(`.probs li[data-code="${code}"] .pm`)).toHaveText(
+    `${hint?.message ?? ""}. The status stays ${name} until someone sets it again; the hint also ends when the content matches the status version again.`,
+  );
+  await expect(page.locator(".card .meta")).toContainText(
+    `Status version ${before.element.statusVersion ?? ""}`,
+  );
+  const again = page.locator(".el-acts").getByRole("button", { name: "Approve again" });
+  await again.click();
+  const dialog = page.getByRole("dialog", { name: "Approve again" });
+  await expect(dialog.locator(`li[data-id="${entry.id}"] .dl-s`)).toHaveText(`${name} → ${name}`);
+  await expect(dialog).toContainText(
+    `ReqSeq records the current version ${changed.element.version ?? ""} as the status version.`,
+  );
+  // Cancel writes nothing.
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await ui.run("element.get", { ref: entry.id })).element.statusVersion).toBe(
+    before.element.statusVersion,
+  );
+  await again.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: `Set 1 element to ${name}` })
+    .click();
+  await expect(page.locator("[data-flash]")).toContainText(`Set 1 element to ${name}.`);
+  const after = await ui.run("element.get", { ref: entry.id });
+  expect(after.element.status).toBe(status);
+  expect(after.element.statusVersion).toBe(changed.element.version);
+  expect((await ui.run("hint.list", { ref: entry.id, kind: [code], limit: 1, offset: 0 })).total).toBe(0);
+  await expect(page.locator(`.probs li[data-code="${code}"]`)).toHaveCount(0);
+  await expect(page.locator(".el-acts").getByRole("button", { name: "Approve again" })).toHaveCount(0);
+});
+
 test("a property of several elements changes only after ReqSeq's preview is confirmed", async ({
   page,
   open,

@@ -77,7 +77,7 @@ scenariosOf("hint.list", [
         currentDate: expect.any(String) as unknown,
       });
       expect(hint?.message).toMatch(
-        /^SR-\S+ has changed since its status approved was set: status version from no date, current version from /,
+        /^SR-\S+ has changed since its status Approved was set: status version from no date, current version from /,
       );
     },
   },
