@@ -19,6 +19,8 @@
     "element.wrong-value-kind": "Value of the wrong kind",
     "element.status-not-allowed": "Status not allowed for the type",
     "element.missing-status": "Missing status",
+    "element.status-version-invalid": "Status version that is no version",
+    "element.changed-since-status": "Changed since the status was set",
     "element.statement-without-text": "Statement without text",
     "element.too-many-items": "Too many list entries",
     "element.criterion-key-missing": "Acceptance criterion without key",

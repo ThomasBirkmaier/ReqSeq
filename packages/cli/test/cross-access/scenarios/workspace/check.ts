@@ -14,6 +14,7 @@ import {
   MISSING_TARGETS,
   OBSOLETE_SOURCE,
   ORPHANED_CHAIN,
+  STATUS_CHANGED,
   VARIANT_EVIDENCE,
   pinOther,
   replaceOnce,
@@ -142,6 +143,24 @@ const OLD_SKILL = ((): string => {
 })();
 
 scenariosOf("workspace.check", [
+  {
+    tag: "[SR-175/AK-jwr8]",
+    name: "an element changed since its status was set fails the check with failOn warning",
+    fixture: STATUS_CHANGED,
+    input: { failOn: "warning" },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { outcome }] of Object.entries(results)) {
+        const { ok, problems } = (outcome as { output: { ok: boolean; problems: Record<string, unknown>[] } })
+          .output;
+        expect(ok, access).toBe(false);
+        expect(
+          problems.filter((p) => p["code"] === "element.changed-since-status").map((p) => p["storedVersion"]),
+          access,
+        ).toEqual(["n2:0123456789abcdef"]);
+      }
+    },
+  },
   {
     name: "an older skill file of ReqSeq with other content is one info with the call that renews it (#1920), and the empty other place one info with the call that creates it",
     fixture: {

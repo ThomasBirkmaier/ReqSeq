@@ -4,7 +4,7 @@
 // compared with the command that gives it (D-082). Also the next steps of a read-only workspace (SR-226).
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { FixtureWorkspace } from "@reqseq/testkit";
-import { rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandName, InvokedOutput } from "../../catalog.js";
 import { invoke } from "../../runtime/invoke.js";
@@ -59,6 +59,17 @@ describe("baseline.prepare", () => {
     );
     expect(out.problems).toEqual((await call(ws, "workspace.check", {})).problems);
     expect(out.wholeWorkspace).toBeUndefined();
+  });
+
+  it("[SR-242/AK-cq4q] counts the hint of an element changed since its status was set (SR-175) among the warnings", async () => {
+    const ws = await fixture();
+    const file = ws.path("system/requirements/SR-0000000000b2.md");
+    const text = await readFile(file, "utf8");
+    await writeFile(file, text.replace("status: draft\n", "status: approved\nstatus-version: n2:0123456789abcdef\n"));
+    const out = await call(ws, "baseline.prepare", {});
+    expect(out.answer).toMatch(/^The check found 0 errors and 4 warnings; /);
+    expect(out.problems?.filter((p) => p.code === "element.changed-since-status")).toHaveLength(1);
+    expect(out.problems).toEqual((await call(ws, "workspace.check", {})).problems);
   });
 
   it("[SR-242/AK-cq4q] says that the problems are those of the whole workspace for a selection, and when it has no valid requirement", async () => {

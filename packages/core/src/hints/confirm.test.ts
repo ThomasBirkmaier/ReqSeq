@@ -581,7 +581,7 @@ describe("hint.confirm of one element (ThomasBirkmaier/ReqSeq-archive#310)", () 
     const ws = await fixture();
     await changeTargets(ws);
     const workspace = open(ws.root);
-    expect(await confirmBy(workspace, { ref: A, kind: ["element.unknown-property"] })).toEqual({
+    expect(await confirmBy(workspace, { ref: A, kind: ["variant.core-changed"] })).toEqual({
       answer: "Confirmed 0 hints; no file written; 1 problem.",
       confirmed: [],
       files: [],
@@ -589,7 +589,7 @@ describe("hint.confirm of one element (ThomasBirkmaier/ReqSeq-archive#310)", () 
         {
           code: "hint.not-found",
           severity: "warning",
-          message: `No open hint about ${A} of kind element.unknown-property can be confirmed, so nothing was written for it; "List hints" gives the open hints`,
+          message: `No open hint about ${A} of kind variant.core-changed can be confirmed, so nothing was written for it; "List hints" gives the open hints`,
         },
       ],
     });
@@ -702,14 +702,14 @@ describe("hint.confirm of one element (ThomasBirkmaier/ReqSeq-archive#310)", () 
       files: [],
       problems: [{ code: "hint.not-found", severity: "warning" }],
     });
-    // A code that is no version hint: hint.list would count it, all never confirms it.
+    // A code that hint.confirm does not know: hint.list would count it, all never confirms it (its input schema).
     expect(
       await failure(workspace, {
         all: true,
         kind: ["relation.outdated", "element.unknown-property"],
         expected: 3,
       }),
-    ).toMatchObject({ code: "input.invalid", details: { fields: ["kind"] } });
+    ).toMatchObject({ code: "input.invalid", details: { errors: [{ field: "kind[1]", keyword: "enum" }] } });
   });
 
   it("refuses all without kind or expected, and all with ref or target (#644)", async () => {

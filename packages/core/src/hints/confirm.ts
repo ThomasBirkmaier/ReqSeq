@@ -33,6 +33,15 @@
 //   change in place (a version held by a YAML alias or anchor): that file is not written, the
 //   others are; `hint.not-found` (warning, exit code 0) for an ID of that form that no open hint
 //   has (confirmed already, the target changed again, the relation or the file is gone).
+// - `kind` takes only the codes this command knows (its input schema): the confirmable ones, the
+//   since-baseline ones and that of an element changed since its status was set (SR-175 AK4); any other is
+//   `input.invalid`, as no hint of it can be confirmed.
+// - The hint of an element changed since its status was set (SR-175 AK7) has no hint ID and is refused with its
+//   reason as `hint.not-confirmable`: for `kind` naming its code (with `ref`, `target` or `all`), for an ID
+//   starting with it, and for `ref` without `kind` naming an element that has it (computed for that element
+//   alone). Unlike the since-baseline hints, the other hints of the same selection are confirmed as usual, also
+//   with `all`, whose `expected` then counts only the confirmable hints (the status hints have no hint ID and are
+//   never selected).
 // - A core requirement changed or new since a variant's baseline (SR-103 AK5) has no hint ID and is
 //   refused with the reason, only a new baseline of the variant settles it (D-042), as
 //   `hint.not-confirmable`: for `kind` naming its code, for an ID starting with it, and for `ref`
@@ -53,9 +62,8 @@
 // - All hints of some codes (#644): `all` selects the findings of `outdatedRelationsState` (the state
 //   hint.list reads, so its current versions are built once, N-036) with a code of `kind` and a hint
 //   ID, after a person reviewed them with hint.list. It needs `kind` and `expected` and goes with
-//   neither `ref` nor `target`; its `kind` names only confirmable codes (a since-baseline code is
-//   refused with its reason before the count and nothing is written, SR-103 AK5; any other code is
-//   `input.invalid`, as hint.list would count it and `all` never confirms it). `expected` (any
+//   neither `ref` nor `target`; a since-baseline code in its `kind` is refused with its reason before the count
+//   and nothing is written (SR-103 AK5). `expected` (any
 //   selection) is the number of hints the call confirms, as hint.list counts them;
 //   another number refuses the call before anything is written, so hints that came with a pull
 //   after the review are never confirmed unseen (D-042).
@@ -72,7 +80,9 @@ import { editElementFile } from "../files/index.js";
 import { metamodelState } from "../metamodel/index.js";
 import type { ElementRecord } from "../model/index.js";
 import {
+  CHANGED_SINCE_STATUS_CODE,
   assertElementWritable,
+  currentVersionsOf,
   elementStoreState,
   incomingFor,
   incomingTo,
@@ -88,7 +98,8 @@ import { readUnchanged, writeElementFiles } from "../model/write.js";
 import type { Workspace } from "../runtime/workspace.js";
 import { workspaceLayoutState } from "../workspace/index.js";
 import type { HintTarget } from "./hint-id.js";
-import { CONFIRMABLE_CODES, hintIdOf, parseHintId } from "./hint-id.js";
+import { statusHintOf } from "./changed-since-status.js";
+import { hintIdOf, parseHintId } from "./hint-id.js";
 import type { Candidate, ShownContext } from "./outdated.js";
 import { outdatedOfShown, outdatedRelationsState } from "./outdated.js";
 import { SINCE_BASELINE_CODES, sinceBaselineProblems } from "./since-baseline.js";
@@ -157,11 +168,43 @@ const sinceBaselineRefusal = (given: string, code: string, note = ""): Problem =
   message: `${given} is not confirmed${noteFirst(note)}a ${code} hint is settled only by a new baseline of its variant (${commandTitle("baseline.create")} with the view of the variant), not by confirming it`,
 });
 
-/** The refusal of `kind` for each since-baseline code it names. */
-const kindRefusals = (kind: readonly string[] = []): Problem[] =>
+/** Why the hint of SR-175 AK4 is not confirmed. */
+const STATUS_ENDS = `an ${CHANGED_SINCE_STATUS_CODE} hint ends only when a person sets the status of the element again (${commandTitle("element.setStatus")}), the element is superseded, or its content is changed back to its status version, not by confirming it`;
+
+/** The refusal of the hint of an element changed since its status was set (SR-175 AK7, D-042). */
+const statusRefusal = (given: string, note = ""): Problem => ({
+  code: "hint.not-confirmable",
+  severity: "error",
+  message: `${given} is not confirmed${noteFirst(note)}${STATUS_ENDS}`,
+});
+
+/** The refusal of `kind` for each since-baseline code it names; with `all` nothing is written then (SR-103 AK5). */
+const sinceBaselineKindRefusals = (kind: readonly string[] = []): Problem[] =>
   [...new Set(kind)]
     .filter((code) => SINCE_BASELINE_CODES.has(code))
     .map((code) => sinceBaselineRefusal(`kind ${code}`, code));
+
+/**
+ * The refusals of `kind`: each since-baseline code, and the code of SR-175 AK4, whose refusal leaves the other
+ * hints of the selection to be confirmed as usual (SR-175 AK7, SR-027 AK2).
+ */
+const kindRefusals = (kind: readonly string[] = []): Problem[] => [
+  ...sinceBaselineKindRefusals(kind),
+  ...(kind.includes(CHANGED_SINCE_STATUS_CODE) ? [statusRefusal(`kind ${CHANGED_SINCE_STATUS_CODE}`)] : []),
+];
+
+/** The refusal of the hint of SR-175 AK4 at the element `ref` names, when `kind` is not given and it has one. */
+const refusalAtElement = async (context: ShownContext, input: ConfirmInput): Promise<Problem[]> => {
+  if (input.ref === undefined || input.kind !== undefined) {
+    return [];
+  }
+  const record = resolveRef(context.store, context.shortIds, input.ref);
+  const entry = (await currentVersionsOf(context.workspace, [record])).get(record);
+  const hint = statusHintOf(record, entry, context.metamodel, context.shortIds);
+  return hint === undefined
+    ? []
+    : [{ ...statusRefusal(`The open hint at ${context.shortIds.of(record)}`), elementId: record.id }];
+};
 
 /** The refusal of the since-baseline hints at the variant `ref` names, when `kind` is not given (see the file comment). */
 const refusalAtVariant = async (context: ShownContext, input: ConfirmInput): Promise<Problem[]> => {
@@ -189,16 +232,24 @@ const firstProblems = async (
   input: ConfirmInput,
   selection: Problem[],
 ): Promise<Problem[]> => {
-  const refused = [...kindRefusals(input.kind), ...(await refusalAtVariant(context, input))];
+  const refused = [
+    ...kindRefusals(input.kind),
+    ...(await refusalAtVariant(context, input)),
+    ...(await refusalAtElement(context, input)),
+  ];
   return refused.length > 0 ? refused : selection;
 };
 
-/** The refusal of `id`, which has no hint ID form: of a since-baseline code when it starts with one. */
+/** The refusal of `id`, which has no hint ID form: of a since-baseline code or of SR-175 AK4 when it starts with one. */
 const refusalOf = (id: string): Problem => {
-  const code = [...SINCE_BASELINE_CODES].find((c) => id === c || id.startsWith(`${c}/`));
-  return code === undefined
-    ? notConfirmable(id)
-    : { ...sinceBaselineRefusal(id, code, oneValueNote(id)), hintId: id };
+  const startsWith = (c: string): boolean => id === c || id.startsWith(`${c}/`);
+  const code = [...SINCE_BASELINE_CODES].find(startsWith);
+  if (code !== undefined) {
+    return { ...sinceBaselineRefusal(id, code, oneValueNote(id)), hintId: id };
+  }
+  return startsWith(CHANGED_SINCE_STATUS_CODE)
+    ? { ...statusRefusal(id, oneValueNote(id)), hintId: id }
+    : notConfirmable(id);
 };
 
 const notFound = (id: string, target: HintTarget): Problem => ({
@@ -445,15 +496,6 @@ const assertSelects = (input: ConfirmInput): void => {
         ["kind"],
       );
     }
-    const other = input.kind.filter(
-      (code) => !(CONFIRMABLE_CODES as readonly string[]).includes(code) && !SINCE_BASELINE_CODES.has(code),
-    );
-    if (other.length > 0) {
-      throw invalidInput(
-        `all confirms only ${CONFIRMABLE_CODES.join(" and ")}, not ${other.join(", ")}: give kind with those codes only`,
-        ["kind"],
-      );
-    }
     if (input.expected === undefined) {
       throw invalidInput(
         `all needs expected: the total of ${commandTitle("hint.list")} with the same kind, as reviewed`,
@@ -583,7 +625,7 @@ export const confirmHints = async (workspace: Workspace, input: ConfirmInput): P
   assertSelects(input);
   // A since-baseline code in kind with all is refused with its reason (SR-103 AK5) before the count,
   // which it never matches, and nothing of the workspace is written.
-  const refusedKinds = input.all === true ? kindRefusals(input.kind) : [];
+  const refusedKinds = input.all === true ? sinceBaselineKindRefusals(input.kind) : [];
   return refusedKinds.length > 0
     ? { confirmed: [], files: [], problems: refusedKinds }
     : confirmSelected(workspace, input);

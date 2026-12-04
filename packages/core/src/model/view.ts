@@ -8,6 +8,7 @@ import { elementText } from "../files/index.js";
 import type { DataExportElement, DataExportRelation } from "../generated/types.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { STATUS_VERSION_KEY, propertyWithMeaning } from "../metamodel/index.js";
+import { changedSinceStatusProblem, statusVersionFindings } from "./status-version.js";
 import { isVersion } from "./is-version.js";
 import { comparableContent, computeVersions, NORMAL_FORM } from "../version/version.js";
 import type { VersionFile, VersionForms, VersionInput } from "../version/version.js";
@@ -393,6 +394,7 @@ export const elementView = (
         ...unknownFindings(record, metamodel),
         ...requiredFindings(record, metamodel),
         ...statusFindings(record, metamodel),
+        ...statusVersionFindings(record),
         ...statementFindings(record, metamodel),
         ...valueFindings(record, metamodel),
         ...itemLimitFindings(record, metamodel),
@@ -416,6 +418,17 @@ export const elementView = (
   // The warning is a hint (#2231), and there are no hints against a metamodel that is not valid.
   if (computed instanceof RangeError && metamodel.valid) {
     problems.push(noVersionProblem(record, notComputableMessage(record, computed)));
+  }
+  // SR-175 AK4: from the version just computed, so a dry run of element.update compares the content it would
+  // write (SR-246 AK3); undated, the callers that ask for dates add them (`datedStatusHints`).
+  const changed = changedSinceStatusProblem(
+    record,
+    metamodel,
+    computed instanceof RangeError ? undefined : computed,
+    shortIds,
+  );
+  if (changed !== undefined) {
+    problems.push(changed);
   }
   const { id, shortId, identifier, type, status, title, ...rest } = listedElement(input, version);
   // The text after the title, as the element files and the schema order it; without the blank line

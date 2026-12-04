@@ -27,6 +27,7 @@ import { parseFileBytes } from "../files/index.js";
 import type { GitUnknown, HeadFiles, HistoryCommit, ObjectInfo, ObjectReader } from "../git/reader.js";
 import { LISTED_FROM } from "./files-at-commit.js";
 import {
+  changedPaths,
   commitBlobs,
   commitsBetween,
   fileHistory,
@@ -1438,7 +1439,12 @@ export const undatedCause = async (
  */
 export const metamodelChange = async (
   context: Pick<VersionDateContext, "layout">,
-): Promise<VersionStart | null> => {
+): Promise<VersionStart | null> => (await metamodelCommit(context))?.start ?? null;
+
+/** `metamodelChange` with the HEAD it was read from and the metamodel folder in the file system. */
+const metamodelCommit = async (
+  context: Pick<VersionDateContext, "layout">,
+): Promise<{ readonly start: VersionStart; readonly head: string; readonly folder: string } | null> => {
   const { metamodel } = context.layout;
   const repository = context.layout.repositories.find((r) => r.name === metamodel.repository);
   const folder = path.posix.normalize(metamodel.path.replaceAll("\\", "/")).replace(/\/+$/, "");
@@ -1461,7 +1467,29 @@ export const metamodelChange = async (
   }
   const history = await fileHistory(repository.folder, head.commit, [`${folder}/`]);
   const change = history.known ? history.commits.find((c) => c.paths.length > 0) : undefined;
-  return change === undefined ? null : { date: change.date, commit: change.commit };
+  return change === undefined
+    ? null
+    : {
+        start: { date: change.date, commit: change.commit },
+        head: head.commit,
+        folder: path.join(repository.folder, folder),
+      };
+};
+
+/**
+ * The last change of the metamodel as a hint on a status version names it (SR-175 AK14): `uncommitted` when a
+ * file of the metamodel folder differs from HEAD or is new (`changedPaths`, read only), else the commit of
+ * `metamodelChange`; `null` when Git cannot tell or no commit changed it.
+ */
+export const lastMetamodelChange = async (
+  context: Pick<VersionDateContext, "layout">,
+): Promise<VersionStart | "uncommitted" | null> => {
+  const found = await metamodelCommit(context);
+  if (found === null) {
+    return null;
+  }
+  const changed = await changedPaths(found.folder, found.head);
+  return changed.known && changed.paths.length > 0 ? "uncommitted" : found.start;
 };
 
 /** Keeps `found` as the walk of `key`, and what it gives once it does (`RepositoryWalks.settled`). */

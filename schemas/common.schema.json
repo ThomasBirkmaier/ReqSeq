@@ -466,6 +466,8 @@
         "element.wrong-value-kind",
         "element.status-not-allowed",
         "element.missing-status",
+        "element.status-version-invalid",
+        "element.changed-since-status",
         "element.statement-without-text",
         "element.too-many-items",
         "element.criterion-key-missing",

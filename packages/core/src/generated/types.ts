@@ -423,6 +423,8 @@ export type ProblemCode =
   | "element.wrong-value-kind"
   | "element.status-not-allowed"
   | "element.missing-status"
+  | "element.status-version-invalid"
+  | "element.changed-since-status"
   | "element.statement-without-text"
   | "element.too-many-items"
   | "element.criterion-key-missing"
@@ -4698,14 +4700,19 @@ export interface HintListOutput {
 export interface HintConfirmInput {
   /** IDs of hints to confirm (`hintId` of hint.list). */
   readonly hintIds?: readonly string[];
-  /** Confirm the open confirmable hints about this element: the outdated relations and inline references its file stores, and its `replaces` items onto a changed core requirement. A variant with open `variant.core-changed-since-baseline` or `variant.core-new-since-baseline` hints, without `kind`, gives `hint.not-confirmable` for them, since a new baseline of the variant settles them (SR-103 AK5). */
+  /** Confirm the open confirmable hints about this element: the outdated relations and inline references its file stores, and its `replaces` items onto a changed core requirement. A variant with open `variant.core-changed-since-baseline` or `variant.core-new-since-baseline` hints, without `kind`, gives `hint.not-confirmable` for them, since a new baseline of the variant settles them (SR-103 AK5); an element with an open `element.changed-since-status` hint, without `kind`, gives it for that hint, which ends when a person sets its status again (SR-175 AK7). */
   readonly ref?: ElementRef;
   /** Confirm the open confirmable hints on relations and inline references that point at this element. */
   readonly target?: ElementRef;
-  /** Select the open confirmable hints of the whole workspace with a code of `kind`, as hint.list gives them with a hintId for that `kind` alone. Needs `kind` with confirmable codes only (see `kind`; other codes are `input.invalid`) and `expected`; not with `ref` or `target`. */
+  /** Select the open confirmable hints of the whole workspace with a code of `kind`, as hint.list gives them with a hintId for that `kind` alone. Needs `kind` (see `kind`) and `expected`, the total of hint.list with the confirmable codes of `kind`; not with `ref` or `target`. */
   readonly all: boolean;
-  /** Only selected hints with one of these codes; the confirmable codes are `relation.outdated` and `variant.core-changed`; a since-baseline code gives `hint.not-confirmable` (see `ref`). */
-  readonly kind?: readonly ProblemCode[];
+  /** Only selected hints with one of these codes; the confirmable codes are `relation.outdated` and `variant.core-changed`; a since-baseline code or `element.changed-since-status` gives `hint.not-confirmable` (see `ref`), and the other codes of the call are confirmed as usual, except with a since-baseline code and `all`. */
+  readonly kind?: readonly (
+    | "relation.outdated"
+    | "variant.core-changed"
+    | "variant.core-changed-since-baseline"
+    | "variant.core-new-since-baseline"
+    | "element.changed-since-status")[];
   /** The number of hints the call confirms as the person reviewed them: the hints the selection holds, counted as hint.list counts them (a relation written twice is two hints with one ID), plus one per given hint ID that the selection does not hold (with `all`: `total` of hint.list with the same `kind` and no other filter). Another number is refused and nothing is written (`input.invalid`, details `count`). Required with `all`. */
   readonly expected?: number;
 }
