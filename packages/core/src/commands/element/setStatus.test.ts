@@ -226,6 +226,31 @@ describe("element.setStatus writes only the status", () => {
     );
   });
 
+  it("appends the status version as the last key; comments, quoting, key order and text stay", async () => {
+    const opened = await open();
+    const before = await read(opened, GUSTS.file);
+    // `in-change` is neither initial nor invalid, so the status version is recorded (SR-175 AK1).
+    expect(await setStatus(opened, { refs: [GUSTS.id], status: "in-change" })).toMatchObject({
+      files: [GUSTS.file],
+      statusChanged: [GUSTS.file],
+      statusVersions: { recorded: [GUSTS.file], removed: [] },
+    });
+    const after = await read(opened, GUSTS.file);
+    const version = /^status-version: (n2:[0-9a-f]{16})$/m.exec(after)?.[1];
+    expect(version).toBeDefined();
+    expect(after).toBe(
+      before
+        .replace(
+          'status: "released"              # after the CCB of week 12',
+          "status: in-change              # after the CCB of week 12",
+        )
+        .replace(
+          "rationale: Pilots need it.\n---\n",
+          `rationale: Pilots need it.\nstatus-version: ${String(version)}\n---\n`,
+        ),
+    );
+  });
+
   it("adds a missing status key and writes each element once", async () => {
     const opened = await open();
     const out = await setStatus(opened, {

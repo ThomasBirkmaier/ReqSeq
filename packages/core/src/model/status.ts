@@ -42,7 +42,7 @@ import { shortIdState } from "./short-id.js";
 import { elementStoreState, ignoredBy } from "./store.js";
 import { invalidStatuses, supersededTargetProblems } from "./superseded.js";
 import type { ElementFileWrite, ReadElement } from "./write.js";
-import { assertElementWritable, readUnchanged, writeElementFiles } from "./write.js";
+import { assertElementWritable, readUnchanged, workspacePath, writeElementFiles } from "./write.js";
 import { elementVersions, versionOrRangeError } from "./view.js";
 
 export interface SetStatusInput {
@@ -155,8 +155,6 @@ interface Change {
   readonly version: "recorded" | "removed" | undefined;
 }
 
-const NO_CHANGE: Change = { status: false, version: undefined };
-
 /** An element's place: the same element is the same file of the same repository. */
 const placeOf = (record: ElementRecord): string => `${record.repository}\0${record.file}`;
 
@@ -178,7 +176,7 @@ const versionOf = async (
     );
   } catch (error) {
     // `file.faulty` for an image that cannot be read; anything else is a bug.
-    if (!(error instanceof CommandError)) {
+    if (!(error instanceof CommandError) || error.code !== "file.faulty") {
       throw error;
     }
     return error.message;
@@ -330,8 +328,8 @@ export const setElementStatus = async (
   // Each element as it is after the call: the file as read, replaced by the written one below.
   const after = new Map<string, ReadElement>();
   const notRecorded = new Map<string, Problem>();
-  // What changed in each file to write, by its place.
-  const changes = new Map<string, Change>();
+  // Each file to write, as the output names it, with what changes in it.
+  const planned: { readonly file: string; readonly change: Change }[] = [];
   const memo = imageMemo();
   for (const [place, { record, type }] of records) {
     const { repository, current } = await readUnchanged(workspace, layout, record);
@@ -342,7 +340,10 @@ export const setElementStatus = async (
     }
     if (plan.write !== undefined) {
       writes.push({ repository, current, bytes: plan.write.bytes });
-      changes.set(place, plan.write.change);
+      planned.push({
+        file: workspacePath(layout, repository, current.record.file),
+        change: plan.write.change,
+      });
     }
   }
   const written = await writeElementFiles(workspace, layout, writes, { titles: { metamodel, store } });
@@ -350,8 +351,9 @@ export const setElementStatus = async (
     after.set(placeOf(element.record), element);
   }
   const files = written.map((w) => w.file);
+  // `writeElementFiles` writes every planned file or fails, and names each as `workspacePath` does.
   const filesWhere = (test: (change: Change) => boolean): string[] =>
-    written.filter((w) => test(changes.get(placeOf(w.written.record)) ?? NO_CHANGE)).map((w) => w.file);
+    planned.filter(({ change }) => test(change)).map(({ file }) => file);
   // A required property without a value blocks no status (D-030); the output names it (SR-243),
   // without saying that no file changes, as the call may just have written it.
   const missing = [...after.entries()].flatMap(([place, { file, record }]) => {
