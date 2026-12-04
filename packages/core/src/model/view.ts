@@ -355,14 +355,20 @@ export const listedElement = (
 
 /**
  * The status version of `record` as its file holds it (SR-175 AK11): a string as written, any other
- * value as its JSON text, so a malformed one (AK12) can be seen; left out without one, and for an
- * empty value, like an empty property.
+ * value as its JSON text, so a malformed one (AK12) can be seen; undefined without one, and for an
+ * empty value, like an empty property. `element.get` and the HTML export's element page show it (SR-232 AK1).
  */
-const statusVersionField = (record: ElementRecord): { readonly statusVersion?: string } => {
+export const statusVersionOf = (record: ElementRecord): string | undefined => {
   const value = record.data[STATUS_VERSION_KEY];
   const shown =
     typeof value === "string" ? value : value === null || value === undefined ? "" : JSON.stringify(value);
-  return shown === "" ? {} : { statusVersion: shown };
+  return shown === "" ? undefined : shown;
+};
+
+/** `statusVersion` of `elementView`: the status version of `record` (`statusVersionOf`), left out without one. */
+const statusVersionField = (record: ElementRecord): { readonly statusVersion?: string } => {
+  const shown = statusVersionOf(record);
+  return shown === undefined ? {} : { statusVersion: shown };
 };
 
 /**

@@ -2,7 +2,8 @@
 // ADR-0019) built once, then one call per section, in the order the page shows them, each
 // section in a module of its own, so a new section is one more call here.
 //
-// - fields (`section-fields.ts`, AK1): type, identifier, short ID, status, packages, verification or validation status;
+// - fields (`section-fields.ts`, AK1): type, identifier, short ID, status, status version (when the element has one),
+//   packages, verification or validation status;
 // - open hints (`section-hints.ts`, AK4): as `hint.list` gives them, above the text;
 // - text: the element's text, formatted (SR-231 AK5);
 // - notes (`section-notes.ts`, AK10): the filled Markdown properties of its type with one value and no built-in
