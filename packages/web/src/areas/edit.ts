@@ -180,7 +180,11 @@ const fieldOf = (raw: unknown, name: string): string | undefined => {
   return typeof value === "string" ? value : undefined;
 };
 
-/** The validity of an acceptance criterion as `element.get` gives it in its file's form, else none. */
+/**
+ * The validity of an acceptance criterion as `element.get` gives it in its file's form, else none. A stored validity
+ * of another form (both kinds, or no list) shows as none here and stays unchanged on save: the criterion is then sent
+ * without `only-in` and `not-in`, which keeps what its file holds (SR-261 AK3); the workspace check reports it (AK4).
+ */
 function appliesOf(raw: unknown): Applies {
   const lists = (["only-in", "not-in"] as const).filter((kind) =>
     Array.isArray((raw as Record<string, unknown>)[kind]),
@@ -1253,7 +1257,7 @@ function appliesField(item: Item, entryId: string, n: number): HTMLElement | nul
   const shown = [...offered, ...a.variants.filter((v) => !offered.some((o) => o.id === v.id))];
   return h(
     "fieldset",
-    { class: "ed-applies" },
+    { class: "ed-applies", "aria-label": `Criterion ${String(n)} applies in` },
     h("legend", null, "Applies in"),
     radio("all", "Every view of the requirement"),
     radio("only-in", "Only in …"),
@@ -1272,6 +1276,8 @@ function appliesField(item: Item, entryId: string, n: number): HTMLElement | nul
                 type: "button",
                 "aria-pressed": String(on),
                 id: `${entryId}-v${String(at)}`,
+                // The ID tells apart two variants of the same title.
+                "aria-label": `${variantLabel(v.id, v.title)} ${el(v.id)?.identifier ?? el(v.id)?.shortId ?? v.id}`,
               },
               variantLabel(v.id, v.title),
             );

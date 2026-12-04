@@ -8,17 +8,17 @@ A variant is an element of the type Variant, beside the core. A requirement with
 - Replace: a requirement with the variant in its Validity and the relation Replaces to a core requirement takes that requirement's place in the variant. The relation stores the core requirement's version.
 - Exclude: `variant.exclude` writes the core requirement into the variant's file, under Excludes; the core requirement's file stays as it is. Only core requirements can be excluded.
 
-When only single acceptance criteria differ, a criterion carries its own validity instead of a copied requirement (D-020): `only-in` with a list of variants (their views, not the core) or `not-in` (the core and every other variant), never both. `element update` sets it per criterion by number, for example `--set-items 'acceptance-criteria={"2": {"only-in": ["VAR-f23826"]}}' --expected-file-sha256 <fileSha256>` (SR-166); `null` removes it, and it stays when the text changes (SR-261). A view counts only the criteria that hold there.
+Where only single acceptance criteria differ, they carry their own validity, not a copied requirement (D-020): `only-in` with a list of variants (their views, not the core) or `not-in` (the core and every other variant), never both. `element update` sets it per criterion by number, for example `--set-items 'acceptance-criteria={"2": {"only-in": ["VAR-f23826"]}}' --expected-file-sha256 <fileSha256>` with the `fileSha256` of `element get` (SR-166); `null` removes it, and it stays when the text changes (SR-261). A view counts only the criteria holding there; its status names the others as not applying (SR-031).
 
 The view of a variant holds the core requirements it neither excludes nor replaces, plus its own; needs, packages and other types without Validity are in every view. When a replaced core requirement changes, the replacing requirement gets the hint `variant.core-changed`. When a core requirement the variant takes over changes after the variant's newest baseline, or comes into its view, the variant gets `variant.core-changed-since-baseline` or `variant.core-new-since-baseline`; only a new baseline of the variant settles those.
 
 ## Web UI
 
 1. Create the variant and its own requirement with **New element**, types Variant and System requirement. In the requirement's form, choose the variant under **Validity**, and the core requirement under **Replaces** for a replacement.
-2. In the form, **Applies in** under a criterion sets **Only in …** or **Not in …**; **Every view of the requirement** removes it (SR-261). The element page greys a criterion not holding in the chosen view (SR-031).
-3. The variant's page under **Variants** in the rail lists what it adds, replaces and leaves out of the core. **Exclude a core requirement** takes the ID of a core requirement it does not need and writes the exclusion into the file of the variant.
+2. In the form, **Applies in** under a criterion sets **Only in …** or **Not in …**; **Every view of the requirement** removes it (SR-261). The element page shows a criterion not holding in the chosen view without a status (SR-031 AK16).
+3. The variant's page under **Variants** in the rail lists what it adds, replaces and leaves out of the core. **Exclude a core requirement** writes the exclusion of a core requirement it does not need into the variant's file.
 4. **View** at the top of the rail shows the core or a variant in every list and count.
-5. **Check before a baseline** in the view of the variant creates a baseline of the variant; commit the files first.
+5. **Check before a baseline** in the variant's view creates its baseline; commit the files first.
 
 ## CLI
 
@@ -119,7 +119,7 @@ hints:
 total: 1
 ```
 
-After adapting the replacement, confirm the hint, with the number you reviewed:
+After adapting the replacement, confirm the hint with the reviewed number:
 
 ```sh
 reqseq hint confirm --ref SR-6d2406 --kind variant.core-changed --expected 1
@@ -130,7 +130,7 @@ The second takes the exclusion back. After a commit, `reqseq baseline create "Co
 
 ## API
 
-With the [local API](/concepts/cli-api-and-mcp/#api) running in the workspace, and its token:
+With the [local API](/concepts/cli-api-and-mcp/#api) running, and its token:
 
 ```http
 POST /v1/commands/element.create

@@ -28,7 +28,7 @@ interface Setup {
   readonly criteria: string;
   readonly validity: string;
   /** Two variants whose status the metamodel does not mark invalid. */
-  readonly variants: readonly { readonly id: string; readonly title: string }[];
+  readonly variants: readonly { readonly id: string; readonly title: string; readonly name: string }[];
 }
 
 /** A requirement type with criteria and a validity, and two variants; undefined where the workspace has none. */
@@ -52,13 +52,14 @@ async function setup(run: Run): Promise<Setup | undefined> {
       ? {}
       : await run("element.list", {
           limit: 50,
-          fields: ["title", "status"],
+          fields: ["title", "status", "identifier"],
           selection: { where: { type: variantTypes } },
         });
   const variants = partial
     .filter((v) => !invalid.has(v.status ?? ""))
     .slice(0, 2)
-    .map((v) => ({ id: v.id, title: v.title ?? "" }));
+    // The name of its button in the form: its title and its ID.
+    .map((v) => ({ id: v.id, title: v.title ?? "", name: `${v.title ?? ""} ${v.identifier ?? v.shortId}` }));
   return type === undefined || criteria === undefined || validity === undefined || variants.length < 2
     ? undefined
     : { type: type.key, criteria, validity, variants };
@@ -129,7 +130,7 @@ test("each criterion shows its validity, and one that does not hold in the view 
   await expect(row(3)).toHaveClass(/\bna\b/);
   await expect(row(3).locator(".cv-why")).toHaveText(`Does not apply in ${a.title}.`);
 
-  // A requirement that holds only in B: in the core none of its criteria applies, and none is greyed one by one.
+  // A requirement that holds only in B: its validity leaves it out of the core, and no criterion is greyed one by one.
   const sha = (await ui.run("element.get", { ref: made.element.id })).fileSha256;
   await ui.run("element.update", {
     ref: made.element.id,
@@ -142,7 +143,9 @@ test("each criterion shows its validity, and one that does not hold in the view 
     )
     .not.toContain("core");
   await openIn(page, ui.server.url, "core", route);
-  await expect(page.locator(".card .crit-view")).toHaveText("None of the criteria applies in the core.");
+  await expect(page.locator(".card .crit-view")).toHaveText(
+    "Not in the core: the requirement's validity leaves it out.",
+  );
   await expect(page.locator(".card .crit.na")).toHaveCount(0);
 });
 
@@ -162,32 +165,94 @@ test("the form sets only in or not in for one criterion, and every view of the r
   const made = await ui.run("element.create", {
     type: s.type,
     title: "Criteria set in the form",
-    properties: { [s.criteria]: [{ text: "First." }, { text: "Second.", "only-in": [a.id] }] },
+    properties: {
+      [s.criteria]: [
+        { text: "First." },
+        { text: "Second.", "only-in": [a.id] },
+        { text: "Third.", "not-in": [b.id] },
+      ],
+    },
   });
   await openIn(page, ui.server.url, "core", `/edit/${made.element.shortId}`);
   const first = page.locator(".ed-entry").nth(0).locator(".ed-applies");
   const second = page.locator(".ed-entry").nth(1).locator(".ed-applies");
+  const third = page.locator(".ed-entry").nth(2).locator(".ed-applies");
   await expect(first.getByLabel("Every view of the requirement")).toBeChecked();
   await expect(second.getByLabel("Only in …")).toBeChecked();
-  await expect(second.getByRole("button", { name: a.title, exact: true })).toHaveAttribute(
+  await expect(second.getByRole("button", { name: a.name, exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   // Not in B for the first; a kind without a variant says what is missing.
   await first.getByLabel("Not in …").check();
   await expect(first.locator(".ed-applies-none")).toBeVisible();
-  await first.getByRole("button", { name: b.title, exact: true }).click();
+  await first.getByRole("button", { name: b.name, exact: true }).click();
   await expect(first.locator(".ed-applies-none")).toHaveCount(0);
-  // The second applies wherever the requirement does again.
+  // The second and the third apply wherever the requirement does again.
   await second.getByLabel("Every view of the requirement").check();
+  await expect(third.getByLabel("Not in …")).toBeChecked();
+  await third.getByLabel("Every view of the requirement").check();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator("#card h1")).toHaveText("Criteria set in the form");
   const after = await ui.run("element.get", { ref: made.element.id });
-  const [one, two] = after.element.properties[s.criteria] as Record<string, unknown>[];
+  const [one, two, three] = after.element.properties[s.criteria] as Record<string, unknown>[];
   expect(one?.["text"]).toBe("First.");
   expect((one?.["not-in"] as { id: string }[]).map((v) => v.id)).toEqual([b.id]);
   expect(one?.["only-in"]).toBeUndefined();
   expect(two?.["text"]).toBe("Second.");
   expect(two?.["only-in"]).toBeUndefined();
   expect(two?.["not-in"]).toBeUndefined();
+  expect(three?.["text"]).toBe("Third.");
+  expect(three?.["only-in"]).toBeUndefined();
+  expect(three?.["not-in"]).toBeUndefined();
+});
+
+test("a validity the form leaves alone keeps its outdated entry when another criterion changes", async ({
+  page,
+  ui,
+}) => {
+  const s = await setup(ui.run);
+  test.skip(
+    s === undefined,
+    "The workspace has no requirement type with a validity, or fewer than two variants",
+  );
+  if (s === undefined) {
+    return;
+  }
+  const [a] = s.variants as [Setup["variants"][number]];
+  const made = await ui.run("element.create", {
+    type: s.type,
+    title: "Criterion with an outdated entry",
+    properties: { [s.criteria]: [{ text: "First." }, { text: "Second.", "only-in": [a.id] }] },
+  });
+  const entryOf = async (): Promise<{ id: string; version: string }> => {
+    const got = await ui.run("element.get", { ref: made.element.id });
+    return (
+      (
+        (got.element.properties[s.criteria] as Record<string, unknown>[])[1]?.["only-in"] as {
+          id: string;
+          version: string;
+        }[]
+      )[0] ?? { id: "", version: "" }
+    );
+  };
+  const stored = await entryOf();
+  // The variant changes, so the stored entry is outdated.
+  const variant = await ui.run("element.get", { ref: a.id });
+  await ui.run("element.update", {
+    ref: a.id,
+    text: `${variant.element.text ?? ""}\n\nChanged after the criterion named it.\n`,
+    expectedFileSha256: variant.fileSha256,
+  });
+  const current = (await ui.run("element.get", { ref: a.id })).element.version;
+  expect(current).not.toBe(stored.version);
+  await openIn(page, ui.server.url, "core", `/edit/${made.element.shortId}`);
+  await page.locator(".ed-entry").nth(0).locator("textarea").first().fill("First, changed.");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator("#card h1")).toHaveText("Criterion with an outdated entry");
+  const after = await ui.run("element.get", { ref: made.element.id });
+  expect((after.element.properties[s.criteria] as Record<string, unknown>[])[0]?.["text"]).toBe(
+    "First, changed.",
+  );
+  expect(await entryOf()).toEqual(stored);
 });

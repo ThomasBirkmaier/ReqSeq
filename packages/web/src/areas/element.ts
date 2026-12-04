@@ -389,7 +389,18 @@ const standsInView = (e: DataExportElement, criteria: readonly DataExportCriteri
   e.verification?.some((v) => v.view === store.view) === true ||
   criteria.some((c) => c.views?.includes(store.view) === true);
 
-/** The line under the criteria of a requirement that does not stand in the chosen view, with the reason it gives. */
+/** Whether the requirement has a validity of its own (the property with the meaning `validity` names a variant). */
+const hasOwnValidity = (e: DataExportElement): boolean => {
+  const key = propKey(store.mm, "validity");
+  const value = key === undefined ? undefined : e.properties[key];
+  return Array.isArray(value) && value.length > 0;
+};
+
+/**
+ * The line under the criteria of a requirement that `standsInView` finds outside the chosen view, with the reason
+ * `element.get` gives: an exclusion or a replacement by the variant, else its own validity. Without either, the
+ * requirement stands in the view (a variant whose status the metamodel marks invalid), and none of its criteria holds.
+ */
 function notInViewNote(e: DataExportElement): HTMLElement {
   const view = store.view;
   const where = view === "core" ? "the core" : viewLabel(view);
@@ -398,7 +409,9 @@ function notInViewNote(e: DataExportElement): HTMLElement {
       ? `Excluded in ${where}: none of the criteria applies there.`
       : e.replacedBy?.some((r) => r.variant === view) === true
         ? `Replaced in ${where}: none of the criteria applies there.`
-        : `None of the criteria applies in ${where}.`;
+        : hasOwnValidity(e)
+          ? `${view === "core" ? "Not in the core" : `Not in the view of ${where}`}: the requirement's validity leaves it out.`
+          : `None of the criteria applies in ${where}.`;
   return h("p", { class: "none crit-view" }, text);
 }
 
