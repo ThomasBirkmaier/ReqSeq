@@ -5210,11 +5210,11 @@ export interface EvidenceListOutput {
       /** The baselines every shown record names, in the same order. */
       readonly baselines?: readonly string[];
     };
-    /** AK4: with a verification record, one row per acceptance criterion 1..n (one without `criterion` for a requirement without criteria); with a validation record of a need or a requirement, one validation row after them (SR-038 AK5). */
+    /** AK4: with a verification record, one row per acceptance criterion 1..n (one without `criterion` for a requirement without criteria), then one without `criterion` for the views in which none of the criteria holds, where the requirement counts as one without criteria (D-020, SR-031 AK15); with a validation record of a need or a requirement, one validation row after them (SR-038 AK5). */
     readonly rows: readonly {
       /** Whether the row shows verification or validation records. */
       readonly kind: "verification" | "validation";
-      /** The acceptance criterion, counted from 1; left out for a requirement without criteria and for the validation row. */
+      /** The acceptance criterion, counted from 1; left out for a requirement without criteria, for the row of the views where none holds (SR-031 AK15) and for the validation row. */
       readonly criterion?: number;
       /** The criterion key of the row's criterion (SR-205 AK2); left out when it has none. */
       readonly key?: CriterionKey;
@@ -5300,13 +5300,15 @@ export interface EvidenceRecordInput {
 export interface EvidenceRecordOutput {
   readonly answer: Answer;
   readonly files: readonly OutputPath[];
-  /** With `criteria`: each criterion the record holds for, in the order of the criteria, with its number, its criterion key and the first 60 characters of its text (SR-030 AK4). */
+  /** With `criteria`: each criterion the record holds for, in the order of the criteria, with its number, its criterion key, the first 60 characters of its text (SR-030 AK4) and its own validity (SR-205 AK5). */
   readonly criteria?: readonly {
     /** Its position in the current version, from 1. */
     readonly criterion: number;
     readonly key: CriterionKey;
     /** The first 60 characters of its text. */
     readonly text: string;
+    /** Its own validity (SR-205 AK5); left out without one. */
+    readonly validity?: DataExportCriterionValidity;
   }[];
   /** The record as the Markdown reader reads it back from the written file (`source: markdown`, its repository and file, line 1), with the UUID and current version of the element. */
   readonly record: DataExportEvidenceRecord;

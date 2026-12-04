@@ -184,46 +184,65 @@ export interface ElementCriteria {
   ) => readonly unknown[] | undefined;
   /** The criteria in `view` by their own validity (`ViewCriteria`); the same object for every view without one. */
   readonly inView: (view: View) => ViewCriteria;
+  /**
+   * The UUIDs of the variants the well-formed validities of the criteria name, each once (D-020): the
+   * views where the criteria that hold may differ from the core, so the status walk seeds them.
+   */
+  readonly validityVariants: () => ReadonlySet<string>;
 }
 
 const isCurrentRecord = (record: EvidenceRecord, current: VersionForms | undefined): boolean =>
   current !== undefined && sameVersion(record.version, current);
 
+const NO_VARIANTS: ReadonlySet<string> = new Set();
+
 /**
  * The criteria of `items` in a view, by their validities read once (`readValidity`): one shared object
- * per set of holding criteria (at most a few per element, whatever the number of views).
+ * per set of holding criteria (at most a few per element, whatever the number of views), and the
+ * variants those validities name.
  */
 const viewCriteriaOf = (
   items: readonly unknown[],
   owner: Pick<ElementRecord, "repository">,
   target: CriterionEntryTarget,
-): ((view: View) => ViewCriteria) => {
+): Pick<ElementCriteria, "inView" | "validityVariants"> => {
   // Read once on the first ask; `null`: no criterion has a validity (the common case).
   let read: readonly (ReadValidity | undefined)[] | null | undefined;
-  let bySet: Map<string, ViewCriteria> | undefined;
-  let every: ViewCriteria | undefined;
-  return (view) => {
+  const reads = (): readonly (ReadValidity | undefined)[] | null => {
     if (read === undefined) {
       const all = items.map((item) => readValidity(item, owner, target));
       read = all.every((one) => one === undefined) ? null : all;
     }
-    if (read === null) {
-      // No lookup per view in the common case.
-      every ??= allHold(items);
-      return every;
-    }
-    const holding = read.map((one) => holdsBy(one, view));
-    if (holding.every(Boolean)) {
-      return allHold(items);
-    }
-    bySet ??= new Map();
-    const key = holding.map((holds) => (holds ? "1" : "0")).join("");
-    let known = bySet.get(key);
-    if (known === undefined) {
-      known = someHold(items, holding);
-      bySet.set(key, known);
-    }
-    return known;
+    return read;
+  };
+  let bySet: Map<string, ViewCriteria> | undefined;
+  let every: ViewCriteria | undefined;
+  let variants: ReadonlySet<string> | undefined;
+  return {
+    inView: (view) => {
+      const known = reads();
+      if (known === null) {
+        // No lookup per view in the common case.
+        every ??= allHold(items);
+        return every;
+      }
+      const holding = known.map((one) => holdsBy(one, view));
+      if (holding.every(Boolean)) {
+        return allHold(items);
+      }
+      bySet ??= new Map();
+      const key = holding.map((holds) => (holds ? "1" : "0")).join("");
+      let found = bySet.get(key);
+      if (found === undefined) {
+        found = someHold(items, holding);
+        bySet.set(key, found);
+      }
+      return found;
+    },
+    validityVariants: () => {
+      variants ??= new Set((reads() ?? []).flatMap((one) => (one === undefined ? [] : [...one.targets])));
+      return variants.size === 0 ? NO_VARIANTS : variants;
+    },
   };
 };
 
@@ -261,7 +280,7 @@ export const elementCriteria = (
     count,
     namedItems,
     resolve,
-    inView: viewCriteriaOf(items, owner, target),
+    ...viewCriteriaOf(items, owner, target),
     positionsOf: (record, current) => {
       const refs = record.criteria;
       if (refs === undefined) {

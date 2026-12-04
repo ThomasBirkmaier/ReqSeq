@@ -257,6 +257,29 @@ describe("the status with criterion validity (SR-031, SR-028, SR-093, SR-136)", 
     });
   });
 
+  it("[SR-031/AK-xzn1] the evidence section shows the views where no criterion holds in one row without criterion, as the status counts them", async () => {
+    const { workspace } = await open();
+    // R3: AK1 only in C, which excludes R3, so no criterion holds in any of its views.
+    await record(workspace, R3, { result: "passed" });
+    await record(workspace, R3, { criteria: ["kfiv"], result: "failed", date: "2026-11-01T10:00:00Z" });
+    const list = await run(workspace, "evidence.list", { ref: R3 });
+    const passed = list.records.findIndex((r) => r.result === "passed");
+    const rows = list.display.rows.map((r) => [
+      r.criterion,
+      r.status,
+      r.views?.map((v) => letters([v.view])[0]),
+    ]);
+    expect(rows).toEqual([
+      [1, undefined, []],
+      [undefined, "open", ["core", "A", "B"]],
+    ]);
+    expect(list.display.rows[1]?.views?.find((v) => v.view === "core")?.status).toBe("verified");
+    expect(list.display.rows[1]?.cases.flatMap((c) => c.records)).toEqual([passed]);
+    expect(list.bearing).toEqual([passed]);
+    expect(list.display.older.flatMap((run) => run.records)).not.toContain(passed);
+    expect((await statusOf(workspace, R3))["core"]?.status).toBe("verified");
+  });
+
   it("[SR-136/AK-kvvw] [SR-136/AK-kzmz] a graph node counts only the criteria that hold in the view of the graph, and gives no share where none holds", async () => {
     const { workspace } = await open();
     const node = async (ref: string, view: string) =>
@@ -287,7 +310,62 @@ describe("the status with criterion validity (SR-031, SR-028, SR-093, SR-136)", 
   });
 });
 
+describe("a parent's indirect status in a variant (SR-034, SR-173)", () => {
+  const PARENT = `${P}e1`;
+  const CHILD = `${P}e2`;
+  /** Parent without record; the child's AK2 holds only in, or not in, A. */
+  const tree = (kind: "only-in" | "not-in"): Readonly<Record<string, string>> => ({
+    "requirements/SR-0000000000e1.md": requirement(PARENT, "Parent", []),
+    "requirements/SR-0000000000e2.md": requirement(CHILD, "Child", [
+      `derives-from: [${entry(PARENT, "Parent")}]`,
+      "acceptance-criteria:",
+      "  - key: ksix",
+      "    text: Given wind, then it shows.",
+      "  - key: ksev",
+      "    text: Given the coast, then waves show.",
+      `    ${kind}:`,
+      `      - ${entry(A, "Coast")}`,
+    ]),
+  });
+
+  it("[SR-173/AK-h2j9] follows the child's status in a variant its criterion validity names, from a record without variant in a variant-independent repository", async () => {
+    // AK2 only in A: the record for AK1 verifies the child in the core, not in A.
+    const only = await open(tree("only-in"), true);
+    await record(only.workspace, CHILD, { criteria: ["ksix"], result: "passed" });
+    const onlyChild = await statusOf(only.workspace, CHILD);
+    const onlyParent = await statusOf(only.workspace, PARENT);
+    expect([onlyChild["core"]?.status, onlyChild["A"]?.status]).toEqual(["verified", "open"]);
+    expect(onlyParent["core"]?.status).toBe("indirect");
+    expect(onlyParent["A"]).toMatchObject({ status: "open", missingChildren: [CHILD] });
+    expect(onlyParent["B"]?.status).toBe("indirect");
+    // AK2 not in A: open in the core, verified in A.
+    const not = await open(tree("not-in"), true);
+    await record(not.workspace, CHILD, { criteria: ["ksix"], result: "passed" });
+    const notParent = await statusOf(not.workspace, PARENT);
+    expect(notParent["core"]).toMatchObject({ status: "open", missingChildren: [CHILD] });
+    expect(notParent["A"]?.status).toBe("indirect");
+    expect(notParent["B"]).toMatchObject({ status: "open", missingChildren: [CHILD] });
+  });
+});
+
 describe("outputs name the validity of a criterion (SR-205 AK5)", () => {
+  it("[SR-205/AK-wwx0] evidence.record names each criterion it holds for with its own validity", async () => {
+    const { workspace } = await open();
+    const out = await run(workspace, "evidence.record", {
+      ref: R1,
+      kind: "verification",
+      method: "test",
+      item: "build-1",
+      result: "passed",
+      variant: A,
+      criteria: ["kone", "ktwo"],
+    });
+    expect(out.criteria?.map((c) => [c.criterion, c.validity])).toEqual([
+      [1, undefined],
+      [2, COAST],
+    ]);
+  });
+
   it("[SR-205/AK-wwx0] data.export names the views of every criterion of a requirement with a criterion validity, search names the validity only", async () => {
     const { workspace } = await open({
       "requirements/SR-0000000000d4.md": requirement(R4, "Show the rain", [

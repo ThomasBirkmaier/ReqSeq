@@ -101,7 +101,7 @@
           "rows": {
             "title": "Rows",
             "type": "array",
-            "description": "AK4: with a verification record, one row per acceptance criterion 1..n (one without `criterion` for a requirement without criteria); with a validation record of a need or a requirement, one validation row after them (SR-038 AK5).",
+            "description": "AK4: with a verification record, one row per acceptance criterion 1..n (one without `criterion` for a requirement without criteria), then one without `criterion` for the views in which none of the criteria holds, where the requirement counts as one without criteria (D-020, SR-031 AK15); with a validation record of a need or a requirement, one validation row after them (SR-038 AK5).",
             "items": {
               "type": "object",
               "description": "One line of the Evidence section (SR-032): an acceptance criterion, the whole requirement without criteria, or the validation.",
@@ -115,7 +115,7 @@
                   "title": "Number",
                   "type": "integer",
                   "minimum": 1,
-                  "description": "The acceptance criterion, counted from 1; left out for a requirement without criteria and for the validation row."
+                  "description": "The acceptance criterion, counted from 1; left out for a requirement without criteria, for the row of the views where none holds (SR-031 AK15) and for the validation row."
                 },
                 "key": {
                   "title": "Criterion key",

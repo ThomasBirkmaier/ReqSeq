@@ -32317,7 +32317,7 @@
                 "rows": {
                   "title": "Rows",
                   "type": "array",
-                  "description": "With a verification record, one row per acceptance criterion 1..n (one without `criterion` for a requirement without criteria); with a validation record of a need or a requirement, one validation row after them.",
+                  "description": "With a verification record, one row per acceptance criterion 1..n (one without `criterion` for a requirement without criteria), then one without `criterion` for the views in which none of the criteria holds, where the requirement counts as one without criteria; with a validation record of a need or a requirement, one validation row after them.",
                   "items": {
                     "type": "object",
                     "description": "One line of the Evidence section: an acceptance criterion, the whole requirement without criteria, or the validation.",
@@ -32334,7 +32334,7 @@
                         "title": "Number",
                         "type": "integer",
                         "minimum": 1,
-                        "description": "The acceptance criterion, counted from 1; left out for a requirement without criteria and for the validation row."
+                        "description": "The acceptance criterion, counted from 1; left out for a requirement without criteria, for the row of the views where none holds and for the validation row."
                       },
                       "key": {
                         "title": "Criterion key",
@@ -33401,7 +33401,7 @@
             "criteria": {
               "title": "Acceptance criteria",
               "type": "array",
-              "description": "With `criteria`: each criterion the record holds for, in the order of the criteria, with its number, its criterion key and the first 60 characters of its text.",
+              "description": "With `criteria`: each criterion the record holds for, in the order of the criteria, with its number, its criterion key, the first 60 characters of its text and its own validity.",
               "items": {
                 "type": "object",
                 "properties": {
@@ -33419,6 +33419,11 @@
                     "title": "Criterion text",
                     "type": "string",
                     "description": "The first 60 characters of its text."
+                  },
+                  "validity": {
+                    "title": "Validity",
+                    "$ref": "../data-export.schema.json#/$defs/criterionValidity",
+                    "description": "Its own validity; left out without one."
                   }
                 },
                 "required": [
@@ -33475,6 +33480,18 @@
           {
             "path": "criteria[].text",
             "title": "Criterion text"
+          },
+          {
+            "path": "criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "record",

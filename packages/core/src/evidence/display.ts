@@ -8,7 +8,9 @@
 //   applies in and the criterion holds in (D-020, SR-031 AK16; none, and no row status, where it holds in none) comes from
 //   `criterionStatusesOf`, the rule of the status itself (SR-031, SR-047, SR-173), so the row agrees
 //   with `evidence.status`, and the row's status is the worst of them. A criterion without record has
-//   a row too, open and without cases. With a validation record, one validation row with the validation
+//   a row too, open and without cases. Views where none of the criteria holds (SR-031 AK15) get one
+//   row without `criterion` after them, as for a requirement without criteria: its status there is that
+//   of `ownVerificationOf`, its cases the records naming no criterion. With a validation record, one validation row with the validation
 //   status (SR-038, core only, D-026). The cases of a row are its bearing records (those naming its
 //   criterion, by key or number as `ElementCriteria` resolves it, or none, SR-031 AK6, and holding in a view the element applies in
 //   and the criterion holds in, `positionsInView`) by test case
@@ -30,7 +32,7 @@ import { testCaseKeyOf } from "./record.js";
 import type { ElementCriteria } from "./criteria.js";
 import { criteriaFrom, criterionNameAt } from "./criteria.js";
 import type { RecordVerificationStatus } from "./status.js";
-import { criterionStatusesOf, positionsInView, validationOf } from "./status.js";
+import { criterionStatusesOf, ownVerificationOf, positionsInView, validationOf } from "./status.js";
 
 export type Display = EvidenceListOutput["display"];
 type Row = Display["rows"][number];
@@ -164,7 +166,7 @@ const verificationRows = (
       record.kind === "verification" && views.some((view) => holdsIn(record, view, independent)),
   );
   // `views` is not empty (`displayOf`), so there is one entry per criterion, or one without criteria.
-  return perRow.map((statuses, i): Row => {
+  const rows = perRow.map((statuses, i): Row => {
     const criterion = i + 1;
     const worst = statuses.reduce<(typeof statuses)[number] | undefined>(
       (a, b) => (a === undefined || STATUS_RANK[b.status] < STATUS_RANK[a.status] ? b : a),
@@ -192,6 +194,31 @@ const verificationRows = (
       cases: casesOf(mine),
     };
   });
+  const none = count === 0 ? [] : views.filter((view) => criteria.inView(view).count === 0);
+  return none.length === 0 ? rows : [...rows, noneHoldingRow(records, ofKind, none, input)];
+};
+
+/**
+ * The row of the views where none of the criteria holds (SR-031 AK15): there the requirement counts
+ * as one without criteria, so the row has no `criterion`, its status in each such view is the status
+ * itself (`ownVerificationOf`), and its cases are the records naming no criterion that hold there.
+ */
+const noneHoldingRow = (
+  records: readonly EvidenceRecord[],
+  ofKind: readonly Placed[],
+  none: readonly View[],
+  input: DisplayInput,
+): Row => {
+  const { current, independent } = input;
+  const statuses = none.map((view) => ({
+    view: viewName(view),
+    status: ownVerificationOf(records, current, view, independent, input.criteria).status,
+  }));
+  const worst = statuses.reduce((a, b) => (STATUS_RANK[b.status] < STATUS_RANK[a.status] ? b : a));
+  const mine = ofKind.filter(
+    ({ record }) => record.criteria === undefined && none.some((view) => holdsIn(record, view, independent)),
+  );
+  return { kind: "verification", status: worst.status, views: statuses, cases: casesOf(mine) };
 };
 
 /** The other records by run (AK3): the same instant and version, newest first, then version. */
