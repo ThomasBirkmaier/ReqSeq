@@ -20,7 +20,7 @@ import type { ElementHints } from "../../model/index.js";
 import type { Workspace } from "../../runtime/workspace.js";
 import { elementStoreState, getElement, resolveRef, shortIdState } from "../../model/index.js";
 import { shownWithNames } from "../../data/index.js";
-import { elementHints } from "../../hints/index.js";
+import { elementHints, withStatusDates } from "../../hints/index.js";
 import { incompleteNote, named, problemsNote, sentence } from "../answer.js";
 import { commandTitle } from "../../runtime/command-titles.js";
 import { incomingStep } from "../../next-steps.js";
@@ -58,10 +58,12 @@ export default defineCommand({
     // The variants and hints blocks import the model, so their hints are added here (SR-040 AK3, SR-026 AK3).
     const hints: ElementHints = (context, record, withDate) =>
       elementHints(context, record, withDate || input.hintDates);
-    const shown = await getElement(ctx.workspace, input.ref, hints, input.versionDate, {
+    const read = await getElement(ctx.workspace, input.ref, hints, input.versionDate, {
       repository: input.repository,
       file: input.file,
     });
+    // The hint of SR-175 AK4 with its dates, as the outdated relations get them.
+    const shown = input.versionDate || input.hintDates ? await withStatusDates(ctx.workspace, read) : read;
     // Status, replacements, exclusions, names and incomplete as element.resolve gives them (#456).
     const { element, ...rest } = await shownWithNames(ctx.workspace, shown);
     // The incoming relations as the next step (SR-226, #2547); the repository only where the call picked a copy.

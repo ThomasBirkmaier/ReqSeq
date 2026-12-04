@@ -99,7 +99,13 @@ import type { StoreUpdate } from "../model/store.js";
 import { carryStoreUpdate } from "../model/store.js";
 import type { UndatedCause, VersionDateRequest } from "../model/version-date.js";
 import type { VersionStart } from "../model/version-date.js";
-import { metamodelChange, prepareVersionDates, undatedCause, versionStarts } from "../model/version-date.js";
+import {
+  lastMetamodelChange,
+  metamodelChange,
+  prepareVersionDates,
+  undatedCause,
+  versionStarts,
+} from "../model/version-date.js";
 import type { Workspace } from "../runtime/workspace.js";
 import { defineWorkspaceState } from "../runtime/workspace.js";
 import type { WorkspaceLayout } from "../workspace/index.js";
@@ -796,26 +802,50 @@ const metamodelText = (change: VersionStart): string =>
   `the metamodel changed on ${startText(change)}, and older commits are read with today's metamodel`;
 
 /**
- * The starts of the stored and the current version as a message shows them (D-013, #252): each
- * date with its commit, and `why` there is none, said once; `why` is empty when both have one.
+ * The starts of the stored (or status, SR-175 AK4) and the current version as a message shows them (D-013,
+ * #252): each date with its commit, and `why` there is none, said once; `why` is empty when both have one.
  */
-const datesText = (stored: VersionStart | null, current: VersionStart | null, why: string): string => {
+const datesText = (
+  stored: VersionStart | null,
+  current: VersionStart | null,
+  why: string,
+  label: string,
+): string => {
   if (stored === null && current === null) {
     return `: neither version has a date (${why})`;
   }
   const missing = why === "" ? "" : ` (${why})`;
-  return `: stored version from ${startText(stored)}, current version from ${startText(current)}${missing}`;
+  return `: ${label} version from ${startText(stored)}, current version from ${startText(current)}${missing}`;
 };
+
+/**
+ * A finding whose problem names two versions of `target` and gets their dates (`datedProblems`): an outdated
+ * relation (the version it stores) or an element changed since its status was set (`status`: its status
+ * version, SR-175 AK4).
+ */
+export interface DatedFinding {
+  readonly problem: Problem;
+  readonly target: ElementRecord;
+  readonly stored: string;
+  readonly current: string;
+  readonly status?: true;
+}
 
 /**
  * The problems of `findings` with the dates of the stored and the current version (D-013, ADR-0005
  * "Version date"), both named in the message with their commits. One `versionStarts` call for all of them: one walk
- * per target file, whatever the number of relations to it. A date is `null` for content no commit
+ * per target file, whatever the number of relations to it, so an element both target of outdated relations and
+ * changed since its status was set costs one walk. A date is `null` for content no commit
  * has, and when Git cannot tell (no repository, shallow clone, git missing).
+ *
+ * A status version without a date (SR-175 AK14) keeps the cause of its repository and adds the last change of the
+ * metamodel (`lastMetamodelChange`), whatever the date of the current version: that it is not committed, or its
+ * commit, since a change of what counts leaves the status version without date. An outdated relation names the
+ * metamodel only when its change is newer than the current version (#252).
  */
 export const datedProblems = async (
   workspace: Workspace,
-  findings: readonly OutdatedFinding[],
+  findings: readonly DatedFinding[],
 ): Promise<Problem[]> => {
   if (findings.length === 0) {
     return [];
@@ -833,9 +863,10 @@ export const datedProblems = async (
     }
     return key;
   };
-  const pending = findings.map(({ problem, target, stored, current }) => ({
+  const pending = findings.map(({ problem, target, stored, current, status }) => ({
     problem,
     target,
+    status,
     stored: request(target, stored),
     current: request(target, current),
   }));
@@ -855,16 +886,32 @@ export const datedProblems = async (
   };
   // The last change of the metamodel, asked once and only for a stored version without date.
   let change: Promise<VersionStart | null> | undefined;
+  // The same, also when it is not committed, for a status version without date (SR-175 AK14).
+  let last: Promise<VersionStart | "uncommitted" | null> | undefined;
+  /** The cause of `repository` with the last change of the metamodel, for a status version without date. */
+  const statusWhy = async (cause: string): Promise<string> => {
+    last ??= lastMetamodelChange(context);
+    const found = await last;
+    return found === null
+      ? cause
+      : found === "uncommitted"
+        ? `${cause}; the last change of the metamodel is not committed`
+        : `${cause}; ${metamodelText(found)}`;
+  };
   /** Why a date is missing, said once: the cause of the repository, and a later metamodel change where there is one. */
   const whyOf = async (
     repository: string,
     stored: VersionStart | null,
     current: VersionStart | null,
+    status: boolean,
   ): Promise<string> => {
     if (stored !== null && current !== null) {
       return "";
     }
     const cause = CAUSES[await causeOf(repository)];
+    if (status && stored === null) {
+      return statusWhy(cause);
+    }
     if (stored === null && current !== null) {
       change ??= metamodelChange(context);
       const found = await change;
@@ -875,13 +922,13 @@ export const datedProblems = async (
     return cause;
   };
   return Promise.all(
-    pending.map(async ({ problem, target, stored, current }) => {
+    pending.map(async ({ problem, target, stored, current, status }) => {
       const storedStart = dates.get(stored) ?? null;
       const currentStart = dates.get(current) ?? null;
-      const why = await whyOf(target.repository, storedStart, currentStart);
+      const why = await whyOf(target.repository, storedStart, currentStart, status === true);
       return {
         ...problem,
-        message: `${problem.message}${datesText(storedStart, currentStart, why)}`,
+        message: `${problem.message}${datesText(storedStart, currentStart, why, status === true ? "status" : "stored")}`,
         storedDate: storedStart?.date ?? null,
         currentDate: currentStart?.date ?? null,
         storedCommit: storedStart?.commit ?? null,

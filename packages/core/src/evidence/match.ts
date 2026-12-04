@@ -38,7 +38,10 @@
 //   Git, or when Git does not have the version, the record is not checked. A key two criteria carry
 //   is the element's error (`element.criterion-key-duplicate`, SR-204), not the record's.
 // - `evidence.counts-in-no-view` (warning, SR-047 AK5) for a verification record that counts in no
-//   view, unless another record of its test case counts for the element (`no-view.ts`).
+//   view, unless another record of its test case counts for the element, and
+//   `evidence.criteria-not-applying` (warning, SR-047 AK8) for one of the current version that names
+//   only criteria which do not hold in its view, unless another record of its test case counts for
+//   one of them (`no-view.ts`).
 // - The records are those of `evidenceRecordsState` (records injected there are matched too), in
 //   their order. Only the kind, criterion and view checks need the metamodel; the other findings show while
 //   it is not valid.
@@ -344,6 +347,9 @@ export const evidenceProblemsState = defineWorkspaceState(
             variantIndependentOf(layout),
           ),
           records,
+          criteria === undefined
+            ? undefined
+            : { records: new Set(criteria.targets.current.map((t) => t.record)), key: criteria.key },
         ),
         ...(criteria === undefined
           ? []

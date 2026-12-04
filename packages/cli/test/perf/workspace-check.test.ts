@@ -13,6 +13,12 @@
 // its line. Without Git (a workspace copied without history, as a pipeline may check it): the dates
 // are then null without a walk; with Git the dates of 50,000 targets take longer (recorded in
 // packages/core/test/perf/outdated-relations.test.ts).
+//
+// The third test is the worst case of SR-175 AK4 and AK5 on top of it, with Git: every element is
+// approved with a status version its content does not have, so the check also gives the hint
+// `element.changed-since-status` at every element, and dates both versions of every hint and every
+// outdated relation in one walk. Each repository has a history of one commit, so the test measures
+// the number of walks and dated files, not the depth of a history.
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -36,6 +42,7 @@ import {
   withoutMissingPin,
   withoutMissingPinOf,
   withoutVerificationGaps,
+  withStatusVersions,
   writeLargeWorkspace,
 } from "@reqseq/testkit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -195,6 +202,45 @@ describe("reqseq workspace check with 50,000 elements and 200,000 relations (SR-
       await fs.rm(own, { recursive: true, force: true });
     }
   }, 900_000);
+
+  it("[SR-020/AK-srb3] [SR-259/AK-yccc] checks a workspace in which every relation is outdated and every element changed since its status was set, with Git, within the bound of SR-020 AK1 (SR-175 AK4, AK5)", async () => {
+    const generated = generateLargeWorkspace({
+      version: OLD_VERSION,
+      elements: ELEMENTS,
+      relations: RELATIONS,
+    });
+    // Another value than the relations store, so the date of each status version is a request of its own.
+    const { workspace: tree, count } = withStatusVersions(generated, "n1:0123456789abcdef");
+    const changed = await writeLargeWorkspace(tree, { git: true });
+    const own = await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-sr-175-cache-"));
+    try {
+      const env = { XDG_CACHE_HOME: own, LOCALAPPDATA: own };
+      const { result: run, measurement } = await measure(
+        "reqseq workspace check --json, every relation outdated and every element changed since its status, Git (new CLI process, no cache)",
+        () => reqseq(["workspace", "check", "--json"], { cwd: changed.workspaceRoot, env }),
+        {
+          basis: "SR-020 AK1, worst case of SR-025 and SR-175 AK4 (command line, from process start to exit)",
+          thresholdMs: THRESHOLD_MS,
+        },
+      );
+      expect(run.stderr).toBe("");
+      expect(run.code).toBe(0);
+      const out = JSON.parse(run.stdout) as { ok: boolean; problems: Problem[]; checkedElements: number };
+      expect(out.checkedElements).toBe(ELEMENTS);
+      const hints = out.problems.filter((p) => p.code === "element.changed-since-status");
+      expect(count).toBe(ELEMENTS);
+      expect(hints).toHaveLength(count);
+      // Git ran: every current version has a date.
+      expect(hints.filter((p) => p.currentDate === null || p.currentDate === undefined)).toEqual([]);
+      expect(out.problems.filter((p) => p.code === "relation.outdated")).toHaveLength(
+        storedVersions(tree.files),
+      );
+      expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(THRESHOLD_MS));
+    } finally {
+      await changed.cleanup();
+      await fs.rm(own, { recursive: true, force: true });
+    }
+  }, 1_800_000);
 
   // SR-230 AK2 on the same workspace with the evidence records of a project of its size (E4,
   // `withEvidenceRecords`: JUnit runs and Markdown records): the full check computes the verification

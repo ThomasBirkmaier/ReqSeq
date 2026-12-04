@@ -25,6 +25,7 @@ export const HOW_TO_GROUPS: readonly HowToGroup[] = [
       "trace-a-requirement",
       "find-and-filter-elements",
       "review-and-approve-a-requirement",
+      "review-changes-since-the-status-was-set",
       "give-acceptance-criteria-their-keys",
       "remove-a-draft",
     ],

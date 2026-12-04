@@ -1,6 +1,6 @@
 // Cross-access scenarios of hint.confirm, in addition to the default one (cross-access.test.ts).
 import { scenariosOf } from "../../scenario.js";
-import { CRITERION_CHECKS, HINTS, IN_CRITERIA, SINCE_BASELINE } from "../../fixtures.js";
+import { CRITERION_CHECKS, HINTS, IN_CRITERIA, SINCE_BASELINE, STATUS_CHANGED } from "../../fixtures.js";
 
 /** Where SR-0000b1 of HINTS stores its outdated relation and reference, as hint IDs name it (SR-025). */
 const HINT_AT_B1 = `relation.outdated/system/${encodeURIComponent("requirements/SR-0000000000b1.md")}/26a0b000-0000-4000-8000-0000000000b1`;
@@ -13,6 +13,20 @@ scenariosOf("hint.confirm", [
     name: "the outdated entry of a criterion validity, by its element (SR-261 AK5)",
     fixture: CRITERION_CHECKS,
     input: { ref: "SR-0000e3" },
+    expect: "output",
+  },
+  {
+    tag: "[SR-175/AK-fpz6]",
+    name: "the hint of an element changed since its status was set is refused, its outdated relation is confirmed",
+    fixture: STATUS_CHANGED,
+    input: { ref: "e8df96ea-a168-4d90-8d65-6328cee88fb3" },
+    expect: "output",
+  },
+  {
+    tag: "[SR-175/AK-fpz6]",
+    name: "the code of an element changed since its status was set in kind is refused, the other kind confirmed",
+    fixture: STATUS_CHANGED,
+    input: { all: true, kind: ["element.changed-since-status", "relation.outdated"], expected: 2 },
     expect: "output",
   },
   {

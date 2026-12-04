@@ -15,7 +15,9 @@ import {
   IDENTIFIERS,
   MISSING_TARGETS,
   OBSOLETE_SOURCE,
+  CRITERION_VIEWS,
   ORPHANED_CHAIN,
+  STATUS_CHANGED,
   VARIANT_EVIDENCE,
   pinOther,
   replaceOnce,
@@ -28,6 +30,17 @@ templateSetup(SECOND_COMMIT, async (ws) => {
   await fs.appendFile(file, "Changed in a second commit.\n");
   await ws.commit();
 });
+
+/** CRITERION_VIEWS with a record for Mountain (b2) that names only AK2 (ktwo) of SR-0000d1, which holds only in Coast (SR-047 AK8). */
+const CRITERIA_OUT_OF_VIEW: FixtureOptions = {
+  ...CRITERION_VIEWS,
+  files: {
+    "evidence/mountain-ktwo.md":
+      "---\nreqseq-record: 1\nkind: verification\nelement: 26126126-0000-4000-8000-0000000000d1\n" +
+      "version: n2:d34c9e129eb2c7e0\nmethod: test\nvariant: 26126126-0000-4000-8000-0000000000b2\n" +
+      "item: build-261\nresult: passed\ndate: 2026-12-02T10:00:00Z\ncriteria: [ktwo]\n---\n",
+  },
+};
 
 /** Two system requirements whose standard model gives no property the meaning acceptance-criteria (SR-230 AK5). */
 const NO_CRITERIA_PROPERTY: FixtureOptions = {
@@ -158,6 +171,24 @@ const criterionFindings = (results: Record<string, Result>, codes: readonly stri
 };
 
 scenariosOf("workspace.check", [
+  {
+    tag: "[SR-175/AK-jwr8]",
+    name: "an element changed since its status was set fails the check with failOn warning",
+    fixture: STATUS_CHANGED,
+    input: { failOn: "warning" },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { outcome }] of Object.entries(results)) {
+        const { ok, problems } = (outcome as { output: { ok: boolean; problems: Record<string, unknown>[] } })
+          .output;
+        expect(ok, access).toBe(false);
+        expect(
+          problems.filter((p) => p["code"] === "element.changed-since-status").map((p) => p["storedVersion"]),
+          access,
+        ).toEqual(["n2:0123456789abcdef"]);
+      }
+    },
+  },
   {
     name: "an older skill file of ReqSeq with other content is one info with the call that renews it (#1920), and the empty other place one info with the call that creates it",
     fixture: {
@@ -363,6 +394,27 @@ scenariosOf("workspace.check", [
           .filter((p) => p.code === "evidence.counts-in-no-view")
           .map((p) => [p.file, p.targetId]),
       ).toEqual([["evidence/k1-a.md", "43043043-0000-4000-8000-0000000000a1"]]);
+    },
+  },
+  {
+    name: "a record that names only criteria not holding in its view is a finding (SR-047 AK8)",
+    fixture: CRITERIA_OUT_OF_VIEW,
+    input: {},
+    tag: "[SR-047/AK-j8z4]",
+    expect: "output",
+    check: (results) => {
+      const output = (
+        results["core"]?.outcome as {
+          output: {
+            problems: { code: string; file?: string; view?: string; criteria?: { key?: string }[] }[];
+          };
+        }
+      ).output;
+      expect(
+        output.problems
+          .filter((p) => p.code === "evidence.criteria-not-applying")
+          .map((p) => [p.file, p.view, p.criteria?.map((c) => c.key)]),
+      ).toEqual([["evidence/mountain-ktwo.md", "26126126-0000-4000-8000-0000000000b2", ["ktwo"]]]);
     },
   },
   {

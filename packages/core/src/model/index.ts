@@ -145,6 +145,16 @@ export type { MetamodelWrite } from "./metamodel-write.js";
 export { allRequiredFindings, requiredFindings, requiredProblemsState } from "./required.js";
 export type { RequiredFinding } from "./required.js";
 export { allStatusFindings, statusFindings, statusProblemsState } from "./status-findings.js";
+export {
+  CHANGED_SINCE_STATUS_CODE,
+  STATUS_VERSION_INVALID_CODE,
+  changedSinceStatusProblem,
+  readStatusVersion,
+  statusVersionFindings,
+  statusVersionOf,
+  statusVersionProblemsState,
+} from "./status-version.js";
+export type { StatusVersionRead } from "./status-version.js";
 export type { StatusFinding } from "./status-findings.js";
 export { allStatementFindings, statementFindings, statementProblemsState } from "./statement-findings.js";
 export { valueFindings, valueKindFindings, valueKindProblemsState } from "./values.js";
@@ -254,7 +264,6 @@ export {
   noVersionProblem,
   relationLink,
   sourceLink,
-  statusVersionOf,
   titleKeyOf,
   titleKeyOrEmpty,
 } from "./view.js";

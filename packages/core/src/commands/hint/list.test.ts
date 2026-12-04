@@ -202,6 +202,28 @@ describe("hint.list (SR-026)", () => {
     expect((await list(workspace, { kind: ["trace.cycle"] })).hints).toEqual([]);
   });
 
+  it("[SR-026/AK-g7cj] filters by kind the hint of an element changed since its status was set (SR-175), and counts it", async () => {
+    const workspace = await opened({
+      fixture: "SR-001/two-elements",
+      files: {
+        "requirements/SR-6328cee88fb3.md":
+          "---\nid: e8df96ea-a168-4d90-8d65-6328cee88fb3\ntype: system-requirement\nstatus: approved\ntitle: Show wind speed\n" +
+          "status-version: n2:0123456789abcdef\n---\n\nThe station shows the current wind speed.\n",
+      },
+    });
+    const out = await list(workspace, { kind: ["element.changed-since-status"] });
+    expect(out.kinds).toEqual([{ code: "element.changed-since-status", count: 1 }]);
+    expect(out.hints).toEqual([
+      expect.objectContaining({
+        code: "element.changed-since-status",
+        elementId: "e8df96ea-a168-4d90-8d65-6328cee88fb3",
+        elementTitle: "Show wind speed",
+        storedVersion: "n2:0123456789abcdef",
+        storedDate: null,
+      }),
+    ]);
+  });
+
   it("[SR-026/AK-g7cj] filters by type, a type that extends it included", async () => {
     const workspace = await opened();
     expect(rows((await list(workspace, { type: ["need"] })).hints)).toEqual([UNKNOWN_N2]);

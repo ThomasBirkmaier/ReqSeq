@@ -10,6 +10,10 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import type { CommandOutput, Problem } from "../catalog.js";
 import { elementStoreState } from "../model/index.js";
 import { WRITTEN_VERSION } from "../model/version-forms.test-helper.js";
+import { CONFIRMABLE_CODES } from "./hint-id.js";
+import { SINCE_BASELINE_CODES } from "./since-baseline.js";
+import { CHANGED_SINCE_STATUS_CODE } from "../model/index.js";
+import { loadContracts } from "../runtime/contracts.js";
 import { invoke } from "../runtime/invoke.js";
 import { Workspace } from "../runtime/workspace.js";
 
@@ -581,7 +585,7 @@ describe("hint.confirm of one element (ThomasBirkmaier/ReqSeq-archive#310)", () 
     const ws = await fixture();
     await changeTargets(ws);
     const workspace = open(ws.root);
-    expect(await confirmBy(workspace, { ref: A, kind: ["element.unknown-property"] })).toEqual({
+    expect(await confirmBy(workspace, { ref: A, kind: ["variant.core-changed"] })).toEqual({
       answer: "Confirmed 0 hints; no file written; 1 problem.",
       confirmed: [],
       files: [],
@@ -589,7 +593,7 @@ describe("hint.confirm of one element (ThomasBirkmaier/ReqSeq-archive#310)", () 
         {
           code: "hint.not-found",
           severity: "warning",
-          message: `No open hint about ${A} of kind element.unknown-property can be confirmed, so nothing was written for it; "List hints" gives the open hints`,
+          message: `No open hint about ${A} of kind variant.core-changed can be confirmed, so nothing was written for it; "List hints" gives the open hints`,
         },
       ],
     });
@@ -702,14 +706,14 @@ describe("hint.confirm of one element (ThomasBirkmaier/ReqSeq-archive#310)", () 
       files: [],
       problems: [{ code: "hint.not-found", severity: "warning" }],
     });
-    // A code that is no version hint: hint.list would count it, all never confirms it.
+    // A code that hint.confirm does not know: hint.list would count it, all never confirms it (its input schema).
     expect(
       await failure(workspace, {
         all: true,
         kind: ["relation.outdated", "element.unknown-property"],
         expected: 3,
       }),
-    ).toMatchObject({ code: "input.invalid", details: { fields: ["kind"] } });
+    ).toMatchObject({ code: "input.invalid", details: { errors: [{ field: "kind[1]", keyword: "enum" }] } });
   });
 
   it("refuses all without kind or expected, and all with ref or target (#644)", async () => {
@@ -814,5 +818,17 @@ describe("hint.confirm of an element whose UUID another file has (SR-088, D-058)
     });
     expect(read(ws, COPY)).toBe(TWIN.replace(OLD, current));
     expect(read(ws, A_FILE)).toBe(fromFixture(A_FILE));
+  });
+});
+
+describe("the kind of hint.confirm", () => {
+  it("takes exactly the confirmable codes and those it refuses with a reason", () => {
+    const schema = loadContracts().validator("hint.confirm", "input").schema as {
+      properties: { kind: { items: { enum: string[] } } };
+    };
+    const kind = schema.properties.kind;
+    expect([...kind.items.enum].sort()).toEqual(
+      [...CONFIRMABLE_CODES, ...SINCE_BASELINE_CODES, CHANGED_SINCE_STATUS_CODE].sort(),
+    );
   });
 });

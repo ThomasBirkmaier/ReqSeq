@@ -248,6 +248,21 @@ export const NESTED_A = "39039039-0000-4000-8000-0000000000a1";
 /** Open hints of every kind of stage 2, among them outdated relations (SR-026). */
 export const HINTS: FixtureOptions = { fixture: "SR-026/hints", git: true };
 
+/**
+ * SR-001/two-elements with Git: "Show wind speed" approved with a status version of other content (SR-175 AK4), and
+ * with a relation to "Show gusts" that stores another version of it (SR-025), next to the fixture's outdated one.
+ */
+export const STATUS_CHANGED: FixtureOptions = {
+  fixture: "SR-001/two-elements",
+  git: true,
+  files: {
+    "requirements/SR-6328cee88fb3.md":
+      "---\nid: e8df96ea-a168-4d90-8d65-6328cee88fb3\ntype: system-requirement\nstatus: approved\ntitle: Show wind speed\n" +
+      "derives-from: [{ id: 3f2a9c1e-5b7d-4e8a-9c0b-1d2e3f4a5b6c, version: n1:0000000000000000, title: Show gusts }]\n" +
+      "status-version: n2:0123456789abcdef\n---\n\nThe station shows the current wind speed.\n",
+  },
+};
+
 /** SR-0000b8 of IN_CRITERIA with `status`: only a criterion that references a need, in an outdated version. */
 const gustsRequirement = (status: string): string =>
   `---\nid: 26a0b000-0000-4000-8000-0000000000b8\ntype: system-requirement\nstatus: ${status}\ntitle: Show gusts\nrequirement-type: functional\n` +

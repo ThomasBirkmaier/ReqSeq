@@ -5,12 +5,14 @@
 
 /**
  * The codes of the hints of each state of `HINT_STATES` (`hints/list.ts`), in that order, then the since-baseline
- * hints (`SINCE_BASELINE_CODES` of `hints/since-baseline.ts`) and the outdated relations.
+ * hints (`SINCE_BASELINE_CODES` of `hints/since-baseline.ts`), the elements changed since their status was set
+ * (`changedSinceStatusState`, SR-175 AK4) and the outdated relations: these two are dated per call.
  */
 export const CHECK_ORDER: readonly (readonly string[])[] = [
   ["element.missing-required"],
   ["element.unknown-property", "element.unknown-type"],
   ["element.missing-status", "element.status-not-allowed"],
+  ["element.status-version-invalid"],
   ["element.statement-without-text"],
   ["relation.target-superseded"],
   ["variant.superseded-in-validity"],
@@ -29,6 +31,7 @@ export const CHECK_ORDER: readonly (readonly string[])[] = [
   ["trace.no-parent"],
   ["evidence.outdated"],
   ["variant.core-changed-since-baseline", "variant.core-new-since-baseline"],
+  ["element.changed-since-status"],
   ["relation.outdated", "variant.core-changed"],
 ];
 

@@ -6,6 +6,13 @@
 // case for several views, SR-093 AK5, SR-029 AK11) counts for the same element, since CI writes the
 // core and one variant per test case.
 //
+// `evidence.criteria-not-applying` (warning, SR-047 AK8): a verification record of the current version
+// that counts in a view but names only acceptance criteria that do not hold there, and counts for none
+// of them in a variant through SR-173 (`criteriaOutOfView`), so it counts for no criterion. Not while
+// another record of the same execution counts for one of them. A criterion the current version does
+// not have is `evidence.unknown-criterion` (`match.ts`) and left out here; a record that names only
+// such criteria is not checked.
+//
 // Only a verification record whose element has one copy of a type with the meaning `requirement`, and
 // whose variant (when it names one) is one element of a type with the meaning `variant`: the other
 // cases have their own findings (`evidence.unknown-element`, `evidence.ambiguous-element`,
@@ -14,10 +21,13 @@
 import type { Problem } from "../catalog.js";
 import { typesWithMeaning } from "../metamodel/index.js";
 import type { ElementRecord } from "../model/index.js";
+import { criteriaItemsOf, resolveCriterionRefs } from "../model/index.js";
 import type { ResolvedView } from "../variants/index.js";
 import { variantTypes } from "../variants/index.js";
 import type { OutOfView, RecordViewContext } from "./in-variant.js";
 import { recordOutOfView } from "./in-variant.js";
+import type { CriteriaOutOfView } from "./criteria-out-of-view.js";
+import { criteriaOutOfView, viewText } from "./criteria-out-of-view.js";
 import { executionOf } from "./holds.js";
 import type { EvidenceRecord } from "./record.js";
 
@@ -27,21 +37,102 @@ const onlyCopy = (context: RecordViewContext, id: string): ElementRecord | undef
   return others.length > 0 ? undefined : element;
 };
 
-/** A checked record: its element, its view and why it counts nowhere (undefined: it counts). */
+/**
+ * A checked record: its element, its view, why it counts nowhere (undefined: it counts), and, where it
+ * counts, why it counts for none of the criteria it names (undefined: it counts for one, or is not checked).
+ */
 interface Checked {
   readonly record: EvidenceRecord;
   readonly element: ElementRecord;
   readonly view: ResolvedView;
   readonly out: OutOfView | undefined;
+  readonly criteriaOut: CriteriaOutOfView | undefined;
 }
 
-/** `the core`, or `the variant <short ID>`. */
-const viewName = (context: RecordViewContext, view: ResolvedView): string =>
-  view.kind === "core" ? "the core" : `the variant ${context.shortIds.of(view.variant)}`;
+/**
+ * The records of the current version of their element that name criteria, and the key of the
+ * acceptance criteria (`acceptanceCriteriaKeyOf`); those of an older version are not checked by SR-047 AK8.
+ */
+export interface CurrentCriteriaRecords {
+  readonly records: ReadonlySet<EvidenceRecord>;
+  readonly key: string | undefined;
+}
 
-/** `evidence.counts-in-no-view` of `records`, in their order (see the file comment). */
-export const noViewProblems = (context: RecordViewContext, records: readonly EvidenceRecord[]): Problem[] => {
-  const { metamodel, shortIds } = context;
+/** Why `record` of `element`, counting in a view, counts for none of its criteria (SR-047 AK8), or undefined. */
+const criteriaOutOf = (
+  context: RecordViewContext,
+  record: EvidenceRecord,
+  element: ElementRecord,
+  view: ResolvedView,
+  current: CurrentCriteriaRecords | undefined,
+): CriteriaOutOfView | undefined => {
+  if (current === undefined || record.criteria === undefined || !current.records.has(record)) {
+    return undefined;
+  }
+  const items = criteriaItemsOf(element.data, current.key);
+  const positions = [
+    ...new Set(
+      resolveCriterionRefs(record.criteria, items, items).flatMap((one) =>
+        "position" in one ? [one.position] : [],
+      ),
+    ),
+  ].sort((a, b) => a - b);
+  return positions.length === 0 ? undefined : criteriaOutOfView(context, element, view, items, positions);
+};
+
+/** The place and target of a finding about `record` of `element`. */
+const placeOf = (
+  record: EvidenceRecord,
+  element: ElementRecord,
+): Omit<Problem, "code" | "severity" | "message"> => ({
+  ...(record.repository === undefined ? {} : { repository: record.repository }),
+  ...(record.file === undefined ? {} : { file: record.file }),
+  ...(record.line === undefined ? {} : { line: record.line }),
+  targetId: record.element,
+  targetRepository: element.repository,
+});
+
+/** The finding of one checked record, if any; `counting`: the executions with a record that counts. */
+const findingOf = (
+  context: RecordViewContext,
+  { record, element, view, out, criteriaOut }: Checked,
+  counting: { readonly inView: ReadonlySet<string>; readonly forCriteria: ReadonlySet<string> },
+): Problem[] => {
+  const { shortIds } = context;
+  const execution = executionOf(record);
+  if (out !== undefined) {
+    return counting.inView.has(execution)
+      ? []
+      : [
+          {
+            code: "evidence.counts-in-no-view",
+            severity: "warning",
+            message: `The verification record of ${shortIds.of(element)} for ${viewText(context, view)} counts in no view: ${shortIds.of(element)} ${out.why}`,
+            ...placeOf(record, element),
+          },
+        ];
+  }
+  return criteriaOut === undefined || counting.forCriteria.has(execution)
+    ? []
+    : [
+        {
+          code: "evidence.criteria-not-applying",
+          severity: "warning",
+          message: `The verification record of ${shortIds.of(element)} for ${viewText(context, view)} counts for no acceptance criterion: ${shortIds.of(element)} ${criteriaOut.why}`,
+          ...placeOf(record, element),
+          view: view.kind === "core" ? "core" : view.variant.id,
+          criteria: [...criteriaOut.criteria],
+        },
+      ];
+};
+
+/** `evidence.counts-in-no-view` and `evidence.criteria-not-applying` of `records`, in their order (see the file comment). */
+export const noViewProblems = (
+  context: RecordViewContext,
+  records: readonly EvidenceRecord[],
+  current?: CurrentCriteriaRecords,
+): Problem[] => {
+  const { metamodel } = context;
   if (!metamodel.valid) {
     return [];
   }
@@ -58,23 +149,15 @@ export const noViewProblems = (context: RecordViewContext, records: readonly Evi
       continue;
     }
     const view: ResolvedView = variant === undefined ? { kind: "core" } : { kind: "variant", variant };
-    checked.push({ record, element, view, out: recordOutOfView(context, element, view) });
+    const out = recordOutOfView(context, element, view);
+    const criteriaOut =
+      out === undefined ? criteriaOutOf(context, record, element, view, current) : undefined;
+    checked.push({ record, element, view, out, criteriaOut });
   }
-  const counting = new Set(checked.filter((c) => c.out === undefined).map((c) => executionOf(c.record)));
-  return checked.flatMap(({ record, element, view, out }): Problem[] =>
-    out === undefined || counting.has(executionOf(record))
-      ? []
-      : [
-          {
-            code: "evidence.counts-in-no-view",
-            severity: "warning",
-            message: `The verification record of ${shortIds.of(element)} for ${viewName(context, view)} counts in no view: ${shortIds.of(element)} ${out.why}`,
-            ...(record.repository === undefined ? {} : { repository: record.repository }),
-            ...(record.file === undefined ? {} : { file: record.file }),
-            ...(record.line === undefined ? {} : { line: record.line }),
-            targetId: record.element,
-            targetRepository: element.repository,
-          },
-        ],
-  );
+  const counts = checked.filter((c) => c.out === undefined);
+  const counting = {
+    inView: new Set(counts.map((c) => executionOf(c.record))),
+    forCriteria: new Set(counts.filter((c) => c.criteriaOut === undefined).map((c) => executionOf(c.record))),
+  };
+  return checked.flatMap((one) => findingOf(context, one, counting));
 };

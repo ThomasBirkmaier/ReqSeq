@@ -3,7 +3,8 @@
 // which `hint.confirm` (SR-027) resolves, and outdated evidence (SR-025 AK4), whose records stage 4
 // reads; the list of all open hints (`hint.list`, SR-026) and the hints at one element in its view.
 // Stage 5: the changed core requirements at their replacements (SR-045) and at a variant since its
-// newest baseline (SR-103), which are not confirmed but go with a new baseline.
+// newest baseline (SR-103), which are not confirmed but go with a new baseline. The elements changed since their
+// status was set (SR-175), which are not confirmed but end when a person sets the status again.
 export { outdatedEvidenceFindings, outdatedEvidenceProblemsState } from "./evidence.js";
 export type { ConfirmableCode, HintTarget } from "./hint-id.js";
 export {
@@ -14,8 +15,10 @@ export {
   hintIdOf,
   parseHintId,
 } from "./hint-id.js";
+export { changedSinceStatusState, withStatusDates } from "./changed-since-status.js";
 export type {
   Candidate as OutdatedCandidate,
+  DatedFinding,
   OutdatedContext,
   OutdatedFinding,
   ShownContext,
