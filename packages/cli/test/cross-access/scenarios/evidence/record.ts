@@ -1,6 +1,6 @@
 // Cross-access scenarios of evidence.record, in addition to the default one (cross-access.test.ts).
 import { scenariosOf } from "../../scenario.js";
-import { CRITERIA, EVIDENCE, VARIANT_EVIDENCE } from "../../fixtures.js";
+import { CRITERIA, CRITERION_VIEWS, EVIDENCE, VARIANT_EVIDENCE } from "../../fixtures.js";
 
 // The date is given: without it the time of the call would differ between the accesses.
 scenariosOf("evidence.record", [
@@ -88,6 +88,23 @@ scenariosOf("evidence.record", [
     fixture: VARIANT_EVIDENCE,
     input: { ref: "SR-0000b1", kind: "verification", method: "test", item: "build-47", result: "passed" },
     tag: "[SR-047/AK-y6zf]",
+    expect: "error",
+  },
+  {
+    // AK2 (ktwo) of SR-0000d1 holds only in Coast, not in Mountain (VAR-0000b2).
+    name: "a record for a variant that names only criteria not holding there is refused (SR-047 AK7)",
+    fixture: CRITERION_VIEWS,
+    input: {
+      ref: "SR-0000d1",
+      kind: "verification",
+      method: "test",
+      item: "build-261",
+      result: "passed",
+      variant: "VAR-0000b2",
+      criteria: ["ktwo"],
+      date: "2026-12-02T10:00:00Z",
+    },
+    tag: "[SR-047/AK-wq7v]",
     expect: "error",
   },
   {

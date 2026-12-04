@@ -13,7 +13,7 @@ The line exits with 1 when a test names an ID the workspace does not have, and l
 
 Run the line once per JUnit file, each with its own `--output` name, for example `results-$BUILD-unit.xml` and `results-$BUILD-api.xml`: the same `--output` twice keeps only the last file, without a message. Tools that write a folder of files, such as Maven Surefire and Gradle, need one line per file or their option to write one file. A test case that was enriched once keeps its version, so running the line again on its output changes nothing.
 
-On a runner whose system is a variant, add `--variant core --variant <variant> --skip-not-in-view`: a result counts where its requirement applies, and one that applies in neither is left out ([Record evidence for a variant](/how-to/record-evidence-for-a-variant/)).
+On a runner whose system is a variant, add `--variant core --variant <variant> --skip-not-in-view`: a result counts where its requirement and named criteria hold, and one holding in neither view is left out ([Record evidence for a variant](/how-to/record-evidence-for-a-variant/)); its mark `reqseq:not-in-view` is no criterion's `not-in`.
 
 The enriched file counts only once it is committed in the evidence folder: let the pipeline commit it where it may push to the requirements repository (`git add evidence/ci && git commit -m "Test results of $BUILD"`). ReqSeq never commits. A file kept only as a pipeline artifact counts once copied there.
 

@@ -1,6 +1,8 @@
-// The views of a test case enrich plans (SR-029 AK6 to AK9, AK11; `enrich.ts`): the views it gets, how
-// its `reqseq:variant` properties are written, and where its elements would count nowhere.
+// The views of a test case enrich plans (SR-029 AK6 to AK9, AK11, AK14; `enrich.ts`): the views it gets,
+// how its `reqseq:variant` properties are written, and where its elements, or the criteria it names of
+// them, would count nowhere.
 import { shown } from "../files/index.js";
+import type { CriterionRef as CriterionValue } from "../model/index.js";
 import type { JunitProperty, JunitTestCase } from "./junit-model.js";
 import type { EnrichOptions, GivenView, Plan, VariantPlan } from "./enrich-model.js";
 import { CORE, isUuidOf, isUuidText, valuesOf, VARIANT } from "./enrich-model.js";
@@ -24,6 +26,43 @@ export const fitOf = (ids: readonly string[], views: readonly string[], options:
   );
   const outIn = (id: string): number => why.filter((w) => w.id === id).length;
   return { why, nowhere: new Set(elements.filter((id) => views.length > 0 && outIn(id) === views.length)) };
+};
+
+/**
+ * Where the records of the elements of `byElement` that name criteria would count for none of them
+ * among `views` (AK14, `criteriaOutOfVariant`): `why` each element and view, and `nowhere` the elements
+ * whose records count for one of their criteria in none of the views (at least one), also where an
+ * element does not count at all (`outOfVariant`, which `fitOf` reports).
+ */
+export const criteriaFitOf = (
+  byElement: ReadonlyMap<string, readonly CriterionValue[]>,
+  views: readonly string[],
+  options: EnrichOptions,
+): Fit => {
+  const check = options.criteriaOutOfVariant;
+  if (check === undefined) {
+    return { why: [], nowhere: new Set() };
+  }
+  const why: { id: string; text: string }[] = [];
+  const nowhere = new Set<string>();
+  for (const [id, criteria] of byElement) {
+    let counts = false;
+    for (const view of views) {
+      if (options.outOfVariant(id, view) !== undefined) {
+        continue;
+      }
+      const text = check(id, view, criteria);
+      if (text === undefined) {
+        counts = true;
+      } else {
+        why.push({ id, text });
+      }
+    }
+    if (!counts) {
+      nowhere.add(id);
+    }
+  }
+  return { why, nowhere };
 };
 
 /** Whether elements no given view holds are left out (AK11): only with given views. */

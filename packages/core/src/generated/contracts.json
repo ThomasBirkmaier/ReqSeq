@@ -897,7 +897,7 @@
               "items": {
                 "$ref": "data-export.schema.json#/$defs/criterionName"
               },
-              "description": "The acceptance criteria of the element the problem is about, with number, criterion key and text, each left out where it does not apply, as the message names them: the criteria whose status is outdated (`evidence.outdated`), the two that carry one key and the one with a key of another form (`element.criterion-key-duplicate`, `element.criterion-key-invalid`), and those a record names that the version it names lacks (`evidence.unknown-criterion`, key or number as named, without text)."
+              "description": "The acceptance criteria of the element the problem is about, with number, criterion key and text, each left out where it does not apply, as the message names them: the criteria whose status is outdated (`evidence.outdated`), the two that carry one key and the one with a key of another form (`element.criterion-key-duplicate`, `element.criterion-key-invalid`), those a record names that the version it names lacks (`evidence.unknown-criterion`, key or number as named, without text), and those a record names that all do not hold in its view (`evidence.criteria-not-applying`)."
             },
             "limit": {
               "title": "Limit",
@@ -908,7 +908,7 @@
             "view": {
               "title": "View",
               "$ref": "#/$defs/viewId",
-              "description": "The view whose verification or validation status an `evidence.outdated` hint is about: `core` or the UUID of the variant, also when the record it names holds in every variant."
+              "description": "The view whose verification or validation status an `evidence.outdated` hint is about: `core` or the UUID of the variant, also when the record it names holds in every variant; and the view of the record of `evidence.criteria-not-applying`."
             }
           },
           "additionalProperties": false
@@ -973,6 +973,7 @@
             "evidence.unknown-criterion",
             "evidence.invalid-criterion-name",
             "evidence.counts-in-no-view",
+            "evidence.criteria-not-applying",
             "evidence.outside-location",
             "evidence.no-location",
             "evidence.open-requirements",
@@ -33370,7 +33371,7 @@
               },
               "minItems": 1,
               "uniqueItems": true,
-              "description": "The acceptance criteria the record holds for, each by its number (the position in the property with the meaning `acceptance-criteria` of the element's current version, counted from 1) or by its criterion key. The file gets their criterion keys, sorted by key. Absent: the record holds for every criterion. `input.invalid`, and nothing is written, for a criterion without key (`details.reason` `criterion-without-key`), a key that several criteria carry (`criterion-key-duplicate`), and a number or key the current version does not have (`unknown-criterion`). Verification only: with `kind` validation it is `input.invalid` with `details.reason` `validation-with-criteria`, because a validation counts per element."
+              "description": "The acceptance criteria the record holds for, each by its number (the position in the property with the meaning `acceptance-criteria` of the element's current version, counted from 1) or by its criterion key. The file gets their criterion keys, sorted by key. Absent: the record holds for every criterion. `input.invalid`, and nothing is written, for a criterion without key (`details.reason` `criterion-without-key`), a key that several criteria carry (`criterion-key-duplicate`), and a number or key the current version does not have (`unknown-criterion`). Verification only: with `kind` validation it is `input.invalid` with `details.reason` `validation-with-criteria`, because a validation counts per element. Criteria that all do not hold in the record's view (the core without `variant`), where the record counts for none of them in a variant either, are `input.invalid` with `details.reason` `criteria-not-applying`, and `details.variant` the variant's UUID for a record of a variant."
             },
             "folder": {
               "type": "string",

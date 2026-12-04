@@ -3,7 +3,7 @@
 import type { Problem } from "../catalog.js";
 import { shown } from "../files/index.js";
 import type { ViewId } from "../generated/types.js";
-import type { VersionForms } from "../model/index.js";
+import type { CriterionRef as CriterionValue, VersionForms } from "../model/index.js";
 import type { JunitProperty, JunitTestCase } from "./junit-model.js";
 import type { NameMatch } from "./name-pattern.js";
 
@@ -92,6 +92,14 @@ export interface EnrichOptions {
    * counts (AK9).
    */
   readonly outOfVariant: (id: string, view: string) => string | undefined;
+  /**
+   * Why a record of the element `id` for the view `view`, which counts there (`outOfVariant`), that
+   * names the criteria `criteria` (numbers or keys of its current version) counts for none of them, as
+   * a sentence that names the element, the view and the criteria; undefined when it counts for one
+   * (SR-029 AK14, SR-047 AK7). Absent: not checked.
+   */
+  readonly criteriaOutOfVariant?:
+    ((id: string, view: string, criteria: readonly CriterionValue[]) => string | undefined) | undefined;
   /**
    * The type name and repository of the element `id` when a verification record cannot name it (its type
    * has no meaning `requirement`, D-012), else undefined (#843); absent: no element is checked.
@@ -184,6 +192,8 @@ export interface CriteriaPlan {
   readonly drop: readonly JunitProperty[];
   /** All of them as the reader reads them back (`criteriaText`). */
   readonly text: string;
+  /** All of them by element, each once, in the order first named (SR-029 AK14). */
+  readonly byElement: ReadonlyMap<string, readonly CriterionValue[]>;
 }
 
 /** The views an enriched test case gets, and how they are written (AK6, AK7). */

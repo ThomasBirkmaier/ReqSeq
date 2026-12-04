@@ -2,11 +2,12 @@
 // reported, refused, left out or enriched (`Plan`).
 import { enrichmentOf, criteriaOf, notInViewOf } from "./junit.js";
 import type { ElementRefToken, JunitProperty, JunitTestCase } from "./junit-model.js";
+import type { CriterionRef as CriterionValue } from "../model/index.js";
 import { elementRefsOf } from "./junit-model.js";
-import type { EnrichOptions, Plan, RefResolution, Reported } from "./enrich-model.js";
+import type { CriteriaPlan, EnrichOptions, Plan, RefResolution, Reported } from "./enrich-model.js";
 import { ELEMENT, VERSION } from "./enrich-model.js";
 import { criteriaPlanOf, nameCriteria } from "./enrich-criteria.js";
-import { fitOf, keptVariantHint, skipping, variantPlanOf } from "./enrich-views.js";
+import { criteriaFitOf, fitOf, keptVariantHint, skipping, variantPlanOf } from "./enrich-views.js";
 
 /**
  * Whether a name token that names no element or several is reported: a short ID or UUID, but one
@@ -62,6 +63,46 @@ const keptPlanOf = (testCase: JunitTestCase, options: EnrichOptions): Plan => {
 /** How a refusal of AK9 with several given views names the option of AK11 (input `skipNotInView`, D-029). */
 const SKIP_HINT = "give skipNotInView to count it only where its requirements apply";
 
+/** `; <SKIP_HINT>` with several given views, else nothing (see `enrichPlanOf`). */
+const skipHint = (options: EnrichOptions): string =>
+  (options.views?.length ?? 0) > 1 ? `; ${SKIP_HINT}` : "";
+
+/**
+ * The criteria a test case to enrich gets (`criteriaPlanOf`; a criterion the reader would refuse after
+ * enrich leaves it unchanged, as it would give no record), checked in its views `views` (AK14,
+ * `criteriaFitOf`): without `skipNotInView` a view where the criteria named of an element count for
+ * none of them refuses it as AK9 does; with it such an element whose criteria count in none of the
+ * views joins `left` (AK11), and `outside` when none is left (AK12). Never drops a criterion of an
+ * element it keeps.
+ */
+const criteriaInViews = (
+  testCase: JunitTestCase,
+  ids: readonly string[],
+  left: Set<string>,
+  fromName: readonly [string, CriterionValue][],
+  views: readonly string[],
+  options: EnrichOptions,
+): CriteriaPlan | { readonly error: string } | { readonly outside: true } => {
+  const first = criteriaPlanOf(testCase, ids, left, fromName, options);
+  if ("error" in first) {
+    return first;
+  }
+  const fit = criteriaFitOf(first.byElement, views, options);
+  if (!skipping(options) && fit.why.length > 0) {
+    return { error: fit.why.map((w) => w.text).join("; ") + skipHint(options) };
+  }
+  if (fit.nowhere.size === 0) {
+    return first;
+  }
+  for (const id of fit.nowhere) {
+    left.add(id);
+  }
+  // Again without them: their hand-written criteria go with them (`drop`).
+  return ids.every((id) => left.has(id))
+    ? { outside: true }
+    : criteriaPlanOf(testCase, ids, left, fromName, options);
+};
+
 /**
  * What a test case to enrich gives once its references are resolved: the `reqseq:element` properties
  * `named` and the elements only its name names (`added`); see the file comment.
@@ -89,34 +130,35 @@ const enrichPlanOf = (
     // Several views given for the whole file (a run for the core and a variant): the option of AK11
     // would enrich it where its requirements apply. One given view keeps the reason alone, whose own
     // remedy (the replacing requirement) fits better.
-    const hint = (options.views?.length ?? 0) > 1 ? `; ${SKIP_HINT}` : "";
-    return { kind: "invalid", testCase, reason: fit.why.map((w) => w.text).join("; ") + hint };
+    return { kind: "invalid", testCase, reason: fit.why.map((w) => w.text).join("; ") + skipHint(options) };
   }
   // AK11: an element no given view holds is left out; with none left the test case is marked (AK12).
-  const left = skip ? fit.nowhere : new Set<string>();
+  const left = new Set(skip ? fit.nowhere : []);
   if (ids.every((id) => left.has(id))) {
     // With `skip` the views are the given ones (`variantPlanOf`).
     return { kind: "outside", testCase, marks: variant.views, notInView: left.size };
   }
-  // A criterion the reader would refuse after enrich leaves the test case unchanged: enriched, it
-  // would give no record.
-  const criteria = criteriaPlanOf(testCase, ids, left, fromName, options);
-  return "error" in criteria
-    ? { kind: "invalid", testCase, reason: criteria.error }
-    : {
-        kind: "enrich",
-        testCase,
-        criteria,
-        named: named.filter((n) => !left.has(n.id)),
-        added: added.filter((id) => !left.has(id)),
-        variant,
-        drop: [
-          ...named.filter((n) => left.has(n.id)).map((n) => n.property),
-          ...criteria.drop,
-          ...notInViewOf(testCase).properties,
-        ],
-        notInView: left.size,
-      };
+  const criteria = criteriaInViews(testCase, ids, left, fromName, variant.views, options);
+  if ("outside" in criteria) {
+    return { kind: "outside", testCase, marks: variant.views, notInView: left.size };
+  }
+  if ("error" in criteria) {
+    return { kind: "invalid", testCase, reason: criteria.error };
+  }
+  return {
+    kind: "enrich",
+    testCase,
+    criteria,
+    named: named.filter((n) => !left.has(n.id)),
+    added: added.filter((id) => !left.has(id)),
+    variant,
+    drop: [
+      ...named.filter((n) => left.has(n.id)).map((n) => n.property),
+      ...criteria.drop,
+      ...notInViewOf(testCase).properties,
+    ],
+    notInView: left.size,
+  };
 };
 
 /** What `testCase` gives (see the file comment). */

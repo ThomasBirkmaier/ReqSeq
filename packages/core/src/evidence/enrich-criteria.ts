@@ -234,5 +234,11 @@ export const criteriaPlanOf = (
     put(hand.id, hand.n);
   }
   const add = fromName.flatMap(([id, n]) => (!left.has(id) && put(id, n) ? [`${id}:${String(n)}`] : []));
-  return { rewrite, add, drop, text: criteriaText(numbers) };
+  return {
+    rewrite,
+    add,
+    drop,
+    text: criteriaText(numbers),
+    byElement: new Map([...numbers].map(([id, set]) => [id, [...set]])),
+  };
 };
