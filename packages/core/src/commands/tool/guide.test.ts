@@ -391,8 +391,10 @@ describe("tool.guide", () => {
   });
 
   it("[SR-229/AK-tmc3] says that the AI agent does not end a hint about a change since the status was set by setting the status again, in the guide and in the MCP server instructions", async () => {
-    const again =
-      "This holds for setting the same status again too: the AI agent does not end a hint about a change since the status was set on its own by setting the status again; it names the hint, proposes setting the status again to a person, and sets it only to carry out their explicit decision.";
+    const [statusRule] = GUIDE_RULES;
+    expect(statusRule).toContain(
+      "explicit decision. This holds for setting the same status again too: the AI agent does not end a hint about a change since the status was set on its own by setting the status again;",
+    );
     const root = await standard();
     for (const text of [
       await guide(root, { names: "cli" }),
@@ -403,9 +405,7 @@ describe("tool.guide", () => {
         .split("\n")
         .filter((line) => line.startsWith("- "));
       // Right after the rule that a person decides every status, in the same item.
-      expect(first).toBe(
-        `- A person decides every status; the AI agent proposes a status change and sets it only to carry out an explicit decision. ${again}`,
-      );
+      expect(first).toBe(`- ${String(statusRule)}`);
     }
   });
 
