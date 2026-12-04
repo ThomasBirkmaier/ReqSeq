@@ -5,7 +5,7 @@
   "effect": "read",
   "loadUpfront": true,
   "stage": 2,
-  "implements": ["SR-026", "SR-040", "SR-045", "SR-072", "SR-103", "SR-205"],
+  "implements": ["SR-026", "SR-040", "SR-045", "SR-072", "SR-103", "SR-205", "SR-261"],
   "arguments": [
     { "field": "kind", "complete": "choice" },
     { "field": "type", "complete": "type" },

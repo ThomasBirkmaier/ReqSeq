@@ -7,7 +7,7 @@
   "whileReadOnly": "refuse",
   "whileReadOnlyReason": "Writes the current version of the target, which depends on the metamodel (which properties count).",
   "stage": 2,
-  "implements": ["SR-027", "SR-045", "SR-087", "SR-102"],
+  "implements": ["SR-027", "SR-045", "SR-087", "SR-102", "SR-261"],
   "arguments": [
     { "field": "ref", "complete": "element" },
     { "field": "target", "complete": "element" },

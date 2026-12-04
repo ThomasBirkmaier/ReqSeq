@@ -7,7 +7,12 @@
 //   (`relationItems`; ADR-0004: validity and packages carry a version like any relation and become
 //   outdated too), and every inline reference of the text (`ElementRecord.references`, SR-066)
 //   and of the properties marked `markdown` (`referencesOf`, SR-127), of every element, whatever
-//   its type.
+//   its type. Also each entry of the own validity of an acceptance criterion that the holding rule
+//   reads (`readEntries`, SR-261 AK5): it counts like an entry of the validity. The entries with one
+//   target, `repository` and stored version are one finding (the hint ID has the key of the criteria,
+//   not the criterion), at the first of them, which names every criterion in `criteria` and has
+//   `place.in` `criterion`; `hint.confirm` writes each of them. They are no relations of the element
+//   (AK5): `outdatedAmong` leaves them out, so no edge or node of the chain is marked by them.
 // - Only a stored version of a normal form the tool computes (n1, n2) is compared, in its own form
 //   (`isOutdatedVersion`, ADR-0005 "Normal form 2"), and only
 //   with a target that is `available` (`targetState`, `referenceTargetState`). A target that is
@@ -38,12 +43,12 @@
 //   a scan of the frontmatter text (`textLineOf`), the YAML is parsed only where the text is written
 //   in another layout; a link has its line from the store.
 // - Order: elements in store order; per element its relations in the order of the keys in the
-//   file, then of the items, then its references in text order.
+//   file, then of the items, then its criterion validity entries, then its references in text order.
 // - Carried over a save or a watcher batch (ThomasBirkmaier/ReqSeq-archive#184, ADR-0008) when every changed UUID keeps its
 //   repositories and types (no short ID and no target resolution changes) and the incoming index of
 //   the store before the change is there (the state builds it and depends on `incomingState`, so the
 //   index is carried first, ThomasBirkmaier/ReqSeq-archive#273): only the changed files and the
-//   sources of relations and references to a changed UUID are looked at again, and merged in store
+//   sources of relations, references and criterion validity entries to a changed UUID are looked at again, and merged in store
 //   order into the kept findings without a pass over the store (#215). Otherwise it is built again.
 // - Cost (N-036): the current versions (ThomasBirkmaier/ReqSeq-archive#259, built once per store), the incoming index, one pass
 //   over the relations of the store with a map lookup per target, in slices (SR-082); the files of
@@ -53,6 +58,7 @@ import { readElementFrontmatterSync } from "../files/index.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { metamodelState } from "../metamodel/index.js";
 import type {
+  CriterionEntry,
   CurrentVersions,
   ElementRecord,
   ElementStore,
@@ -63,6 +69,10 @@ import type {
 import {
   byPath,
   contributionIn,
+  criteriaItemsOf,
+  criterionEntryIndexOf,
+  criterionEntrySourcesOf,
+  criterionLabel,
   currentFormsOf,
   currentVersionsOf,
   currentVersionsState,
@@ -75,6 +85,7 @@ import {
   isKnownVersion,
   isOutdatedVersion,
   placeOfReference,
+  readEntries,
   referenceTargetState,
   referencesOf,
   relationItems,
@@ -93,6 +104,7 @@ import type { Workspace } from "../runtime/workspace.js";
 import { defineWorkspaceState } from "../runtime/workspace.js";
 import type { WorkspaceLayout } from "../workspace/index.js";
 import { availableRepositories, workspaceLayoutState } from "../workspace/index.js";
+import { criterionNameAt } from "../evidence/index.js";
 import { isCoreChange } from "./core-changed.js";
 import type { ConfirmableCode } from "./hint-id.js";
 import { CORE_CHANGED_CODE, OUTDATED_CODE, hintIdOf } from "./hint-id.js";
@@ -122,10 +134,18 @@ export interface OutdatedFinding {
   readonly problem: Problem;
 }
 
+/** Where an item lies in its source's frontmatter: a relation item (`ValuePath`) or a criterion validity entry. */
+export type ItemPath = ValuePath | CriterionEntry["path"];
+
 /** A finding before its line is known: an item has the path of its value, a link its line from the store. */
 export interface Candidate {
   readonly finding: OutdatedFinding;
-  readonly path?: ValuePath;
+  readonly path?: ItemPath;
+  /**
+   * The entries of criterion validities the finding stands for (SR-261 AK5), each `[criteria key,
+   * criterion, kind, entry]`, the first of them `path`; `hint.confirm` writes each.
+   */
+  readonly paths?: readonly CriterionEntry["path"][];
 }
 
 /** The current version of `target` when it is not `stored`; else undefined. */
@@ -180,6 +200,15 @@ type StoredLink = { readonly stored: string; readonly target: ElementRecord } & 
       readonly named: unknown;
     }
   | {
+      readonly kind: "criterion";
+      /** The key of the acceptance criteria. */
+      readonly key: string;
+      /** The entries with this target, repository and stored version, in criterion order, then entry order. */
+      readonly paths: readonly [CriterionEntry["path"], ...CriterionEntry["path"][]];
+      /** The `repository` the entries name, as written. */
+      readonly named: unknown;
+    }
+  | {
       readonly kind: "reference";
       /** The `repository` of the link as written. */
       readonly repository: string | undefined;
@@ -226,14 +255,65 @@ const eachStoredReference = (
 };
 
 /**
- * Each relation item of `element` (keys in file order, then items), then each inline reference (in
- * text order), that stores a version of a known normal form (n1, n2) of a target that is `available`: the links
- * the outdated check compares (see the file comment).
+ * The entries of the criterion validities of `element` that `eachStoredLink` gives (SR-261 AK5): those
+ * the holding rule reads (`readEntries`: a criterion mapping with a validity in its form), with a
+ * version of a known normal form and a target that is `available`, one link per target, repository
+ * and stored version, in the order of their first entry.
+ */
+const eachStoredCriterionEntry = (
+  element: ElementRecord,
+  { layout, metamodel, store }: LinkContext,
+  visit: (link: StoredLink) => void,
+): void => {
+  const groups = new Map<
+    string,
+    {
+      link: StoredLink & { kind: "criterion" };
+      paths: [CriterionEntry["path"], ...CriterionEntry["path"][]];
+    }
+  >();
+  for (const { item, path } of readEntries(metamodel, element)) {
+    if (!hasId(item)) {
+      continue;
+    }
+    const stored = item["version"];
+    if (!isKnownVersion(stored)) {
+      continue;
+    }
+    const state = targetState(layout, store, element.repository, item);
+    if (state.kind !== "available") {
+      continue;
+    }
+    const named = item["repository"];
+    const place = JSON.stringify([state.element.id, named ?? null, stored]);
+    let group = groups.get(place);
+    if (group === undefined) {
+      const paths: [CriterionEntry["path"], ...CriterionEntry["path"][]] = [path];
+      group = {
+        link: { kind: "criterion", key: path[0], paths, named, stored, target: state.element },
+        paths,
+      };
+      groups.set(place, group);
+    } else {
+      group.paths.push(path);
+    }
+  }
+  for (const { link } of groups.values()) {
+    visit(link);
+  }
+};
+
+/**
+ * Each relation item of `element` (keys in file order, then items), then with `criteria` each entry
+ * of its criterion validities (`eachStoredCriterionEntry`), then each inline reference (in text
+ * order), that stores a version of a known normal form (n1, n2) of a target that is `available`: the
+ * links the outdated check compares (see the file comment).
  */
 const eachStoredLink = (
   element: ElementRecord,
   context: LinkContext,
   visit: (link: StoredLink) => void,
+  criteria = true,
 ): void => {
   const { layout, metamodel, store } = context;
   for (const [key, value] of Object.entries(element.data)) {
@@ -264,6 +344,9 @@ const eachStoredLink = (
       }
     }
   }
+  if (criteria) {
+    eachStoredCriterionEntry(element, context, visit);
+  }
   eachStoredReference(element, context, visit);
 };
 
@@ -277,6 +360,39 @@ const candidateOf = (
   const { stored, target } = link;
   const place = { sourceRepository: element.repository, file: element.file, source: element.id };
   const versions = { stored, current };
+  if (link.kind === "criterion") {
+    const { key, named, paths } = link;
+    // Their criteria, each once, in criterion order: the entries come in that order.
+    const criteria = [...new Set(paths.map(([, criterion]) => criterion))];
+    const repository = typeof named === "string" ? { repository: named } : {};
+    const hintId = hintIdOf({
+      kind: "relation",
+      code: OUTDATED_CODE,
+      ...place,
+      key,
+      target: target.id,
+      ...repository,
+      version: stored,
+    });
+    const items = criteriaItemsOf(element.data, key);
+    const names = criteria.map((at) => {
+      const { validity: _validity, ...name } = criterionNameAt(items, at + 1);
+      return name;
+    });
+    const labels = names.map((name) => criterionLabel(name)).join(", ");
+    const message = `The validity of acceptance ${names.length === 1 ? "criterion" : "criteria"} ${labels} of ${elementLabel(context, element)} points to an older version of ${elementLabel(context, target)}`;
+    const problem = {
+      ...problemOf(element, target, message, versions, hintId),
+      key,
+      criteria: names,
+      place: { in: "criterion" as const, ...repository },
+    };
+    return {
+      path: paths[0],
+      paths,
+      finding: { element, target, stored, current, hintId, problem },
+    };
+  }
   if (link.kind === "relation") {
     const { key, named } = link;
     const repository = typeof named === "string" ? { repository: named } : {};
@@ -472,10 +588,16 @@ export const outdatedAmong = async (
   const targets = new Set<ElementRecord>();
   for (const element of elements) {
     const stored: StoredLink[] = [];
-    eachStoredLink(element, context, (link) => {
-      stored.push(link);
-      targets.add(link.target);
-    });
+    // The entries of criterion validities are no relations of the element (SR-261 AK5): no mark.
+    eachStoredLink(
+      element,
+      context,
+      (link) => {
+        stored.push(link);
+        targets.add(link.target);
+      },
+      false,
+    );
     links.set(element, stored);
   }
   const outdated = new Set<ElementRecord>();
@@ -508,8 +630,15 @@ const candidatesOfAll = async (
 const places = (store: ElementStore, id: string): string =>
   JSON.stringify((store.byId.get(id) ?? []).map((r) => [r.repository, r.type]));
 
-/** The files of `update` and the sources of relations and links to its UUIDs, by repository. */
-const filesAgain = (update: StoreUpdate, index: ReturnType<typeof incomingFor>): Map<string, Set<string>> => {
+/**
+ * The files of `update` and the sources of relations, links and criterion validity entries (SR-261
+ * AK5) to its UUIDs, by repository.
+ */
+const filesAgain = (
+  update: StoreUpdate,
+  index: ReturnType<typeof incomingFor>,
+  metamodel: Metamodel,
+): Map<string, Set<string>> => {
   const again = new Map<string, Set<string>>();
   const add = (repository: string, file: string): void => {
     again.set(repository, (again.get(repository) ?? new Set()).add(file));
@@ -526,6 +655,9 @@ const filesAgain = (update: StoreUpdate, index: ReturnType<typeof incomingFor>):
     ]) {
       add(source.repository, source.file);
     }
+  }
+  for (const source of criterionEntrySourcesOf(criterionEntryIndexOf(update.to, metamodel), update.ids)) {
+    add(source.repository, source.file);
   }
   return again;
 };
@@ -634,7 +766,7 @@ export const outdatedRelationsState = defineWorkspaceState(
         // An index built with another metamodel may name other relations: as if there were none.
         // Nearly unreachable: a change of the metamodel resets this state (`dependsOn`) before any carry.
         return index.metamodel === context.metamodel
-          ? carried(old, update, filesAgain(update, index), layout, context)
+          ? carried(old, update, filesAgain(update, index, context.metamodel), layout, context)
           : buildAll(workspace, layout, context);
       })();
     }),

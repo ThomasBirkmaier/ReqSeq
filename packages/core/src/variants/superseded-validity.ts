@@ -1,4 +1,6 @@
-// Hints on validities that list a superseded variant (SR-040 AK3, D-020, D-044, D-045). A variant
+// Hints on validities that list a superseded variant (SR-040 AK3, D-020, D-044, D-045), also the
+// own validities of acceptance criteria (SR-261 AK5: an entry counts like one of the requirement's
+// validity; the hint names its criterion in `criteria`, under the key of the criteria). A variant
 // is superseded when its status is one the metamodel marks `invalid` (D-044), whichever command or
 // person set it. Every entry of a validity whose target is such a variant gets one hint
 // `variant.superseded-in-validity` (a `warning`: it blocks nothing and changes no status), at the
@@ -17,7 +19,11 @@ import { metamodelState } from "../metamodel/index.js";
 import type { MetamodelStatus } from "../generated/types.js";
 import type { ElementRecord, LocatableFinding, SupersededContext } from "../model/index.js";
 import {
+  criteriaItemsOf,
+  criterionLabel,
   elementLabel,
+  isCriterionKey,
+  readEntries,
   elementStoreState,
   invalidStatuses,
   locateFindings,
@@ -53,28 +59,41 @@ const scopeOf = (context: SupersededContext): Scope | undefined => {
   return superseded.size === 0 ? undefined : { validity, invalid, types, superseded };
 };
 
-/** The hints of one source, in the order of its validity entries. */
+/** The superseded variant an entry of `source` names, with its status; undefined for any other entry. */
+const supersededOf = (
+  context: SupersededContext,
+  scope: Scope,
+  source: ElementRecord,
+  value: unknown,
+): { readonly target: ElementRecord; readonly status: MetamodelStatus } | undefined => {
+  const { invalid, types, superseded } = scope;
+  const named = validityTarget(value, source);
+  if (named === undefined || !superseded.has(named.id)) {
+    return undefined;
+  }
+  const match = resolveTarget(context.store, source.repository, named);
+  if (match.kind !== "found" || !types.has(match.element.type)) {
+    return undefined;
+  }
+  const target = match.element;
+  const status = invalid.get(String(target.data["status"]));
+  return status === undefined ? undefined : { target, status };
+};
+
+/** The hints of one source, in the order of its validity entries, then of its criterion validities. */
 const findingsOfSource = (
   context: SupersededContext,
   scope: Scope,
   source: ElementRecord,
   findings: LocatableFinding[],
 ): void => {
-  const { validity, invalid, types, superseded } = scope;
+  const { validity } = scope;
   for (const { path, value } of validityEntries(validity, source)) {
-    const named = validityTarget(value, source);
-    if (named === undefined || !superseded.has(named.id)) {
+    const found = supersededOf(context, scope, source, value);
+    if (found === undefined) {
       continue;
     }
-    const match = resolveTarget(context.store, source.repository, named);
-    if (match.kind !== "found" || !types.has(match.element.type)) {
-      continue;
-    }
-    const target = match.element;
-    const status = invalid.get(String(target.data["status"]));
-    if (status === undefined) {
-      continue;
-    }
+    const { target, status } = found;
     const problem: Problem = {
       code: "variant.superseded-in-validity",
       severity: "warning",
@@ -87,6 +106,54 @@ const findingsOfSource = (
       key: validity.key,
     };
     findings.push({ element: source, path, problem });
+  }
+  criterionFindingsOfSource(context, scope, source, findings);
+};
+
+/**
+ * The hints of the entries of `source`'s criterion validities (SR-261 AK5: each counts like an entry
+ * of the validity of the requirement), those the holding rule reads (`readEntries`), in criterion
+ * order, then entry order; each names its criterion (`criteria`) under the key of the acceptance
+ * criteria.
+ */
+const criterionFindingsOfSource = (
+  context: SupersededContext,
+  scope: Scope,
+  source: ElementRecord,
+  findings: LocatableFinding[],
+): void => {
+  for (const { item, path, criterion } of readEntries(context.metamodel, source)) {
+    const found = supersededOf(context, scope, source, item);
+    if (found === undefined) {
+      continue;
+    }
+    const { target, status } = found;
+    const [key] = path;
+    const { key: criterionKey, text } = criteriaItemsOf(source.data, key)[criterion] as {
+      readonly key?: unknown;
+      readonly text: string;
+    };
+    const name = {
+      criterion: criterion + 1,
+      ...(isCriterionKey(criterionKey) ? { key: criterionKey } : {}),
+      text,
+    };
+    findings.push({
+      element: source,
+      path,
+      problem: {
+        code: "variant.superseded-in-validity",
+        severity: "warning",
+        message: `The validity of acceptance criterion ${criterionLabel(name)} of ${elementLabel(context, source)} lists ${elementLabel(context, target)}, which is superseded (status ${status.name})`,
+        repository: source.repository,
+        file: source.file,
+        elementId: source.id,
+        targetId: target.id,
+        targetRepository: target.repository,
+        key,
+        criteria: [name],
+      },
+    });
   }
 };
 

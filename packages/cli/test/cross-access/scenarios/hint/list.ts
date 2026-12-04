@@ -220,4 +220,17 @@ scenariosOf("hint.list", [
       ]);
     },
   },
+  {
+    tag: "[SR-261/AK-f11z]",
+    name: "an outdated entry of a criterion validity is a hint at the criterion",
+    fixture: CRITERION_CHECKS,
+    input: { kind: ["relation.outdated"] },
+    expect: "output",
+    check: (results) => {
+      const output = coreOutput(results) as CommandOutput<"hint.list">;
+      expect(
+        output.hints.map((h) => [h.elementId?.slice(-2), h.targetId?.slice(-2), h.key, h.criteria?.[0]?.key]),
+      ).toContainEqual(["e3", "a1", "acceptance-criteria", "kfou"]);
+    },
+  },
 ]);

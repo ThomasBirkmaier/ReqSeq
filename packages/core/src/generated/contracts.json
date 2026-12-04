@@ -6426,7 +6426,8 @@
           "SR-152",
           "SR-171",
           "SR-205",
-          "SR-255"
+          "SR-255",
+          "SR-261"
         ],
         "arguments": [
           {
@@ -24843,7 +24844,8 @@
         "implements": [
           "SR-006",
           "SR-024",
-          "SR-205"
+          "SR-205",
+          "SR-261"
         ],
         "arguments": [
           {
@@ -24989,11 +24991,11 @@
                   "via": {
                     "title": "Via",
                     "type": "object",
-                    "description": "How this element points at the one before it on the path: a relation stored under `key` (a relation kind or a relation-valued property), or an inline reference in its text or in a property marked `markdown`.",
+                    "description": "How this element points at the one before it on the path: a relation stored under `key` (a relation kind or a relation-valued property), an entry of the own validity of one of its acceptance criteria (`relation` with `key` the acceptance criteria), or an inline reference in its text or in a property marked `markdown`.",
                     "properties": {
                       "kind": {
                         "title": "Relation or reference",
-                        "description": "`relation`: a relation or relation property stored under `key`. `reference`: an inline reference.",
+                        "description": "`relation`: a relation or relation property stored under `key`, or an entry of a criterion's own validity under the acceptance criteria. `reference`: an inline reference.",
                         "enum": [
                           "relation",
                           "reference"
@@ -28177,7 +28179,8 @@
           "SR-045",
           "SR-072",
           "SR-103",
-          "SR-205"
+          "SR-205",
+          "SR-261"
         ],
         "arguments": [
           {
@@ -28570,7 +28573,8 @@
           "SR-027",
           "SR-045",
           "SR-087",
-          "SR-102"
+          "SR-102",
+          "SR-261"
         ],
         "arguments": [
           {

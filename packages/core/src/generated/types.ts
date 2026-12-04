@@ -4356,9 +4356,9 @@ export interface TraceAffectedOutput {
       /** Workspace name of the repository of this element of the path. */
       readonly repository: string;
     }[];
-    /** How this element points at the one before it on the path: a relation stored under `key` (a relation kind or a relation-valued property), or an inline reference in its text or in a property marked `markdown`. */
+    /** How this element points at the one before it on the path: a relation stored under `key` (a relation kind or a relation-valued property), an entry of the own validity of one of its acceptance criteria (`relation` with `key` the acceptance criteria, SR-261 AK5), or an inline reference in its text or in a property marked `markdown`. */
     readonly via: {
-      /** `relation`: a relation or relation property stored under `key`. `reference`: an inline reference. */
+      /** `relation`: a relation or relation property stored under `key`, or an entry of a criterion's own validity under the acceptance criteria. `reference`: an inline reference. */
       readonly kind: "relation" | "reference";
       readonly key?: Key;
     };
