@@ -7,7 +7,12 @@
 //   without key in one of the texts by its number, unless the other one's key is in the old text (a key given later
 //   to the same criterion, D-072); a criterion whose text differs (normal form) has its old and new
 //   wording, one only in the old text is removed, one only in the new text added. The key itself never counts
-//   (SR-091 AK6).
+//   (SR-091 AK6). A matched criterion whose own validity differs is listed too, also with the same text (SR-051
+//   AK8): the holding rule's reader with the default entry reading (`criterionValidityIds`), so the kind and the set of variant
+//   UUIDs count, not the order, a duplicate, or an entry's stored repository, version or title (D-027). A validity
+//   of another form (SR-261 AK4) reads as none, so another form on both sides, or against none, is no difference.
+//   Every listed criterion names the validity of each side that has one (SR-205 AK5), and `validityChanged`
+//   marks a matched one whose validity differs.
 // - Properties: each property of the element's type that counts to the version (`content`, D-057), other than the
 //   acceptance criteria and relation properties, whose value differs (strings in normal form; absent, `null` and an
 //   empty list alike, as ADR-0005 writes them).
@@ -18,7 +23,14 @@ import type { Metamodel } from "../metamodel/index.js";
 import { findType, keyDefinition } from "../metamodel/index.js";
 import { normalizeText } from "../version/version.js";
 import { acceptanceCriteriaKeyOf, criteriaItemsOf } from "./acceptance-criteria.js";
-import { criterionKey, criterionText } from "./criterion-items.js";
+import type { CriterionValidityIds, CriterionValidityOutput } from "./criterion-items.js";
+import {
+  criterionKey,
+  criterionText,
+  criterionValidityField,
+  criterionValidityIds,
+  validitiesDiffer,
+} from "./criterion-items.js";
 import { relationKeysOf } from "./incoming.js";
 import { hasId, relationItems } from "./relation-keys.js";
 import { versionDefinitions } from "./loaded-version.js";
@@ -80,15 +92,52 @@ const shown = (value: unknown): string | undefined =>
       ? value.map((item) => `- ${one(item)}`).join("\n")
       : one(value);
 
-/** The criteria of `data` with their numbers (from 1), keys and texts. */
-const criteriaOf = (data: ElementContent["data"], key: string | undefined) =>
-  criteriaItemsOf(data, key).map((item, index) => ({
-    number: index + 1,
-    key: criterionKey(item),
-    text: criterionText(item),
-  }));
+/** A criterion of one side: its number (from 1), key, text and own validity, read and as stored. */
+interface Criterion {
+  readonly number: number;
+  readonly key: string | undefined;
+  readonly text: unknown;
+  readonly read: CriterionValidityIds | undefined;
+  readonly validity: CriterionValidityOutput | undefined;
+}
 
-type Criterion = ReturnType<typeof criteriaOf>[number];
+/** The criteria of `data` (see `Criterion`); `validity` only where `read` gives one. */
+const criteriaOf = (data: ElementContent["data"], key: string | undefined): Criterion[] =>
+  criteriaItemsOf(data, key).map((item, index) => {
+    const read = criterionValidityIds(item);
+    return {
+      number: index + 1,
+      key: criterionKey(item),
+      text: criterionText(item),
+      read,
+      validity: read === undefined ? undefined : criterionValidityField(item).validity,
+    };
+  });
+
+/** `validityBefore` and `validityAfter` of the sides that have a validity. */
+const validities = (old: Criterion | undefined, now: Criterion | undefined) => ({
+  ...(old?.validity === undefined ? {} : { validityBefore: old.validity }),
+  ...(now?.validity === undefined ? {} : { validityAfter: now.validity }),
+});
+
+/** The change of the old criterion `old` matched to `now` (none: removed); undefined when nothing changed. */
+const changeOf = (old: Criterion, now: Criterion | undefined): ChangedCriterion | undefined => {
+  const validityChanged = now !== undefined && validitiesDiffer(old.read, now.read);
+  if (now !== undefined && !validityChanged && same(old.text, now.text)) {
+    return undefined;
+  }
+  const key = old.key ?? now?.key;
+  return {
+    ...(key === undefined ? {} : { key }),
+    numberBefore: old.number,
+    ...(now === undefined ? {} : { numberAfter: now.number }),
+    // Added or removed by whether it matched; a matched criterion without text has the wording "".
+    before: shown(old.text) ?? "",
+    ...(now === undefined ? {} : { after: shown(now.text) ?? "" }),
+    ...validities(old, now),
+    ...(validityChanged ? { validityChanged } : {}),
+  };
+};
 
 /** The changed criteria (see the file comment). */
 const criteriaDifference = (
@@ -113,16 +162,9 @@ const criteriaDifference = (
     if (now !== undefined) {
       matched.add(now);
     }
-    if (now === undefined || !same(old.text, now.text)) {
-      const key = old.key ?? now?.key;
-      changed.push({
-        ...(key === undefined ? {} : { key }),
-        numberBefore: old.number,
-        ...(now === undefined ? {} : { numberAfter: now.number }),
-        // Added or removed by whether it matched; a matched criterion without text has the wording "".
-        before: shown(old.text) ?? "",
-        ...(now === undefined ? {} : { after: shown(now.text) ?? "" }),
-      });
+    const change = changeOf(old, now);
+    if (change !== undefined) {
+      changed.push(change);
     }
   }
   for (const now of after.filter((c) => !matched.has(c))) {
@@ -130,6 +172,7 @@ const criteriaDifference = (
       ...(now.key === undefined ? {} : { key: now.key }),
       numberAfter: now.number,
       after: shown(now.text) ?? "",
+      ...validities(undefined, now),
     });
   }
   return changed;

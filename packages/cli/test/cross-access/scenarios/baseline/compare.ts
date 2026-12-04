@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { expect } from "vitest";
 import type { Copy } from "../../scenario.js";
 import { scenariosOf } from "../../scenario.js";
-import { EXPORT } from "../../fixtures.js";
+import { CRITERION_VARIANT, CRITERION_VIEWS, EXPORT, criterionValidityChanged } from "../../fixtures.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -97,6 +97,32 @@ scenariosOf("baseline.compare", [
     prepare: async (copy) => {
       await changedSinceBaseline(copy);
       await fs.rm(path.join(copy.root, "requirements", "SR-0000000000b1.md"), { force: true });
+    },
+  },
+  {
+    name: "a criterion whose validity changed with its old and new validity; another stored title, version, repository or a duplicate is none (SR-051 AK8)",
+    fixture: CRITERION_VIEWS,
+    input: { baseline: "Views 1", ref: "SR-0000d1" },
+    tag: "[SR-051/AK-kstp]",
+    expect: "output",
+    prepare: criterionValidityChanged,
+    check: (results) => {
+      const { output } = results["core"]?.outcome as {
+        output: { difference: { criteria: Record<string, unknown>[] } };
+      };
+      const coast = { id: CRITERION_VARIANT("a1"), version: "n2:22b0303ec030d854", title: "Coast" };
+      expect(output.difference.criteria).toEqual([
+        {
+          key: "ktwo",
+          numberBefore: 2,
+          numberAfter: 2,
+          before: "Given the coast, then waves show.",
+          after: "Given the coast, then waves show.",
+          validityBefore: { kind: "only-in", variants: [coast] },
+          validityAfter: { kind: "not-in", variants: [coast] },
+          validityChanged: true,
+        },
+      ]);
     },
   },
 ]);

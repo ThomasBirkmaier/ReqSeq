@@ -558,10 +558,82 @@ describe("baseline.get withEvidence per acceptance criterion (SR-031, SR-094)", 
       "---\nid: 31313131-0000-4000-8000-3131310000e4\ntype: system-requirement\nstatus: draft\ntitle: Show humidity\n" +
         "requirement-type: functional\n---\n\nChanged.\n",
     );
-    expect(await criteriaRows(fixture.root)).toEqual({
-      e1: [{ view: "core", status: "open" }],
-      e2: [{ view: "core", status: "verified" }],
-      e4: [{ view: "core", status: "failed" }],
+    const workspace = new Workspace(fixture.root);
+    onTestFinished(() => workspace.close());
+    const out = await get(workspace, "Criteria 1");
+    expect(
+      Object.fromEntries(out.elements.map((e) => [e.id.slice(-2), [e.verification, e.criteriaUnknown]])),
+    ).toEqual({
+      e1: [[{ view: "core", status: "open" }], true],
+      e2: [[{ view: "core", status: "verified" }], true],
+      e4: [[{ view: "core", status: "failed" }], true],
     });
+  });
+});
+
+// fixtures/SR-261/views (see its README): a baseline of SR-0000d1, then a commit in which AK2 (ktwo) holds
+// `not-in` Coast instead of `only-in` Coast; the passed record for Mountain names AK1 (kone).
+describe("baseline.get withEvidence with a criterion validity changed since (SR-094 AK8)", () => {
+  const D1 = "26126126-0000-4000-8000-0000000000d1";
+  const COAST = "26126126-0000-4000-8000-0000000000a1";
+  const BASELINE =
+    "reqseq-baseline: 1\nname: Views 1\ndate: 2026-12-02T10:00:00Z\nrepositories:\n" +
+    "  - { name: system, commit: 26a026a026a026a026a026a026a026a026a026a0 }\nelements:\n" +
+    `  - { id: ${D1}, version: n2:d34c9e129eb2c7e0 }\n`;
+  const changed = async (git: boolean) => {
+    const fixture = await createFixtureWorkspace({
+      fixture: "SR-261/views",
+      files: { "baselines/views-1.yaml": BASELINE },
+      ...(git ? { git: true as const } : {}),
+    });
+    onTestFinished(() => fixture.cleanup());
+    const file = fixture.path("requirements/SR-0000000000d1.md");
+    await fixture.write(
+      "requirements/SR-0000000000d1.md",
+      (await fs.readFile(file, "utf8")).replace("only-in:", "not-in:"),
+    );
+    if (git) {
+      await fixture.commit();
+    }
+    const workspace = new Workspace(fixture.root);
+    onTestFinished(() => workspace.close());
+    const out = await get(workspace, "Views 1");
+    const [d1] = out.elements;
+    return { out, d1 };
+  };
+  const rows = (d1: Entry | undefined) =>
+    d1?.verification?.map((r) => [
+      r.view === "core" ? "core" : r.view === COAST ? "coast" : "mountain",
+      r.status,
+      r.criteria?.verified,
+      r.criteria?.total,
+    ]);
+
+  it("[SR-094/AK-d34z] status and share per view count the criteria that hold there by the validity of the baseline's version", async () => {
+    const { out, d1 } = await changed(true);
+    // Then AK2 held only in Coast: the core counts AK1 and AK3, Mountain only AK1, which its record verifies.
+    // Now it would be 0 of 3 in the core and 1 of 2 in Mountain.
+    expect(rows(d1)).toEqual([
+      ["core", "open", 0, 2],
+      ["coast", "open", 0, 3],
+      ["mountain", "verified", 1, 1],
+    ]);
+    expect(d1?.criteriaUnknown).toBeUndefined();
+    expect(String((out as { answer?: unknown }).answer)).not.toContain("criteriaUnknown");
+  });
+
+  it("[SR-094/AK-d34z] without the baseline's version in Git each criterion holds wherever the requirement holds, and the output says so", async () => {
+    const { out, d1 } = await changed(false);
+    expect(d1?.criteriaUnknown).toBe(true);
+    expect(d1?.versionDate).toBeNull();
+    // The criteria the records name, without validity: Mountain's record of AK1 counts; no share is given.
+    expect(rows(d1)).toEqual([
+      ["core", "open", undefined, undefined],
+      ["coast", "open", undefined, undefined],
+      ["mountain", "open", undefined, undefined],
+    ]);
+    expect(String((out as { answer?: unknown }).answer)).toContain(
+      "the acceptance criteria of 1 entry on this page cannot be read from the Git history, so each counts in every view its requirement applies in (criteriaUnknown)",
+    );
   });
 });

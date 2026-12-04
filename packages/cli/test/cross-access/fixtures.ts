@@ -1,11 +1,13 @@
 // Fixtures and helpers that scenarios of more than one command use, and what they are built from
 // (cross-access.test.ts). A fixture or helper that only one command uses lives in that command's module
 // under scenarios/, and so does the setup of its template (`templateSetup`).
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 import type { FixtureOptions } from "@reqseq/testkit";
-import type { Result } from "./scenario.js";
+import type { Copy, Result } from "./scenario.js";
 
 /** What element.create and element.update give, as far as the checks of their SR-064 scenarios read it. */
 export interface Written {
@@ -453,6 +455,60 @@ export const CRITERION_VIEWS: FixtureOptions = { fixture: "SR-261/views", git: t
 
 /** The UUID of variant `n` (a1 Coast, b2 Mountain) of CRITERION_VIEWS. */
 export const CRITERION_VARIANT = (tail: "a1" | "b2"): string => `26126126-0000-4000-8000-0000000000${tail}`;
+
+/**
+ * In a CRITERION_VIEWS copy: the baseline „Views 1“ of SR-0000d1 at HEAD, dated after its record, then a commit
+ * in which AK2 (ktwo) holds `not-in` Coast instead of `only-in` Coast, and AK3 (kthr) names Mountain with another
+ * stored title and version, a duplicate and its repository written out; with fixed author and dates, so every copy
+ * gets the same commits; once (SR-094 AK8, SR-051 AK8).
+ */
+export const criterionValidityChanged = async ({ root }: Copy): Promise<void> => {
+  const date = "2026-12-03T10:00:00Z";
+  const git = (args: readonly string[]): Promise<{ stdout: string }> =>
+    promisify(execFile)("git", args, {
+      cwd: root,
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "t",
+        GIT_AUTHOR_EMAIL: "t@example.com",
+        GIT_COMMITTER_NAME: "t",
+        GIT_COMMITTER_EMAIL: "t@example.com",
+        GIT_AUTHOR_DATE: date,
+        GIT_COMMITTER_DATE: date,
+      },
+    });
+  const file = path.join(root, "baselines", "Views-1.yaml");
+  if (
+    await fs.stat(file).then(
+      () => true,
+      () => false,
+    )
+  ) {
+    return;
+  }
+  const head = (await git(["rev-parse", "HEAD"])).stdout.trim();
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(
+    file,
+    "reqseq-baseline: 1\nname: Views 1\ndate: 2026-12-02T10:00:00Z\nrepositories:\n" +
+      `  - { name: system, commit: ${head} }\nelements:\n` +
+      "  - { id: 26126126-0000-4000-8000-0000000000d1, version: n2:d34c9e129eb2c7e0 }\n",
+  );
+  const d1 = path.join(root, "requirements", "SR-0000000000d1.md");
+  const mountain = CRITERION_VARIANT("b2");
+  await fs.writeFile(
+    d1,
+    (await fs.readFile(d1, "utf8"))
+      .replace("    only-in:\n", "    not-in:\n")
+      .replace(
+        `      - { id: ${mountain}, version: n2:22b0303ec030d854, title: Mountain }`,
+        `      - { id: ${mountain}, version: n2:0000000000000000, title: Mountains, repository: system }\n` +
+          `      - { id: ${mountain} }`,
+      ),
+  );
+  await git(["add", "-A"]);
+  await git(["commit", "-qm", "change"]);
+};
 
 /** A requirement of CRITERION_CHECKS with `lines` after its type. */
 const checkedRequirement = (tail: string, title: string, lines: readonly string[]): string =>
