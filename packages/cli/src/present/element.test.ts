@@ -109,6 +109,44 @@ describe("renderHuman: one element", () => {
       ),
     );
     expect(output).not.toContain("criterionReferences");
+    // With a criterion validity, each criterion shows it and the views it holds in (SR-261 AK2, SR-205 AK5).
+    const withValidity = {
+      property: "acceptance-criteria",
+      criteria: [
+        { criterion: 1, key: "kred", text: "Given a reading.", views: ["core", "v1"] },
+        {
+          criterion: 2,
+          text: "Given none.",
+          validity: { kind: "only-in", variants: [{ id: "v1" }] },
+          views: ["v1"],
+        },
+        {
+          criterion: 3,
+          text: "Given fog.",
+          validity: { kind: "not-in", variants: [{ id: "v1" }] },
+          views: [],
+        },
+      ],
+    };
+    const names = [
+      { id: "v1", shortId: "VAR-1", title: "Pro", repository: "system", file: "VAR-1.md", type: "variant" },
+    ];
+    expect(renderHuman({ element: shown, criterionReferences: withValidity, names })).toContain(
+      lines(
+        "    acceptance-criteria:",
+        "      AK1 (kred):",
+        "        text: Given a reading.",
+        "        holds in: core, VAR-1",
+        "      AK2:",
+        "        text: Given none.",
+        "        only in: VAR-1",
+        "        holds in: VAR-1",
+        "      AK3:",
+        "        text: Given fog.",
+        "        not in: VAR-1",
+        "        holds in: none",
+      ),
+    );
     expect(
       renderHuman({ element: shown, criterion: criterionReferences.criteria[0], current: null }, false),
     ).toBe(
@@ -213,6 +251,23 @@ describe("renderHuman: verification status (SR-031)", () => {
         "  VAR-1  draft  Pro",
         "total: 3",
       ),
+    );
+  });
+  it("[SR-031/AK-br0b] names the criteria that do not hold in a view as not applying, also without a share", () => {
+    const elements = [
+      requirement("1", [
+        {
+          view: "core",
+          status: "verified",
+          criteria: { verified: 1, total: 1 },
+          notApplying: [{ criterion: 2, key: "ktwo" }],
+        },
+        { view: "v1", status: "verified", notApplying: [{ criterion: 1 }, { criterion: 2, key: "ktwo" }] },
+      ]),
+      { id: "v1", shortId: "VAR-1", title: "Pro", status: "draft" },
+    ];
+    expect(renderHuman({ elements, total: 2 })).toContain(
+      "[verification: core (verified, 1 of 1 criteria, AK2 (ktwo) not applying), VAR-1 (verified, AK1, AK2 (ktwo) not applying)]",
     );
   });
   it("shows the status alone where the criteria carry no counts", () => {

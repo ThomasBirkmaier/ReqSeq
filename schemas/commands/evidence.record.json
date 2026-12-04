@@ -149,7 +149,7 @@
       "criteria": {
         "title": "Acceptance criteria",
         "type": "array",
-        "description": "With `criteria`: each criterion the record holds for, in the order of the criteria, with its number, its criterion key and the first 60 characters of its text (SR-030 AK4).",
+        "description": "With `criteria`: each criterion the record holds for, in the order of the criteria, with its number, its criterion key, the first 60 characters of its text (SR-030 AK4) and its own validity (SR-205 AK5).",
         "items": {
           "type": "object",
           "properties": {
@@ -164,6 +164,11 @@
               "title": "Criterion text",
               "type": "string",
               "description": "The first 60 characters of its text."
+            },
+            "validity": {
+              "title": "Validity",
+              "$ref": "../data-export.schema.json#/$defs/criterionValidity",
+              "description": "Its own validity (SR-205 AK5); left out without one."
             }
           },
           "required": ["criterion", "key", "text"],

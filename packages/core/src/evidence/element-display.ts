@@ -45,12 +45,12 @@ export const elementDisplay = (
   // Its criteria as the status counts them (key or number, older versions through Git, SR-031 AK11).
   const criteria = source.criteriaOf(element);
   const independent = source.independent(element);
-  const bearing = bearingRecords(records, current, criteria, independent);
   const views = source.requirements.has(element.type)
     ? status.holders
         .filter((holder) => holder.includes(element) && shownView(holder, asked))
         .map(({ view }) => view)
     : [];
+  const bearing = bearingRecords(records, current, criteria, independent, views);
   return {
     bearing,
     display: displayOf(records, {

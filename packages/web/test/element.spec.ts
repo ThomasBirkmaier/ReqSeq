@@ -181,7 +181,7 @@ test("each acceptance criterion shows its own verification status", async ({ pag
     const { display } = await ui.run("evidence.list", { ref: e.id });
     // The page shows the core.
     const rows = display.rows.flatMap((r) =>
-      r.kind === "verification" && r.criterion !== undefined
+      r.kind === "verification" && r.criterion !== undefined && r.status !== undefined
         ? [{ criterion: r.criterion, status: r.views?.find((v) => v.view === "core")?.status ?? r.status }]
         : [],
     );

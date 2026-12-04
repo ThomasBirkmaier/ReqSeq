@@ -40,7 +40,12 @@ export type {
   RandomInt,
   ResolvedCriterion,
 } from "./acceptance-criteria.js";
-export type { BracketReference, KeyedCriterion } from "./criterion-items.js";
+export type {
+  BracketReference,
+  CriterionValidity,
+  CriterionValidityOutput,
+  KeyedCriterion,
+} from "./criterion-items.js";
 export {
   CRITERION_KEY,
   criterionKey,
@@ -48,6 +53,8 @@ export {
   criterionReference,
   criterionReferenceOf,
   criterionText,
+  criterionValidity,
+  criterionValidityField,
   isCriterionKey,
   isCriterionMapping,
   isKeyedCriterion,

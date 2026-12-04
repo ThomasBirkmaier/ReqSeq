@@ -93,6 +93,25 @@ export const criterionValidity = (item: unknown): CriterionValidity | undefined 
   return Array.isArray(entries) && entries.length > 0 ? { kind, entries } : undefined;
 };
 
+/** A criterion's validity as an output names it (`data-export.schema.json#/$defs/criterionValidity`). */
+export interface CriterionValidityOutput {
+  readonly kind: CriterionValidityKind;
+  readonly variants: Record<string, unknown>[];
+}
+
+/**
+ * The own validity of a criterion as every output that names the criterion gives it (SR-205 AK5,
+ * SR-261 AK1): its kind and its entries as stored, when it has one in its form (`criterionValidity`)
+ * of entries that are mappings; nothing otherwise (the workspace check reports one of another form,
+ * SR-261 AK4).
+ */
+export const criterionValidityField = (item: unknown): { readonly validity?: CriterionValidityOutput } => {
+  const validity = criterionValidity(item);
+  return validity?.entries.every((entry) => isRecord(entry)) === true
+    ? { validity: { kind: validity.kind, variants: validity.entries as Record<string, unknown>[] } }
+    : {};
+};
+
 /** The text of an item: the `text` of a criterion mapping, else the item itself. */
 export const criterionText = (item: unknown): unknown => (isCriterionMapping(item) ? item.text : item);
 

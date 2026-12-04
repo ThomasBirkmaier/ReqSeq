@@ -258,8 +258,8 @@ describe("data.export with 50,000 elements and their records (SR-061, N-036, #27
       if (typeof answer !== "string") {
         throw new Error("data.export gave no answer");
       }
-      compactHead = `{"answer":${JSON.stringify(answer)},"reqseq-data":5,`;
-      indentedHead = `{\n  "answer": ${JSON.stringify(answer)},\n  "reqseq-data": 5,`;
+      compactHead = `{"answer":${JSON.stringify(answer)},"reqseq-data":6,`;
+      indentedHead = `{\n  "answer": ${JSON.stringify(answer)},\n  "reqseq-data": 6,`;
     } finally {
       await workspace.close();
     }
@@ -327,7 +327,7 @@ describe("data.export with 50,000 elements and their records (SR-061, N-036, #27
     }
     expect(breaks).toBe(lineCount);
     const { head, tail } = await edges(file, 17);
-    expect(head).toBe('{"reqseq-data":5,');
+    expect(head).toBe('{"reqseq-data":6,');
     expect(tail.endsWith("}\n")).toBe(true);
     const peak = JSON.parse(await fsp.readFile(memoryFile, "utf8")) as PeakMemory;
     await recordValue(

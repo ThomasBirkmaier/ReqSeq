@@ -291,6 +291,47 @@ describe("outdated evidence (SR-025 AK4)", () => {
     ]);
   });
 
+  it("[SR-025/AK-tmds] [SR-031/AK-ypb6] counts only the records that count in the view: one naming only a criterion that does not hold there is no outdated evidence", () => {
+    const element = { id: B, repository: "system" } as Parameters<typeof outdatedEvidenceFindings>[0][number];
+    const label = (): string => "B";
+    const unmarked = (): boolean => false;
+    const entry = { id: V, version: OLD, title: "Coast" };
+    const items = [
+      { key: "kaaa", text: "kaaa" },
+      { key: "kbbb", text: "kbbb", "only-in": [entry] },
+    ];
+    const criteria = () => elementCriteria(B, items, () => items, { repository: "system" });
+    const find = (records: readonly EvidenceRecord[]) =>
+      outdatedEvidenceFindings([element], records, () => forms(A_VERSION), label, unmarked, criteria).map(
+        (p) => /from (\S+),/u.exec(p.message)?.[1],
+      );
+    // Only kbbb, which does not hold in the core: nothing counts there, so the core is open, not outdated.
+    expect(find([record(B, OLD, "2026-01-01T00:00:00Z", { criteria: ["kbbb"] })])).toEqual([]);
+    // Next to it one for kaaa: outdated, naming that one.
+    expect(
+      find([
+        record(B, OLD, "2026-01-02T00:00:00Z", { criteria: ["kbbb"] }),
+        record(B, OLD, "2026-01-01T00:00:00Z", { criteria: ["kaaa"] }),
+      ]),
+    ).toEqual(["2026-01-01T00:00:00Z"]);
+    // Where no criterion holds (a criterion only in the variant, viewed in the core): as without criteria.
+    const only = [{ key: "kbbb", text: "kbbb", "only-in": [entry] }];
+    const none = () => elementCriteria(B, only, () => only, { repository: "system" });
+    expect(
+      outdatedEvidenceFindings(
+        [element],
+        [
+          record(B, A_VERSION, "2026-01-02T00:00:00Z", { criteria: ["kbbb"] }),
+          record(B, OLD, "2026-01-01T00:00:00Z"),
+        ],
+        () => forms(A_VERSION),
+        label,
+        unmarked,
+        none,
+      ).map((p) => /from (\S+),/u.exec(p.message)?.[1]),
+    ).toEqual(["2026-01-01T00:00:00Z"]);
+  });
+
   it("names a variant of the message by its short ID with its identifier, else its UUID (#2527)", () => {
     const variant = { id: V, data: { "spec-id": "VAR-001" } } as unknown as ElementRecord;
     const plain = { id: B, data: {} } as unknown as ElementRecord;

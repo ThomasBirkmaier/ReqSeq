@@ -91,9 +91,21 @@ const resolveError = async (workspace: Workspace, input: Record<string, unknown>
 const keyed = (name: string): Got["criterionReferences"] => ({
   property: "acceptance-criteria",
   criteria: [
-    { criterion: 1, key: "kred", text: "Given a reading, then it shows.", reference: `[${name}/AK-kred]` },
-    { criterion: 2, text: "Given no reading, then a dash shows." },
-    { criterion: 3, key: "kfro", text: "Given frost, then a mark shows.", reference: `[${name}/AK-kfro]` },
+    {
+      criterion: 1,
+      key: "kred",
+      text: "Given a reading, then it shows.",
+      reference: `[${name}/AK-kred]`,
+      views: ["core"],
+    },
+    { criterion: 2, text: "Given no reading, then a dash shows.", views: ["core"] },
+    {
+      criterion: 3,
+      key: "kfro",
+      text: "Given frost, then a mark shows.",
+      reference: `[${name}/AK-kfro]`,
+      views: ["core"],
+    },
   ],
 });
 
@@ -108,9 +120,9 @@ describe("element.get: criteria with number, key, text and reference (SR-205 AK1
     expect((await get(workspace, IDS.bracket)).criterionReferences).toEqual(keyed("SR-0e0007"));
     // A key two criteria carry names neither of them (SR-204).
     expect((await get(workspace, "SR-903")).criterionReferences?.criteria).toEqual([
-      { criterion: 1, key: "kred", text: "First." },
-      { criterion: 2, key: "kred", text: "Second." },
-      { criterion: 3, key: "kone", text: "Third.", reference: "[SR-903/AK-kone]" },
+      { criterion: 1, key: "kred", text: "First.", views: ["core"] },
+      { criterion: 2, key: "kred", text: "Second.", views: ["core"] },
+      { criterion: 3, key: "kone", text: "Third.", reference: "[SR-903/AK-kone]", views: ["core"] },
     ]);
     // A requirement without criteria, and an element that is no requirement, have none.
     expect((await get(workspace, "SR-0e0009")).criterionReferences).toBeUndefined();
@@ -165,6 +177,7 @@ describe("element.get: criteria with number, key, text and reference (SR-205 AK1
       key: "kfro",
       text: "Given frost, then a mark shows.",
       reference: "[SR-901/AK-kfro]",
+      views: ["core"],
     });
     expect(criteria.map((c) => c.text)).toEqual([
       "Given frost, then a mark shows.",
@@ -184,6 +197,7 @@ describe("element.resolve of a reference to a criterion (SR-205)", () => {
       key: "kfro",
       text: "Given frost, then a mark shows.",
       reference: "[SR-901/AK-kfro]",
+      views: ["core"],
     };
     const bracketed = await resolveOf(workspace, { ref: "[SR-901/AK-kfro]" });
     expect(bracketed.element).toMatchObject({ id: IDS.named, shortId: "SR-0e0001", identifier: "SR-901" });

@@ -45,6 +45,7 @@ scenariosOf("element.resolve", [
           key: "kfro",
           text: "Given frost, then a mark shows.",
           reference: "[SR-0000e3/AK-kfro]",
+          views: ["core"],
         },
       ]);
     },

@@ -16,6 +16,7 @@ export type { ElementDisplay } from "./element-display.js";
 export type { Display, DisplayInput } from "./display.js";
 export { displayOf } from "./display.js";
 export {
+  criterionHoldsIn,
   criterionLabel,
   criterionNameAt,
   elementCriteria,
@@ -23,7 +24,7 @@ export {
   NO_OLDER_CRITERIA,
   plainCriteria,
 } from "./criteria.js";
-export type { ElementCriteria, OlderCriteria } from "./criteria.js";
+export type { CriterionEntryTarget, ElementCriteria, OlderCriteria, ViewCriteria } from "./criteria.js";
 export { recordNamer, withNamedExecutions } from "./criterion-names.js";
 export type { ListedRecords, RecordNamer } from "./criterion-names.js";
 export { changedOlderIds, olderCriteriaOf, olderCriteriaState } from "./older-criteria.js";
@@ -68,6 +69,7 @@ export { childRulesOf, hasOwnRecordIn, verificationEvaluator } from "./indirect.
 export type { ChildRules, Shown, VerificationEvaluator, VerificationResult } from "./indirect.js";
 export {
   criterionStatusesOf,
+  positionsInView,
   hasValidationRecord,
   hasValidationStatus,
   ofVersion,
@@ -87,13 +89,15 @@ export type {
 export {
   verificationOf,
   criterionStatusesByView,
+  criterionViewsOf,
+  notApplyingIn,
   verificationState,
   withEvidenceStatus,
   workspaceStatus,
   workspaceStatusOf,
 } from "./verification.js";
 export type { VersionReader, ViewCriterionStatuses, ViewHolder, WorkspaceStatus } from "./verification.js";
-export { variantIdsOf, verificationNameIds } from "./names.js";
+export { validityIdsOf, variantIdsOf, verificationNameIds } from "./names.js";
 export { matrixEvidence, matrixTestCases, showsEvidence, testCaseMark } from "./matrix.js";
 export type { MatrixRowEvidence, MatrixTestCase, MatrixTestCaseMark } from "./matrix.js";
 export {

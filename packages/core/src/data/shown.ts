@@ -12,7 +12,14 @@
 // with element.get. `criterionReferences` gives the acceptance criteria of a requirement with number,
 // key, text and the reference for a test name (SR-205 AK1, `criterionReferencesOf`).
 import { exportedProperties, targetIds, withReplacedExcluded } from "./export.js";
-import { verificationNameIds, withEvidenceStatus, workspaceStatus } from "../evidence/index.js";
+import {
+  criterionViewsOf,
+  validityIdsOf,
+  variantIdsOf,
+  verificationNameIds,
+  withEvidenceStatus,
+  workspaceStatus,
+} from "../evidence/index.js";
 import { metamodelState } from "../metamodel/index.js";
 import type { DataExportElement, ElementName } from "../generated/types.js";
 import type {
@@ -73,26 +80,38 @@ export const shownWithNames = async (workspace: Workspace, shown: ShownElement):
     workspace.get(workspaceLayoutState),
   ]);
   const uses = replacedExcludedOf({ workspace, store, metamodel }, record);
-  const element = withReplacedExcluded(
-    uses,
-    withEvidenceStatus(await workspaceStatus(workspace, [record]), record, shown.element, shown.forms),
-  );
+  const status = await workspaceStatus(workspace, [record]);
+  const element = withReplacedExcluded(uses, withEvidenceStatus(status, record, shown.element, shown.forms));
   const between = [
     ...uses.replacedBy.map((u) => u.variant.id),
     ...uses.excludedBy.map((v) => v.id),
     ...uses.replacedBy.map((u) => u.replacement.id),
   ];
-  // The criteria as the file holds them now, named as the store resolves references (SR-205 AK1).
-  const references = criterionReferencesOf(
+  // The criteria as the file holds them now, named as the store resolves references (SR-205 AK1),
+  // each with the views it holds in (SR-261 AK2); `names` names the variants of their validities and
+  // views, so a reader shows them by short ID (SR-205 AK5).
+  const found = criterionReferencesOf(
     { metamodel, store, shortIds },
     record,
     element.type,
     element.properties,
   );
+  const viewsAt = criterionViewsOf(status, record);
+  const references =
+    found === undefined
+      ? undefined
+      : { ...found, criteria: found.criteria.map((c) => ({ ...c, views: viewsAt(c.criterion) })) };
+  const criterionNames =
+    found === undefined
+      ? []
+      : [
+          ...validityIdsOf(found.criteria),
+          ...found.criteria.flatMap((c) => viewsAt(c.criterion).flatMap(variantIdsOf)),
+        ];
   return {
     element,
     ...(references === undefined ? {} : { criterionReferences: references }),
-    ...namesFieldOf({ metamodel, store, shortIds }, record, element, between),
+    ...namesFieldOf({ metamodel, store, shortIds }, record, element, [...between, ...criterionNames]),
     ...(layout.repositories.some((r) => !r.available) ? { incomplete: true as const } : {}),
   };
 };

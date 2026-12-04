@@ -53,7 +53,7 @@ reqseq data export --package PKG-65ba20
 
 ```text title="Output"
 Exported 1 element of workspace Weather station.
-reqseq-data: 5
+reqseq-data: 6
 ...
 selection:
   package: PKG-65ba20

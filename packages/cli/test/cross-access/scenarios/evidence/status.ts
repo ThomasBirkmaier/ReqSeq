@@ -3,7 +3,16 @@ import type { FixtureOptions } from "@reqseq/testkit";
 import { expect } from "vitest";
 import type { Scenario } from "../../scenario.js";
 import { scenariosOf } from "../../scenario.js";
-import { CRITERIA, EMERGENT, EVIDENCE, FILTER, VARIANT_EVIDENCE, VARIANT_INVALID } from "../../fixtures.js";
+import {
+  CRITERIA,
+  CRITERION_VARIANT,
+  CRITERION_VIEWS,
+  EMERGENT,
+  EVIDENCE,
+  FILTER,
+  VARIANT_EVIDENCE,
+  VARIANT_INVALID,
+} from "../../fixtures.js";
 
 /** Parents verified indirectly through Markdown records of their children, missing children (SR-034). */
 /** The criterion of SR-0000e3 with records of an older version only, as outputs name it (SR-205 AK2). */
@@ -287,5 +296,27 @@ scenariosOf("evidence.status", [
     fixture: EVIDENCE,
     input: { selection: { ids: ["SR-ffffff"] } },
     expect: "error",
+  },
+  {
+    name: "the criteria that do not hold in a view marked as not applying, without status, and no share where none holds (SR-031 AK16)",
+    fixture: CRITERION_VIEWS,
+    input: {},
+    tag: "[SR-031/AK-br0b]",
+    expect: "output",
+    check: (results) => {
+      const [r1, r3] = verificationOf(results) as {
+        view: string;
+        status: string;
+        criteria?: { verified: number; total: number };
+        notApplying?: { criterion: number }[];
+      }[][];
+      const mountain = r1?.find((e) => e.view === CRITERION_VARIANT("b2"));
+      expect(mountain).toMatchObject({ status: "verified", criteria: { verified: 1, total: 1 } });
+      expect(mountain?.notApplying?.map((c) => c.criterion)).toEqual([2, 3]);
+      const coast = r3?.find((e) => e.view === CRITERION_VARIANT("a1"));
+      expect(coast?.status).toBe("verified");
+      expect(coast?.criteria).toBeUndefined();
+      expect(coast?.notApplying?.map((c) => c.criterion)).toEqual([1]);
+    },
   },
 ]);

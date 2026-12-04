@@ -63,6 +63,8 @@ import {
 } from "../model/index.js";
 import { identifierKeyOf } from "../model/identifier-index.js";
 import { criterionKeysOf } from "../model/criterion-references.js";
+import type { CriterionValidityOutput } from "../model/criterion-items.js";
+import { criterionValidityField } from "../model/criterion-items.js";
 import type { PhraseSpan, SearchPhrase } from "./phrase-text.js";
 import {
   QUOTE_MARKERS,
@@ -686,8 +688,12 @@ const markdownLine = (value: string, terms: Terms, phrases: readonly SearchPhras
 interface Value {
   readonly shown: string;
   readonly key?: string;
-  /** Of an acceptance criterion (SR-222 AK3): its number, and its key when it has one. */
-  readonly criterion?: { readonly criterion: number; readonly key?: string };
+  /** Of an acceptance criterion (SR-222 AK3): its number, its key and its own validity (SR-205 AK5) when it has them. */
+  readonly criterion?: {
+    readonly criterion: number;
+    readonly key?: string;
+    readonly validity?: CriterionValidityOutput;
+  };
 }
 
 /** The values of the properties of `element` a snippet may come from, in reading order (see the file comment). */
@@ -717,7 +723,11 @@ const propertyValues = (
           const criterionKey = criteria.keys[at];
           return {
             shown: texts.join(""),
-            criterion: { criterion: at + 1, ...(criterionKey === undefined ? {} : { key: criterionKey }) },
+            criterion: {
+              criterion: at + 1,
+              ...(criterionKey === undefined ? {} : { key: criterionKey }),
+              ...criterionValidityField(item),
+            },
           };
         });
         return { key, values };

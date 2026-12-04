@@ -64,6 +64,10 @@ export const NOT_ELEMENT_COUNTS = new Map([
     "data-export.schema.json#/$defs/criterionEntry/properties/criterion",
     "the number of an acceptance criterion",
   ],
+  [
+    "data-export.schema.json#/$defs/elementFields/properties/criterionViews/items/properties/criterion",
+    "the number of an acceptance criterion",
+  ],
   ["data-export.schema.json#/$defs/criteriaCount/properties/verified", CRITERIA],
   ["data-export.schema.json#/$defs/criteriaCount/properties/total", CRITERIA],
   ["data-export.schema.json#/$defs/evidenceRecord/properties/line", POSITION],

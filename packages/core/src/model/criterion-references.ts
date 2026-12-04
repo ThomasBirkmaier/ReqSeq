@@ -17,7 +17,7 @@ import {
   criterionReference,
   criterionReferenceOf,
   criterionText,
-  criterionValidity,
+  criterionValidityField,
   isCriterionKey,
 } from "./criterion-items.js";
 import type { ElementRecord } from "./elements.js";
@@ -118,20 +118,6 @@ export const criterionKeysOf = (
 };
 
 /**
- * The own validity of a criterion as element.get gives it (SR-261 AK1): its kind and its entries as
- * stored, when it has one in its form (`criterionValidity`) of entries that are mappings; nothing
- * otherwise (the workspace check is to report one of another form, SR-261 AK4, #2772).
- */
-const validityOf = (item: unknown): Pick<DataExportCriterionEntry, "validity"> => {
-  const validity = criterionValidity(item);
-  return validity?.entries.every(
-    (entry) => typeof entry === "object" && entry !== null && !Array.isArray(entry),
-  ) === true
-    ? { validity: { kind: validity.kind, variants: validity.entries as Record<string, unknown>[] } }
-    : {};
-};
-
-/**
  * The criteria `properties` hold for an element of `type` (`record` as the store holds it, for its
  * name), each with number, key, text and reference; undefined as for `criterionKeysOf`.
  */
@@ -157,7 +143,7 @@ export const criterionReferencesOf = (
         criterion: i + 1,
         ...(key === undefined ? {} : { key }),
         text: criterionText(item) as string,
-        ...validityOf(item),
+        ...criterionValidityField(item),
         ...(usable ? { reference: criterionReference(name, key) } : {}),
       };
     }),

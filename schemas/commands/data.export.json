@@ -5,7 +5,7 @@
   "details": "Every element unless a selection is given, so an evaluation selects by filter, package, baseline or variant instead of exporting everything; no paging. A baseline selects the elements it lists, as they are now. `data store` writes a whole state to a file.",
   "effect": "read",
   "stage": 4,
-  "implements": ["SR-061", "SR-101"],
+  "implements": ["SR-061", "SR-101", "SR-205", "SR-261"],
   "arguments": [{ "field": "selection", "complete": "selection" }],
   "input": {
     "type": "object",

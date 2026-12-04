@@ -355,6 +355,12 @@ const evaluatorWith = (
     for (const variant of ownViewsOf(source, element.id).variants) {
       (seeds ??= new Set()).add(recordSeed(variant));
     }
+    // The variants a criterion's own validity names (D-020): there other criteria hold than in the
+    // core, so the neutral walk, which counts the records without variant by the core's criteria,
+    // does not decide (SR-031 AK14, AK15, SR-173). By UUID, as the holding rule matches them.
+    for (const variant of source.criteriaOf(element).validityVariants()) {
+      (seeds ??= new Set()).add(recordSeed(variant));
+    }
     for (const variant of scope.removersOf(element)) {
       (seeds ??= new Set()).add(ruleSeed(variant));
     }

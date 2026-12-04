@@ -362,6 +362,64 @@ describe("generateLargeWorkspace", () => {
     expect(subjects.some((s) => "rationale" in s.properties)).toBe(true);
   });
 
+  it("gives a share of the system requirements criteria with a validity of their own, counted to the version, in a pass of its own (SR-261)", () => {
+    const plain = small();
+    const subjects: VersionSubject[] = [];
+    const generated = generateLargeWorkspace({
+      version: (subject) => {
+        subjects.push(subject);
+        return fakeVersion(subject);
+      },
+      seed: 7,
+      elements: 400,
+      relations: 1600,
+      criterionValidity: { share: 0.5, variants: 2 },
+    });
+    expect(plain.criterionValidities).toBe(0);
+    expect(generated.criterionValidities).toBeGreaterThan(10);
+    const items = subjects.flatMap((s) => {
+      const criteria = s.properties["acceptance-criteria"];
+      return Array.isArray(criteria) ? (criteria as unknown[]) : [];
+    });
+    const withValidity = items.filter((item) => typeof item !== "string");
+    expect(withValidity).toHaveLength(generated.criterionValidities);
+    // Two variants each, or as many as there are.
+    const variants = generated.elements.filter((e) => e.type === "variant").length;
+    expect(withValidity).toContainEqual({
+      text: expect.any(String) as unknown,
+      "only-in": expect.toSatisfy((list: unknown[]) => list.length === Math.min(2, variants)) as unknown,
+    });
+    expect(withValidity).toContainEqual({
+      text: expect.any(String) as unknown,
+      "not-in": [expect.objectContaining({ version: expect.stringMatching(/^n1:/) as unknown })] as unknown,
+    });
+    // The file holds each validity as a block list of flow mappings under its criterion.
+    const files = [...generated.files.values()];
+    expect(files.some((c) => /\n {4}only-in:\n {6}- \{ id: [^,]+, version: n1:/u.test(c))).toBe(true);
+    expect(files.filter((c) => c.includes("\n    not-in:\n")).length).toBeGreaterThan(0);
+    // Only the requirements with a validity change; the same options give the same files.
+    expect(generated.elements.filter((e, i) => e.version !== plain.elements[i]?.version).length).toBeLessThan(
+      generated.elements.length,
+    );
+    expect(
+      generateLargeWorkspace({
+        version: fakeVersion,
+        seed: 7,
+        elements: 400,
+        relations: 1600,
+        criterionValidity: { share: 0.5, variants: 2 },
+      }).digest,
+    ).toBe(generated.digest);
+    const one = generateLargeWorkspace({
+      version: fakeVersion,
+      seed: 7,
+      elements: 400,
+      relations: 1600,
+      criterionValidity: { share: 1, seed: 3 },
+    });
+    expect(one.criterionValidities).toBeGreaterThan(generated.criterionValidities);
+  });
+
   it("writes the workspace file and the standard model, or the metamodel given", () => {
     const generated = small();
     expect(generated.files.get("system/metamodel/standard-model.yaml")).toBe(

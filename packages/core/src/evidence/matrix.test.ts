@@ -12,6 +12,7 @@ import type { MatrixEvidenceInput } from "./matrix.js";
 import { matrixEvidence, matrixTestCases, showsEvidence, testCaseMark } from "./matrix.js";
 import type { EvidenceRecord, SkippedTestCase, TestCase } from "./record.js";
 import { recordStatusOf } from "./status.js";
+import { plainCriteria } from "./criteria.js";
 
 const P = "5e126a7d-2b4f-4c61-9d08-0";
 const A = `${P}a0000000001`;
@@ -21,7 +22,7 @@ const CURRENT = "n1:1111111111111111";
 const OLDER = "n1:0000000000000000";
 const CORE: View = { kind: "core" };
 /** No repository marked `variant-independent` (SR-173). */
-const NOT_MARKED = { independent: () => false };
+const NOT_MARKED = { independent: () => false, criteriaOf: () => plainCriteria(0) };
 const COAST_VIEW: View = { kind: "variant", variant: { id: COAST, repository: "system" } };
 
 const run = (date: string, more: Partial<EvidenceRecord> = {}): EvidenceRecord => ({
