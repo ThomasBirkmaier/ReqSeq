@@ -294,7 +294,13 @@ export const outdatedEvidenceProblemsState = defineWorkspaceState(
       (element) => elementLabel({ metamodel, shortIds }, element),
       (element) => marked.has(element.repository),
       (element) =>
-        elementCriteria(element.id, criteriaItemsOf(element.data, criteriaKey), older, element, targetOf(element)),
+        elementCriteria(
+          element.id,
+          criteriaItemsOf(element.data, criteriaKey),
+          older,
+          element,
+          targetOf(element),
+        ),
       variantLabelOf(versions.store, shortIds),
     );
   },

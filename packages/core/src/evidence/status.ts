@@ -584,7 +584,9 @@ export interface StatusSource {
    * The acceptance criteria the element holds (the property with the meaning `acceptance-criteria`,
    * D-072; none without such a property), with the criteria its records count for (`criteria.ts`).
    */
-  readonly criteriaOf: (element: Pick<ElementRecord, "id" | "data" | "repository" | "type">) => ElementCriteria;
+  readonly criteriaOf: (
+    element: Pick<ElementRecord, "id" | "data" | "repository" | "type">,
+  ) => ElementCriteria;
 }
 
 const NO_RECORDS: readonly EvidenceRecord[] = Object.freeze([]);
