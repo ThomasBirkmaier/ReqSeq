@@ -4,7 +4,13 @@ import type { FixtureOptions } from "@reqseq/testkit";
 import { expect } from "vitest";
 import type { Result } from "../../scenario.js";
 import { scenariosOf } from "../../scenario.js";
-import { CRITERIA, EXPORT } from "../../fixtures.js";
+import {
+  CRITERIA,
+  CRITERION_VARIANT,
+  CRITERION_VIEWS,
+  EXPORT,
+  criterionValidityChanged,
+} from "../../fixtures.js";
 
 /** SR-094: the core output of a baseline.get scenario, its entries by the last two characters of their UUID. */
 const baselineEntries = (
@@ -224,6 +230,31 @@ scenariosOf("baseline.get", [
         ["2026-11-02T15:00:00Z"],
       ]);
       expect([e["a2"]?.validation, e["b1"]?.validation]).toEqual(["open", undefined]);
+    },
+  },
+  {
+    name: "status and share per view count the criteria by their validity in the baseline's version (SR-094 AK8)",
+    fixture: CRITERION_VIEWS,
+    input: { baseline: "Views 1", withEvidence: true },
+    tag: "[SR-094/AK-d34z]",
+    expect: "output",
+    prepare: criterionValidityChanged,
+    check: (results) => {
+      const d1 = baselineEntries(results)["d1"];
+      // Then AK2 held only in Coast; now it holds in the core and Mountain too.
+      expect(
+        d1?.verification?.map((r) => [
+          r.view === "core" ? "core" : r.view === CRITERION_VARIANT("a1") ? "coast" : "mountain",
+          r.status,
+          r.criteria?.verified,
+          r.criteria?.total,
+        ]),
+      ).toEqual([
+        ["core", "open", 0, 2],
+        ["coast", "open", 0, 3],
+        ["mountain", "verified", 1, 1],
+      ]);
+      expect(d1?.criteriaUnknown).toBeUndefined();
     },
   },
 ]);

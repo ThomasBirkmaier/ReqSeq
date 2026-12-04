@@ -20,7 +20,9 @@
 //   baseline over that variant's view keeps its rows, AK5). When the stored
 //   selection cannot be resolved, its `view` alone is resolved for this; a view that is gone leaves
 //   the verification out, with a warning, and keeps the validation status, which has no view (AK7).
-//   While the metamodel is not valid there are no records: every row is `open`. Page only; one
+//   Each row counts the acceptance criteria that hold in its view by their own validity in the baseline's
+//   version (SR-094 AK8); an entry whose version Git does not have is `criteriaUnknown`, and the answer
+//   says how many on the page. While the metamodel is not valid there are no records: every row is `open`. Page only; one
 //   index of all records, built once per state of the records (N-036).
 // - `countedElements` gives the elements of each number of `counts` (SR-224 AK4, `stateElements`), and
 //   `outputElements` those of the rows of every page (AK5).
@@ -306,8 +308,13 @@ export default defineCommand({
       [counts.inaccessible, "inaccessible"],
     ] as const;
     const differ = states.filter(([count]) => count > 0).map(([count, state]) => `${String(count)} ${state}`);
+    // SR-094 AK8: the entries of the page whose version in the baseline Git does not have.
+    const unknown = output.elements.filter((e) => e.criteriaUnknown === true).length;
     return sentence(
       `Baseline ${output.name} has ${counted(output.total, "element")}, ${differ.length === 0 ? "all unchanged since it was created" : `${listed(differ)} since it was created`}`,
+      unknown === 0
+        ? ""
+        : `the acceptance criteria of ${counted(unknown, "entry", "entries")} on this page cannot be read from the Git history, so each counts in every view its requirement applies in (criteriaUnknown)`,
       problemsNote(output.problems),
       incompleteNote(output.incomplete),
     );

@@ -43,6 +43,7 @@ export type {
 export type {
   BracketReference,
   CriterionValidity,
+  CriterionValidityIds,
   CriterionValidityOutput,
   KeyedCriterion,
 } from "./criterion-items.js";
@@ -55,9 +56,11 @@ export {
   criterionText,
   criterionValidity,
   criterionValidityField,
+  criterionValidityIds,
   isCriterionKey,
   isCriterionMapping,
   isKeyedCriterion,
+  validitiesDiffer,
 } from "./criterion-items.js";
 export {
   criterionKeysOf,

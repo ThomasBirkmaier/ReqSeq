@@ -93,6 +93,61 @@ export const criterionValidity = (item: unknown): CriterionValidity | undefined 
   return Array.isArray(entries) && entries.length > 0 ? { kind, entries } : undefined;
 };
 
+/**
+ * A criterion's validity as the holding rule and the comparison read it: its kind and the UUIDs of
+ * the variants its entries name. The order, a duplicate, and the stored repository, version and title
+ * of an entry do not count (D-027, as the version counts it, SR-091 AK7).
+ */
+export interface CriterionValidityIds {
+  readonly only: boolean;
+  readonly ids: ReadonlySet<string>;
+}
+
+/**
+ * The variant UUID an entry names as the validity of a requirement reads it (`validityTarget` of the
+ * variants block): a string `id`, with no `repository` or a string one; undefined otherwise.
+ */
+const entryId = (entry: unknown): string | undefined =>
+  isRecord(entry) &&
+  typeof entry["id"] === "string" &&
+  (entry["repository"] === undefined || typeof entry["repository"] === "string")
+    ? entry["id"]
+    : undefined;
+
+/**
+ * The validity of `item` as one rule reads it for holding (D-020) and for the difference since a
+ * baseline (SR-051 AK8): undefined without a validity, and for one of another form (SR-261 AK4: not
+ * exactly one of `only-in` and `not-in` with a list that is not empty, or an entry for which `idOf`
+ * names no variant), so such a criterion holds wherever its requirement holds.
+ */
+export const criterionValidityIds = (
+  item: unknown,
+  idOf: (entry: unknown) => string | undefined = entryId,
+): CriterionValidityIds | undefined => {
+  const validity = criterionValidity(item);
+  if (validity === undefined) {
+    return undefined;
+  }
+  const ids = new Set<string>();
+  for (const entry of validity.entries) {
+    const id = idOf(entry);
+    if (id === undefined) {
+      return undefined;
+    }
+    ids.add(id);
+  }
+  return { only: validity.kind === "only-in", ids };
+};
+
+/** Whether two validities read by `criterionValidityIds` differ: in kind or in the set of variants. */
+export const validitiesDiffer = (
+  a: CriterionValidityIds | undefined,
+  b: CriterionValidityIds | undefined,
+): boolean =>
+  a === undefined || b === undefined
+    ? a !== b
+    : a.only !== b.only || a.ids.size !== b.ids.size || [...a.ids].some((id) => !b.ids.has(id));
+
 /** A criterion's validity as an output names it (`data-export.schema.json#/$defs/criterionValidity`). */
 export interface CriterionValidityOutput {
   readonly kind: CriterionValidityKind;

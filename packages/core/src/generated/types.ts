@@ -741,7 +741,7 @@ export type Duration = number;
 export type OutputPath = string;
 
 /**
- * What changed in an element between two of its files, by the rule of the HTML export (SR-051 AK5, SR-232 AK7): the text, each acceptance criterion matched by its criterion key, and each property that counts to the version under the metamodel of the local copy, each with its old and new wording in full, and the relations added and removed. The stored version and title of a target never count. Empty lists where nothing changed.
+ * What changed in an element between two of its files, by the rule of the HTML export (SR-051 AK5, SR-232 AK7): the text, each acceptance criterion matched by its criterion key with its own validity (SR-051 AK8), and each property that counts to the version under the metamodel of the local copy, each with its old and new wording in full, and the relations added and removed. The stored version and title of a target never count. Empty lists where nothing changed.
  * Schema: `schemas/common.schema.json#/$defs/fieldDifference`.
  */
 export interface FieldDifference {
@@ -752,7 +752,7 @@ export interface FieldDifference {
     /** The text in the local copy. */
     readonly after: string;
   };
-  /** Each acceptance criterion that changed, was added (no `before`) or was removed (no `after`); a criterion without text has the wording "". */
+  /** Each acceptance criterion whose wording or own validity changed (`validityChanged`), that was added (no `before`) or that was removed (no `after`); a criterion without text has the wording "". */
   readonly criteria: readonly {
     /** Its criterion key, where one of the two files gives it one. */
     readonly key?: string;
@@ -764,6 +764,12 @@ export interface FieldDifference {
     readonly before?: string;
     /** Its wording in the new file; left out when it was removed. */
     readonly after?: string;
+    /** Its own validity in the old file (SR-205 AK5, SR-051 AK8), the entries as that file stores them; left out where it has none there, or one of another form (SR-261 AK4). */
+    readonly validityBefore?: DataExportCriterionValidity;
+    /** Its own validity in the new file, as `validityBefore` gives the old one; left out where it has none there, or one of another form. */
+    readonly validityAfter?: DataExportCriterionValidity;
+    /** Given, always true, for a criterion of both files whose own validity differs (SR-051 AK8): in its kind or in the set of variant UUIDs. The order, a duplicate entry and an entry's stored repository, version or title are no difference; a validity of another form counts as none, so another form on both sides, or against none, is no difference. Such a criterion is listed also when its wording is the same. */
+    readonly validityChanged?: true;
   }[];
   /** Each property that changed, by its key; a list one item per line after `- `, any value other than a string as JSON, and no `before` or `after` where it is absent. */
   readonly properties: readonly {
@@ -5722,11 +5728,13 @@ export interface BaselineGetOutput {
       readonly view: ViewId;
       /** From the records of the view that count for the baseline: dated at or before it (SR-094 AK2); outdated with records of other versions only, open without (SR-094 AK3). */
       readonly status: "open" | "verified" | "failed" | "outdated";
-      /** How many acceptance criteria of the version in the baseline these records verify, as for evidence.status (SR-031 AK5): 0 of all of them without a counting record. Left out when that version has no acceptance criteria, and when its criteria cannot be read because it is not the current version and Git does not have it. */
+      /** How many of the acceptance criteria of the version in the baseline that hold in this view by their own validity in that version (SR-094 AK8, SR-031 AK14) these records verify, as for evidence.status (SR-031 AK5): 0 of all of them without a counting record. Left out when that version has no acceptance criteria, when none of them holds in this view (SR-031 AK16), and when its criteria cannot be read because it is not the current version and Git does not have it (`criteriaUnknown`). */
       readonly criteria?: DataExportCriteriaCount;
       /** The records of the baseline version in this view dated after the baseline, newest first: they do not count (SR-094 AK2). Left out when there is none. */
       readonly later?: readonly DataExportEvidenceRecord[];
     }[];
+    /** Given, always true, with `verification` when the version in the baseline is not the current version and cannot be read from the Git history: its acceptance criteria and their own validity are unknown, so each criterion a record names counts in every view the requirement applies in (SR-094 AK8), and `criteria` is left out. `versionDate` is then null, and `problems` says why. */
+    readonly criteriaUnknown?: true;
     /** With withEvidence, for entries of the file (not added, missing or inaccessible) of a type with the meaning need and for one with the meaning requirement with a validation record (SR-038 AK5, SR-094 AK7): the status at the baseline version from the validation records that count for the baseline, without view. Open without such records. */
     readonly validation?: ValidationStatus;
     /** With validation `inconclusive`: the `reason` of the record that decides it (SR-172 AK2). */
