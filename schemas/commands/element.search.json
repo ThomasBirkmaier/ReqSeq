@@ -12,6 +12,7 @@
     "SR-137",
     "SR-149",
     "SR-174",
+    "SR-205",
     "SR-216",
     "SR-220",
     "SR-221",
@@ -172,7 +173,7 @@
                     "criterion": {
                       "title": "Criterion",
                       "type": "object",
-                      "description": "When the value is an acceptance criterion (SR-222 AK3): its number and criterion key, as element.resolve gives them in `criterion`; the snippet stands for its text.",
+                      "description": "When the value is an acceptance criterion (SR-222 AK3): its number, criterion key and own validity, as element.resolve gives them in `criterion`; the snippet stands for its text. It names no views and marks no criterion as not holding (SR-205 AK5).",
                       "properties": {
                         "criterion": {
                           "title": "Number",
@@ -184,6 +185,11 @@
                           "title": "Criterion key",
                           "$ref": "../common.schema.json#/$defs/criterionKey",
                           "description": "The criterion key; left out without one."
+                        },
+                        "validity": {
+                          "title": "Validity",
+                          "$ref": "../data-export.schema.json#/$defs/criterionValidity",
+                          "description": "Its own validity (SR-205 AK5, SR-261 AK1); left out without one."
                         },
                         "keyMarked": {
                           "title": "Key marked",

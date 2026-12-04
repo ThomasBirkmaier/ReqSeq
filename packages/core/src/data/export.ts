@@ -24,7 +24,7 @@
 //     narrowed export tells outdated links too.
 //   Not in it: the text, other incoming relations (each relation is at its source), the version
 //   date (D-013 is about display; Git history per element is too slow at N-036), the records.
-// - Header (A5): `reqseq-data` 5; `commit`, HEAD of the main repository, and `dirty`, false only when
+// - Header (A5): `reqseq-data` 6; `commit`, HEAD of the main repository, and `dirty`, false only when
 //   every available repository has a known commit and is known clean (the state data.store names
 //   its file after); these two, `repositories` and `incomplete` are also on every line of the JSON
 //   Lines form (`$defs/line`, #319, SR-062 AK1 and #1454);
@@ -52,10 +52,15 @@ import type {
   DataExportRelation,
   ElementSelection,
 } from "../generated/types.js";
-import type { VersionReader } from "../evidence/index.js";
+import type { VersionReader, WorkspaceStatus } from "../evidence/index.js";
 import type { VersionForms } from "../model/index.js";
 import { NORMAL_FORM } from "../model/index.js";
-import { evidenceReadState, withEvidenceStatus, workspaceStatus } from "../evidence/index.js";
+import {
+  criterionViewsOf,
+  evidenceReadState,
+  withEvidenceStatus,
+  workspaceStatus,
+} from "../evidence/index.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { propertyWithMeaning } from "../metamodel/index.js";
 import type { Problem } from "../catalog.js";
@@ -68,6 +73,9 @@ import type {
   StateReader,
 } from "../model/index.js";
 import {
+  criterionKey,
+  criterionValidity,
+  isCriterionKey,
   currentVersions,
   currentVersionsOf,
   embedsOf,
@@ -215,7 +223,7 @@ export const exportHeader = (input: {
 }): Omit<DataExportFile, "elements"> => {
   const commit = input.repositories.find((r) => r.name === input.main)?.commit;
   return {
-    "reqseq-data": 5,
+    "reqseq-data": 6,
     ...(commit === undefined ? {} : { commit }),
     dirty: !input.repositories.every((r) => !r.available || r.dirty === false),
     workspace: input.name,
@@ -277,6 +285,34 @@ interface StatedRepository {
   readonly state?: RepositoryState;
 }
 
+/**
+ * `element` with `criterionViews` (SR-205 AK5, SR-261 AK2): for a requirement of which at least one
+ * acceptance criterion carries its own validity, every criterion with the views it holds in
+ * (`criterionViewsOf`); unchanged otherwise, so a workspace without such criteria exports nothing more
+ * (N-036: no list per criterion and view).
+ */
+const withCriterionViews = (
+  status: WorkspaceStatus,
+  record: ElementRecord,
+  element: DataExportElement,
+): DataExportElement => {
+  if (!status.source.requirements.has(record.type)) {
+    return element;
+  }
+  const { items } = status.source.criteriaOf(record);
+  if (!items.some((item) => criterionValidity(item) !== undefined)) {
+    return element;
+  }
+  const viewsAt = criterionViewsOf(status, record);
+  return {
+    ...element,
+    criterionViews: items.map((item, i) => {
+      const key = criterionKey(item);
+      return { criterion: i + 1, ...(isCriterionKey(key) ? { key } : {}), views: viewsAt(i + 1) };
+    }),
+  };
+};
+
 /** What `data.store` needs beyond the data (SR-062). */
 export interface ExportWithProblems {
   readonly data: DataExportFile;
@@ -329,9 +365,13 @@ export const exportDataWithProblems = async (
   const listed = await listElements(workspace, selected, selected.elements, {
     extend: (record, element, forms) => {
       own.set(record, forms);
-      return withReplacedExcluded(
-        replacedExcludedOf(rule, record),
-        exportedElement(properties, record, withEvidenceStatus(status, record, element, forms)),
+      return withCriterionViews(
+        status,
+        record,
+        withReplacedExcluded(
+          replacedExcludedOf(rule, record),
+          exportedElement(properties, record, withEvidenceStatus(status, record, element, forms)),
+        ),
       );
     },
   });

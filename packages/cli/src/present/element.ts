@@ -62,25 +62,31 @@ export const viewNamerOf =
 /**
  * The status of a verification entry with its acceptance criteria (SR-031 AK5), in the long form of the display words
  * (`verificationLabel`, ADR-0019) and in brackets, so the commas of the words do not read as the next view:
- * `(open, 2 of 3 criteria, AK3 (k7f3) not verified)`; the status alone without counted criteria.
+ * `(open, 2 of 3 criteria, AK3 (k7f3) not verified, AK4 not applying)`; the status alone without counted criteria
+ * and without criteria that do not hold in the view (SR-031 AK16).
  */
 const statusText = (entry: Rec): string => {
   const { criteria } = entry;
   const status = text(entry["status"]);
+  const named = (list: unknown) =>
+    listOf(list)
+      .filter(isRecord)
+      .map((c) => ({
+        ...(typeof c["criterion"] === "number" ? { criterion: c["criterion"] } : {}),
+        ...(typeof c["key"] === "string" ? { key: c["key"] } : {}),
+      }));
+  // The criteria that do not hold in the view (SR-031 AK16).
+  const notApplying = named(entry["notApplying"]);
+  const marked = notApplying.length === 0 ? {} : { notApplying };
   if (
     !isRecord(criteria) ||
     typeof criteria["verified"] !== "number" ||
     typeof criteria["total"] !== "number"
   ) {
-    return status;
+    return notApplying.length === 0 ? status : `(${verificationLabel({ status, ...marked }, "long")})`;
   }
-  const notVerified = listOf(criteria["notVerified"])
-    .filter(isRecord)
-    .map((c) => ({
-      ...(typeof c["criterion"] === "number" ? { criterion: c["criterion"] } : {}),
-      ...(typeof c["key"] === "string" ? { key: c["key"] } : {}),
-    }));
-  return `(${verificationLabel({ status, criteria: { verified: criteria["verified"], total: criteria["total"], notVerified } }, "long")})`;
+  const notVerified = named(criteria["notVerified"]);
+  return `(${verificationLabel({ status, criteria: { verified: criteria["verified"], total: criteria["total"], notVerified }, ...marked }, "long")})`;
 };
 
 /**
@@ -186,6 +192,46 @@ export const criterionReferencesIn = (
     ? { property: value["property"], criteria: listOf(value["criteria"]).filter(isRecord) }
     : undefined;
 
+/** The variants a criterion's validity lists (`validity.variants`), each by its short ID where `names` has it. */
+const validityVariants = (validity: Rec, name: ViewNamer): string[] =>
+  listOf(validity["variants"])
+    .filter(isRecord)
+    .map((entry) => name(text(entry["id"])));
+
+/**
+ * The acceptance criteria of element.get and element.resolve as a map from `AK1 (k7f3)` and the reference to the text
+ * (SR-205 AK1). When one of them carries its own validity (SR-261 AK1), each shows its text, its validity
+ * (`only in` or `not in` the variants) and the views it holds in (`holds in`, SR-261 AK2, `none` for none), so a
+ * reader sees which criteria apply where (SR-205 AK5).
+ */
+const criteriaShown = (criteria: readonly Rec[], name: ViewNamer): Map<string, unknown> => {
+  const anyValidity = criteria.some((entry) => isRecord(entry["validity"]));
+  return new Map(
+    criteria.map((entry) => {
+      if (!anyValidity) {
+        return [criterionEntryLabel(entry), entry["text"]];
+      }
+      const validity = isRecord(entry["validity"]) ? entry["validity"] : undefined;
+      const views = listOf(entry["views"]).map((view) => name(text(view)));
+      return [
+        criterionEntryLabel(entry),
+        {
+          text: entry["text"],
+          ...(validity === undefined
+            ? {}
+            : {
+                [validity["kind"] === "only-in" ? "only in" : "not in"]: validityVariants(
+                  validity,
+                  name,
+                ).join(", "),
+              }),
+          "holds in": views.length === 0 ? "none" : views.join(", "),
+        },
+      ];
+    }),
+  );
+};
+
 /**
  * Properties with every list of texts as a map from its item number, counted from 1, to the item, so
  * the YAML shows `1: ...` (#401). With `references` (element.get, element.resolve), the list of
@@ -197,15 +243,13 @@ export const criterionReferencesIn = (
 const numberedProperties = (
   properties: unknown,
   references?: ReturnType<typeof criterionReferencesIn>,
+  names: Names = new Map(),
 ): unknown =>
   isRecord(properties)
     ? Object.fromEntries(
         Object.entries(properties).map(([key, value]) => {
           if (key === references?.property) {
-            return [
-              key,
-              new Map(references.criteria.map((entry) => [criterionEntryLabel(entry), entry["text"]])),
-            ];
+            return [key, criteriaShown(references.criteria, viewNamerOf([], names))];
           }
           if (
             !Array.isArray(value) ||
@@ -271,7 +315,7 @@ export const elementDetails = (
     ...Object.fromEntries(
       Object.entries(rest).map(([key, value]) => [
         key,
-        key === "properties" ? numberedProperties(value, references) : withNames(value, names),
+        key === "properties" ? numberedProperties(value, references, names) : withNames(value, names),
       ]),
     ),
     relations: (Array.isArray(relations) ? relations : []).filter(isRecord).map(relationLine),

@@ -849,8 +849,8 @@ export interface NextStep {
 export interface DataExportFile {
   /** The answer of `data.export` (SR-224 AK1), which its output always has; not in the file that `data.store` writes nor in the JSON Lines form. */
   readonly answer?: Answer;
-  /** The version of this format. 2: with `commit` and `dirty` at the top level and the JSON Lines form (`$defs/line`). 3: a successor's relation has the meaning `succession` instead of `replacement` (D-059). 4: every line of the JSON Lines form also carries `repositories` and `incomplete` (SR-062 AK1). 5: a record names a criterion by key or number, and `notVerified` names each criterion with number, key and text (SR-205 AK2). */
-  readonly "reqseq-data": 5;
+  /** The version of this format. 2: with `commit` and `dirty` at the top level and the JSON Lines form (`$defs/line`). 3: a successor's relation has the meaning `succession` instead of `replacement` (D-059). 4: every line of the JSON Lines form also carries `repositories` and `incomplete` (SR-062 AK1). 5: a record names a criterion by key or number, and `notVerified` names each criterion with number, key and text (SR-205 AK2). 6: a criterion is named with its own validity, `verification` marks the criteria that do not hold in a view (`notApplying`, SR-031 AK16), and `criterionViews` names their views (SR-205 AK5). */
+  readonly "reqseq-data": 6;
   /** The commit of the state: HEAD of the main repository (the one with the workspace file), after which data.store names its file; left out when Git cannot tell. */
   readonly commit?: Commit;
   /** `false` only when every available repository has a known commit and is known clean (see `repositories[].dirty`), the rule by which data.store adds `-dirty` to the name of its file. */
@@ -923,6 +923,14 @@ export interface DataExportElement {
   }[];
   /** The variants that exclude this core requirement (SR-042, SR-046). Left out when empty. */
   readonly excludedBy?: readonly Uuid[];
+  /** Only data.export fills it (SR-205 AK5, SR-261 AK2): for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. Left out when no criterion carries a validity: each then holds in every view of `verification`. The validity itself is in `properties`. */
+  readonly criterionViews?: readonly {
+    /** The number: the position in the current version, counted from 1. */
+    readonly criterion: number;
+    readonly key?: CriterionKey;
+    /** The views it holds in, as `views` of `$defs/criterionEntry`. */
+    readonly views: readonly ViewId[];
+  }[];
   /** SR-035: true when the element's property with the meaning `emergent` holds the choice `yes` (assumption, spec question ThomasBirkmaier/ReqSeq-archive#591); only true is given, left out otherwise. An emergent requirement is never `indirect`: without an own verification record in a view it is `open` there. */
   readonly emergent?: boolean;
   /** All other properties by key, unknown ones included. */
@@ -977,6 +985,14 @@ export interface DataExportElementPart {
   }[];
   /** The variants that exclude this core requirement (SR-042, SR-046). Left out when empty. */
   readonly excludedBy?: readonly Uuid[];
+  /** Only data.export fills it (SR-205 AK5, SR-261 AK2): for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. Left out when no criterion carries a validity: each then holds in every view of `verification`. The validity itself is in `properties`. */
+  readonly criterionViews?: readonly {
+    /** The number: the position in the current version, counted from 1. */
+    readonly criterion: number;
+    readonly key?: CriterionKey;
+    /** The views it holds in, as `views` of `$defs/criterionEntry`. */
+    readonly views: readonly ViewId[];
+  }[];
   /** SR-035: true when the element's property with the meaning `emergent` holds the choice `yes` (assumption, spec question ThomasBirkmaier/ReqSeq-archive#591); only true is given, left out otherwise. An emergent requirement is never `indirect`: without an own verification record in a view it is `open` there. */
   readonly emergent?: boolean;
   /** All other properties by key, unknown ones included. */
@@ -1031,6 +1047,14 @@ export interface DataExportLine {
   }[];
   /** The variants that exclude this core requirement (SR-042, SR-046). Left out when empty. */
   readonly excludedBy?: readonly Uuid[];
+  /** Only data.export fills it (SR-205 AK5, SR-261 AK2): for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. Left out when no criterion carries a validity: each then holds in every view of `verification`. The validity itself is in `properties`. */
+  readonly criterionViews?: readonly {
+    /** The number: the position in the current version, counted from 1. */
+    readonly criterion: number;
+    readonly key?: CriterionKey;
+    /** The views it holds in, as `views` of `$defs/criterionEntry`. */
+    readonly views: readonly ViewId[];
+  }[];
   /** SR-035: true when the element's property with the meaning `emergent` holds the choice `yes` (assumption, spec question ThomasBirkmaier/ReqSeq-archive#591); only true is given, left out otherwise. An emergent requirement is never `indirect`: without an own verification record in a view it is `open` there. */
   readonly emergent?: boolean;
   /** All other properties by key, unknown ones included. */
@@ -1045,7 +1069,7 @@ export interface DataExportLine {
   readonly validationReason?: string;
   readonly problems?: readonly Problem[];
   /** Version of this file format. */
-  readonly "reqseq-data": 5;
+  readonly "reqseq-data": 6;
   /** As `commit` of the JSON form. */
   readonly commit?: Commit;
   /** As `dirty` of the JSON form. */
@@ -1095,6 +1119,14 @@ export interface DataExportElementFields {
   }[];
   /** The variants that exclude this core requirement (SR-042, SR-046). Left out when empty. */
   readonly excludedBy?: readonly Uuid[];
+  /** Only data.export fills it (SR-205 AK5, SR-261 AK2): for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. Left out when no criterion carries a validity: each then holds in every view of `verification`. The validity itself is in `properties`. */
+  readonly criterionViews?: readonly {
+    /** The number: the position in the current version, counted from 1. */
+    readonly criterion: number;
+    readonly key?: CriterionKey;
+    /** The views it holds in, as `views` of `$defs/criterionEntry`. */
+    readonly views: readonly ViewId[];
+  }[];
   /** SR-035: true when the element's property with the meaning `emergent` holds the choice `yes` (assumption, spec question ThomasBirkmaier/ReqSeq-archive#591); only true is given, left out otherwise. An emergent requirement is never `indirect`: without an own verification record in a view it is `open` there. */
   readonly emergent?: boolean;
   /** All other properties by key, unknown ones included. */
@@ -1231,12 +1263,14 @@ export interface DataExportVerificationEntry {
   readonly status: VerificationStatus;
   /** SR-034 AK2: for a requirement without own verification record in the view whose status is `open`: its counted children (derivation children whose type has the meaning `requirement`, whose status is not marked invalid and that apply in the view) that are `open`, `failed` or `outdated`; direct children only, in child order, each UUID once (twins in several repositories, SR-088, share one); left out when there is none. */
   readonly missingChildren?: readonly Uuid[];
-  /** How many of the requirement's acceptance criteria its own records in the view verify, for example 2 of 3 (SR-031 AK5, D-072). Only for a requirement whose status comes from its own records and whose current version has acceptance criteria (the property with the meaning `acceptance-criteria`); left out for a status from the children (SR-034) and without criteria (SR-031 AK7). */
+  /** How many of the requirement's acceptance criteria that hold in the view (D-020, SR-261) its own records there verify, for example 2 of 3 (SR-031 AK5, AK16, D-072). Only for a requirement whose status comes from its own records and whose current version has acceptance criteria (the property with the meaning `acceptance-criteria`); left out for a status from the children (SR-034), without criteria (SR-031 AK7) and where none of them holds (AK15, AK16). */
   readonly criteria?: DataExportCriteriaCount;
+  /** The acceptance criteria of the current version that do not hold in the view by their own validity (D-020, SR-261), by number ascending, without status (SR-031 AK16); left out when every criterion holds there. */
+  readonly notApplying?: readonly DataExportCriterionName[];
 }
 
 /**
- * An acceptance criterion as an output names it (SR-205 AK2): number, criterion key and text, each left out where it does not apply.
+ * An acceptance criterion as an output names it (SR-205 AK2, AK5): number, criterion key, text and its own validity, each left out where it does not apply.
  * Schema: `schemas/data-export.schema.json#/$defs/criterionName`.
  */
 export interface DataExportCriterionName {
@@ -1245,6 +1279,18 @@ export interface DataExportCriterionName {
   readonly key?: CriterionKey;
   /** The text of the acceptance criterion. */
   readonly text?: string;
+  /** Its own validity, from the same version as its text (SR-205 AK5); left out without one. */
+  readonly validity?: DataExportCriterionValidity;
+}
+
+/**
+ * The own validity of an acceptance criterion (D-020, SR-261 AK1, SR-205 AK5): it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each entry as the file stores it. Left out without one, or for one of another form.
+ * Schema: `schemas/data-export.schema.json#/$defs/criterionValidity`.
+ */
+export interface DataExportCriterionValidity {
+  /** only-in or not-in, as the file stores it. */
+  readonly kind: "only-in" | "not-in";
+  readonly variants: readonly Readonly<Record<string, unknown>>[];
 }
 
 /**
@@ -1258,12 +1304,9 @@ export interface DataExportCriterionEntry {
   readonly key?: CriterionKey;
   /** The text of the acceptance criterion. */
   readonly text: string;
-  /** Its own validity (D-020, SR-261 AK1): it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each as the file stores it. Left out without one, or for one of another form. */
-  readonly validity?: {
-    /** only-in or not-in, as the file stores it. */
-    readonly kind: "only-in" | "not-in";
-    readonly variants: readonly Readonly<Record<string, unknown>>[];
-  };
+  readonly validity?: DataExportCriterionValidity;
+  /** The views it holds in (D-020, SR-261 AK2): of the views the requirement is in by the view rule, the core first, then each variant in store order, also a variant whose status the metamodel marks invalid (its view stays selectable, SR-047 AK6), those its validity leaves in; empty when it holds in none. Given by element.get and element.resolve. */
+  readonly views?: readonly ViewId[];
   /** The reference for a test name, `[<name>/AK-<key>]` (SR-205 AK1, SR-029 AK10): the name is the identifier of the requirement when a test name with it leads back to this requirement (no `/`, `[` or `]`, not blank, no other element has it), else its short ID. Left out for a criterion without key and for both criteria that carry the same key (SR-204; spec question #1525, assumption). */
   readonly reference?: string;
 }
@@ -4839,12 +4882,14 @@ export interface ElementSearchOutput {
         readonly property: string;
         /** Its name in the metamodel; the key for a property the metamodel does not define. */
         readonly propertyName: string;
-        /** When the value is an acceptance criterion (SR-222 AK3): its number and criterion key, as element.resolve gives them in `criterion`; the snippet stands for its text. */
+        /** When the value is an acceptance criterion (SR-222 AK3): its number, criterion key and own validity, as element.resolve gives them in `criterion`; the snippet stands for its text. It names no views and marks no criterion as not holding (SR-205 AK5). */
         readonly criterion?: {
           /** Its position in the current version, from 1. */
           readonly criterion: number;
           /** The criterion key; left out without one. */
           readonly key?: CriterionKey;
+          /** Its own validity (SR-205 AK5, SR-261 AK1); left out without one. */
+          readonly validity?: DataExportCriterionValidity;
           /** Only its key was found in it: the location highlights the key, and the snippet is the start of its text without marks. */
           readonly keyMarked?: true;
         };
@@ -5175,9 +5220,11 @@ export interface EvidenceListOutput {
       readonly key?: CriterionKey;
       /** The text of the row's criterion (SR-205 AK2); left out for a row without `criterion`. */
       readonly text?: string;
-      /** Verification: the worst status of `views` (failed before outdated before open before verified). Validation: the validation status (SR-038). */
-      readonly status: "open" | "verified" | "failed" | "outdated" | "validated" | "inconclusive";
-      /** Verification only: the status of the criterion in each view the element applies in, without that of a variant whose status the metamodel marks invalid (SR-031, SR-047 AK6; with `view`, that view alone, also such a variant's), the core first. While the metamodel is not valid the status shows every requirement open, but these statuses still compare the records. */
+      /** The own validity of the row's criterion (SR-205 AK5); left out without one. */
+      readonly validity?: DataExportCriterionValidity;
+      /** Verification: the worst status of `views` (failed before outdated before open before verified); left out for a criterion that holds in none of them by its own validity (D-020, SR-031 AK16). Validation: the validation status (SR-038). */
+      readonly status?: "open" | "verified" | "failed" | "outdated" | "validated" | "inconclusive";
+      /** Verification only: the status of the criterion in each view the element applies in and the criterion holds in by its own validity (D-020, SR-031 AK16), without that of a variant whose status the metamodel marks invalid (SR-031, SR-047 AK6; with `view`, that view alone, also such a variant's), the core first. While the metamodel is not valid the status shows every requirement open, but these statuses still compare the records. */
       readonly views?: readonly {
         /** `core` or the variant's UUID. */
         readonly view: string;

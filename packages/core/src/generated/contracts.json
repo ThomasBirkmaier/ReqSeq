@@ -1820,8 +1820,8 @@
         },
         "reqseq-data": {
           "title": "Format version",
-          "const": 5,
-          "description": "The version of this format. 2: with `commit` and `dirty` at the top level and the JSON Lines form (`$defs/line`). 3: a successor's relation has the meaning `succession` instead of `replacement`. 4: every line of the JSON Lines form also carries `repositories` and `incomplete`. 5: a record names a criterion by key or number, and `notVerified` names each criterion with number, key and text."
+          "const": 6,
+          "description": "The version of this format. 2: with `commit` and `dirty` at the top level and the JSON Lines form (`$defs/line`). 3: a successor's relation has the meaning `succession` instead of `replacement`. 4: every line of the JSON Lines form also carries `repositories` and `incomplete`. 5: a record names a criterion by key or number, and `notVerified` names each criterion with number, key and text. 6: a criterion is named with its own validity, `verification` marks the criteria that do not hold in a view (`notApplying`), and `criterionViews` names their views."
         },
         "commit": {
           "title": "Commit",
@@ -1959,7 +1959,7 @@
           "properties": {
             "reqseq-data": {
               "description": "Version of this file format.",
-              "const": 5
+              "const": 6
             },
             "commit": {
               "$ref": "common.schema.json#/$defs/commit",
@@ -2104,6 +2104,39 @@
                 "$ref": "common.schema.json#/$defs/uuid"
               },
               "description": "The variants that exclude this core requirement. Left out when empty."
+            },
+            "criterionViews": {
+              "title": "Views of the acceptance criteria",
+              "type": "array",
+              "description": "Only data.export fills it: for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. Left out when no criterion carries a validity: each then holds in every view of `verification`. The validity itself is in `properties`.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "criterion",
+                  "views"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "criterion": {
+                    "title": "Number",
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The number: the position in the current version, counted from 1."
+                  },
+                  "key": {
+                    "title": "Criterion key",
+                    "$ref": "common.schema.json#/$defs/criterionKey"
+                  },
+                  "views": {
+                    "title": "Views",
+                    "type": "array",
+                    "items": {
+                      "$ref": "common.schema.json#/$defs/viewId"
+                    },
+                    "description": "The views it holds in, as `views` of `$defs/criterionEntry`."
+                  }
+                }
+              }
             },
             "emergent": {
               "title": "Emergent",
@@ -2604,14 +2637,23 @@
             "criteria": {
               "title": "Criteria",
               "$ref": "#/$defs/criteriaCount",
-              "description": "How many of the requirement's acceptance criteria its own records in the view verify, for example 2 of 3. Only for a requirement whose status comes from its own records and whose current version has acceptance criteria (the property with the meaning `acceptance-criteria`); left out for a status from the children and without criteria."
+              "description": "How many of the requirement's acceptance criteria that hold in the view its own records there verify, for example 2 of 3. Only for a requirement whose status comes from its own records and whose current version has acceptance criteria (the property with the meaning `acceptance-criteria`); left out for a status from the children, without criteria and where none of them holds."
+            },
+            "notApplying": {
+              "title": "Criteria not holding",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/criterionName"
+              },
+              "description": "The acceptance criteria of the current version that do not hold in the view by their own validity, by number ascending, without status; left out when every criterion holds there."
             }
           },
           "additionalProperties": false
         },
         "criterionName": {
           "type": "object",
-          "description": "An acceptance criterion as an output names it: number, criterion key and text, each left out where it does not apply.",
+          "description": "An acceptance criterion as an output names it: number, criterion key, text and its own validity, each left out where it does not apply.",
           "properties": {
             "criterion": {
               "title": "Number",
@@ -2627,9 +2669,42 @@
               "title": "Text",
               "type": "string",
               "description": "The text of the acceptance criterion."
+            },
+            "validity": {
+              "title": "Validity",
+              "$ref": "#/$defs/criterionValidity",
+              "description": "Its own validity, from the same version as its text; left out without one."
             }
           },
           "additionalProperties": false
+        },
+        "criterionValidity": {
+          "type": "object",
+          "description": "The own validity of an acceptance criterion: it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each entry as the file stores it. Left out without one, or for one of another form.",
+          "required": [
+            "kind",
+            "variants"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "title": "Kind",
+              "description": "only-in or not-in, as the file stores it.",
+              "enum": [
+                "only-in",
+                "not-in"
+              ]
+            },
+            "variants": {
+              "title": "Variants",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "description": "An entry as the file stores it: id, version and title, or repository across repositories."
+              }
+            }
+          }
         },
         "criterionEntry": {
           "type": "object",
@@ -2657,32 +2732,15 @@
             },
             "validity": {
               "title": "Validity",
-              "description": "Its own validity: it holds only in (`only-in`), or not in (`not-in`), the views of the variants listed, each as the file stores it. Left out without one, or for one of another form.",
-              "type": "object",
-              "required": [
-                "kind",
-                "variants"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "kind": {
-                  "title": "Kind",
-                  "description": "only-in or not-in, as the file stores it.",
-                  "enum": [
-                    "only-in",
-                    "not-in"
-                  ]
-                },
-                "variants": {
-                  "title": "Variants",
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "type": "object",
-                    "description": "An entry as the file stores it: id, version and title, or repository across repositories."
-                  }
-                }
-              }
+              "$ref": "#/$defs/criterionValidity"
+            },
+            "views": {
+              "title": "Views",
+              "type": "array",
+              "items": {
+                "$ref": "common.schema.json#/$defs/viewId"
+              },
+              "description": "The views it holds in: of the views the requirement is in by the view rule, the core first, then each variant in store order, also a variant whose status the metamodel marks invalid (its view stays selectable), those its validity leaves in; empty when it holds in none. Given by element.get and element.resolve."
             },
             "reference": {
               "title": "Test name reference",
@@ -5604,6 +5662,18 @@
             "title": "Text"
           },
           {
+            "path": "existingMetamodel.problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "existingMetamodel.problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "existingMetamodel.problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "existingMetamodel.problems[].limit",
             "title": "Limit"
           },
@@ -5803,6 +5873,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -6244,6 +6326,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -6606,6 +6700,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -8875,6 +8981,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -9192,6 +9310,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -9613,6 +9743,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -10072,6 +10214,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -10529,6 +10683,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -11080,6 +11246,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -11742,6 +11920,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -12196,6 +12386,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -12664,6 +12866,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -13175,6 +13389,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -13533,6 +13759,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -13979,6 +14217,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -14439,6 +14689,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -14888,6 +15150,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -15178,6 +15452,23 @@
             "technical": true
           },
           {
+            "path": "element.criterionViews",
+            "title": "Views of the acceptance criteria"
+          },
+          {
+            "path": "element.criterionViews[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "element.criterionViews[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "element.criterionViews[].views",
+            "title": "Views",
+            "technical": true
+          },
+          {
             "path": "element.emergent",
             "title": "Emergent"
           },
@@ -15295,6 +15586,46 @@
           {
             "path": "element.verification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "element.verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "element.verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "element.verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "element.verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "element.verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "element.verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "element.verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "element.verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "element.verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "element.verification[].notApplying[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "element.validation",
@@ -15457,6 +15788,18 @@
           {
             "path": "element.problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "element.problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "element.problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "element.problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "element.problems[].limit",
@@ -15665,6 +16008,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -15917,6 +16272,23 @@
             "technical": true
           },
           {
+            "path": "element.criterionViews",
+            "title": "Views of the acceptance criteria"
+          },
+          {
+            "path": "element.criterionViews[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "element.criterionViews[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "element.criterionViews[].views",
+            "title": "Views",
+            "technical": true
+          },
+          {
             "path": "element.emergent",
             "title": "Emergent"
           },
@@ -16034,6 +16406,46 @@
           {
             "path": "element.verification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "element.verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "element.verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "element.verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "element.verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "element.verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "element.verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "element.verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "element.verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "element.verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "element.verification[].notApplying[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "element.validation",
@@ -16198,6 +16610,18 @@
             "title": "Text"
           },
           {
+            "path": "element.problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "element.problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "element.problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "element.problems[].limit",
             "title": "Limit"
           },
@@ -16246,6 +16670,11 @@
           {
             "path": "criterionReferences.criteria[].validity.variants",
             "title": "Variants"
+          },
+          {
+            "path": "criterionReferences.criteria[].views",
+            "title": "Views",
+            "technical": true
           },
           {
             "path": "criterionReferences.criteria[].reference",
@@ -16315,7 +16744,8 @@
         "stage": 2,
         "implements": [
           "SR-060",
-          "SR-205"
+          "SR-205",
+          "SR-261"
         ],
         "arguments": [
           {
@@ -16523,6 +16953,23 @@
             "technical": true
           },
           {
+            "path": "element.criterionViews",
+            "title": "Views of the acceptance criteria"
+          },
+          {
+            "path": "element.criterionViews[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "element.criterionViews[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "element.criterionViews[].views",
+            "title": "Views",
+            "technical": true
+          },
+          {
             "path": "element.emergent",
             "title": "Emergent"
           },
@@ -16640,6 +17087,46 @@
           {
             "path": "element.verification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "element.verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "element.verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "element.verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "element.verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "element.verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "element.verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "element.verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "element.verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "element.verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "element.verification[].notApplying[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "element.validation",
@@ -16804,6 +17291,18 @@
             "title": "Text"
           },
           {
+            "path": "element.problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "element.problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "element.problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "element.problems[].limit",
             "title": "Limit"
           },
@@ -16839,6 +17338,11 @@
           {
             "path": "criterion.validity.variants",
             "title": "Variants"
+          },
+          {
+            "path": "criterion.views",
+            "title": "Views",
+            "technical": true
           },
           {
             "path": "criterion.reference",
@@ -16879,6 +17383,11 @@
           {
             "path": "criterionReferences.criteria[].validity.variants",
             "title": "Variants"
+          },
+          {
+            "path": "criterionReferences.criteria[].views",
+            "title": "Views",
+            "technical": true
           },
           {
             "path": "criterionReferences.criteria[].reference",
@@ -17288,6 +17797,23 @@
             "technical": true
           },
           {
+            "path": "elements[].criterionViews",
+            "title": "Views of the acceptance criteria"
+          },
+          {
+            "path": "elements[].criterionViews[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "elements[].criterionViews[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "elements[].criterionViews[].views",
+            "title": "Views",
+            "technical": true
+          },
+          {
             "path": "elements[].emergent",
             "title": "Emergent"
           },
@@ -17405,6 +17931,46 @@
           {
             "path": "elements[].verification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "elements[].verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "elements[].validation",
@@ -17569,6 +18135,18 @@
             "title": "Text"
           },
           {
+            "path": "elements[].problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "elements[].problems[].limit",
             "title": "Limit"
           },
@@ -17663,6 +18241,23 @@
           {
             "path": "partial[].excludedBy",
             "title": "Excluded by",
+            "technical": true
+          },
+          {
+            "path": "partial[].criterionViews",
+            "title": "Views of the acceptance criteria"
+          },
+          {
+            "path": "partial[].criterionViews[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "partial[].criterionViews[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "partial[].criterionViews[].views",
+            "title": "Views",
             "technical": true
           },
           {
@@ -17783,6 +18378,46 @@
           {
             "path": "partial[].verification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "partial[].verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "partial[].verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "partial[].verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "partial[].verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "partial[].verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "partial[].verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "partial[].verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "partial[].verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "partial[].verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "partial[].verification[].notApplying[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "partial[].validation",
@@ -17947,6 +18582,18 @@
             "title": "Text"
           },
           {
+            "path": "partial[].problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "partial[].problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "partial[].problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "partial[].problems[].limit",
             "title": "Limit"
           },
@@ -18020,6 +18667,46 @@
             "title": "Text"
           },
           {
+            "path": "rowVerification[].verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "rowVerification[].verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "rowVerification[].verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "rowVerification[].criteria",
             "title": "Criteria"
           },
@@ -18046,6 +18733,18 @@
           {
             "path": "rowVerification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "rowVerification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "rowVerification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "rowVerification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "rowVerification[].degree",
@@ -18386,6 +19085,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -19168,6 +19879,23 @@
             "technical": true
           },
           {
+            "path": "element.criterionViews",
+            "title": "Views of the acceptance criteria"
+          },
+          {
+            "path": "element.criterionViews[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "element.criterionViews[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "element.criterionViews[].views",
+            "title": "Views",
+            "technical": true
+          },
+          {
             "path": "element.emergent",
             "title": "Emergent"
           },
@@ -19285,6 +20013,46 @@
           {
             "path": "element.verification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "element.verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "element.verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "element.verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "element.verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "element.verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "element.verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "element.verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "element.verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "element.verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "element.verification[].notApplying[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "element.validation",
@@ -19447,6 +20215,18 @@
           {
             "path": "element.problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "element.problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "element.problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "element.problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "element.problems[].limit",
@@ -19682,6 +20462,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -20002,6 +20794,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -20266,6 +21070,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -20765,6 +21581,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -21614,6 +22442,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -21875,6 +22715,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -22615,6 +23467,18 @@
             "title": "Text"
           },
           {
+            "path": "evidence[].testCases[].executions[].criterionNames[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "evidence[].testCases[].executions[].criterionNames[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "evidence[].testCases[].executions[].criterionNames[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "evidence[].testCases[].executions[].baselines",
             "title": "Baselines"
           },
@@ -22713,6 +23577,18 @@
           {
             "path": "evidence[].testCases[].last.criterionNames[].text",
             "title": "Text"
+          },
+          {
+            "path": "evidence[].testCases[].last.criterionNames[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "evidence[].testCases[].last.criterionNames[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "evidence[].testCases[].last.criterionNames[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "evidence[].testCases[].last.baselines",
@@ -22815,6 +23691,18 @@
             "title": "Text"
           },
           {
+            "path": "evidence[].records[].criterionNames[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "evidence[].records[].criterionNames[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "evidence[].records[].criterionNames[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "evidence[].records[].baselines",
             "title": "Baselines"
           },
@@ -22913,6 +23801,18 @@
           {
             "path": "validationRecords[].criterionNames[].text",
             "title": "Text"
+          },
+          {
+            "path": "validationRecords[].criterionNames[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "validationRecords[].criterionNames[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "validationRecords[].criterionNames[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "validationRecords[].baselines",
@@ -23147,6 +24047,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -23365,6 +24277,23 @@
             "technical": true
           },
           {
+            "path": "elements[].criterionViews",
+            "title": "Views of the acceptance criteria"
+          },
+          {
+            "path": "elements[].criterionViews[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "elements[].criterionViews[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "elements[].criterionViews[].views",
+            "title": "Views",
+            "technical": true
+          },
+          {
             "path": "elements[].emergent",
             "title": "Emergent"
           },
@@ -23482,6 +24411,46 @@
           {
             "path": "elements[].verification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "elements[].verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "elements[].validation",
@@ -23644,6 +24613,18 @@
           {
             "path": "elements[].problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "elements[].problems[].limit",
@@ -24062,6 +25043,18 @@
           {
             "path": "records[].criterionNames[].text",
             "title": "Text"
+          },
+          {
+            "path": "records[].criterionNames[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "records[].criterionNames[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "records[].criterionNames[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "records[].baselines",
@@ -25388,6 +26381,18 @@
             "title": "Text"
           },
           {
+            "path": "rows[].testCases[].last.criterionNames[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "rows[].testCases[].last.criterionNames[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "rows[].testCases[].last.criterionNames[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "rows[].testCases[].last.baselines",
             "title": "Baselines"
           },
@@ -25440,6 +26445,46 @@
           {
             "path": "rows[].verification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "rows[].verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "rows[].verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "rows[].verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "rows[].verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "rows[].verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "rows[].verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "rows[].verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "rows[].verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "rows[].verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "rows[].verification[].notApplying[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "rows[].cells",
@@ -26148,6 +27193,46 @@
             "title": "Text"
           },
           {
+            "path": "nodes[].verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "nodes[].verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "nodes[].verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "nodes[].verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "nodes[].verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "nodes[].verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "nodes[].verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "nodes[].verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "nodes[].verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "nodes[].verification[].notApplying[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "nodes[].criteria",
             "title": "Criteria"
           },
@@ -26174,6 +27259,18 @@
           {
             "path": "nodes[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "nodes[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "nodes[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "nodes[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "nodes[].degree",
@@ -26512,6 +27609,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -26838,6 +27947,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -27180,6 +28301,18 @@
           {
             "path": "hints[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "hints[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "hints[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "hints[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "hints[].limit",
@@ -27525,6 +28658,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -27549,6 +28694,7 @@
           "SR-137",
           "SR-149",
           "SR-174",
+          "SR-205",
           "SR-216",
           "SR-220",
           "SR-221",
@@ -27759,7 +28905,7 @@
                           "criterion": {
                             "title": "Criterion",
                             "type": "object",
-                            "description": "When the value is an acceptance criterion: its number and criterion key, as element.resolve gives them in `criterion`; the snippet stands for its text.",
+                            "description": "When the value is an acceptance criterion: its number, criterion key and own validity, as element.resolve gives them in `criterion`; the snippet stands for its text. It names no views and marks no criterion as not holding.",
                             "properties": {
                               "criterion": {
                                 "title": "Number",
@@ -27771,6 +28917,11 @@
                                 "title": "Criterion key",
                                 "$ref": "../common.schema.json#/$defs/criterionKey",
                                 "description": "The criterion key; left out without one."
+                              },
+                              "validity": {
+                                "title": "Validity",
+                                "$ref": "../data-export.schema.json#/$defs/criterionValidity",
+                                "description": "Its own validity; left out without one."
                               },
                               "keyMarked": {
                                 "title": "Key marked",
@@ -27983,6 +29134,18 @@
             "title": "Criterion key"
           },
           {
+            "path": "hits[].snippet.criterion.validity",
+            "title": "Validity"
+          },
+          {
+            "path": "hits[].snippet.criterion.validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "hits[].snippet.criterion.validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "hits[].snippet.criterion.keyMarked",
             "title": "Key marked"
           },
@@ -28109,6 +29272,46 @@
             "title": "Text"
           },
           {
+            "path": "rowVerification[].verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "rowVerification[].verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "rowVerification[].verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "rowVerification[].verification[].notApplying[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "rowVerification[].criteria",
             "title": "Criteria"
           },
@@ -28135,6 +29338,18 @@
           {
             "path": "rowVerification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "rowVerification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "rowVerification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "rowVerification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "rowVerification[].degree",
@@ -28687,6 +29902,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -28962,6 +30189,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -29289,6 +30528,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -29593,6 +30844,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -29993,6 +31256,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -30279,6 +31554,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -30563,6 +31850,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -30871,6 +32170,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -31035,6 +32346,11 @@
                         "type": "string",
                         "description": "The text of the row's criterion; left out for a row without `criterion`."
                       },
+                      "validity": {
+                        "title": "Validity",
+                        "$ref": "../data-export.schema.json#/$defs/criterionValidity",
+                        "description": "The own validity of the row's criterion; left out without one."
+                      },
                       "status": {
                         "title": "Verification status",
                         "enum": [
@@ -31045,12 +32361,12 @@
                           "validated",
                           "inconclusive"
                         ],
-                        "description": "Verification: the worst status of `views` (failed before outdated before open before verified). Validation: the validation status."
+                        "description": "Verification: the worst status of `views` (failed before outdated before open before verified); left out for a criterion that holds in none of them by its own validity. Validation: the validation status."
                       },
                       "views": {
                         "title": "Views",
                         "type": "array",
-                        "description": "Verification only: the status of the criterion in each view the element applies in, without that of a variant whose status the metamodel marks invalid (with `view`, that view alone, also such a variant's), the core first. While the metamodel is not valid the status shows every requirement open, but these statuses still compare the records.",
+                        "description": "Verification only: the status of the criterion in each view the element applies in and the criterion holds in by its own validity, without that of a variant whose status the metamodel marks invalid (with `view`, that view alone, also such a variant's), the core first. While the metamodel is not valid the status shows every requirement open, but these statuses still compare the records.",
                         "items": {
                           "type": "object",
                           "properties": {
@@ -31133,7 +32449,6 @@
                     "additionalProperties": false,
                     "required": [
                       "kind",
-                      "status",
                       "cases"
                     ]
                   }
@@ -31322,6 +32637,18 @@
             "title": "Text"
           },
           {
+            "path": "records[].criterionNames[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "records[].criterionNames[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "records[].criterionNames[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "records[].baselines",
             "title": "Baselines"
           },
@@ -31373,6 +32700,18 @@
           {
             "path": "display.rows[].text",
             "title": "Criterion text"
+          },
+          {
+            "path": "display.rows[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "display.rows[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "display.rows[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "display.rows[].status",
@@ -31549,6 +32888,18 @@
             "title": "Text"
           },
           {
+            "path": "testCases[].executions[].criterionNames[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "testCases[].executions[].criterionNames[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "testCases[].executions[].criterionNames[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "testCases[].executions[].baselines",
             "title": "Baselines"
           },
@@ -31647,6 +32998,18 @@
           {
             "path": "testCases[].last.criterionNames[].text",
             "title": "Text"
+          },
+          {
+            "path": "testCases[].last.criterionNames[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "testCases[].last.criterionNames[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "testCases[].last.criterionNames[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "testCases[].last.baselines",
@@ -31806,6 +33169,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -32198,6 +33573,18 @@
             "title": "Text"
           },
           {
+            "path": "record.criterionNames[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "record.criterionNames[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "record.criterionNames[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "record.baselines",
             "title": "Baselines"
           },
@@ -32355,6 +33742,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -32752,6 +34151,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -32776,7 +34187,9 @@
           "SR-038",
           "SR-047",
           "SR-093",
-          "SR-173"
+          "SR-173",
+          "SR-205",
+          "SR-261"
         ],
         "arguments": [
           {
@@ -32952,6 +34365,23 @@
             "technical": true
           },
           {
+            "path": "elements[].criterionViews",
+            "title": "Views of the acceptance criteria"
+          },
+          {
+            "path": "elements[].criterionViews[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "elements[].criterionViews[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "elements[].criterionViews[].views",
+            "title": "Views",
+            "technical": true
+          },
+          {
             "path": "elements[].emergent",
             "title": "Emergent"
           },
@@ -33069,6 +34499,46 @@
           {
             "path": "elements[].verification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "elements[].verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "elements[].validation",
@@ -33231,6 +34701,18 @@
           {
             "path": "elements[].problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "elements[].problems[].limit",
@@ -33915,6 +35397,23 @@
             "technical": true
           },
           {
+            "path": "elements[].criterionViews",
+            "title": "Views of the acceptance criteria"
+          },
+          {
+            "path": "elements[].criterionViews[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "elements[].criterionViews[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "elements[].criterionViews[].views",
+            "title": "Views",
+            "technical": true
+          },
+          {
             "path": "elements[].emergent",
             "title": "Emergent"
           },
@@ -34032,6 +35531,46 @@
           {
             "path": "elements[].verification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "elements[].verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "elements[].validation",
@@ -34196,6 +35735,18 @@
             "title": "Text"
           },
           {
+            "path": "elements[].problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "elements[].problems[].limit",
             "title": "Limit"
           },
@@ -34258,7 +35809,9 @@
         "stage": 4,
         "implements": [
           "SR-061",
-          "SR-101"
+          "SR-101",
+          "SR-205",
+          "SR-261"
         ],
         "arguments": [
           {
@@ -34597,6 +36150,23 @@
             "technical": true
           },
           {
+            "path": "elements[].criterionViews",
+            "title": "Views of the acceptance criteria"
+          },
+          {
+            "path": "elements[].criterionViews[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "elements[].criterionViews[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "elements[].criterionViews[].views",
+            "title": "Views",
+            "technical": true
+          },
+          {
             "path": "elements[].emergent",
             "title": "Emergent"
           },
@@ -34714,6 +36284,46 @@
           {
             "path": "elements[].verification[].criteria.notVerified[].text",
             "title": "Text"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
+            "path": "elements[].verification[].notApplying",
+            "title": "Criteria not holding"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].criterion",
+            "title": "Number"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].key",
+            "title": "Criterion key"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].text",
+            "title": "Text"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].verification[].notApplying[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "elements[].validation",
@@ -34876,6 +36486,18 @@
           {
             "path": "elements[].problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "elements[].problems[].limit",
@@ -35120,6 +36742,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -35452,6 +37086,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -35712,6 +37358,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -36069,6 +37727,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -36393,6 +38063,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -36876,6 +38558,18 @@
             "title": "Text"
           },
           {
+            "path": "elements[].verification[].criteria.notVerified[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].verification[].criteria.notVerified[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "elements[].verification[].later",
             "title": "Later records"
           },
@@ -36970,6 +38664,18 @@
           {
             "path": "elements[].verification[].later[].criterionNames[].text",
             "title": "Text"
+          },
+          {
+            "path": "elements[].verification[].later[].criterionNames[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].verification[].later[].criterionNames[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].verification[].later[].criterionNames[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "elements[].verification[].later[].baselines",
@@ -37078,6 +38784,18 @@
           {
             "path": "elements[].validationLater[].criterionNames[].text",
             "title": "Text"
+          },
+          {
+            "path": "elements[].validationLater[].criterionNames[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "elements[].validationLater[].criterionNames[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "elements[].validationLater[].criterionNames[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "elements[].validationLater[].baselines",
@@ -37316,6 +39034,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -37944,6 +39674,18 @@
             "title": "Text"
           },
           {
+            "path": "baseline.problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "baseline.problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "baseline.problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "baseline.problems[].limit",
             "title": "Limit"
           },
@@ -38105,6 +39847,18 @@
           {
             "path": "hints[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "hints[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "hints[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "hints[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "hints[].limit",
@@ -38286,6 +40040,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -38627,6 +40393,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -38931,6 +40709,18 @@
             "title": "Text"
           },
           {
+            "path": "baseline.problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "baseline.problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "baseline.problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "baseline.problems[].limit",
             "title": "Limit"
           },
@@ -39096,6 +40886,18 @@
           {
             "path": "baselineFiles.problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "baselineFiles.problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "baselineFiles.problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "baselineFiles.problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "baselineFiles.problems[].limit",
@@ -39562,6 +41364,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -39990,6 +41804,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -40243,6 +42069,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",
@@ -40650,6 +42488,18 @@
             "title": "Text"
           },
           {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
+          },
+          {
             "path": "problems[].limit",
             "title": "Limit"
           },
@@ -40953,6 +42803,18 @@
           {
             "path": "problems[].criteria[].text",
             "title": "Text"
+          },
+          {
+            "path": "problems[].criteria[].validity",
+            "title": "Validity"
+          },
+          {
+            "path": "problems[].criteria[].validity.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "problems[].criteria[].validity.variants",
+            "title": "Variants"
           },
           {
             "path": "problems[].limit",

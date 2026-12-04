@@ -29,7 +29,7 @@
 // the carry takes them, with their ancestors, as affected. A change of the workspace file (the mark
 // `variant-independent`, SR-173, which the status source takes from the layout) resets the state.
 // The state never reads or changes the element's `status` beyond the invalid flag (D-030).
-import type { DataExportElement } from "../generated/types.js";
+import type { DataExportCriterionName, DataExportElement } from "../generated/types.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { metamodelState } from "../metamodel/index.js";
 import type {
@@ -111,12 +111,15 @@ export const verificationOf = (
   if (!status.source.requirements.has(element.type)) {
     return undefined;
   }
+  const criteria = status.source.criteriaOf(element);
   return status.holders.flatMap(({ view, invalid }) => {
     const result = invalid ? undefined : status.evaluate(element, view, shown);
     if (result === undefined) {
       return [];
     }
-    return [entryOf(view.kind === "core" ? "core" : view.variant.id, result)];
+    return [
+      entryOf(view.kind === "core" ? "core" : view.variant.id, result, criteria.inView(view).notApplying),
+    ];
   });
 };
 
@@ -124,9 +127,30 @@ export const verificationOf = (
 export interface ViewCriterionStatuses {
   /** `core`, or the UUID of the variant, as in `verification`. */
   readonly view: string;
-  /** Criterion n at position n - 1. */
-  readonly statuses: readonly RecordVerificationStatus[];
+  /** Criterion n at position n - 1; undefined where it does not hold in the view (SR-031 AK16). */
+  readonly statuses: readonly (RecordVerificationStatus | undefined)[];
 }
+
+/**
+ * The views the acceptance criterion at `position` (from 1) of `element` holds in (D-020, SR-261 AK2),
+ * each `core` or a variant's UUID: of the views the element is in by the view rule (the core first,
+ * then each variant in store order, also one whose status the metamodel marks invalid, whose view
+ * stays selectable, SR-047 AK6), those its own validity leaves in. The views are read once per call.
+ */
+export const criterionViewsOf = (
+  status: Pick<WorkspaceStatus, "source" | "holders">,
+  element: ElementRecord,
+): ((position: number) => string[]) => {
+  const criteria = status.source.criteriaOf(element);
+  const views = status.holders
+    .filter(({ includes }) => includes(element))
+    .map(({ view }) => ({
+      id: view.kind === "core" ? "core" : view.variant.id,
+      holding: criteria.inView(view).holding,
+    }));
+  return (position) =>
+    views.flatMap(({ id, holding }) => (holding === undefined || holding[position - 1] === true ? [id] : []));
+};
 
 /**
  * The status of each acceptance criterion of `element` in each view of `verificationOf` (the core and
@@ -159,15 +183,30 @@ export const criterionStatusesByView = (
  * The verification entry of a view (`$defs/verificationEntry`) from an evaluation: the status, the
  * children that are missing (SR-034) and the criteria counted from own records (SR-031 AK5).
  */
-export const entryOf = (view: string, result: VerificationResult): VerificationEntries[number] => {
+export const entryOf = (
+  view: string,
+  result: VerificationResult,
+  notApplying?: readonly DataExportCriterionName[],
+): VerificationEntries[number] => {
   const { missingChildren, criteria } = result;
   return {
     view,
     status: result.status,
     ...(missingChildren === undefined ? {} : { missingChildren: [...missingChildren] }),
     ...(criteria === undefined ? {} : { criteria: criteriaEntry(criteria) }),
+    ...(notApplying === undefined ? {} : { notApplying: [...notApplying] }),
   };
 };
+
+/**
+ * The criteria of `element` that do not hold in `view` by their own validity (SR-031 AK16), for its
+ * entry there whatever decides its status (own records or children); undefined when all hold.
+ */
+export const notApplyingIn = (
+  source: Pick<StatusSource, "criteriaOf">,
+  element: ElementRecord,
+  view: View,
+): readonly DataExportCriterionName[] | undefined => source.criteriaOf(element).inView(view).notApplying;
 
 /** `criteria` of a verification entry, a copy of the count. */
 export const criteriaEntry = ({ verified, total, notVerified }: CriteriaCount): CriteriaCount => ({

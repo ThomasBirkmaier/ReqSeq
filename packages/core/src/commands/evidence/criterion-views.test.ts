@@ -1,0 +1,325 @@
+// Criterion validity in views and status (SR-261 AK2, SR-031 AK16, SR-028 AK4, SR-093 AK4, SR-136,
+// SR-205 AK5) on the example set of SR-261: variants A, B, C; R1 without validity with AK1 without
+// validity, AK2 only in A and AK3 not in B; R2 valid in A and B with AK1 not in A; R3 in the core,
+// excluded by C, with AK1 only in C. The pure rule is tested in evidence/criterion-views.test.ts; the
+// same on every access in packages/cli/test/cross-access.test.ts.
+import fs from "node:fs/promises";
+import path from "node:path";
+import { createFixtureWorkspace } from "@reqseq/testkit";
+import { describe, expect, it, onTestFinished } from "vitest";
+import type { CommandName, CommandOutput } from "../../catalog.js";
+import { invoke } from "../../runtime/invoke.js";
+import { Workspace } from "../../runtime/workspace.js";
+
+const P = "26126126-0000-4000-8000-0000000000";
+const A = `${P}a1`;
+const B = `${P}b2`;
+const C = `${P}c3`;
+const R1 = `${P}d1`;
+const R2 = `${P}d2`;
+const R3 = `${P}d3`;
+const R4 = `${P}d4`;
+const LETTER: Readonly<Record<string, string>> = { core: "core", [A]: "A", [B]: "B", [C]: "C" };
+
+const entry = (id: string, title: string): string =>
+  `{ id: ${id}, version: n2:0000000000000000, title: ${title} }`;
+
+const variant = (id: string, title: string, more: readonly string[] = []): string =>
+  ["---", `id: ${id}`, "type: variant", "status: draft", `title: ${title}`, ...more, "---", ""].join("\n");
+
+const requirement = (id: string, title: string, lines: readonly string[]): string =>
+  [
+    "---",
+    `id: ${id}`,
+    "type: system-requirement",
+    "status: draft",
+    `title: ${title}`,
+    "requirement-type: functional",
+    ...lines,
+    "---",
+    "",
+  ].join("\n");
+
+const FILES: Readonly<Record<string, string>> = {
+  "reqseq-workspace.yaml": [
+    "reqseq-workspace: 1",
+    "name: Weather station",
+    "repositories:",
+    '  - { name: system, url: "git@git.example.com:ws/system.git", main: true, variant-independent: MARK }',
+    "metamodel: { repository: system, path: metamodel }",
+    "evidence:",
+    "  - { repository: system, path: evidence }",
+    "",
+  ].join("\n"),
+  "variants/VAR-0000000000a1.md": variant(A, "Coast"),
+  "variants/VAR-0000000000b2.md": variant(B, "Mountain"),
+  "variants/VAR-0000000000c3.md": variant(C, "Desert", [`excludes: [${entry(R3, "Gusts")}]`]),
+  "requirements/SR-0000000000d1.md": requirement(R1, "Show the wind", [
+    "acceptance-criteria:",
+    "  - key: kone",
+    "    text: Given wind, then it shows.",
+    "  - key: ktwo",
+    "    text: Given the coast, then waves show.",
+    "    only-in:",
+    `      - ${entry(A, "Coast")}`,
+    "  - key: kthr",
+    "    text: Given low ground, then fog shows.",
+    "    not-in:",
+    `      - ${entry(B, "Mountain")}`,
+  ]),
+  "requirements/SR-0000000000d2.md": requirement(R2, "Show the snow", [
+    `validity: [${entry(A, "Coast")}, ${entry(B, "Mountain")}]`,
+    "acceptance-criteria:",
+    "  - key: kfou",
+    "    text: Given snow, then it shows.",
+    "    not-in:",
+    `      - ${entry(A, "Coast")}`,
+  ]),
+  "requirements/SR-0000000000d3.md": requirement(R3, "Show the gusts", [
+    "acceptance-criteria:",
+    "  - key: kfiv",
+    "    text: Given the desert, then sand shows.",
+    "    only-in:",
+    `      - ${entry(C, "Desert")}`,
+  ]),
+};
+
+const open = async (
+  files: Readonly<Record<string, string>> = {},
+  independent = false,
+): Promise<{ readonly workspace: Workspace; readonly root: string }> => {
+  const fixture = await createFixtureWorkspace({
+    fixture: "SR-001/two-elements",
+    files: {
+      ...FILES,
+      "reqseq-workspace.yaml": (FILES["reqseq-workspace.yaml"] ?? "").replace("MARK", String(independent)),
+      ...files,
+    },
+  });
+  onTestFinished(() => fixture.cleanup());
+  const workspace = new Workspace(fixture.root);
+  onTestFinished(() => workspace.close());
+  return { workspace, root: fixture.root };
+};
+
+const run = async <N extends CommandName>(
+  workspace: Workspace,
+  name: N,
+  input: Record<string, unknown>,
+): Promise<CommandOutput<N>> => (await invoke(name, input, { workspace })) as CommandOutput<N>;
+
+const record = (workspace: Workspace, ref: string, more: Record<string, unknown>): Promise<unknown> =>
+  run(workspace, "evidence.record", { ref, kind: "verification", method: "test", item: "build-1", ...more });
+
+/** The verification entries of `id` in `evidence.status`, by view letter. */
+const statusOf = async (workspace: Workspace, id: string) => {
+  const out = await run(workspace, "evidence.status", {});
+  const element = out.elements.find((e) => e.id === id);
+  return Object.fromEntries((element?.verification ?? []).map((v) => [LETTER[v.view] ?? v.view, v]));
+};
+
+const letters = (views: readonly string[] | undefined): string[] => (views ?? []).map((v) => LETTER[v] ?? v);
+
+const COAST = { kind: "only-in", variants: [{ id: A, version: "n2:0000000000000000", title: "Coast" }] };
+const MOUNTAIN = { kind: "not-in", variants: [{ id: B, version: "n2:0000000000000000", title: "Mountain" }] };
+
+describe("criterion validity in views (SR-261 AK2)", () => {
+  it("[SR-261/AK-j5mf] element.get names for each criterion of the example set the views it holds in", async () => {
+    const { workspace } = await open();
+    const views = async (id: string) =>
+      ((await run(workspace, "element.get", { ref: id })).criterionReferences?.criteria ?? []).map((c) =>
+        letters(c.views),
+      );
+    expect(await views(R1)).toEqual([["core", "A", "B", "C"], ["A"], ["core", "A", "C"]]);
+    expect(await views(R2)).toEqual([["B"]]);
+    expect(await views(R3)).toEqual([[]]);
+    // The variants of the validities and views are named, so a reader shows their short IDs.
+    const got = await run(workspace, "element.get", { ref: R1 });
+    expect(got.names?.map((n) => n.id)).toEqual(expect.arrayContaining([A, B, C]));
+    // element.resolve gives the same criteria.
+    const resolved = await run(workspace, "element.resolve", { ref: R1 });
+    expect(resolved.criterionReferences).toEqual(got.criterionReferences);
+  });
+});
+
+describe("the status with criterion validity (SR-031, SR-028, SR-093, SR-136)", () => {
+  it("[SR-031/AK-br0b] evidence.status names the criteria that do not hold in a view as not applying, without status, and counts only the others; none holding: no share", async () => {
+    const { workspace } = await open();
+    await record(workspace, R1, { variant: B, criteria: ["kone"], result: "passed" });
+    await record(workspace, R3, { result: "passed" });
+    const r1 = await statusOf(workspace, R1);
+    expect(r1["B"]).toEqual({
+      view: B,
+      status: "verified",
+      criteria: { verified: 1, total: 1 },
+      notApplying: [
+        { criterion: 2, key: "ktwo", text: "Given the coast, then waves show.", validity: COAST },
+        { criterion: 3, key: "kthr", text: "Given low ground, then fog shows.", validity: MOUNTAIN },
+      ],
+    });
+    // In A every criterion holds; without own record there the children decide (SR-034).
+    expect(r1["A"]).toEqual({ view: A, status: "open" });
+    // R3: in no view does its criterion hold; a record without criteria decides the core, no share.
+    const r3 = await statusOf(workspace, R3);
+    expect(r3["core"]).toEqual({
+      view: "core",
+      status: "verified",
+      notApplying: [
+        {
+          criterion: 1,
+          key: "kfiv",
+          text: "Given the desert, then sand shows.",
+          validity: {
+            kind: "only-in",
+            variants: [{ id: C, version: "n2:0000000000000000", title: "Desert" }],
+          },
+        },
+      ],
+    });
+    // The output names every criterion with its validity in the properties (D-072), and the variants by name.
+    const out = await run(workspace, "evidence.status", {});
+    const shown = out.elements.find((e) => e.id === R1);
+    expect((shown?.properties["acceptance-criteria"] as unknown[]).length).toBe(3);
+    expect(out.names?.map((n) => n.id)).toEqual(expect.arrayContaining([A, B]));
+  });
+
+  it("[SR-028/AK-rmw3] a Markdown record that names a criterion not holding in its view counts only for the holding ones", async () => {
+    const { workspace } = await open();
+    // In the core AK2 does not hold: the record counts for AK3 only, and one for AK2 alone not at all.
+    await record(workspace, R1, { criteria: ["ktwo", "kthr"], result: "passed" });
+    await record(workspace, R1, { criteria: ["ktwo"], result: "failed", date: "2026-11-01T10:00:00Z" });
+    expect((await statusOf(workspace, R1))["core"]).toMatchObject({
+      status: "open",
+      criteria: { verified: 1, total: 2, notVerified: [{ criterion: 1, key: "kone" }] },
+    });
+    // The evidence section shows AK2 without status in the core and AK3 verified there.
+    const list = await run(workspace, "evidence.list", { ref: R1, view: "core" });
+    const rows = list.display.rows.map((r) => [r.criterion, r.status, r.views?.map((v) => v.status)]);
+    expect(rows).toEqual([
+      [1, "open", ["open"]],
+      [2, undefined, []],
+      [3, "verified", ["verified"]],
+    ]);
+    // Neither row's cases hold the record for AK2 alone.
+    expect(list.display.rows.flatMap((r) => r.cases.flatMap((c) => c.records))).not.toContain(
+      list.records.findIndex((r) => r.result === "failed"),
+    );
+    // The record names its criteria with their validity (SR-205 AK5).
+    expect(list.records.find((r) => r.result === "passed")?.criterionNames).toEqual([
+      { criterion: 3, key: "kthr", text: "Given low ground, then fog shows.", validity: MOUNTAIN },
+      { criterion: 2, key: "ktwo", text: "Given the coast, then waves show.", validity: COAST },
+    ]);
+    expect(list.display.rows[1]?.validity).toEqual(COAST);
+  });
+
+  it("[SR-093/AK-z4kz] a JUnit test case that names a criterion not holding in its view counts only for the holding ones", async () => {
+    const first = await open();
+    const version = (await run(first.workspace, "element.get", { ref: R1 })).element.version;
+    await fs.mkdir(path.join(first.root, "evidence", "ci"), { recursive: true });
+    await fs.writeFile(
+      path.join(first.root, "evidence", "ci", "run.xml"),
+      [
+        '<?xml version="1.0" encoding="UTF-8" ?>',
+        '<testsuites name="t" tests="1" failures="0" errors="0" time="0.1">',
+        '  <testsuite name="wind.test.ts" timestamp="2026-12-01T10:00:00.000Z" tests="1" failures="0" errors="0" skipped="0" time="0.1">',
+        '    <testcase classname="wind.test.ts" name="shows the wind" time="0.1">',
+        "      <properties>",
+        `        <property name="reqseq:element" value="${R1}"/>`,
+        `        <property name="reqseq:version" value="${String(version)}"/>`,
+        '        <property name="reqseq:item" value="build-2"/>',
+        '        <property name="reqseq:date" value="2026-12-01T10:00:00Z"/>',
+        `        <property name="reqseq:variant" value="${B}"/>`,
+        `        <property name="reqseq:criterion" value="${R1}:kone"/>`,
+        `        <property name="reqseq:criterion" value="${R1}:kthr"/>`,
+        "      </properties>",
+        "    </testcase>",
+        "  </testsuite>",
+        "</testsuites>",
+        "",
+      ].join("\n"),
+    );
+    const workspace = new Workspace(first.root);
+    onTestFinished(() => workspace.close());
+    // In B AK3 does not hold: the test case counts for AK1 only, which verifies R1 there.
+    expect((await statusOf(workspace, R1))["B"]).toMatchObject({
+      status: "verified",
+      criteria: { verified: 1, total: 1 },
+    });
+  });
+
+  it("[SR-031/AK-ypb6] a record that names only criteria not holding in its view does not count there; the requirement keeps it as its own record", async () => {
+    const { workspace } = await open();
+    await record(workspace, R1, { variant: B, criteria: ["ktwo"], result: "failed" });
+    // Not failed, not outdated: open with none of its one holding criterion verified (assumption of #2781).
+    expect((await statusOf(workspace, R1))["B"]).toMatchObject({
+      status: "open",
+      criteria: { verified: 0, total: 1 },
+    });
+  });
+
+  it("[SR-136/AK-kvvw] [SR-136/AK-kzmz] a graph node counts only the criteria that hold in the view of the graph, and gives no share where none holds", async () => {
+    const { workspace } = await open();
+    const node = async (ref: string, view: string) =>
+      (await run(workspace, "trace.graph", { ref, view, maxDepth: 0 })).nodes[0];
+    expect((await node(R1, B))?.criteria).toEqual({
+      verified: 0,
+      total: 1,
+      notVerified: [{ criterion: 1, key: "kone", text: "Given wind, then it shows." }],
+    });
+    const r3 = await node(R3, "core");
+    expect(r3?.criteria).toBeUndefined();
+    expect(r3?.verification?.[0]?.status).toBe("open");
+  });
+
+  it("[SR-173/AK-h2j9] a record without variant in a variant-independent repository counts in a variant for the criteria that hold there, also when they do not hold in the core", async () => {
+    const { workspace } = await open({}, true);
+    await record(workspace, R1, { criteria: ["ktwo"], result: "passed" });
+    const rows = await statusOf(workspace, R1);
+    expect(rows["A"]).toMatchObject({ criteria: { verified: 1, total: 3 } });
+    expect(rows["core"]).toMatchObject({ status: "open", criteria: { verified: 0, total: 2 } });
+    // The evidence section shows it as a case of AK2 only, in A.
+    const list = await run(workspace, "evidence.list", { ref: R1 });
+    expect(list.display.rows.map((r) => [r.criterion, r.cases.length])).toEqual([
+      [1, 0],
+      [2, 1],
+      [3, 0],
+    ]);
+  });
+});
+
+describe("outputs name the validity of a criterion (SR-205 AK5)", () => {
+  it("[SR-205/AK-wwx0] data.export names the views of every criterion of a requirement with a criterion validity, search names the validity only", async () => {
+    const { workspace } = await open({
+      "requirements/SR-0000000000d4.md": requirement(R4, "Show the rain", [
+        "acceptance-criteria:",
+        "  - Given rain, then it shows.",
+        "  - text: Given the coast, then puddles show.",
+        "    only-in:",
+        `      - ${entry(A, "Coast")}`,
+      ]),
+    });
+    const exported = await run(workspace, "data.export", {});
+    const of = (id: string) => exported.elements.find((e) => e.id === id);
+    expect(of(R1)?.criterionViews?.map((c) => [c.criterion, c.key, letters(c.views)])).toEqual([
+      [1, "kone", ["core", "A", "B", "C"]],
+      [2, "ktwo", ["A"]],
+      [3, "kthr", ["core", "A", "C"]],
+    ]);
+    expect(of(R3)?.criterionViews).toEqual([{ criterion: 1, key: "kfiv", views: [] }]);
+    // A criterion without key is named by its number only.
+    expect(of(R4)?.criterionViews?.map((c) => [c.criterion, c.key, letters(c.views)])).toEqual([
+      [1, undefined, ["core", "A", "B", "C"]],
+      [2, undefined, ["A"]],
+    ]);
+    // A requirement without any criterion validity: nothing more.
+    const other = exported.elements.find(
+      (e) => e.type === "system-requirement" && ![R1, R2, R3, R4].includes(e.id),
+    );
+    expect(other?.criterionViews).toBeUndefined();
+    expect(exported["reqseq-data"]).toBe(6);
+    // Search: the criterion with its validity, no views and no marker.
+    const found = await run(workspace, "element.search", { query: "waves" });
+    const location = found.hits[0]?.snippet;
+    expect(location).toMatchObject({ criterion: { criterion: 2, key: "ktwo", validity: COAST } });
+  });
+});

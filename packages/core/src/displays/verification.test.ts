@@ -22,6 +22,15 @@ describe("verificationLabel", () => {
       "verified, 3 of 3 criteria",
     );
   });
+
+  it("[SR-031/AK-br0b] names the criteria that do not hold in the view in the long form, with or without a share", () => {
+    const notApplying = [{ criterion: 2, key: "k7f3" }];
+    const cell = { status: "verified" as const, criteria: { verified: 1, total: 1 }, notApplying };
+    expect(verificationLabel(cell, "long")).toBe("verified, 1 of 1 criteria, AK2 (k7f3) not applying");
+    expect(verificationLabel(cell, "short")).toBe("verified · 1 of 1");
+    expect(verificationLabel({ status: "open", notApplying }, "long")).toBe("open, AK2 (k7f3) not applying");
+    expect(verificationLabel({ status: "open", notApplying }, "short")).toBe("open");
+  });
 });
 
 describe("criterionStatuses", () => {

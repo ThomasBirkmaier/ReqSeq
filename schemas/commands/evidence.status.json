@@ -5,7 +5,7 @@
   "details": "The verification status comes from the evidence records (SR-031) and, without own record, from the children, with the children that are missing (SR-034); the validation status from the validation records (SR-038). Without a selection, or with one that names only a view, the requirements and needs are listed, whatever their status: in a variant without the requirements its view leaves out (SR-031 AK13); while the metamodel is not valid, every element. A selection that names anything else, also an empty list of IDs or a condition `all: []`, lists every element of it.",
   "effect": "read",
   "stage": 4,
-  "implements": ["SR-031", "SR-034", "SR-035", "SR-038", "SR-047", "SR-093", "SR-173"],
+  "implements": ["SR-031", "SR-034", "SR-035", "SR-038", "SR-047", "SR-093", "SR-173", "SR-205", "SR-261"],
   "arguments": [
     { "field": "selection", "complete": "selection" },
     { "field": "limit", "complete": "number" },
