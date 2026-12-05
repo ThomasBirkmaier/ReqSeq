@@ -22,7 +22,10 @@ const guards = path.join(home, "guard-bin");
 mkdirSync(testBin);
 guardClientCommands(guards);
 const searchPath = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
-process.env[searchPath] = [testBin, guards, process.env[searchPath] ?? ""].join(path.delimiter);
+// No empty entry: on POSIX it would stand for the working folder.
+process.env[searchPath] = [testBin, guards, process.env[searchPath] ?? ""]
+  .filter((folder) => folder !== "")
+  .join(path.delimiter);
 
 afterAll(() => {
   const started = startedGuards(guards);

@@ -712,7 +712,9 @@ describe("the client commands through the UI server", () => {
     const bin = String(process.env[key]).split(path.delimiter)[0] ?? "";
     expect(path.basename(bin)).toBe(TEST_BIN);
     const home = os.homedir();
-    expect(path.relative(await fs.realpath(os.tmpdir()), home).startsWith("..")).toBe(false);
+    const below = path.relative(await fs.realpath(os.tmpdir()), await fs.realpath(home));
+    // Not above it, and not on another drive (an absolute rest).
+    expect([below.startsWith(".."), path.isAbsolute(below)]).toEqual([false, false]);
     await fs.mkdir(path.join(home, ".claude"), { recursive: true });
     onTestFinished(async () => {
       await fs.rm(path.join(home, ".claude"), { recursive: true, force: true });

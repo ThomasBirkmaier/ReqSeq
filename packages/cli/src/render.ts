@@ -316,7 +316,7 @@ const errorOutputLines = (error: CommandError): string => {
         : "";
       const output =
         typeof client["errorOutput"] === "string"
-          ? `error output of ${name}:\n${escapedText(client["errorOutput"]).replace(/\n$/, "")}\n`
+          ? `error output of ${name}:\n${escapedText(client["errorOutput"].replaceAll("\r\n", "\n")).replace(/\n$/, "")}\n`
           : "";
       return `${earlier}${output}`;
     })
