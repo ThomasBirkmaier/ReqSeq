@@ -3,6 +3,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EntryReading, Program } from "./entry.js";
 import { isExpected, kindOfEntry, readEntry, samePath } from "./entry.js";
+import { NOT_A_FILE } from "./system.js";
 import type { ClientName, ClientPlace } from "./find.js";
 import type { TestSystem } from "./system.test-helper.js";
 import { fakeFiles, testSystem } from "./system.test-helper.js";
@@ -74,6 +75,23 @@ describe("the entry reqseq of a client", () => {
       kind: "other",
       command: "//server/node",
     });
+    // On Windows, any two of / and \ start a network path too; the program there is not looked at either (SR-078).
+    const looked: string[] = [];
+    const windows = {
+      ...system,
+      platform: "win32" as const,
+      files: {
+        ...fakeFiles({}),
+        stat: (file: string) => {
+          looked.push(file);
+          return Promise.reject(Object.assign(new Error("gone"), { code: "ENOENT" }));
+        },
+      },
+    };
+    for (const command of ["/\\server\\node.exe", "\\/server/node.exe"]) {
+      expect(await kindOfEntry(windows, { command }, undefined)).toEqual({ kind: "other", command });
+    }
+    expect(looked).toEqual([]);
     // Without a program, or with one that is no text, it is another entry; args that are not texts are left out.
     expect(await kindOfEntry(system, { args: ["mcp"] }, expected)).toEqual({ kind: "other", args: ["mcp"] });
     expect(await kindOfEntry(system, "reqseq", expected)).toEqual({ kind: "other" });
@@ -209,6 +227,15 @@ describe("the entry reqseq of a client", () => {
     const gone = Object.assign(new Error("gone"), { code: "ENOENT" });
     const vanishing = { ...m.system, files: { ...m.system.files, read: () => Promise.reject(gone) } };
     expect(await readEntry(place, vanishing, undefined)).toEqual({ kind: "none" });
+    // What the open finds after the stat: a link swapped in, or no file (a FIFO).
+    for (const [code, reason] of [
+      ["ELOOP", "is a symbolic link; ReqSeq changes only a file"],
+      [NOT_A_FILE, "is no file"],
+    ] as const) {
+      const swapped = Object.assign(new Error("swapped"), { code });
+      const reading = { ...m.system, files: { ...m.system.files, read: () => Promise.reject(swapped) } };
+      expect(await readEntry(place, reading, undefined)).toEqual({ kind: "unreadable", reason });
+    }
   });
 
   it("compares paths as each system does", async () => {

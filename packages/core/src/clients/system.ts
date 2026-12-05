@@ -26,10 +26,11 @@ export interface ClientFiles {
   readonly stat: (file: string) => Promise<PathFacts>;
   readonly lstat: (file: string) => Promise<PathFacts>;
   /**
-   * The bytes of `file`, at most `maxBytes + 1` of them read (a longer answer means the file is larger); links
-   * followed. Rejects with the Node error.
+   * The bytes of `file`, at most `maxBytes + 1` of them read (a longer answer means the file is larger); a link is
+   * followed unless `noLink`. Rejects with the Node error (`ELOOP` for a link with `noLink`, where the OS can tell),
+   * and with `NOT_A_FILE` when no file is at the path once it is open (a FIFO or a device); opening never waits.
    */
-  readonly read: (file: string, maxBytes: number) => Promise<Uint8Array>;
+  readonly read: (file: string, maxBytes: number, noLink?: boolean) => Promise<Uint8Array>;
 }
 
 export interface ClientSystem {
@@ -52,6 +53,18 @@ export interface ClientSystem {
 /** The folders of AK3 outside the home folder, on macOS and Linux. */
 export const SYSTEM_FOLDERS: readonly string[] = ["/opt/homebrew/bin", "/usr/local/bin"];
 
+/** The code a read rejects with when no file is at the path once it is open. */
+export const NOT_A_FILE = "NOT_A_FILE";
+
+/**
+ * Opening never waits: a FIFO or a device in place of the file opens at once and is then no file, as in
+ * `workspace/cache.ts`. Windows has neither O_NONBLOCK nor O_NOFOLLOW (undefined, which `|` takes as 0), nor a FIFO
+ * at a path.
+ */
+const READ_NOW = fs.constants.O_RDONLY | fs.constants.O_NONBLOCK;
+/** As `READ_NOW`, and a link at the path is not followed (`ELOOP`), so none can be swapped in after an `lstat`. */
+const READ_NO_LINK = READ_NOW | fs.constants.O_NOFOLLOW;
+
 /** The first bytes of `handle`, at most `length`. */
 const readInto = async (handle: fs.FileHandle, length: number): Promise<Uint8Array> => {
   const buffer = Buffer.alloc(length);
@@ -68,10 +81,14 @@ const readInto = async (handle: fs.FileHandle, length: number): Promise<Uint8Arr
  * At most `maxBytes + 1` bytes of `file`. The buffer is as large as the file and one byte more, so a small file
  * never costs the bound; a file that grew while it was read is read again up to the bound.
  */
-const readAtMost = async (file: string, maxBytes: number): Promise<Uint8Array> => {
-  const handle = await fs.open(file, "r");
+const readAtMost = async (file: string, maxBytes: number, noLink = false): Promise<Uint8Array> => {
+  const handle = await fs.open(file, noLink ? READ_NO_LINK : READ_NOW);
   try {
-    const { size } = await handle.stat();
+    const stats = await handle.stat();
+    if (!stats.isFile()) {
+      throw Object.assign(new Error(`No file at ${file}`), { code: NOT_A_FILE });
+    }
+    const { size } = stats;
     // A size above the bound needs no read at all.
     if (size > maxBytes) {
       return new Uint8Array(maxBytes + 1);
@@ -156,8 +173,12 @@ export const envValue = (
   return found === undefined ? undefined : system.env[found];
 };
 
-/** Whether `place` starts with `//` or `\\`, a place on another computer ReqSeq never looks at (SR-078). */
-export const isNetworkPlace = (place: string): boolean => place.startsWith("//") || place.startsWith("\\\\");
+/**
+ * Whether `place` lies on another computer, which ReqSeq never looks at (SR-078): it starts with `//` or `\\`, and
+ * on Windows with any two of `/` and `\`, which Windows reads as a network path too (`/\server`, `\/server`).
+ */
+export const isNetworkPlace = (system: Pick<ClientSystem, "platform">, place: string): boolean =>
+  system.platform === "win32" ? /^[\\/]{2}/.test(place) : place.startsWith("//") || place.startsWith("\\\\");
 
 /** The facts the program of this installation is made from; undefined without an installation. */
 export const invocationFactsOf = (system: ClientSystem): InvocationFacts | undefined =>

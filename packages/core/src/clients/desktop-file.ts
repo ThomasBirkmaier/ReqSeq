@@ -84,7 +84,7 @@ const writeBackup = async (
       if (facts.isSymbolicLink() || !facts.isFile()) {
         return { reason: `the backup ${backup} is a symbolic link or no file` };
       }
-      return { bytes: await system.files.read(backup, 64 * 1024 * 1024) };
+      return { bytes: await system.files.read(backup, 64 * 1024 * 1024, true) };
     } catch (error) {
       return String((error as NodeJS.ErrnoException).code) === "ENOENT"
         ? { bytes: undefined }

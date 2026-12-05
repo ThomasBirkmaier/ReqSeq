@@ -91,7 +91,7 @@ export const findClient = async (client: ClientName, system: ClientSystem): Prom
   }
   const { folder } = place;
   const file = fileOf(client, folder, system);
-  if (isNetworkPlace(folder)) {
+  if (isNetworkPlace(system, folder)) {
     return {
       client,
       folder,
@@ -115,7 +115,7 @@ export const findClients = (clients: readonly ClientName[], system: ClientSystem
 
 /** The folders the command of a client is looked for in, in order (AK3); none on another computer (SR-078). */
 export const commandFolders = (name: string, system: ClientSystem): readonly string[] =>
-  allCommandFolders(name, system).filter((folder) => !isNetworkPlace(folder));
+  allCommandFolders(name, system).filter((folder) => !isNetworkPlace(system, folder));
 
 /** The folders of AK3, a folder on another computer included. */
 const allCommandFolders = (name: string, system: ClientSystem): readonly string[] => {

@@ -83,6 +83,27 @@ describe("finding the clients", () => {
     expect(looked).toEqual([]);
     const unc = await findClient("claude-code", { ...system, platform: "win32", home: "\\\\server\\home" });
     expect(unc.found).toBe(false);
+    // On Windows any two of / and \ start a network path too; on other systems /\ is a local folder.
+    for (const codexHome of ["/\\server\\share", "\\/server/share"]) {
+      const mixed = await findClient("codex-cli", {
+        ...system,
+        platform: "win32",
+        env: { CODEX_HOME: codexHome },
+        files: {
+          ...system.files,
+          stat: (file) => {
+            looked.push(file);
+            return system.files.stat(file);
+          },
+        },
+      });
+      expect([codexHome, mixed.found, mixed.reason]).toEqual([
+        codexHome,
+        false,
+        expect.stringContaining("lies on another computer"),
+      ]);
+    }
+    expect(looked).toEqual([]);
     const hanging = await findClient("claude-code", {
       ...system,
       timeoutMs: 20,
@@ -182,7 +203,11 @@ describe("finding the clients' commands", () => {
     expect(commandFolders("codex", { ...windows, env: {} }).at(-1)).toBe(
       "C:\\Users\\a\\AppData\\Roaming\\npm",
     );
-    // A folder on another computer is never looked at, also when the home folder or APPDATA names one.
+    // A folder on another computer is never looked at, also when the home folder or APPDATA names one, and on
+    // Windows also when it starts with any two of / and \ (SR-078).
+    expect(
+      commandFolders("codex", { ...windows, env: { Path: "/\\server\\bin;\\/server/bin;C:\\one" } }).at(0),
+    ).toBe("C:\\one");
     expect(
       commandFolders("codex", { ...windows, env: { Path: "C:\\one", APPDATA: "\\\\server\\profiles\\a" } }),
     ).toEqual(["C:\\one", "C:\\Users\\a\\.local\\bin"]);

@@ -9,7 +9,7 @@ import { parse as parseToml } from "smol-toml";
 import type { ClientName, ClientPlace } from "./find.js";
 import { JSON_FAULT_TEXTS, strictJsonFault, syntaxPlaceOf } from "./strict-json.js";
 import type { ClientSystem } from "./system.js";
-import { bounded, isNetworkPlace, pathsOf } from "./system.js";
+import { NOT_A_FILE, bounded, isNetworkPlace, pathsOf } from "./system.js";
 
 /** The bounds of the files (AK2): 1 MiB for Claude Desktop and Codex CLI, 64 MiB for Claude Code. */
 export const MAX_FILE_BYTES: Readonly<Record<ClientName, number>> = {
@@ -60,6 +60,17 @@ const MISSING: readonly string[] = ["ENOENT", "ENOTDIR"];
 
 const codeOf = (error: unknown): string => String((error as NodeJS.ErrnoException | undefined)?.code);
 
+/** What a failed read of a client's file means: missing, or why it cannot be read. */
+const readRefusal = (code: string): FileBytes => {
+  if (MISSING.includes(code)) {
+    return { missing: true };
+  }
+  if (code === "ELOOP") {
+    return { reason: "is a symbolic link; ReqSeq changes only a file" };
+  }
+  return code === NOT_A_FILE ? { reason: "is no file" } : { reason: `cannot be read (${code})` };
+};
+
 /** The size bound of a client for people. */
 const boundText = (client: ClientName): string => (client === "claude-code" ? "64 MiB" : "1 MiB");
 
@@ -87,11 +98,10 @@ export const readClientFile = async (place: ClientPlace, system: ClientSystem): 
     }
     let bytes: Uint8Array;
     try {
-      bytes = await system.files.read(file, limit);
+      // Claude Desktop's file is read without following a link, so none swapped in after the `lstat` is read (AK5).
+      bytes = await system.files.read(file, limit, client === "claude-desktop");
     } catch (error) {
-      return MISSING.includes(codeOf(error))
-        ? { missing: true }
-        : { reason: `cannot be read (${codeOf(error)})` };
+      return readRefusal(codeOf(error));
     }
     if (bytes.byteLength > limit) {
       return { reason: `is larger than ${boundText(client)}` };
@@ -260,7 +270,7 @@ export const kindOfEntry = async (
   }
   if (
     pathsOf(system).isAbsolute(command) &&
-    !isNetworkPlace(command) &&
+    !isNetworkPlace(system, command) &&
     !(await programExists(system, command))
   ) {
     return { kind: "program-missing", ...program };

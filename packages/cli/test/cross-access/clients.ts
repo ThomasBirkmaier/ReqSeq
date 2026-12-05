@@ -3,6 +3,7 @@
 // put them into temporary folders). Each scenario prepares them before every access, so every access starts from
 // the same state.
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { CLIENT_ENTRIES_FILE, recentWorkspacesFolder } from "@reqseq/core";
 
@@ -19,18 +20,30 @@ export const desktopFile = (): string => path.join(desktopFolder(), "claude_desk
 
 export const decisionsFile = (): string => path.join(recentWorkspacesFolder(), CLIENT_ENTRIES_FILE);
 
+/** Fails unless `place` lies below the temporary folder of the OS, so no real place of the user is ever removed. */
+const temporary = async (place: string): Promise<string> => {
+  const temp = os.tmpdir();
+  // The temporary folder as named and as its real path (macOS names /var/folders, which is /private/var/folders).
+  for (const root of [temp, await fs.realpath(temp)]) {
+    const below = path.relative(root, place);
+    if (below !== "" && !below.startsWith("..") && !path.isAbsolute(below)) {
+      return place;
+    }
+  }
+  throw new Error(`${place} is not below the temporary folder; run the test with its setup file`);
+};
+
 /** Claude Desktop with `text` as its file (none when undefined), no backup, no decisions, no Codex CLI folder. */
 export const clientsWith = async (text: string | undefined): Promise<void> => {
-  await fs.rm(desktopFolder(), { recursive: true, force: true });
-  await fs.mkdir(desktopFolder(), { recursive: true });
+  // Both places are checked before anything is removed.
+  const desktop = await temporary(desktopFolder());
+  const codex = await temporary(path.resolve(String(process.env["CODEX_HOME"])));
+  await fs.rm(desktop, { recursive: true, force: true });
+  await fs.mkdir(desktop, { recursive: true });
   if (text !== undefined) {
     await fs.writeFile(desktopFile(), text);
   }
   await fs.rm(decisionsFile(), { force: true });
-  const codex = process.env["CODEX_HOME"];
-  if (codex === undefined || !path.isAbsolute(codex)) {
-    throw new Error("CODEX_HOME is not set by the setup file");
-  }
   await fs.rm(codex, { recursive: true, force: true });
 };
 

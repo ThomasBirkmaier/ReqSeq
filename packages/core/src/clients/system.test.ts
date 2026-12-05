@@ -3,7 +3,16 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { setInstallation } from "../installation.js";
-import { envValue, invocationFactsOf, launcherExistsFor, processSystem, thisInstallation } from "./system.js";
+import { execFileSync } from "node:child_process";
+import {
+  NOT_A_FILE,
+  envValue,
+  invocationFactsOf,
+  isNetworkPlace,
+  launcherExistsFor,
+  processSystem,
+  thisInstallation,
+} from "./system.js";
 
 afterEach(() => {
   setInstallation(undefined);
@@ -67,4 +76,32 @@ describe("this computer as the client commands see it", () => {
     });
     expect(Buffer.from(await files.read(file, 10)).toString()).toBe("abcdef");
   });
+
+  it("counts any two of / and \\ at the start as a network path on Windows only (SR-078)", () => {
+    for (const place of ["//s/x", "\\\\s\\x", "/\\s\\x", "\\/s/x"]) {
+      expect([place, isNetworkPlace({ platform: "win32" }, place)]).toEqual([place, true]);
+    }
+    expect(isNetworkPlace({ platform: "linux" }, "//s/x")).toBe(true);
+    expect(isNetworkPlace({ platform: "linux" }, "/\\s/x")).toBe(false);
+    expect(isNetworkPlace({ platform: "win32" }, "C:\\x")).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "never waits on a FIFO, and follows a link only when asked to",
+    async () => {
+      const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-system-")));
+      onTestFinished(() => fs.rm(root, { recursive: true, force: true }));
+      const { files } = await processSystem();
+      // A FIFO opens at once without a writer and is then no file.
+      const fifo = path.join(root, "fifo");
+      execFileSync("mkfifo", [fifo]);
+      await expect(files.read(fifo, 10)).rejects.toMatchObject({ code: NOT_A_FILE });
+      const target = path.join(root, "target");
+      await fs.writeFile(target, "{}");
+      const link = path.join(root, "link");
+      await fs.symlink(target, link);
+      expect(Buffer.from(await files.read(link, 10)).toString()).toBe("{}");
+      await expect(files.read(link, 10, true)).rejects.toMatchObject({ code: "ELOOP" });
+    },
+  );
 });
