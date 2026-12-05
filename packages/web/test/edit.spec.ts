@@ -347,7 +347,8 @@ test("an open search keeps its hits when the workspace changes while it is open"
   await open(`/edit/${refOf(made.element)}`);
   const option = page.locator(`[role=option][data-id="${second.id}"]`).first();
   /** The workspace changes elsewhere, and the form is drawn again around `field`. */
-  const redrawn = async (field: Locator, css: string, title: string): Promise<void> => {
+  const redrawn = async (css: string, title: string): Promise<void> => {
+    const field = page.locator(css);
     await mark(page, css);
     await ui.run("element.create", { type: type.key, title });
     await expect.poll(() => field.evaluate((x: HTMLElement) => x.dataset["before"] ?? "")).toBe("");
@@ -362,7 +363,7 @@ test("an open search keeps its hits when the workspace changes while it is open"
     await search.fill(refOf(second));
     await expect(option).toBeVisible({ timeout: 2000 });
   }).toPass();
-  await redrawn(search, searchCss, "Made while searching");
+  await redrawn(searchCss, "Made while searching");
   await expect(search).toHaveValue(refOf(second));
   await search.press("Enter");
   await expect(
@@ -374,7 +375,7 @@ test("an open search keeps its hits when the workspace changes while it is open"
   await text.press("End");
   await text.pressSequentially(`[[${refOf(second)}`);
   await expect(option).toBeVisible();
-  await redrawn(text, "#f-text", "Made while linking");
+  await redrawn("#f-text", "Made while linking");
   await text.press("Enter");
   await expect(text).toHaveValue(new RegExp(`^See \\[.+\\]\\(reqseq:${refOf(second)}\\)$`));
   // The form is drawn again while the search is still under way: the new list searches again and links.
@@ -385,7 +386,7 @@ test("an open search keeps its hits when the workspace changes while it is open"
   await text.fill("Also ");
   await text.press("End");
   await text.pressSequentially(`[[${refOf(second)}`);
-  await redrawn(text, "#f-text", "Made while the search runs");
+  await redrawn("#f-text", "Made while the search runs");
   await page.unroute("**/api/element.search");
   await text.press("Enter");
   await expect(text).toHaveValue(new RegExp(`^Also \\[.+\\]\\(reqseq:${refOf(second)}\\)$`));
