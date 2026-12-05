@@ -8,6 +8,7 @@ import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { CommandError } from "../catalog.js";
+import { isNetworkPlace } from "../clients/system.js";
 import type { Workspace } from "../runtime/workspace.js";
 import type { CacheEnvironment } from "./cache.js";
 import type { ExistenceChecker } from "./recent.js";
@@ -43,6 +44,8 @@ export interface SearchStartOptions {
   readonly variable?: string;
   /** Default: `process.env`. */
   readonly env?: Readonly<Record<string, string | undefined>>;
+  /** The system the process runs on, which decides what is a network path. Default: `process.platform`. */
+  readonly platform?: NodeJS.Platform;
 }
 
 /** `promise`, or `"timeout"` when it has not settled `ms` after the call; a late answer is dropped. */
@@ -60,9 +63,12 @@ const within = async <T>(promise: Promise<T>, ms: number): Promise<T | "timeout"
   }
 };
 
-/** Whether `value` names a folder the search may start in: absolute, no network path, readable (SR-266 AK1). */
-const usableStart = async (value: string): Promise<boolean> => {
-  if (!path.isAbsolute(value) || value.startsWith("//") || value.startsWith("\\\\")) {
+/**
+ * Whether `value` names a folder the search may start in: absolute, no network path (on Windows also `/\` and
+ * `\/`, SR-078), readable (SR-266 AK1).
+ */
+const usableStart = async (value: string, platform: NodeJS.Platform): Promise<boolean> => {
+  if (!path.isAbsolute(value) || isNetworkPlace({ platform }, value)) {
     return false;
   }
   const opening = fs.opendir(value);
@@ -91,7 +97,9 @@ export async function searchStart(options: SearchStartOptions): Promise<string> 
     return cwd;
   }
   const value = (options.env ?? process.env)[options.variable];
-  return value !== undefined && (await usableStart(value)) ? path.resolve(value) : cwd;
+  return value !== undefined && (await usableStart(value, options.platform ?? process.platform))
+    ? path.resolve(value)
+    : cwd;
 }
 
 /** The file system calls of the look below the start; tests pass their own. */

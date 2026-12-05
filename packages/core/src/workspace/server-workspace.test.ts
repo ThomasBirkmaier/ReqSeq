@@ -70,6 +70,27 @@ describe("searchStart", () => {
     ]) {
       expect(await searchStart({ cwd, variable: "START", env: { START: value } }), String(value)).toBe(cwd);
     }
+    // On Windows, any two of `/` and `\` at the start name a network share too (SR-078): not opened, even if it
+    // would answer. Elsewhere `/\server\share` is a local folder.
+    const opendir = vi
+      .spyOn(fs, "opendir")
+      .mockResolvedValue({ close: () => Promise.resolve() } as unknown as Awaited<
+        ReturnType<typeof fs.opendir>
+      >);
+    try {
+      for (const value of ["/\\server\\share", "\\/server/share"]) {
+        expect(
+          await searchStart({ cwd, variable: "START", env: { START: value }, platform: "win32" }),
+          value,
+        ).toBe(cwd);
+      }
+      expect(opendir).not.toHaveBeenCalled();
+      expect(
+        await searchStart({ cwd, variable: "START", env: { START: "/\\server" }, platform: "linux" }),
+      ).toBe(path.resolve("/\\server"));
+    } finally {
+      opendir.mockRestore();
+    }
   });
 
   it("[SR-266/AK-tzmn] starts in the working folder when the named folder does not answer within 1 s", async () => {
