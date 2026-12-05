@@ -12,6 +12,7 @@ import type { Workspace } from "../runtime/workspace.js";
 import type { CacheEnvironment } from "./cache.js";
 import type { ExistenceChecker } from "./recent.js";
 import { EXISTS_TIMEOUT_MS, createExistenceChecker, readRecentWorkspaces } from "./recent.js";
+import { isNetworkPlace } from "./path-text.js";
 import { findWorkspaceRoot } from "./root.js";
 import { WORKSPACE_FILE } from "./workspace-file.js";
 
@@ -43,6 +44,8 @@ export interface SearchStartOptions {
   readonly variable?: string;
   /** Default: `process.env`. */
   readonly env?: Readonly<Record<string, string | undefined>>;
+  /** The system the process runs on, which decides what is a network path. Default: `process.platform`. */
+  readonly platform?: NodeJS.Platform;
 }
 
 /** `promise`, or `"timeout"` when it has not settled `ms` after the call; a late answer is dropped. */
@@ -60,9 +63,12 @@ const within = async <T>(promise: Promise<T>, ms: number): Promise<T | "timeout"
   }
 };
 
-/** Whether `value` names a folder the search may start in: absolute, no network path, readable (SR-266 AK1). */
-const usableStart = async (value: string): Promise<boolean> => {
-  if (!path.isAbsolute(value) || value.startsWith("//") || value.startsWith("\\\\")) {
+/**
+ * Whether `value` names a folder the search may start in: absolute, no network path (on Windows also `/\` and
+ * `\/`, SR-078), readable (SR-266 AK1).
+ */
+const usableStart = async (value: string, platform: NodeJS.Platform): Promise<boolean> => {
+  if (!path.isAbsolute(value) || isNetworkPlace({ platform }, value)) {
     return false;
   }
   const opening = fs.opendir(value);
@@ -83,7 +89,8 @@ const usableStart = async (value: string): Promise<boolean> => {
 
 /**
  * Where the search starts (SR-266 AK1): the working folder, or with `variable` the folder its value names when
- * that is an absolute path of a readable folder that does not begin with `//` or `\\`, else the working folder.
+ * that is an absolute path of a readable folder that does not begin with `//` or `\\` (on Windows any two of `/`
+ * and `\`), else the working folder.
  */
 export async function searchStart(options: SearchStartOptions): Promise<string> {
   const cwd = path.resolve(options.cwd);
@@ -91,7 +98,9 @@ export async function searchStart(options: SearchStartOptions): Promise<string> 
     return cwd;
   }
   const value = (options.env ?? process.env)[options.variable];
-  return value !== undefined && (await usableStart(value)) ? path.resolve(value) : cwd;
+  return value !== undefined && (await usableStart(value, options.platform ?? process.platform))
+    ? path.resolve(value)
+    : cwd;
 }
 
 /** The file system calls of the look below the start; tests pass their own. */

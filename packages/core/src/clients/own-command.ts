@@ -10,7 +10,8 @@ import { CLIENT_COMMANDS, CLIENT_TITLES, findCommand } from "./find.js";
 import type { RunOutcome } from "./run-command.js";
 import { commandLineOf, runCommand } from "./run-command.js";
 import type { ClientSystem } from "./system.js";
-import { bounded, isNetworkPlace } from "./system.js";
+import { isNetworkPlace } from "../workspace/path-text.js";
+import { bounded } from "./system.js";
 
 /** The clients configured through their own command. */
 export type CommandClient = "claude-code" | "codex-cli";

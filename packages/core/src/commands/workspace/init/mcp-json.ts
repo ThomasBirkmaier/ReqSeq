@@ -11,8 +11,8 @@
 // Each case without a file is one warning `workspace.mcp-json-not-written` with the place and the reason, and the
 // output names the AK7 entries; the workspace stays created. After a write, the output names the entries for the
 // other systems and, when no folder of the process's PATH holds `reqseq` (`reqseq.cmd` on Windows), that the server
-// does not start for this PATH, with the command of AK2. Entries of the PATH on a network share (`//`, `\\`) are not
-// looked at (SR-078).
+// does not start for this PATH, with the command of AK2. Entries of the PATH on a network share (`//`, `\\`, on
+// Windows also `/\` and `\/`) are not looked at (SR-078).
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { CommandContext, CommandOutput, LocalPaths } from "../../../catalog.js";
@@ -23,6 +23,7 @@ import { claudeCodeCommand, mcpJsonOf, refusalOf, serverOf } from "../../../agen
 import { writeFileAtomic } from "../../../files/index.js";
 import type { Workspace } from "../../../runtime/workspace.js";
 import { refuseGitAt } from "../../../workspace/index.js";
+import { isNetworkPlace } from "../../../workspace/path-text.js";
 import { repositoryOf, setupFactsOf } from "../agent/facts.js";
 
 /** The name of the file (AK7). */
@@ -46,8 +47,8 @@ const launcherName = (platform: string): string => (platform === "win32" ? "reqs
 
 /**
  * Whether a folder of `pathVariable` holds a file, or a link to a file, named `reqseq` (`reqseq.cmd` on Windows),
- * by `isFile`, which follows links. An entry that starts with `//` or `\\` names a network share and is not looked at
- * (SR-078); an empty one is skipped.
+ * by `isFile`, which follows links. An entry that starts with `//` or `\\`, on Windows with any two of `/` and `\`,
+ * names a network share and is not looked at (SR-078); an empty one is skipped.
  */
 export const launcherOnPath = async (
   pathVariable: string | undefined,
@@ -58,7 +59,7 @@ export const launcherOnPath = async (
   for (const raw of (pathVariable ?? "").split(p.delimiter)) {
     // Windows allows an entry in double quotes.
     const folder = platform === "win32" ? raw.replaceAll('"', "") : raw;
-    if (folder === "" || folder.startsWith("//") || folder.startsWith("\\\\")) {
+    if (folder === "" || isNetworkPlace({ platform }, folder)) {
       continue;
     }
     if (await isFile(p.join(folder, launcherName(platform)))) {

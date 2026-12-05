@@ -9,7 +9,8 @@ import { parse as parseToml } from "smol-toml";
 import type { ClientName, ClientPlace } from "./find.js";
 import { JSON_FAULT_TEXTS, strictJsonFault, syntaxPlaceOf } from "./strict-json.js";
 import type { ClientSystem } from "./system.js";
-import { NOT_A_FILE, bounded, isNetworkPlace, pathsOf } from "./system.js";
+import { isNetworkPlace } from "../workspace/path-text.js";
+import { NOT_A_FILE, bounded, pathsOf } from "./system.js";
 
 /** The bounds of the files (AK2): 1 MiB for Claude Desktop and Codex CLI, 64 MiB for Claude Code. */
 export const MAX_FILE_BYTES: Readonly<Record<ClientName, number>> = {

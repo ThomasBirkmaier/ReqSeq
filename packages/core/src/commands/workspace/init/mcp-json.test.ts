@@ -158,9 +158,13 @@ describe("workspace.init with mcpJson", () => {
       asked.push(file);
       return Promise.resolve(false);
     };
-    expect(await launcherOnPath('C:\\a;;\\\\server\\share;//server/share;"C:\\b c"', "win32", isFile)).toBe(
-      false,
-    );
+    expect(
+      await launcherOnPath(
+        'C:\\a;;\\\\server\\share;//server/share;/\\server\\share;\\/server/share;"C:\\b c"',
+        "win32",
+        isFile,
+      ),
+    ).toBe(false);
     expect(asked).toEqual(["C:\\a\\reqseq.cmd", "C:\\b c\\reqseq.cmd"]);
     asked.length = 0;
     expect(await launcherOnPath("/a::\\\\server/share://server/share", "linux", isFile)).toBe(false);

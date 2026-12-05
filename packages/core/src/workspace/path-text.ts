@@ -1,7 +1,8 @@
 // A typed local path checked by its text alone, before any file-system call (SR-143, the offline rule
 // SR-078): a path whose check would make Windows open a connection or a device is refused unopened. The
 // image source of `element.addAttachment` (`localFolder`), the folder listing (`workspace.listFolder`)
-// and the SR-142 rule (`local-paths.ts`) share these rules.
+// and the SR-142 rule (`local-paths.ts`) share these rules. `isNetworkPlace` is the network-path check of the
+// clients block, the MCP search start (`server-workspace.ts`) and the PATH scan for `.mcp.json`.
 import path from "node:path";
 
 /** The longest path text taken, in characters. */
@@ -104,3 +105,10 @@ const withoutTrailingSeparator = (folder: string, paths: path.PlatformPath): str
 /** Whether a name below the root of a Windows path is a device or a stream. */
 const hasUnsafeName = (folder: string): boolean =>
   folder.slice(path.win32.parse(folder).root.length).split("\\").filter(Boolean).some(unsafeOnWindows);
+
+/**
+ * Whether `place` lies on another computer, which ReqSeq never looks at (SR-078): it starts with `//` or `\\`, and
+ * on Windows with any two of `/` and `\`, which Windows reads as a network path too (`/\server`, `\/server`).
+ */
+export const isNetworkPlace = (system: { readonly platform: string }, place: string): boolean =>
+  system.platform === "win32" ? /^[\\/]{2}/.test(place) : place.startsWith("//") || place.startsWith("\\\\");
