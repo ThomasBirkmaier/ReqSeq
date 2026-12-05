@@ -460,7 +460,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   "tool.info": [{}, { extra: true }],
   "tool.clients": [{}, { extra: true }],
   "tool.addToClients": [{ clients: ["claude-desktop"] }, { clients: ["codex-cli"] }, { clients: [] }],
-  "tool.removeFromClients": [{ clients: ["claude-desktop"] }, { clients: ["claude-code"] }],
+  "tool.removeFromClients": [{ clients: ["claude-desktop"] }, { clients: [] }],
   "tool.declineClients": [{ clients: ["codex-cli"] }, { clients: ["cursor"] }],
   "workspace.recent": [{}, { extra: true }],
   "workspace.markOpened": [{}, { extra: true }],

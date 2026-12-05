@@ -290,11 +290,25 @@ describe("Git only read (SR-083, D-036)", () => {
         }
       }
     }
-    // The one other: `reqseq ui` hands its address to the system's opener (SR-247 AK1; SR-248 AK2 exempts it),
-    // which starts that program only, never Git.
-    expect(importers).toEqual(["cli/src/open-address.ts", "core/src/git/reader.ts"]);
-    const opener = fs.readFileSync(path.join(packages, "cli", "src", "open-address.ts"), "utf8");
-    expect(opener).not.toMatch(/["'`]git["'`\s]/);
+    // The others: `reqseq ui` hands its address to the system's opener (SR-247 AK1; SR-248 AK2 exempts it), and the
+    // clients block starts the commands of Claude Code and Codex CLI (SR-265 AK8, AK9, ADR-0022); each starts those
+    // programs only, never Git.
+    expect(importers.sort()).toEqual([
+      "cli/src/open-address.ts",
+      "core/src/clients/run-command.ts",
+      "core/src/clients/system.ts",
+      "core/src/git/reader.ts",
+    ]);
+    for (const file of [
+      "cli/src/open-address.ts",
+      "core/src/clients/run-command.ts",
+      "core/src/clients/system.ts",
+    ]) {
+      expect([file, fs.readFileSync(path.join(packages, file), "utf8")]).not.toEqual([
+        file,
+        expect.stringMatching(/["'`]git["'`\s]/),
+      ]);
+    }
   });
 
   it("[SR-083/AK-zp6z] offers no command that writes Git data", () => {

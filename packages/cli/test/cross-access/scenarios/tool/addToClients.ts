@@ -1,7 +1,17 @@
 // Cross-access scenarios of tool.addToClients (SR-265 AK15): every access adds the same entry to Claude Desktop's
-// file, keeps the other servers and remembers the decision; a client it cannot add to gives the same error.
+// file, keeps the other servers and remembers the decision; it adds the entry to Claude Code and Codex CLI through
+// the fakes of their commands; a client it cannot add to gives the same error, with the same error output.
+import { FAKE_ERROR_OUTPUT } from "@reqseq/testkit";
 import { expect } from "vitest";
-import { clientsWith, decisionsOf, desktopText } from "../../clients.js";
+import {
+  claudeCodeFile,
+  clientsWith,
+  codexFile,
+  commandClientsWith,
+  decisionsOf,
+  desktopText,
+  textOf,
+} from "../../clients.js";
 import { scenariosOf } from "../../scenario.js";
 
 const OTHER_SERVER =
@@ -38,6 +48,50 @@ scenariosOf("tool.addToClients", [
     },
     check: (results) => {
       expect(results["core"]?.outcome).toMatchObject({ error: { code: "clients.not-done" } });
+    },
+  },
+  {
+    name: "adds ReqSeq to Claude Code and Codex CLI through their commands",
+    tag: "[SR-265/AK-kqgm]",
+    input: { clients: ["claude-code", "codex-cli"] },
+    expect: "output",
+    prepare: async () => {
+      await commandClientsWith({ codex: '[mcp_servers.weather]\ncommand = "/opt/weather"\n' });
+    },
+    after: async (_copy, access) => {
+      const code = JSON.parse(await textOf(claudeCodeFile())) as { mcpServers: Record<string, unknown> };
+      expect([access, Object.keys(code.mcpServers), await textOf(codexFile()), await decisionsOf()]).toEqual([
+        access,
+        ["reqseq"],
+        expect.stringMatching(/^\[mcp_servers\.weather\][^]*\[mcp_servers\.reqseq\]/),
+        { "claude-code": "agreed", "codex-cli": "agreed" },
+      ]);
+    },
+  },
+  {
+    name: "names the error output of a command of a client that failed",
+    tag: "[SR-265/AK-kqgm]",
+    input: { clients: ["claude-code"] },
+    expect: "error",
+    prepare: async () => {
+      await commandClientsWith({}, { add: "fail" });
+    },
+    check: (results) => {
+      expect(results["core"]?.outcome).toMatchObject({
+        error: {
+          code: "clients.not-done",
+          details: {
+            clients: [
+              {
+                client: "claude-code",
+                done: false,
+                reason: "The command claude mcp add ended with exit code 1",
+                errorOutput: Array.from(FAKE_ERROR_OUTPUT).slice(-2_000).join(""),
+              },
+            ],
+          },
+        },
+      });
     },
   },
   {

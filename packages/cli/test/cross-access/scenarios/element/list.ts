@@ -8,6 +8,7 @@ import { expect } from "vitest";
 import type { Result } from "../../scenario.js";
 import { scenariosOf, templateSetup } from "../../scenario.js";
 import {
+  CRITERION_OUT_OF_VIEW_CORE,
   DESIGNATIONS,
   EMERGENT,
   EXPORT,
@@ -474,6 +475,30 @@ scenariosOf("element.list", [
       ]);
     },
   },
+  ...[
+    { view: "VAR-0000a1", left: "SR-0000d1", where: "in a variant" },
+    { view: undefined, left: "SR-0000d3", where: "without a chosen variant (the core)" },
+  ].map(({ view, left, where }) => ({
+    tag: "[SR-069/AK-kss1]",
+    name: `without evidence ${where} leaves out a requirement whose only record there counts for no criterion`,
+    fixture: CRITERION_OUT_OF_VIEW_CORE,
+    input: {
+      selection: {
+        ...(view === undefined ? {} : { view }),
+        where: {
+          all: [{ type: ["system-requirement"] }, { relation: { direction: "evidence" }, exists: false }],
+        },
+      },
+    },
+    expect: "output" as const,
+    check: (results: Readonly<Record<string, Result>>) => {
+      for (const [access, result] of Object.entries(results)) {
+        const output = (result.outcome as { output: { elements: { shortId: string }[] } }).output;
+        // The other requirement's one record in the view names only a criterion that does not hold there.
+        expect([access, output.elements.map((e) => e.shortId)]).toEqual([access, [left]]);
+      }
+    },
+  })),
   {
     tag: "[SR-069/AK-jw04]",
     name: "elements without a topic: unfilled only where the type has it",

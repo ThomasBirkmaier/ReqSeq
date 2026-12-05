@@ -20,7 +20,8 @@
 // evidence, and `ready` reads nothing.
 // "Has evidence" is `hasVerificationRecord` of the evidence block, with the mark of the element's
 // repository from the shared status source (`independent`, SR-173): a verification record in the
-// view, any version and result (spec question ThomasBirkmaier/ReqSeq-archive#527); validation records never count (D-007).
+// view, any version and result (spec question ThomasBirkmaier/ReqSeq-archive#527), also one that counts there for no
+// acceptance criterion (SR-031 AK14, SR-069 AK6); validation records never count (D-007).
 // The conditions are tested at core level with records given through `evidenceRecordsState` or a
 // provider given through `evidenceStatusState` (decision on ThomasBirkmaier/ReqSeq-archive#127, option 1).
 import type { ValidationStatus, VerificationStatus } from "../generated/types.js";

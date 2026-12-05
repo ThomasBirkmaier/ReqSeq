@@ -467,6 +467,22 @@ export const CRITERION_OUT_OF_VIEW_ONLY: FixtureOptions = {
   },
 };
 
+/**
+ * CRITERION_OUT_OF_VIEW_ONLY with a failed record without variant for SR-0000d1 naming only its AK2 (ktwo),
+ * which holds only in Coast: in the core it counts for no criterion (SR-031 AK14). So in Coast SR-0000d3 has
+ * evidence and SR-0000d1 none, and in the core SR-0000d1 has evidence and SR-0000d3 none (SR-069 AK6, SR-022 AK7).
+ */
+export const CRITERION_OUT_OF_VIEW_CORE: FixtureOptions = {
+  ...CRITERION_OUT_OF_VIEW_ONLY,
+  files: {
+    ...CRITERION_OUT_OF_VIEW_ONLY.files,
+    "evidence/2026-12-01-SR-0000d1-test.md":
+      "---\nreqseq-record: 1\nkind: verification\nelement: 26126126-0000-4000-8000-0000000000d1\n" +
+      "version: n2:d34c9e129eb2c7e0\nmethod: test\nitem: build-261\nresult: failed\n" +
+      "date: 2026-12-01T10:00:00Z\ncriteria: [ktwo]\n---\n",
+  },
+};
+
 /** The UUID of variant `n` (a1 Coast, b2 Mountain) of CRITERION_VIEWS. */
 export const CRITERION_VARIANT = (tail: "a1" | "b2"): string => `26126126-0000-4000-8000-0000000000${tail}`;
 

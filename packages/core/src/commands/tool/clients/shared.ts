@@ -26,6 +26,7 @@ export interface DoneOutput {
   backup?: string;
   previous?: { command?: string; args?: string[] };
   reason?: string;
+  errorOutput?: string;
   warning?: string;
 }
 

@@ -1,7 +1,16 @@
 // Cross-access scenarios of tool.removeFromClients (SR-265 AK15): every access takes ReqSeq's entry out of Claude
-// Desktop's file, keeps the other servers and remembers the decline.
+// Desktop's file, keeps the other servers and remembers the decline, and removes it from Claude Code and Codex CLI
+// through the fakes of their commands.
 import { expect } from "vitest";
-import { clientsWith, decisionsOf, desktopText } from "../../clients.js";
+import {
+  claudeCodeFile,
+  clientsWith,
+  codexFile,
+  commandClientsWith,
+  decisionsOf,
+  desktopText,
+  textOf,
+} from "../../clients.js";
 import { scenariosOf } from "../../scenario.js";
 
 const WITH_REQSEQ = JSON.stringify(
@@ -30,6 +39,33 @@ scenariosOf("tool.removeFromClients", [
         access,
         ["weather"],
         { "claude-desktop": "declined" },
+      ]);
+    },
+  },
+  {
+    name: "removes ReqSeq from Claude Code and Codex CLI through their commands, whatever program it names",
+    tag: "[SR-265/AK-kqgm]",
+    input: { clients: ["claude-code", "codex-cli"] },
+    expect: "output",
+    prepare: async () => {
+      await commandClientsWith({
+        claudeCode: JSON.stringify({
+          mcpServers: { reqseq: { command: "/opt/other/reqseq", args: ["mcp"] } },
+        }),
+        codex: '[mcp_servers.reqseq]\ncommand = "reqseq"\nargs = ["mcp"]\n',
+      });
+    },
+    after: async (_copy, access) => {
+      expect([
+        access,
+        await textOf(claudeCodeFile()),
+        await textOf(codexFile()),
+        await decisionsOf(),
+      ]).toEqual([
+        access,
+        expect.not.stringContaining("reqseq") as unknown,
+        "",
+        { "claude-code": "declined", "codex-cli": "declined" },
       ]);
     },
   },

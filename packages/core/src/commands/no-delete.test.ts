@@ -297,7 +297,7 @@ const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   "workspace.pinVersion": [{}, {}, { extra: true }],
   // Write only outside every workspace: Claude Desktop's file, its backup and the decisions (ADR-0022).
   "tool.addToClients": [{ clients: ["claude-desktop"] }, { clients: ["codex-cli"] }],
-  "tool.removeFromClients": [{ clients: ["claude-desktop"] }, { clients: ["claude-code"] }],
+  "tool.removeFromClients": [{ clients: ["claude-desktop"] }, { clients: [] }],
   "tool.declineClients": [{ clients: ["codex-cli"] }, { clients: ["cursor"] }],
 };
 
