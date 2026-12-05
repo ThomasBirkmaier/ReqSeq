@@ -223,11 +223,12 @@ test("the README animation: the web UI on spec/, a list narrowed, sorted and gro
     await expect(page.getByRole("heading", { level: 1, name: "System requirements" })).toBeVisible();
     await frame(HOLD.loaded);
 
-    // Narrowed to the approved ones.
+    // Narrowed to the approved ones, in the core view the list opens in.
     const approved = await run("element.list", {
       limit: 1,
       selection: {
         where: { all: [{ type: ["system-requirement"], subtypes: false }, { status: ["approved"] }] },
+        view: "core",
       },
     });
     await page.locator(`[data-facet="status"][data-value='"approved"']`).check();
