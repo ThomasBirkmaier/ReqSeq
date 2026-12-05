@@ -62,19 +62,32 @@ const open = async (files: Readonly<Record<string, string>> = {}): Promise<Opene
  * metamodel folder: a probe file that is no metamodel file (`*.txt`) is written there until the
  * metamodel was reset. macOS starts FSEvents asynchronously, so the first change after `ready`
  * could be lost.
+ *
+ * FSEvents can also report changes made just before the watch started (libuv/libuv#4503): the
+ * copy of the fixture, the workspace file included, whose event reads the layout and the element
+ * store again. Such a late event resets the metamodel as a probe does, so a seen reset need not be
+ * the probe's; the probing runs twice. FSEvents reports in the order of the changes, so a reset in
+ * the second round comes from a probe, and the late events came before it, unless they arrived in
+ * two deliveries that each reset the metamodel.
  */
 const watching = async ({ fixture, workspace }: Opened): Promise<void> => {
   await workspace.get(elementStoreState);
   await workspace.get(metamodelState);
-  await watchWorkspace(workspace).ready;
-  await untilWatching({
-    probe: async (attempt) => {
-      await workspace.get(metamodelState);
-      await fixture.write("metamodel/probe.txt", `Probe ${String(attempt)}\n`);
-    },
-    seen: () => Promise.resolve(workspace.peek(metamodelState) === undefined),
-  });
-  await watchWorkspace(workspace).settled();
+  const watcher = watchWorkspace(workspace);
+  await watcher.ready;
+  for (const round of [1, 2]) {
+    await untilWatching({
+      probe: async (attempt) => {
+        await workspace.get(metamodelState);
+        await fixture.write("metamodel/probe.txt", `Probe ${String(round)}.${String(attempt)}\n`);
+      },
+      seen: () => Promise.resolve(workspace.peek(metamodelState) === undefined),
+    });
+    await watcher.settled();
+  }
+  // A late event of the copy may have reset the store: the tests compare against the store from here on.
+  await workspace.get(elementStoreState);
+  await workspace.get(metamodelState);
 };
 
 const metamodelOf = async (workspace: Workspace): Promise<MetamodelOutput> =>
