@@ -21,14 +21,18 @@ const tree = async (folder: string): Promise<string[]> => (await readdir(folder,
 describe("finding the clients", () => {
   it("[SR-265/AK-bbhg] finds a client by its folder and gives the reason of each one not found, creating nothing", async () => {
     const { home, system, root, inside } = await make();
-    const desktop = path.join(home, ".config", "Claude");
+    // Claude Desktop's folder on this OS, from the places of the test system.
+    const desktop =
+      process.platform === "darwin"
+        ? path.join(home, "Library", "Application Support", "Claude")
+        : path.join(
+            String(system.env[process.platform === "win32" ? "APPDATA" : "XDG_CONFIG_HOME"]),
+            "Claude",
+          );
     await mkdir(desktop, { recursive: true });
     await mkdir(path.join(home, ".claude"));
     const before = await tree(root);
-    const places = await findClients(["claude-desktop", "claude-code", "codex-cli"], {
-      ...system,
-      platform: "linux",
-    });
+    const places = await findClients(["claude-desktop", "claude-code", "codex-cli"], system);
     expect(places.map(({ client, found }) => [client, found])).toEqual([
       ["claude-desktop", true],
       ["claude-code", true],
@@ -145,37 +149,41 @@ describe("finding the clients", () => {
 });
 
 describe("finding the clients' commands", () => {
-  it("[SR-265/AK-dd1t] searches the absolute folders of the search path first, then the fixed folders, in order", async () => {
-    const { root, home, system } = await make();
-    const first = path.join(root, "first");
-    const second = path.join(root, "second");
-    await mkdir(first);
-    await mkdir(second);
-    await writeFile(path.join(second, "codex"), "");
-    // A folder named like the command is no command.
-    await mkdir(path.join(first, "codex"));
-    const env = { PATH: ["relative/bin", "", "//server/bin", first, second].join(path.posix.delimiter) };
-    const posix = { ...system, platform: "linux" as const, env };
-    expect(await findCommand("codex", posix)).toBe(path.join(second, "codex"));
-    expect(commandFolders("claude", posix)).toEqual([
-      first,
-      second,
-      path.join(home, ".local", "bin"),
-      path.join(home, ".claude", "local"),
-      path.join(home, ".npm-global", "bin"),
-      ...system.systemFolders,
-    ]);
-    expect(commandFolders("codex", posix)).not.toContain(path.join(home, ".claude", "local"));
-    // A link to a file counts, in the fixed folders after the search path.
-    const target = path.join(root, "claude-target");
-    await writeFile(target, "");
-    await mkdir(path.join(home, ".claude", "local"), { recursive: true });
-    await symlink(target, path.join(home, ".claude", "local", "claude"));
-    expect(await findCommand("claude", posix)).toBe(path.join(home, ".claude", "local", "claude"));
-    expect(await findCommand("claude", { ...posix, env: {} })).toBe(
-      path.join(home, ".claude", "local", "claude"),
-    );
-  });
+  // With real files, so on macOS and Linux only; the Windows rule is the next test, on files in memory.
+  it.skipIf(process.platform === "win32")(
+    "[SR-265/AK-dd1t] searches the absolute folders of the search path first, then the fixed folders, in order",
+    async () => {
+      const { root, home, system } = await make();
+      const first = path.join(root, "first");
+      const second = path.join(root, "second");
+      await mkdir(first);
+      await mkdir(second);
+      await writeFile(path.join(second, "codex"), "");
+      // A folder named like the command is no command.
+      await mkdir(path.join(first, "codex"));
+      const env = { PATH: ["relative/bin", "", "//server/bin", first, second].join(path.posix.delimiter) };
+      const posix = { ...system, platform: "linux" as const, env };
+      expect(await findCommand("codex", posix)).toBe(path.join(second, "codex"));
+      expect(commandFolders("claude", posix)).toEqual([
+        first,
+        second,
+        path.join(home, ".local", "bin"),
+        path.join(home, ".claude", "local"),
+        path.join(home, ".npm-global", "bin"),
+        ...system.systemFolders,
+      ]);
+      expect(commandFolders("codex", posix)).not.toContain(path.join(home, ".claude", "local"));
+      // A link to a file counts, in the fixed folders after the search path.
+      const target = path.join(root, "claude-target");
+      await writeFile(target, "");
+      await mkdir(path.join(home, ".claude", "local"), { recursive: true });
+      await symlink(target, path.join(home, ".claude", "local", "claude"));
+      expect(await findCommand("claude", posix)).toBe(path.join(home, ".claude", "local", "claude"));
+      expect(await findCommand("claude", { ...posix, env: {} })).toBe(
+        path.join(home, ".claude", "local", "claude"),
+      );
+    },
+  );
 
   it("[SR-265/AK-dd1t] on Windows looks for .exe, then .cmd, in each folder before the next (assumption of #2832)", async () => {
     const { system } = await make();
