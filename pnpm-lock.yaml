@@ -362,6 +362,9 @@ importers:
 
   packages/shell:
     devDependencies:
+      '@reqseq/core':
+        specifier: workspace:*
+        version: link:../core
       '@reqseq/testkit':
         specifier: workspace:*
         version: link:../testkit

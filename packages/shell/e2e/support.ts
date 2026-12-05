@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { userPlacesIn } from "@reqseq/core";
 
 const here = import.meta.dirname;
 const root = path.resolve(here, "..", "..", "..");
@@ -203,10 +204,16 @@ export class Shell {
 
 const started: Shell[] = [];
 
-/** Starts the e2e build of the shell. */
+/**
+ * Starts the e2e build of the shell. Its user places (the home folder, the OS's configuration and cache folders and
+ * the folders of the agent clients, SR-265) lie in a new temporary folder, so the client commands the first page
+ * runs (SR-267) never read or write the clients of the person or the runner. A wrapper that resets the environment
+ * (sudo) gets the places of its user.
+ */
 export async function startShell(options: StartOptions = {}): Promise<Shell> {
   const env = {
     ...process.env,
+    ...userPlacesIn(await tempFolder("home")),
     REQSEQ_SHELL_E2E_NODE: options.node ?? process.execPath,
     REQSEQ_SHELL_E2E_CLI: options.cli ?? CLI,
     ...options.env,

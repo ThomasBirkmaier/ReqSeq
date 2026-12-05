@@ -3,7 +3,7 @@ title: Connect an AI agent
 description: Print the ready-made setup that lets an AI agent's client start the MCP server of ReqSeq for a workspace.
 ---
 
-The desktop shell [adds ReqSeq to Claude Desktop, Claude Code and Codex CLI itself](/how-to/add-reqseq-to-agent-clients/).
+The desktop shell [adds ReqSeq to some clients itself](/how-to/add-reqseq-to-agent-clients/).
 
 An agent works with ReqSeq through its client, which starts the MCP server (`reqseq mcp`) for a workspace. **Connect AI agent** prints what to enter in the client, with the absolute paths of the ReqSeq that runs it and of the workspace. It writes no file and opens no connection.
 
@@ -34,9 +34,9 @@ It assumes Claude Code starts in that folder. Without `reqseq` on the PATH its s
 
 ## Web UI
 
-Open **Settings** in the rail. Under **AI agents**, choose the program and click **Show setup**: the page shows what to do, the configuration file if any, the command or JSON block, and how to go on. For Claude Code it also shows the `.mcp.json` entries.
+Open **Settings** in the rail. Under **AI agents**, choose the program and click **Show setup**: the page shows what to do, the configuration file if any, the command or JSON block, and how to go on. **Copy** puts the block on the clipboard. For Claude Code it also shows the `.mcp.json` entries.
 
-The card also says whether an agent is connected through the MCP server now, and since when.
+The card also says whether an agent is connected through the MCP server, and since when.
 
 Without an open workspace, open or create one first ([Open or create a workspace](/how-to/open-a-workspace/)). **Create a workspace** writes the skill files too, unless you clear **Write the skill files for AI agents**.
 

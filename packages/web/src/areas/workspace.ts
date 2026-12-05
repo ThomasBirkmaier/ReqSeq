@@ -1344,7 +1344,7 @@ function agentsCard(
     h(
       "p",
       { class: "note" },
-      "ReqSeq adds its entry to Claude Desktop, Claude Code and Codex CLI itself: ",
+      "ReqSeq adds its entry to the clients of AI agents on this computer itself: ",
       clientsLink("Clients on this computer"),
       ".",
     ),
@@ -1591,7 +1591,12 @@ function clientRows(survey: Survey, out: HTMLElement, again: () => Promise<void>
     );
     onPress(b, out, async () => {
       const { shown } = await runAndShow(name, [client]);
-      await again();
+      // The output stays even when reading the clients again fails (AK2).
+      try {
+        await again();
+      } catch (error) {
+        return h("div", null, shown, errorBox(error));
+      }
       return shown;
     });
     return b;

@@ -39,7 +39,7 @@ const stop = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
 /** What `tool.clients` says of the entry `reqseq` of a client, and of its command, in words. */
 export function entryWords(client: Surveyed): string {
   if (!client.found) {
-    return stop(`Not found: ${client.reason ?? "its folder does not exist"}`);
+    return client.reason === undefined ? "Not found." : stop(`Not found: ${client.reason}`);
   }
   const entry = client.entry;
   const words =
@@ -98,7 +98,9 @@ const outcomeItem = (outcome: Outcome): HTMLElement =>
       ? outcome.changed === true
         ? "Done: its configuration changed."
         : "Done: nothing to change."
-      : stop(`Not done: ${outcome.reason ?? "no reason given"}`),
+      : outcome.reason === undefined
+        ? "Not done."
+        : stop(`Not done: ${outcome.reason}`),
     outcome.previous === undefined
       ? null
       : h("span", { class: "cline" }, `The entry it replaced or removed: ${programOf(outcome.previous)}.`),
@@ -310,6 +312,11 @@ function offer(offered: readonly Surveyed[], explained: readonly Surveyed[]): vo
     for (const b of [close, decline, add]) {
       b.disabled = true;
     }
+    // Escape would close the dialog while the commands run and lose their output (AK2): it waits for them.
+    const busy = (event: Event): void => {
+      event.preventDefault();
+    };
+    dialog.addEventListener("cancel", busy);
     const shown: HTMLElement[] = [];
     if (chosen.length > 0) {
       shown.push((await runAndShow("tool.addToClients", chosen)).shown);
@@ -318,6 +325,7 @@ function offer(offered: readonly Surveyed[], explained: readonly Surveyed[]): vo
       shown.push((await runAndShow("tool.declineClients", others)).shown);
     }
     body.replaceChildren(...shown);
+    dialog.removeEventListener("cancel", busy);
     const done = h("button", { type: "button", class: "btn primary" }, "Done");
     done.addEventListener("click", () => {
       dialog.close();

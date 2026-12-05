@@ -1,6 +1,7 @@
 // The foundation every page stands on: the token from the address, the headers of every call, the one event
 // stream of the browser, and a change of the workspace outside the page.
 import { drawn, expect, test } from "./fixtures.js";
+import { withUserPlaces } from "./start-ui.js";
 
 test("the page takes the token from the address and keeps it out of every request line", async ({
   page,
@@ -97,44 +98,47 @@ test("in the desktop shell on macOS a hairline in the colour of the line beside 
   page,
   ui,
 }) => {
-  const line = async (): Promise<string> =>
-    page.evaluate(() => getComputedStyle(document.documentElement, "::before").backgroundColor);
-  // The colour of the line between the rail and the list (`--line`), resolved the same way.
-  const rail = async (): Promise<string> =>
-    page.evaluate(() => {
-      const probe = document.body.appendChild(document.createElement("div"));
-      probe.style.background = "var(--line)";
-      const colour = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      return colour;
+  // The shell's first page runs the client commands (SR-267): in places of this test, not the person's.
+  await withUserPlaces(async () => {
+    const line = async (): Promise<string> =>
+      page.evaluate(() => getComputedStyle(document.documentElement, "::before").backgroundColor);
+    // The colour of the line between the rail and the list (`--line`), resolved the same way.
+    const rail = async (): Promise<string> =>
+      page.evaluate(() => {
+        const probe = document.body.appendChild(document.createElement("div"));
+        probe.style.background = "var(--line)";
+        const colour = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return colour;
+      });
+    const frame = async (platform?: string): Promise<string | undefined> => {
+      const other = await page.context().newPage();
+      if (platform !== undefined) {
+        await other.addInitScript((name) => {
+          Object.assign(globalThis, { isTauri: true });
+          Object.defineProperty(navigator, "platform", { get: () => name });
+        }, platform);
+      }
+      await other.goto(ui.server.url);
+      await drawn(other, "/q/overview");
+      const value = await other.evaluate(() => document.documentElement.dataset["frame"]);
+      await other.close();
+      return value;
+    };
+    // A browser, and the shell on Windows and Linux, which draw their own frame.
+    expect(await frame()).toBeUndefined();
+    expect(await frame("Win32")).toBeUndefined();
+    expect(await frame("Linux x86_64")).toBeUndefined();
+    await page.goto(ui.server.url);
+    await drawn(page, "/q/overview");
+    // The shell's web view on macOS: Tauri's marker and a Mac platform.
+    await page.addInitScript(() => {
+      Object.assign(globalThis, { isTauri: true });
+      Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
     });
-  const frame = async (platform?: string): Promise<string | undefined> => {
-    const other = await page.context().newPage();
-    if (platform !== undefined) {
-      await other.addInitScript((name) => {
-        Object.assign(globalThis, { isTauri: true });
-        Object.defineProperty(navigator, "platform", { get: () => name });
-      }, platform);
-    }
-    await other.goto(ui.server.url);
-    await drawn(other, "/q/overview");
-    const value = await other.evaluate(() => document.documentElement.dataset["frame"]);
-    await other.close();
-    return value;
-  };
-  // A browser, and the shell on Windows and Linux, which draw their own frame.
-  expect(await frame()).toBeUndefined();
-  expect(await frame("Win32")).toBeUndefined();
-  expect(await frame("Linux x86_64")).toBeUndefined();
-  await page.goto(ui.server.url);
-  await drawn(page, "/q/overview");
-  // The shell's web view on macOS: Tauri's marker and a Mac platform.
-  await page.addInitScript(() => {
-    Object.assign(globalThis, { isTauri: true });
-    Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
+    await page.reload();
+    await drawn(page, "/q/overview");
+    expect(await page.evaluate(() => document.documentElement.dataset["frame"])).toBe("mac");
+    expect(await line()).toBe(await rail());
   });
-  await page.reload();
-  await drawn(page, "/q/overview");
-  expect(await page.evaluate(() => document.documentElement.dataset["frame"])).toBe("mac");
-  expect(await line()).toBe(await rail());
 });
