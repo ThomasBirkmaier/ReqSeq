@@ -6,8 +6,11 @@ import path from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import type { CommandRuntime } from "@reqseq/core";
 import {
+  RECENT_WORKSPACES_FILE,
   cacheFolder,
   lockCacheFile,
+  recentWorkspacesFolder,
+  rememberWorkspace,
   createCommandRuntime,
   defineTestCommand,
   defineWorkspaceState,
@@ -252,7 +255,13 @@ describe("reqseq serve api", () => {
     expect([...new Set(flags)].sort()).toEqual(["--help", "--port", "--workspace"]);
     const mcp = options(["mcp", "--help"]);
     expect(await runCli(mcp)).toBe(EXIT.ok);
-    expect([...new Set(mcp.out.text.match(/--[a-z-]+/g))].sort()).toEqual(["--help", "--workspace"]);
+    expect([...new Set(mcp.out.text.match(/--[a-z-]+/g))].sort()).toEqual([
+      "--help",
+      "--recent",
+      "--search",
+      "--search-from-env",
+      "--workspace",
+    ]);
   });
 });
 
@@ -400,6 +409,206 @@ describe("reqseq mcp", () => {
     );
     expect(stderr.text).not.toContain("secret");
     await client.close();
+  });
+});
+
+describe("reqseq mcp without a fixed workspace (SR-266)", () => {
+  /** A folder outside the fixture, whose workspace file the search would find above it. */
+  const outside = async (folders: Record<string, boolean> = {}): Promise<string> => {
+    const top = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-mcp-find-")));
+    onTestFinished(() => fs.rm(top, { recursive: true, force: true, maxRetries: 3 }));
+    for (const [name, workspace] of Object.entries(folders)) {
+      await fs.mkdir(path.join(top, name), { recursive: true });
+      if (workspace) {
+        await fs.writeFile(path.join(top, name, "reqseq-workspace.yaml"), "reqseq-workspace: 1\n");
+      }
+    }
+    return top;
+  };
+
+  /** `reqseq mcp <args>` in `cwd` with a connected client; `close` ends the session and returns the exit code. */
+  const connect = async (args: string[], cwd: string, rt: CommandRuntime = runtime) => {
+    const toServer = new PassThrough();
+    const toClient = new PassThrough();
+    const opts = options(["mcp", ...args], {
+      cwd,
+      stdin: toServer,
+      stdout: { write: (text: string) => toClient.write(text) },
+      runtime: rt,
+    });
+    const exit = runCli(opts);
+    const client = new Client({ name: "test", version: "1" });
+    await client.connect(new LineTransport(toClient, { write: (text) => toServer.write(text) }));
+    const root = async (): Promise<unknown> => {
+      const result = await client.callTool({ name: "test_root", arguments: {} });
+      return result.isError === true
+        ? JSON.parse((result.content as { text: string }[])[0]?.text ?? "")
+        : (result.structuredContent as { root: string }).root;
+    };
+    const close = async (): Promise<number> => {
+      toServer.end();
+      const code = await exit;
+      await client.close();
+      return code;
+    };
+    return { client, root, close, stderr: opts.err };
+  };
+
+  it("[SR-266/AK-tzmn] --search finds the workspace upwards, else the one folder directly below", async () => {
+    const top = await outside({
+      repo: false,
+      "repo/spec": true,
+      "repo/reqseq-practices": true,
+      "repo/src/deep": false,
+    });
+    const below = await connect(["--search"], path.join(top, "repo"));
+    expect(await below.root()).toBe(path.join(top, "repo", "spec"));
+    expect(await below.close()).toBe(EXIT.ok);
+    await fs.writeFile(path.join(top, "repo", "reqseq-workspace.yaml"), "reqseq-workspace: 1\n");
+    const above = await connect(["--search"], path.join(top, "repo", "src", "deep"));
+    expect(await above.root()).toBe(path.join(top, "repo"));
+    expect(await above.close()).toBe(EXIT.ok);
+  });
+
+  it("[SR-266/AK-tzmn] --search-from-env starts in the folder the variable names, else in the working folder", async () => {
+    const top = await outside({ project: false, "project/spec": true, cwd: false, "cwd/model": true });
+    vi.stubEnv("REQSEQ_TEST_PROJECT", path.join(top, "project"));
+    const named = await connect(["--search-from-env", "REQSEQ_TEST_PROJECT"], path.join(top, "cwd"));
+    expect(await named.root()).toBe(path.join(top, "project", "spec"));
+    expect(await named.close()).toBe(EXIT.ok);
+    vi.stubEnv("REQSEQ_TEST_PROJECT", "project");
+    const relative = await connect(["--search-from-env", "REQSEQ_TEST_PROJECT"], path.join(top, "cwd"));
+    expect(await relative.root()).toBe(path.join(top, "cwd", "model"));
+    expect(await relative.close()).toBe(EXIT.ok);
+  });
+
+  it("[SR-266/AK-tzmn] --search takes none of several below and names them when a command needs one", async () => {
+    const top = await outside({ a: true, b: true });
+    const session = await connect(["--search"], top);
+    expect(await session.root()).toEqual({
+      code: "workspace.not-found",
+      message: `No workspace taken: several folders directly below ${top} hold reqseq-workspace.yaml: a, b; name one with --workspace`,
+      details: { file: "reqseq-workspace.yaml", below: ["a", "b"] },
+    });
+    expect(await session.close()).toBe(EXIT.ok);
+  });
+
+  it("[SR-266/AK-tzmn] --search without a workspace found counts the start as a folder without --workspace", async () => {
+    const top = await outside();
+    const session = await connect(["--search"], top);
+    expect(await session.root()).toBe(top);
+    expect(await session.close()).toBe(EXIT.ok);
+  });
+
+  const listText = async (): Promise<string | undefined> =>
+    fs.readFile(path.join(recentWorkspacesFolder(), RECENT_WORKSPACES_FILE), "utf8").catch(() => undefined);
+
+  it("[SR-266/AK-f5jx] --recent takes the first entry of the list and no other, and leaves the list as it is", async () => {
+    const top = await outside({ older: true, newer: true });
+    await rememberWorkspace(path.join(top, "older"), { now: new Date(Date.UTC(2026, 0, 1)) });
+    await rememberWorkspace(path.join(top, "newer"), { now: new Date(Date.UTC(2026, 0, 2)) });
+    const before = await listText();
+    const session = await connect(["--recent"], fixture.root);
+    expect(await session.root()).toBe(path.join(top, "newer"));
+    expect(await session.close()).toBe(EXIT.ok);
+    await fs.rm(path.join(top, "newer", "reqseq-workspace.yaml"));
+    const none = await connect(["--recent"], fixture.root);
+    expect(await none.root()).toEqual({
+      code: "workspace.not-found",
+      message: `No workspace is open: ${path.join(top, "newer")}, the first entry of the list of recently opened workspaces, holds no reqseq-workspace.yaml; open or create a workspace in the web UI, then call again`,
+      details: { file: "reqseq-workspace.yaml" },
+    });
+    expect(await none.close()).toBe(EXIT.ok);
+    expect(await listText()).toBe(before);
+  });
+
+  it("[SR-266/AK-f5jx] --recent without an entry looks again at each command, then keeps the workspace it takes and records the connection", async () => {
+    const ws = await createFixtureWorkspace({ fixture: "SR-004/one-repository" });
+    onTestFinished(() => ws.cleanup());
+    const session = await connect(["--recent"], fixture.root, getCommandRuntime());
+    const call = (name: string) => session.client.callTool({ name, arguments: {} });
+    const refused = await call("workspace_agents");
+    expect(refused.isError).toBe(true);
+    expect(JSON.parse((refused.content as { text: string }[])[0]?.text ?? "")).toEqual({
+      code: "workspace.not-found",
+      message:
+        "No workspace is open: the list of recently opened workspaces has no entry or cannot be read; open or create a workspace in the web UI, then call again",
+    });
+    // workspace.recent needs no workspace and does not look.
+    expect((await call("workspace_recent")).structuredContent).toMatchObject({ workspaces: [] });
+    await rememberWorkspace(ws.root);
+    const takenAt = Date.now();
+    interface Agents {
+      connected: { client: string; since: string }[];
+    }
+    let agents = (await call("workspace_agents")).structuredContent as Agents;
+    // The recording is written in the background; SR-228 AK1 asks from 1 s after the connection on.
+    for (let tries = 0; agents.connected.length === 0 && tries < 100; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      agents = (await call("workspace_agents")).structuredContent as Agents;
+    }
+    expect(agents.connected).toHaveLength(1);
+    expect(agents.connected[0]?.client).toBe("test");
+    expect(Date.parse(agents.connected[0]?.since ?? "")).toBeGreaterThanOrEqual(takenAt - 1000);
+    // Kept while the process runs, even when the list changes.
+    const other = await outside({ other: true });
+    await rememberWorkspace(path.join(other, "other"));
+    const status = (await call("workspace_status")).structuredContent as Record<string, unknown>;
+    expect(JSON.stringify(status)).not.toContain(other);
+    expect(await session.close()).toBe(EXIT.ok);
+  });
+
+  it.each([
+    ["--recent", [] as string[]],
+    ["--search", ["a", "b"]],
+  ])(
+    "[SR-266/AK-pgmb] %s without a workspace answers initialize with its instructions",
+    async (flag, folders) => {
+      const top = await outside(Object.fromEntries(folders.map((name) => [name, true])));
+      const session = await connect([flag], top);
+      expect(session.client.getInstructions()).toBe("Test guide");
+      expect(await session.close()).toBe(EXIT.ok);
+    },
+  );
+
+  it("[SR-266/AK-tzny] refuses two of --workspace, --search, --search-from-env and --recent, one twice, or no name", async () => {
+    const lines: [string[], string][] = [
+      [
+        ["--search", "--recent"],
+        "error: --search and --recent both given; give one of --workspace, --search, --search-from-env and --recent",
+      ],
+      [
+        ["--workspace", ".", "--search"],
+        "error: --workspace and --search both given; give one of --workspace, --search, --search-from-env and --recent",
+      ],
+      [
+        ["--recent", "--search-from-env", "X"],
+        "error: --recent and --search-from-env both given; give one of --workspace, --search, --search-from-env and --recent",
+      ],
+      [["--recent", "--recent"], "error: --recent given twice; give it once"],
+      [["--search", "--search"], "error: --search given twice; give it once"],
+      [["--workspace", ".", "--workspace", "."], "error: --workspace given twice; give it once"],
+      [
+        ["--search-from-env", "X", "--search-from-env", "X"],
+        "error: --search-from-env given twice; give it once",
+      ],
+      [
+        ["--search-from-env", "X", "--search-from-env", "Y"],
+        "error: --search-from-env takes one value, given twice: X and Y; give it once",
+      ],
+      [["--search-from-env", ""], "error: --search-from-env needs the name of an environment variable"],
+      [
+        ["--search-from-env", "--recent"],
+        "error: --search-from-env needs the name of an environment variable",
+      ],
+      [["--search-from-env"], "error: option '--search-from-env <name>' argument missing"],
+    ];
+    for (const [args, message] of lines) {
+      const opts = options(["mcp", ...args]);
+      expect(await runCli(opts), args.join(" ")).toBe(EXIT.usage);
+      expect(opts.err.text, args.join(" ")).toBe(`${message}\n`);
+      expect(opts.out.text, args.join(" ")).toBe("");
+    }
   });
 });
 

@@ -44,7 +44,15 @@ export interface Invocation {
  */
 export type ServeRequest =
   | { readonly server: "api"; readonly port: string | undefined; readonly workspace: string | undefined }
-  | { readonly server: "mcp"; readonly workspace: string | undefined }
+  | {
+      readonly server: "mcp";
+      readonly workspace: string | undefined;
+      /**
+       * How the server finds its workspace without `--workspace` (SR-266): `--search`, `--search-from-env <name>`
+       * (`{ variable }`) or `--recent`; undefined as for every command.
+       */
+      readonly find?: "search" | "recent" | { readonly variable: string };
+    }
   | { readonly server: "docs"; readonly port: string | undefined }
   | {
       readonly server: "ui";
@@ -76,6 +84,36 @@ const WORKSPACE_OPTION = [
   "--workspace <path>",
   "workspace root (default: nearest folder upwards with reqseq-workspace.yaml)",
 ] as const;
+
+/** The options of `reqseq mcp` that say where its workspace comes from; one of them, once (SR-266 AK4). */
+const WORKSPACE_CHOICES = ["workspace", "search", "search-from-env", "recent"] as const;
+
+/**
+ * Refuses a second of `WORKSPACE_CHOICES` on `command`, another one or the same again, with the reason (SR-266
+ * AK4). It listens before `refuseRepeats`, which lets the same value twice through and names two different
+ * values of one option itself.
+ */
+const refuseSecondChoice = (command: Command): void => {
+  let first: { readonly flag: string; readonly value: unknown } | undefined;
+  for (const name of WORKSPACE_CHOICES) {
+    command.on(`option:${name}`, (value: unknown) => {
+      const flag = `--${name}`;
+      if (first === undefined) {
+        first = { flag, value };
+        return;
+      }
+      if (first.flag === flag && first.value !== value) {
+        return;
+      }
+      command.error(
+        first.flag === flag
+          ? `error: ${flag} given twice; give it once`
+          : `error: ${first.flag} and ${flag} both given; give one of --workspace, --search, --search-from-env and --recent`,
+        { code: "commander.conflictingOption" },
+      );
+    });
+  }
+};
 
 /**
  * `reqseq serve api`, `reqseq serve docs`, `reqseq mcp` and `reqseq ui` (ADR-0009, ADR-0017, ADR-0020). There is no option for the
@@ -115,9 +153,42 @@ const addServers = (program: Command, options: ProgramOptions): void => {
     .description(
       "MCP server over standard input and output, one tool per command. Runs until the input ends or Ctrl-C.",
     )
-    .option(...WORKSPACE_OPTION);
+    .option(...WORKSPACE_OPTION)
+    .option(
+      "--search",
+      "find the workspace from the current folder: upwards, else the one folder directly below with reqseq-workspace.yaml",
+    )
+    .option(
+      "--search-from-env <name>",
+      "as --search, from the folder the environment variable <name> names (else the current folder)",
+    )
+    .option(
+      "--recent",
+      "take the first entry of the list of recently opened workspaces; without one, start without a workspace",
+    );
+  refuseSecondChoice(mcp);
   mcp.action(async () => {
-    await options.serve({ server: "mcp", workspace: text(mcp.opts<Record<string, unknown>>()["workspace"]) });
+    const opts = mcp.opts<Record<string, unknown>>();
+    const variable = text(opts["searchFromEnv"]);
+    // A name taken from the next option (`--search-from-env --recent`) is no name either (SR-266 AK4).
+    if (variable !== undefined && (variable === "" || variable.startsWith("-"))) {
+      mcp.error("error: --search-from-env needs the name of an environment variable", {
+        code: "commander.optionMissingArgument",
+      });
+    }
+    const find =
+      variable !== undefined
+        ? { variable }
+        : opts["search"] === true
+          ? "search"
+          : opts["recent"] === true
+            ? "recent"
+            : undefined;
+    await options.serve({
+      server: "mcp",
+      workspace: text(opts["workspace"]),
+      ...(find === undefined ? {} : { find }),
+    });
   });
   const ui = program
     .command("ui")
