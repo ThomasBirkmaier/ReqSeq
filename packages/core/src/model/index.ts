@@ -62,6 +62,7 @@ export {
   isCriterionKey,
   isCriterionMapping,
   isKeyedCriterion,
+  mapCriterionEntries,
   validitiesDiffer,
 } from "./criterion-items.js";
 export {

@@ -3,21 +3,21 @@ title: Exchange requirements with ReqIF
 description: Analyse a ReqIF file, save its mapping, import it and its next delivery, and export a package, a selection or your statements back to the source.
 ---
 
-ReqIF 1.2 is the exchange format of tools such as DOORS Next or Polarion. ReqSeq reads a `.reqif` file, not a packed `.reqifz`, in this order:
+ReqIF 1.2 is the exchange format of tools like DOORS Next or Polarion. ReqSeq reads a `.reqif` file, not a packed `.reqifz`, in this order:
 
 1. The analysis lists the types, attributes, relation types and enumeration values of the file that no mapping covers yet, each attribute with its datatype, whether it is multi-valued, and, for an enumeration, its values (SR-168). It writes nothing.
-2. The mapping says what in your metamodel each of them becomes, or that it is left out. It is a YAML file in the mapping folder (`reqif/` by default), one per source; your metamodel stays unchanged. `omit-others: true` leaves out every type and attribute it does not name (SR-169). Imports of other tools' files also store the source's types there (`source-model`).
+2. The mapping says what each of them becomes in your metamodel, or leaves it out. It is a YAML file in the mapping folder (`reqif/` by default), one per source; your metamodel stays unchanged. `omit-others: true` leaves out every type and attribute it does not name (SR-169). Imports of other tools' files also store the source's types there (`source-model`).
 3. The import creates one element per object, all or nothing, turns XHTML text into Markdown, and lists as losses what it leaves out. Each element keeps its origin: source, source identifier, import date and delivery.
-4. The next delivery of the same source updates these elements in place. Its analysis shows the new, changed and dropped requirements; dropped ones are only listed. An element changed both locally and in the delivery is a conflict: the import refuses with `reqif.conflict` until you take the delivery or keep your version of each.
+4. The next delivery of the same source updates these elements in place. Its analysis shows new, changed and dropped requirements, dropped ones only listed. An element changed both locally and in the delivery is a conflict: the import refuses with `reqif.conflict` until you take the delivery or keep yours, for each.
 
-The export writes a package or any selection and can leave out properties; a relation to an element outside it keeps only its ID. With the mapping, it writes your statements back under the source's identifiers, also in the source's model, or the requirements in that model, where a STRING attribute gets the text without formatting. A file that ReqSeq exported imports without a mapping. Missing folders above the file are created only in a repository (SR-207 AK4, AK6).
+The export writes a package or any selection and can leave out properties; a relation or acceptance criterion's validity entry naming an element outside it keeps only ID and version, which `workspace check` reports after import; the others name the imported ones. With the mapping, it writes your statements back under the source's identifiers, also in the source's model, or the requirements in that model, where a STRING attribute gets the text without formatting. A file that ReqSeq exported imports without a mapping. Missing folders above the file are created only in a repository (SR-207 AK4, AK6).
 
 ## Web UI
 
-1. Open **Import ReqIF** in the rail. Type the path of the ReqIF file, relative to the workspace folder, and of its mapping file for a file of another tool, then click **Check file** to preview the import.
-2. Without a mapping file, **Map the file** lets you choose what each part of the file becomes. Each attribute shows its datatype; enumeration values appear once it goes to a property with fixed values. **Leave out everything not named** leaves out types and attributes without a choice, not enumeration values. **Save mapping** writes the mapping into the mapping folder of the workspace and rechecks the file with it.
+1. Open **Import ReqIF** in the rail. Type the paths, relative to the workspace, of the ReqIF file and, for another tool's file, its mapping, then click **Check file** to preview the import.
+2. Without a mapping file, **Map the file** lets you choose what each part of the file becomes. Each attribute shows its datatype; enumeration values appear once it goes to a property with fixed values. **Leave out everything not named** leaves out types and attributes without a choice, not enumeration values. **Save mapping** saves it into the mapping folder and rechecks the file with it.
 3. Name the delivery, and the source when you map the file, and import. For the next delivery, each conflict offers **Take the delivery** or **Keep mine**.
-4. **Export** in the rail writes the whole workspace as one ReqIF file under **ReqIF**. Exporting a package alone, the statements or the source model needs the CLI, the API or MCP.
+4. **Export** in the rail writes the whole workspace as one ReqIF file under **ReqIF**. Exporting a package alone, the statements or the source model needs the CLI, API or MCP.
 
 ## CLI
 
@@ -263,7 +263,7 @@ files: none
 No problems.
 ```
 
-A package, or any selection with `--ids`, `--filter` or `--where-type`, exports the same way; `--omit-properties` leaves properties out:
+A package or any selection (`--ids`, `--filter`, `--where-type`) exports the same way; `--omit-properties` leaves properties out:
 
 ```sh
 reqseq element create package "Sensor"

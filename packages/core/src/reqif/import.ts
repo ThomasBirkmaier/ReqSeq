@@ -49,9 +49,11 @@
 //   (SR-204); a key there not in its form, or on two criteria, is `reqif.invalid` naming
 //   the SPEC-OBJECT (AK5). Otherwise another tool changed it, or a mapping differs: the
 //   readable attributes and SPEC-RELATIONs are imported through the mapping, with a warning
-//   `reqif.edited-elsewhere` for a changed object. A target of a relation or relation-valued
-//   property that is imported in this call becomes that element with its planned version (so the
-//   version of a relation-valued property naming it is new, spec question #565); any other target
+//   `reqif.edited-elsewhere` for a changed object and a loss for each criterion validity of its
+//   `reqseq-values` the written criteria do not hold (`criterionValidityLosses`). A target of a relation or relation-valued
+//   property, or an entry of a criterion's validity (SR-052 AK4), that is imported in this call
+//   becomes that element with its planned version (so the version of a relation-valued property or
+//   criterion naming it is new, spec question #565); any other target
 //   stays as stored, a missing target with its stored version (N-041, D-045, D-058). Not yet: a
 //   target of an earlier delivery or of the workspace (ADR-0013 steps 2 and 3); the links of
 //   reference-style images.
@@ -87,6 +89,7 @@ import { checkCoverage } from "./import-coverage.js";
 import { planValues } from "./import-values.js";
 import {
   checkOwnRelations,
+  criterionValidityLosses,
   oneToOneTypes,
   ownChannels,
   planOwnValues,
@@ -224,6 +227,7 @@ const planObject = async (
     context.own && context.oneToOne.has(t.identifier) ? ownChannels(context, object, t, ownType) : undefined;
   if (channels === undefined) {
     await planValues(context, object, t, draft);
+    criterionValidityLosses(context, object, draft);
   } else {
     await planOwnValues(context, channels, object, t, draft);
   }

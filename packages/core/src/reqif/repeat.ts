@@ -24,6 +24,7 @@ import {
   currentVersionsOf,
   elementStoreState,
   hasId,
+  mapCriterionEntries,
   NORMAL_FORM,
   sameVersion,
 } from "../model/index.js";
@@ -245,14 +246,19 @@ const comparable =
   };
 
 /**
- * Whether the stored and the planned value of a relation-valued property are the same but for the
- * normal form of a version that names the same content of its target (`comparable`): no change
- * for the comparison of a repeated delivery (ADR-0005 "Normal form 2").
+ * Whether the stored and the planned value of a relation-valued property, or of the acceptance
+ * criteria with the entries of their own validities (SR-261), are the same but for the normal form
+ * of a version that names the same content of its target (`comparable`): no change for the
+ * comparison of a repeated delivery (ADR-0005 "Normal form 2").
  */
 export const sameUpToForm = (stored: unknown, planned: unknown, forms: TargetForms): boolean => {
   const compared = comparable(forms);
   const of = (value: unknown): unknown =>
-    Array.isArray(value) ? value.map(of) : hasId(value) ? { ...value, ...compared(value) } : value;
+    Array.isArray(value)
+      ? value.map(of)
+      : hasId(value)
+        ? { ...value, ...compared(value) }
+        : mapCriterionEntries(value, of);
   return isDeepStrictEqual(of(stored), of(planned));
 };
 
