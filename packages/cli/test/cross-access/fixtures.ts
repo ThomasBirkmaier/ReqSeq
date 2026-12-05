@@ -453,6 +453,20 @@ export const NO_DESIGNATIONS: FixtureOptions = {
 /** Acceptance criteria with their own validity over two variants, with records for both (SR-261, SR-031 AK15, AK16). */
 export const CRITERION_VIEWS: FixtureOptions = { fixture: "SR-261/views", git: true };
 
+/**
+ * CRITERION_VIEWS with SR-0000d3's one record, passed for Coast, naming its AK1 (kfiv), which does not hold
+ * in Coast: there it counts for no criterion (SR-031 AK14), and SR-0000d1 has no record (SR-036 AK7, SR-120 AK2).
+ */
+export const CRITERION_OUT_OF_VIEW_ONLY: FixtureOptions = {
+  ...CRITERION_VIEWS,
+  files: {
+    "evidence/2026-12-01-SR-0000d3-VAR-0000a1-test.md":
+      "---\nreqseq-record: 1\nkind: verification\nelement: 26126126-0000-4000-8000-0000000000d3\n" +
+      "version: n2:8c368863281d1a2b\nmethod: test\nvariant: 26126126-0000-4000-8000-0000000000a1\n" +
+      "item: build-261\nresult: passed\ndate: 2026-12-01T10:00:00Z\ncriteria: [kfiv]\n---\n",
+  },
+};
+
 /** The UUID of variant `n` (a1 Coast, b2 Mountain) of CRITERION_VIEWS. */
 export const CRITERION_VARIANT = (tail: "a1" | "b2"): string => `26126126-0000-4000-8000-0000000000${tail}`;
 

@@ -8,6 +8,7 @@ import { expect } from "vitest";
 import type { Result } from "../../scenario.js";
 import { scenariosOf, templateSetup } from "../../scenario.js";
 import {
+  CRITERION_OUT_OF_VIEW_ONLY,
   DESIGNATIONS,
   EMERGENT,
   EXPORT,
@@ -472,6 +473,27 @@ scenariosOf("element.list", [
         "SR-0000b1",
         "SR-0000b2",
       ]);
+    },
+  },
+  {
+    tag: "[SR-069/AK-kss1]",
+    name: "without evidence in a variant leaves out a requirement whose only record there counts for no criterion",
+    fixture: CRITERION_OUT_OF_VIEW_ONLY,
+    input: {
+      selection: {
+        view: "VAR-0000a1",
+        where: {
+          all: [{ type: ["system-requirement"] }, { relation: { direction: "evidence" }, exists: false }],
+        },
+      },
+    },
+    expect: "output",
+    check: (results) => {
+      for (const [access, result] of Object.entries(results)) {
+        const output = (result.outcome as { output: { elements: { shortId: string }[] } }).output;
+        // SR-0000d3's one record in Coast names only kfiv, which does not hold there; SR-0000d1 has none in Coast.
+        expect([access, output.elements.map((e) => e.shortId)]).toEqual([access, ["SR-0000d1"]]);
+      }
     },
   },
   {

@@ -1,7 +1,15 @@
 // Cross-access scenarios of trace.chain, in addition to the default one (cross-access.test.ts).
 import { expect } from "vitest";
 import { scenariosOf } from "../../scenario.js";
-import { CHAIN, EVIDENCE, IDENTIFIERS, MISSING_TARGETS, ORPHANED_CHAIN, WITH_VAULT } from "../../fixtures.js";
+import {
+  CHAIN,
+  CRITERION_OUT_OF_VIEW_ONLY,
+  EVIDENCE,
+  IDENTIFIERS,
+  MISSING_TARGETS,
+  ORPHANED_CHAIN,
+  WITH_VAULT,
+} from "../../fixtures.js";
 
 scenariosOf("trace.chain", [
   {
@@ -57,6 +65,25 @@ scenariosOf("trace.chain", [
         ],
         ["SR-00b002", "VAR-00d001"],
       ]);
+    },
+  },
+  {
+    name: "no evidence gap at a requirement whose only record in the variant counts for no criterion there",
+    fixture: CRITERION_OUT_OF_VIEW_ONLY,
+    input: { ref: "SR-0000d3", direction: "down", view: "VAR-0000a1" },
+    tag: "[SR-022/AK-hr58]",
+    expect: "output",
+    check: (results) => {
+      for (const [access, result] of Object.entries(results)) {
+        const output = (result.outcome as { output: { nodes: { shortId: string }[]; gaps: unknown[] } })
+          .output;
+        // Its one record in Coast names only kfiv, which does not hold there.
+        expect([access, output.nodes.map((n) => n.shortId), output.gaps]).toEqual([
+          access,
+          ["SR-0000d3"],
+          [],
+        ]);
+      }
     },
   },
   {
