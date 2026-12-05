@@ -162,7 +162,7 @@ export const hardLinkEntries = (listing) => listing.split(/\r?\n/).filter((line)
 
 /**
  * The sections of the release notes (#346), in the order they are shown. A subject goes to "Specification" when it
- * matches it, with type `spec` or any type with scope `spec` (`docs(spec):`, `feat(spec):`, #2802), else to the first
+ * matches it, with type `spec` or any type whose scope is exactly `spec` (`docs(spec):`, `feat(spec):`, also `fix(spec):`, #2802), else to the first
  * section that matches it.
  */
 const NOTE_SECTIONS = [
