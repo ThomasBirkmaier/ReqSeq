@@ -4,7 +4,7 @@ type: system-requirement
 status: approved
 title: Akzeptanzkriterien mit Kriterienschlüssel und Nummer ausgeben
 spec-id: SR-205
-rationale: Tests nennen einzelne Akzeptanzkriterien. Eine Nummer würde nach dem Einfügen oder Verschieben still auf ein anderes Akzeptanzkriterium zeigen, und feste Nummern mit Lücken würden Nutzer für einen Fehler halten. Deshalb trägt jedes Akzeptanzkriterium einen festen Kriterienschlüssel, und angezeigt wird die Position.
+rationale: "Tests nennen einzelne Akzeptanzkriterien. Eine Nummer würde nach dem Einfügen oder Verschieben still auf ein anderes Akzeptanzkriterium zeigen, und feste Nummern mit Lücken würden Nutzer für einen Fehler halten. Deshalb trägt jedes Akzeptanzkriterium einen festen Kriterienschlüssel, und angezeigt wird die Position.\n\nAK5: Der Datenexport nennt die Sichten nur bei Requirements, bei denen ein Akzeptanzkriterium eine Gültigkeit trägt, damit er bei großen Beständen (N-036) nicht für jedes Akzeptanzkriterium jedes Requirements die Sichten aufführt (#2782)."
 requirement-type: interface
 acceptance-criteria:
   - key: npsp
@@ -16,7 +16,7 @@ acceptance-criteria:
   - key: ndnj
     text: Gegeben ein Bezug mit Kriterienschlüssel, etwa `[SR-036/AK-k7f3]` aus einem fehlgeschlagenen Test, wenn er aufgelöst wird (Kommandozeile, API, MCP), dann nennt das Tool Requirement, Nummer und Text des Akzeptanzkriteriums.
   - key: wwx0
-    text: Gegeben ein Akzeptanzkriterium trägt eine Gültigkeit, wenn eine Ausgabe es nennt (AK1, AK2), dann nennt sie auch seine Gültigkeit. Der Datenexport (`data.export`) nennt zu jedem Akzeptanzkriterium die Sichten, in denen es gilt, wie `element.get` (SR-261 AK2); der Nachweisstatus kennzeichnet es nach SR-031 AK16; Suche und ReqIF-Export kennzeichnen nicht. Die Nummern bleiben in jeder Ausgabe die des Requirements (AK3).
+    text: Gegeben ein Akzeptanzkriterium trägt eine Gültigkeit, wenn eine Ausgabe es nennt (AK1, AK2), dann nennt sie auch seine Gültigkeit. Der Datenexport (`data.export`) nennt zu jedem Akzeptanzkriterium eines Requirements, von dessen Akzeptanzkriterien mindestens eines eine Gültigkeit trägt, die Sichten, in denen es gilt, wie `element.get` (SR-261 AK2); eine Gültigkeit, zu der die Prüfung einen Fehler nach SR-261 AK4 meldet, zählt für diese Bedingung nicht. Bei jedem anderen Requirement nennt er keine Sichten je Akzeptanzkriterium; dort gilt jedes Akzeptanzkriterium in den Sichten, in denen das Requirement steht (D-020, SR-261 AK4). Der Nachweisstatus kennzeichnet ein Akzeptanzkriterium nach SR-031 AK16; Suche und ReqIF-Export kennzeichnen nicht. Die Nummern bleiben in jeder Ausgabe die des Requirements (AK3).
 packages:
   - { id: ed14d465-fd3f-4188-992b-3ff7af8595af, version: n2:42294a7722f821a6, title: Nachweis und Abdeckung }
 verification-method: test
