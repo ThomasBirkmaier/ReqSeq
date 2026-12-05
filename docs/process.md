@@ -5,7 +5,7 @@ How work on ReqSeq goes from a need to a release. The rules are in `CLAUDE.md` (
 ```mermaid
 flowchart LR
   need["Need<br/><small>set by the product owner</small>"]
-  concept["Concept<br/><small>dependency check, questions, mockup<br/>concept with issue cut, fable-reviewer<br/>wording check, approval of wording and cut<br/>skill spec-change</small>"]
+  concept["Concept<br/><small>dependency check, questions, mockup<br/>concept with issue cut and its review<br/>wording check, approval of wording and cut<br/>skill spec-change</small>"]
   specpr["Spec PR<br/><small>SR in its topic package, an idea a draft SR<br/>after its merge issues and their check</small>"]
   entry["Bug, question,<br/>task asked for"]
   issue["Issue = one task<br/><small>too large: epic with sub-issues<br/>starts right after its check</small>"]
