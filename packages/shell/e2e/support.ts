@@ -204,16 +204,24 @@ export class Shell {
 
 const started: Shell[] = [];
 
+let home: Promise<string> | undefined;
+
+/**
+ * The home folder of the shell's user places, one per test run: the engine keeps its data below it (on Windows,
+ * WebView2's folder follows the user profile), so it stays warm from one start to the next (#2485).
+ */
+export const shellHome = (): Promise<string> => (home ??= tempFolder("home"));
+
 /**
  * Starts the e2e build of the shell. Its user places (the home folder, the OS's configuration and cache folders and
- * the folders of the agent clients, SR-265) lie in a new temporary folder, so the client commands the first page
+ * the folders of the agent clients, SR-265) lie in the temporary folder of `shellHome`, so the client commands the first page
  * runs (SR-267) never read or write the clients of the person or the runner. A wrapper that resets the environment
  * (sudo) gets the places of its user.
  */
 export async function startShell(options: StartOptions = {}): Promise<Shell> {
   const env = {
     ...process.env,
-    ...userPlacesIn(await tempFolder("home")),
+    ...userPlacesIn(await shellHome()),
     REQSEQ_SHELL_E2E_NODE: options.node ?? process.execPath,
     REQSEQ_SHELL_E2E_CLI: options.cli ?? CLI,
     ...options.env,
