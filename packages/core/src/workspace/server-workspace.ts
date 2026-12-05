@@ -8,11 +8,11 @@ import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { CommandError } from "../catalog.js";
-import { isNetworkPlace } from "../clients/system.js";
 import type { Workspace } from "../runtime/workspace.js";
 import type { CacheEnvironment } from "./cache.js";
 import type { ExistenceChecker } from "./recent.js";
 import { EXISTS_TIMEOUT_MS, createExistenceChecker, readRecentWorkspaces } from "./recent.js";
+import { isNetworkPlace } from "./path-text.js";
 import { findWorkspaceRoot } from "./root.js";
 import { WORKSPACE_FILE } from "./workspace-file.js";
 

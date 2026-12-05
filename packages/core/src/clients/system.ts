@@ -173,13 +173,6 @@ export const envValue = (
   return found === undefined ? undefined : system.env[found];
 };
 
-/**
- * Whether `place` lies on another computer, which ReqSeq never looks at (SR-078): it starts with `//` or `\\`, and
- * on Windows with any two of `/` and `\`, which Windows reads as a network path too (`/\server`, `\/server`).
- */
-export const isNetworkPlace = (system: { readonly platform: string }, place: string): boolean =>
-  system.platform === "win32" ? /^[\\/]{2}/.test(place) : place.startsWith("//") || place.startsWith("\\\\");
-
 /** The facts the program of this installation is made from; undefined without an installation. */
 export const invocationFactsOf = (system: ClientSystem): InvocationFacts | undefined =>
   system.installation === undefined

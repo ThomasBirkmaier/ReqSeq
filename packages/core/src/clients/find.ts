@@ -3,7 +3,8 @@
 // (`bounded`); no program is started and nothing is created or changed.
 import { configFile } from "../agent-setup.js";
 import type { ClientSystem } from "./system.js";
-import { bounded, envValue, isNetworkPlace, pathsOf } from "./system.js";
+import { isNetworkPlace } from "../workspace/path-text.js";
+import { bounded, envValue, pathsOf } from "./system.js";
 
 /** The clients of SR-265, in the order the output names them. */
 export const CLIENT_NAMES = ["claude-desktop", "claude-code", "codex-cli"] as const;

@@ -2,7 +2,7 @@
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MAX_PATH_LENGTH, isPathText, localFolder, unsafeOnWindows } from "./path-text.js";
+import { MAX_PATH_LENGTH, isNetworkPlace, isPathText, localFolder, unsafeOnWindows } from "./path-text.js";
 
 const linux = { platform: "linux" } as const;
 const windows = { platform: "win32" } as const;
@@ -68,5 +68,16 @@ describe("a typed folder by its text", () => {
       false,
       false,
     ]);
+  });
+});
+
+describe("a network path by its text", () => {
+  it("counts any two of / and \\ at the start as a network path on Windows only (SR-078)", () => {
+    for (const place of ["//s/x", "\\\\s\\x", "/\\s\\x", "\\/s/x"]) {
+      expect([place, isNetworkPlace({ platform: "win32" }, place)]).toEqual([place, true]);
+    }
+    expect(isNetworkPlace({ platform: "linux" }, "//s/x")).toBe(true);
+    expect(isNetworkPlace({ platform: "linux" }, "/\\s/x")).toBe(false);
+    expect(isNetworkPlace({ platform: "win32" }, "C:\\x")).toBe(false);
   });
 });

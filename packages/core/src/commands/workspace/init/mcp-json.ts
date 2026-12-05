@@ -20,10 +20,10 @@ import { CommandError } from "../../../catalog.js";
 import type { Problem } from "../../../generated/types.js";
 import type { McpJson, McpJsonEntry, SetupFacts } from "../../../agent-setup.js";
 import { claudeCodeCommand, mcpJsonOf, refusalOf, serverOf } from "../../../agent-setup.js";
-import { isNetworkPlace } from "../../../clients/system.js";
 import { writeFileAtomic } from "../../../files/index.js";
 import type { Workspace } from "../../../runtime/workspace.js";
 import { refuseGitAt } from "../../../workspace/index.js";
+import { isNetworkPlace } from "../../../workspace/path-text.js";
 import { repositoryOf, setupFactsOf } from "../agent/facts.js";
 
 /** The name of the file (AK7). */

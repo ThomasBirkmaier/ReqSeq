@@ -8,7 +8,6 @@ import {
   NOT_A_FILE,
   envValue,
   invocationFactsOf,
-  isNetworkPlace,
   launcherExistsFor,
   processSystem,
   thisInstallation,
@@ -75,15 +74,6 @@ describe("this computer as the client commands see it", () => {
       return Object.assign(handle, { stat: async () => Object.assign(await stat(), { size: 2 }) });
     });
     expect(Buffer.from(await files.read(file, 10)).toString()).toBe("abcdef");
-  });
-
-  it("counts any two of / and \\ at the start as a network path on Windows only (SR-078)", () => {
-    for (const place of ["//s/x", "\\\\s\\x", "/\\s\\x", "\\/s/x"]) {
-      expect([place, isNetworkPlace({ platform: "win32" }, place)]).toEqual([place, true]);
-    }
-    expect(isNetworkPlace({ platform: "linux" }, "//s/x")).toBe(true);
-    expect(isNetworkPlace({ platform: "linux" }, "/\\s/x")).toBe(false);
-    expect(isNetworkPlace({ platform: "win32" }, "C:\\x")).toBe(false);
   });
 
   it.skipIf(process.platform === "win32")(
