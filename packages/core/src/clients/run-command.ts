@@ -221,6 +221,8 @@ export const runCommand = (system: ClientSystem, line: CommandLine, label: strin
       return;
     }
     let finished = false;
+    // Set at the limit: the exit the end causes, or an error of it, must not stand for the reason.
+    let ended = false;
     const finish = (reason: string | undefined): void => {
       if (finished) {
         return;
@@ -232,6 +234,7 @@ export const runCommand = (system: ClientSystem, line: CommandLine, label: strin
       resolve(reason === undefined ? { ok: true, errorOutput } : { ok: false, reason, errorOutput });
     };
     const limit = setTimeout(() => {
+      ended = true;
       void endAll(system, started).then((failed) => {
         finish(
           `${label} did not end within ${seconds(system.commandTimeoutMs)}, so ReqSeq ended it${failed}`,
@@ -242,10 +245,12 @@ export const runCommand = (system: ClientSystem, line: CommandLine, label: strin
       tail.add(chunk);
     });
     started.once("error", (error) => {
-      finish(`${label} could not be started (${codeOf(error)})`);
+      if (!ended) {
+        finish(`${label} could not be started (${codeOf(error)})`);
+      }
     });
     started.once("exit", (code, signal) => {
-      if (finished) {
+      if (finished || ended) {
         return;
       }
       clearTimeout(limit);

@@ -210,13 +210,44 @@ describe("adding through the client's own command", () => {
     };
     expect(await addByOwnCommand("claude-code", place, system, expected("claude-code"))).toMatchObject({
       done: false,
-      reason: `The command claude mcp remove ended with exit code 1; The file ${claudeFile()} is no JSON (line 1, column 2) afterwards`,
+      reason: `The command claude mcp remove ended with exit code 1; the file ${claudeFile()} is no JSON (line 1, column 2) afterwards`,
     });
     reads = 0;
     expect(await removeByOwnCommand("claude-code", place, system, undefined)).toMatchObject({
       done: false,
-      reason: `The command claude mcp remove ended with exit code 1; The file ${claudeFile()} is no JSON (line 1, column 2) afterwards`,
+      reason: `The command claude mcp remove ended with exit code 1; the file ${claudeFile()} is no JSON (line 1, column 2) afterwards`,
     });
+  });
+
+  it("[SR-265/AK-p2yt] says what is there after a failed add: this installation's entry or another one", async () => {
+    await otherEntries();
+    fakes({ add: "fail" });
+    const place = await findClient("claude-code", made.system);
+    const program = expected("claude-code");
+    for (const [after, said] of [
+      [{ command: program.command, args: program.args }, "the entry is now the one of this installation"],
+      [{ command: "/third/node", args: [] }, "another entry is there now"],
+      [{ command: "/old/node", args: ["/old/bin.js", "mcp"] }, "the earlier entry is still there"],
+    ] as const) {
+      await otherEntries();
+      let reads = 0;
+      const system: ClientSystem = {
+        ...made.system,
+        files: {
+          ...PROCESS_FILES,
+          read: (file, max, noLink) => {
+            reads += 1;
+            return reads === 1
+              ? PROCESS_FILES.read(file, max, noLink)
+              : Promise.resolve(Buffer.from(JSON.stringify({ mcpServers: { reqseq: after } })));
+          },
+        },
+      };
+      expect(await addByOwnCommand("claude-code", place, system, program)).toMatchObject({
+        done: false,
+        reason: `The command claude mcp add ended with exit code 1; ${said}`,
+      });
+    }
   });
 
   it("[SR-265/AK-p2yt] starts no command in a home folder on another computer or one that does not exist", async () => {
@@ -234,6 +265,20 @@ describe("adding through the client's own command", () => {
       client: "claude-code",
       done: false,
       reason: `The home folder ${gone} does not exist, so ReqSeq starts no command`,
+    });
+    // A home folder that does not answer in time.
+    const slow: ClientSystem = {
+      ...made.system,
+      timeoutMs: 50,
+      files: {
+        ...PROCESS_FILES,
+        stat: (file) => (file === made.home ? new Promise(() => undefined) : PROCESS_FILES.stat(file)),
+      },
+    };
+    expect(await addByOwnCommand("claude-code", place, slow, program)).toEqual({
+      client: "claude-code",
+      done: false,
+      reason: `The home folder ${made.home} did not answer within 1 s, so ReqSeq starts no command`,
     });
     expect(fakeCalls(claude)).toEqual([]);
   });

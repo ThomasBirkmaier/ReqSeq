@@ -3002,7 +3002,7 @@ export interface ToolAddToClientsOutput {
     };
     /** Why the command did not do its work for the client. */
     readonly reason?: string;
-    /** The last characters, at most 2,000, of the error output of the command of Claude Code or Codex CLI that failed, as it wrote them; left out when it wrote none. Only when not done. */
+    /** Only when not done after a command of Claude Code or Codex CLI ran: the last characters, at most 2,000, of the error output of the last command that ran, as it wrote them; left out when it wrote none. */
     readonly errorOutput?: string;
     /** Why the decision could not be recorded; the entry stays. */
     readonly warning?: string;
@@ -3045,7 +3045,7 @@ export interface ToolRemoveFromClientsOutput {
     };
     /** Why the command did not do its work for the client. */
     readonly reason?: string;
-    /** The last characters, at most 2,000, of the error output of the command of Claude Code or Codex CLI that failed, as it wrote them; left out when it wrote none. Only when not done. */
+    /** Only when not done after a command of Claude Code or Codex CLI ran: the last characters, at most 2,000, of the error output of the last command that ran, as it wrote them; left out when it wrote none. */
     readonly errorOutput?: string;
     /** Why the decision could not be recorded; the entry stays. */
     readonly warning?: string;

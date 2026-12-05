@@ -278,9 +278,13 @@ describe("a run of a client's command", () => {
     ];
     for (const [name, act, said] of cases) {
       const killer = new Stub();
-      const { system, calls } = stubbed([new Stub(), killer], windows);
+      const target = new Stub();
+      const { system, calls } = stubbed([target, killer], windows);
       const running = runCommand(system, LINE, "The command claude.cmd mcp add");
       await vi.advanceTimersByTimeAsync(10);
+      // The ended command exits, or fails, before taskkill.exe does: the limit stays the reason.
+      target.emit("exit", 1, null);
+      target.emit("error", Object.assign(new Error("x"), { code: "EPIPE" }));
       act(killer);
       await vi.advanceTimersByTimeAsync(TASKKILL_TIMEOUT_MS);
       expect([name, await running]).toEqual([

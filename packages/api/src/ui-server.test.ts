@@ -717,7 +717,10 @@ describe("the client commands through the UI server", () => {
     onTestFinished(async () => {
       await fs.rm(path.join(home, ".claude"), { recursive: true, force: true });
       await fs.rm(path.join(home, ".claude.json"), { force: true });
-      await fs.rm(path.join(bin, "claude.calls.jsonl"), { force: true });
+      // The fake leaves the folder, so the guard after it stands for `claude` again.
+      for (const file of await fs.readdir(bin)) {
+        await fs.rm(path.join(bin, file), { recursive: true, force: true });
+      }
     });
     const fake = fakeClientCommand(bin, "claude");
     const server = await start({ runner: getCommandRuntime() });

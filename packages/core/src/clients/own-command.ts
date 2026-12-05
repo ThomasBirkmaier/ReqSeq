@@ -37,11 +37,11 @@ export const NEXT_AFTER_CHANGE: Readonly<Record<CommandClient, string>> = {
 export const CLAUDE_CODE_FOLDER_ENTRIES =
   "Only the entry for the user is removed; the entries Claude Code keeps for single folders stay.";
 
-/** The reason of an entry that cannot be read (AK2), with its file. */
-export const unreadableReason = (file: string, entry: EntryReading): string => {
+/** The reason of an entry that cannot be read (AK2), with its file; `the file` inside a sentence. */
+export const unreadableReason = (file: string, entry: EntryReading, inside = false): string => {
   const where =
     entry.line === undefined ? "" : ` (line ${String(entry.line)}, column ${String(entry.column)})`;
-  return `The file ${file} ${String(entry.reason)}${where}`;
+  return `${inside ? "the" : "The"} file ${file} ${String(entry.reason)}${where}`;
 };
 
 /** The command not found (AK3). */
@@ -60,9 +60,10 @@ const homeRefusal = async (system: ClientSystem): Promise<string | undefined> =>
       return false;
     }
   });
-  return answer === true
-    ? undefined
-    : `The home folder ${system.home} does not exist, so ReqSeq starts no command`;
+  if (answer === "timeout") {
+    return `The home folder ${system.home} did not answer within 1 s, so ReqSeq starts no command`;
+  }
+  return answer ? undefined : `The home folder ${system.home} does not exist, so ReqSeq starts no command`;
 };
 
 /** The program and arguments of an entry, as the output names an earlier one. */
@@ -71,14 +72,25 @@ const previousOf = (entry: EntryReading): ClientDone["previous"] => ({
   ...(entry.args === undefined ? {} : { args: entry.args }),
 });
 
-/** Whether the earlier entry is still there after a failed step, for the reason. */
-const afterwards = (entry: EntryReading, file: string): string => {
-  if (entry.kind === "none") {
-    return "; the earlier entry is gone";
+/** Whether two programs are the same, argument by argument. */
+const sameProgram = (a: ClientDone["previous"], b: ClientDone["previous"]): boolean =>
+  JSON.stringify([a?.command, a?.args]) === JSON.stringify([b?.command, b?.args]);
+
+/** What is there after a failed step, against the earlier entry, for the reason. */
+const afterwards = (entry: EntryReading, file: string, previous: ClientDone["previous"]): string => {
+  switch (entry.kind) {
+    case "none":
+      return "; the earlier entry is gone";
+    case "unreadable":
+      return `; ${unreadableReason(file, entry, true)} afterwards`;
+    case "this-installation":
+      return "; the entry is now the one of this installation";
+    case "other":
+    case "program-missing":
+      return sameProgram(previousOf(entry), previous)
+        ? "; the earlier entry is still there"
+        : "; another entry is there now";
   }
-  return entry.kind === "unreadable"
-    ? `; ${unreadableReason(file, entry)} afterwards`
-    : "; the earlier entry is still there";
 };
 
 /** A failed result with the error output, when there is any. */
@@ -152,7 +164,12 @@ export const addByOwnCommand = async (
     const removed = await run(client, start.command, REMOVE_WORDS[client], system);
     if (!removed.ok) {
       const now = await readEntry(place, system, expected);
-      return failed(client, `${removed.reason}${afterwards(now, place.file)}`, removed.errorOutput, previous);
+      return failed(
+        client,
+        `${removed.reason}${afterwards(now, place.file, previous)}`,
+        removed.errorOutput,
+        previous,
+      );
     }
   }
   const added = await run(
@@ -163,7 +180,7 @@ export const addByOwnCommand = async (
   );
   const now = await readEntry(place, system, expected);
   if (!added.ok) {
-    const left = previous === undefined ? "" : afterwards(now, place.file);
+    const left = previous === undefined ? "" : afterwards(now, place.file, previous);
     return failed(client, `${added.reason}${left}`, added.errorOutput, previous);
   }
   if (now.kind !== "this-installation") {
@@ -232,7 +249,7 @@ export const removeByOwnCommand = async (
   }
   const left =
     now.kind === "unreadable"
-      ? `${unreadableReason(place.file, now)} afterwards`
+      ? `${unreadableReason(place.file, now, true)} afterwards`
       : `the entry ${ENTRY_NAME} is still there`;
   const reason = outcome.ok
     ? `The command ${CLIENT_COMMANDS[client]} mcp remove exited with 0, but ${left}`

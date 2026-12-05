@@ -23,7 +23,8 @@ SR-265 lets ReqSeq find the agent clients Claude Desktop, Claude Code and Codex 
 
 - No test reaches the real configuration of a client: the Vitest setup file `scripts/test-support/user-places.mjs` puts every variable of `USER_PLACE_VARIABLES` below a temporary folder for each test file, `cliEnv` and the command examples of `packages/docs` use the same list, and the search path is prepended to, never replaced.
 - No test starts a real `claude` or `codex`: the setup file puts an empty folder for a test's fakes and then guards of these names first in the search path of the test process, which `cliEnv` and the command examples inherit; a guard leaves a mark, and the setup file fails the test file when it finds one. The fakes of testkit (`client-commands.ts`) log each call and change `~/.claude.json` or `config.toml` as the clients do, only with their places below the temporary folder.
-- If removing succeeds and adding fails, the entry is gone; the output names the earlier one, so the user can restore it.
+- If removing succeeds and adding fails, the entry is gone; the output names the earlier one, and the CLI prints it below the error, so the user can restore it.
+- On POSIX the command runs in a process group of its own, so a Ctrl+C or a signal to ReqSeq does not reach it: when ReqSeq ends before the limit, the command and the processes it started run on until they end themselves.
 - `smol-toml` becomes a runtime dependency of core (ADR-0015).
 - A race with Claude Desktop rewriting its own file shows as "changed by another process"; the user runs the command again.
 - An ACL on Claude Desktop's file is lost on a change; the backup keeps the bytes.

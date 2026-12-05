@@ -279,7 +279,7 @@ describe("renderError", () => {
 });
 
 describe("the error output of a client's command", () => {
-  it("[SR-265/AK-p2yt] is printed whole below the error, with control characters escaped", () => {
+  it("[SR-265/AK-p2yt] is printed whole below the error with the earlier entry, with control characters escaped", () => {
     const error = new CommandError("clients.not-done", "Not done for 1 client.", {
       command: "tool.addToClients",
       clients: [
@@ -287,13 +287,15 @@ describe("the error output of a client's command", () => {
         {
           client: "claude-code",
           done: false,
+          previous: { command: "/old dir/node", args: ["mcp", "\u001b[2J"] },
           errorOutput: "\u001b[31mred\u001b[0m\tok\r\nline\u202e\u0085\n",
         },
+        { client: "codex-cli", done: false, previous: {} },
         "odd",
       ],
     });
     expect(renderError(error, false)).toBe(
-      "error clients.not-done: Not done for 1 client.\nerror output of claude-code:\n\\x1b[31mred\\x1b[0m\tok\\x0d\nline\\u202e\\x85\n",
+      'error clients.not-done: Not done for 1 client.\nearlier entry of claude-code: "/old dir/node" mcp \\x1b[2J\nerror output of claude-code:\n\\x1b[31mred\\x1b[0m\tok\\x0d\nline\\u202e\\x85\nearlier entry of codex-cli: \n',
     );
     expect(escapedText("\u0000\u007f\u061c")).toBe("\\x00\\x7f\\u061c");
     expect(renderError(new CommandError("clients.not-done", "x", { clients: "none" }), false)).toBe(

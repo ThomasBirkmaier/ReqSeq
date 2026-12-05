@@ -288,9 +288,17 @@ export const escapedText = (value: string): string => {
   return out;
 };
 
+/** The program and arguments of an earlier entry on one line, each word with a blank in double quotes. */
+const programLine = (previous: Readonly<Record<string, unknown>>): string =>
+  [previous["command"], ...(Array.isArray(previous["args"]) ? (previous["args"] as unknown[]) : [])]
+    .filter((word): word is string => typeof word === "string")
+    .map((word) => (/\s/.test(word) ? `"${word}"` : word))
+    .join(" ");
+
 /**
- * The error output of each client's command that failed (`details.clients[].errorOutput` of `clients.not-done`,
- * SR-265 AK8), below the error, whole and escaped (`escapedText`).
+ * For each client that was not done (`details.clients` of `clients.not-done`, SR-265 AK8), below the error and
+ * escaped (`escapedText`): the earlier entry `previous`, so the user can restore it, and the error output of its
+ * command, whole.
  */
 const errorOutputLines = (error: CommandError): string => {
   const clients = error.details?.["clients"];
@@ -299,10 +307,18 @@ const errorOutputLines = (error: CommandError): string => {
   }
   return clients
     .filter((client): client is Readonly<Record<string, unknown>> => isRecord(client))
-    .filter((client) => typeof client["errorOutput"] === "string")
+    .filter((client) => client["done"] === false)
     .map((client) => {
-      const output = escapedText(String(client["errorOutput"])).replace(/\n$/, "");
-      return `error output of ${text(client["client"])}:\n${output}\n`;
+      const name = text(client["client"]);
+      const previous = client["previous"];
+      const earlier = isRecord(previous)
+        ? `earlier entry of ${name}: ${escapedText(programLine(previous))}\n`
+        : "";
+      const output =
+        typeof client["errorOutput"] === "string"
+          ? `error output of ${name}:\n${escapedText(client["errorOutput"]).replace(/\n$/, "")}\n`
+          : "";
+      return `${earlier}${output}`;
     })
     .join("");
 };
@@ -310,7 +326,8 @@ const errorOutputLines = (error: CommandError): string => {
 /**
  * An error for stderr: the error object as JSON with `--json`, else `error <code>: <message>`, where
  * `message` is the text for people (default the error's own; see `spelledMessage`), and for an `internal`
- * error the line with its cause, then the error output of the clients' commands (`errorOutputLines`); with a
+ * error the line with its cause, then the earlier entries and the error output of the clients' commands
+ * (`errorOutputLines`); with a
  * `site`, the next steps of `details.next` as calls (SR-226 AK1).
  */
 export const renderError = (
