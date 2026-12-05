@@ -1,5 +1,5 @@
 // Criterion validity in views and status (SR-261 AK2, SR-031 AK16, SR-028 AK4, SR-093 AK4, SR-136,
-// SR-205 AK5) on the example set of SR-261: variants A, B, C; R1 without validity with AK1 without
+// SR-205 AK5, SR-036 AK7, SR-120 AK2) on the example set of SR-261: variants A, B, C; R1 without validity with AK1 without
 // validity, AK2 only in A and AK3 not in B; R2 valid in A and B with AK1 not in A; R3 in the core,
 // excluded by C, with AK1 only in C. The pure rule is tested in evidence/criterion-views.test.ts; the
 // same on every access in packages/cli/test/cross-access.test.ts.
@@ -358,6 +358,48 @@ describe("the status with criterion validity (SR-031, SR-028, SR-093, SR-136)", 
       [2, 1],
       [3, 0],
     ]);
+  });
+});
+
+describe("a record that counts for no criterion in a view is still evidence there (SR-036, SR-120, #2792)", () => {
+  /** R1 with one passed test record, of B, that names only AK2 (only in A): in B it counts for nothing. */
+  const onlyOutOfView = async (): Promise<Workspace> => {
+    const first = await open();
+    // Written by hand: `evidence.record` refuses it (SR-047 AK7).
+    const workspace = await handRecord(first.workspace, first.root, "ktwo-b", R1, {
+      variant: B,
+      criteria: "[ktwo]",
+      result: "passed",
+    });
+    // The record does not count in B (SR-031 AK14): R1 stays open there, its one holding criterion unverified.
+    expect((await statusOf(workspace, R1))["B"]).toMatchObject({
+      status: "open",
+      criteria: { verified: 0, total: 1 },
+    });
+    return workspace;
+  };
+
+  it("[SR-036/AK-k9ch] evidence.coverage counts a requirement whose only records in the view count for no criterion there as with evidence", async () => {
+    const workspace = await onlyOutOfView();
+    const out = await run(workspace, "evidence.coverage", {
+      selection: { view: B, where: { type: ["system-requirement"] } },
+    });
+    const level = out.levels.find((l) => l.type === "system-requirement");
+    // R2 has no record at all: without evidence, as the counterpart.
+    expect([level?.elements.withEvidence, level?.elements.withoutEvidence?.includes(R1)]).toEqual([
+      [R1],
+      false,
+    ]);
+    expect(level?.elements.withoutEvidence).toContain(R2);
+  });
+
+  it("[SR-120/AK-g1by] evidence.withoutPassedTest leaves out a requirement whose only passed test in the view counts for no criterion there", async () => {
+    const workspace = await onlyOutOfView();
+    const listed = (await run(workspace, "evidence.withoutPassedTest", { view: B })).elements.map(
+      (e) => e.id,
+    );
+    // R2 has no passed test in B: listed, as the counterpart.
+    expect([listed.includes(R1), listed.includes(R2)]).toEqual([false, true]);
   });
 });
 

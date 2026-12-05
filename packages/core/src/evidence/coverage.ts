@@ -20,7 +20,8 @@
 //   ein Requirement“): `hasVerificationRecord` of the index in the first view (as the filter
 //   condition `verification`; a record without variant also in a variant for an element of a
 //   repository marked `variant-independent`, SR-173). Any version and any result count (spec question ThomasBirkmaier/ReqSeq-archive#527 Q3), the same
-//   rule as the filter's „ohne Nachweis“ and the chain's `no-evidence` gap.
+//   rule as the filter's „ohne Nachweis“ and the chain's `no-evidence` gap. A record that counts for no
+//   criterion in the view (SR-031 AK14) is evidence there all the same (AK7, #2792).
 // Nothing here reads or writes a status beyond comparing it with the metamodel (D-030). Cost: one pass
 // over the selection, each element's incoming relations once (N-036).
 import type { EvidenceCoverageOutput } from "../generated/types.js";
