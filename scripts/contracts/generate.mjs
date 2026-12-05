@@ -17,9 +17,9 @@ import { PROBLEM_CODES_FILE } from "./problem-codes.mjs";
 const { catalog, schemas, meta, ajv } = loadContracts();
 // The product version (root package.json), embedded so every access reports the same one (`reqseq --version`).
 const { version } = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-// The licence notice of ReqSeq (LICENSE), one item per line, for `tool info` (SR-161).
+// The licence notice of ReqSeq (NOTICE), one item per line, for `tool info` (SR-161).
 const license = fs
-  .readFileSync(path.join(root, "LICENSE"), "utf8")
+  .readFileSync(path.join(root, "NOTICE"), "utf8")
   .replaceAll("\r\n", "\n")
   .trimEnd()
   .split("\n");

@@ -71,6 +71,8 @@ const writeDelivery = async (root: string, system: DeliverySystem): Promise<void
   await write(path.join(layout.docs, "search-index.json"), "{}");
   await write(path.join(layout.examples, "README.md"), "");
   await write(layout.notices, "katex 0.19.0\n\nNode.js 22.23.5\n");
+  await write(layout.license, "Apache License\n");
+  await write(layout.notice, "Copyright\n");
   await write(layout.shellStart, `ELF ${SHELL_RELEASE_MARK}`, 0o755);
   await write(layout.shellBinary, `ELF ${SHELL_RELEASE_MARK}`, 0o755);
   if (layout.infoPlist !== undefined) {
@@ -105,6 +107,8 @@ describe("names", () => {
       docs: path.join(root, "lib", "docs"),
       examples: path.join(root, "examples", "junit"),
       notices: path.join(root, "THIRD_PARTY_NOTICES.txt"),
+      license: path.join(root, "LICENSE"),
+      notice: path.join(root, "NOTICE"),
     });
     const resources = path.join("Tool.app", "Contents", "Resources");
     const bundled = path.join("Tool.app", "Contents", "MacOS", "Tool");
@@ -182,6 +186,8 @@ describe("inspectDelivery", () => {
       `missing: ${path.join("lib", "docs", "search-index.json")}`,
       `missing: ${path.join("examples", "junit", "README.md")}`,
       "missing: THIRD_PARTY_NOTICES.txt",
+      "missing: LICENSE",
+      "missing: NOTICE",
       "missing: Tool",
       "missing: tool-shell",
     ]);

@@ -4,14 +4,6 @@
   "version": "0.16.2",
   "license": [
     "Copyright (c) 2026 Thomas Birkmaier.",
-    "",
-    "You are welcome to download, install and run ReqSeq free of charge, to try it",
-    "out and evaluate it with your own requirements. Please do not redistribute or",
-    "sell it. This permission lasts until ReqSeq is published under a new license,",
-    "and it may be withdrawn, for example in case of misuse.",
-    "",
-    "All other rights are reserved. ReqSeq is provided \"as is\", without warranty of",
-    "any kind, and the copyright holder is not liable for any damage arising from",
-    "its use."
+    "Licensed under the Apache License, Version 2.0 (Apache-2.0). The text of the license is in LICENSE."
   ]
 }

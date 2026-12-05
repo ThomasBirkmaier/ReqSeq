@@ -2,7 +2,7 @@
   "name": "reqseq",
   "version": "0.16.2",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@12.14.0",
   "engines": {

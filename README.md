@@ -9,7 +9,7 @@ The CLI, API and MCP run the same commands with the same result, and the web UI 
 [![CI](https://github.com/ThomasBirkmaier/ReqSeq/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThomasBirkmaier/ReqSeq/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ThomasBirkmaier/ReqSeq/badge)](https://scorecard.dev/viewer/?uri=github.com/ThomasBirkmaier/ReqSeq)
 [![Latest release](https://img.shields.io/github/v/release/ThomasBirkmaier/ReqSeq)](https://github.com/ThomasBirkmaier/ReqSeq/releases/latest)
-[![License: free to try](https://img.shields.io/badge/license-free%20to%20try-lightgrey)](#license)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Documentation](https://img.shields.io/badge/docs-thomasbirkmaier.github.io%2FReqSeq-blue)](https://thomasbirkmaier.github.io/ReqSeq/)
 [![Website](https://img.shields.io/badge/website-ReqSeq--web-blue)](https://thomasbirkmaier.github.io/ReqSeq-web/)
 [![Practices shelf](https://img.shields.io/badge/practices-shelf-0b6b61)](https://thomasbirkmaier.github.io/ReqSeq-practices/)
@@ -67,6 +67,6 @@ You can also work by hand, without an agent: `reqseq ui` in a workspace starts t
 
 ## License
 
-ReqSeq is free to try. We plan to publish it under a source-available license before 1.0. Feedback and [issues](https://github.com/ThomasBirkmaier/ReqSeq/issues) are very welcome.
+ReqSeq is licensed under the [Apache License 2.0](LICENSE). Feedback and [issues](https://github.com/ThomasBirkmaier/ReqSeq/issues) are very welcome.
 
-Copyright (c) 2026 Thomas Birkmaier. The current terms are in [LICENSE](LICENSE).
+Copyright (c) 2026 Thomas Birkmaier. See [NOTICE](NOTICE).
