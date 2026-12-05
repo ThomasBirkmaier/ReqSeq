@@ -455,6 +455,8 @@ describe("outputs name the validity of a criterion (SR-205 AK5)", () => {
     expect(errorsAt(R5)).toEqual(["relation.missing-target"]);
     expect(errorsAt(R6)).toEqual([]);
     const exported = await run(workspace, "data.export", {});
+    // vault is listed but not here, so R6's entry is the inaccessible case.
+    expect(exported.repositories.find((r) => r.name === "vault")).toMatchObject({ available: false });
     const of = (id: string) => exported.elements.find((e) => e.id === id);
     expect(of(R1)?.criterionViews?.map((c) => [c.criterion, c.key, letters(c.views)])).toEqual([
       [1, "kone", ["core", "A", "B", "C"]],

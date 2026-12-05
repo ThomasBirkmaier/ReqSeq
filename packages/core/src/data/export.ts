@@ -291,8 +291,8 @@ interface StatedRepository {
  * (N-036: no list per criterion and view). A validity the check reports under SR-261 AK4 does not
  * count: the status source reads each validity as the check does (`readValidity` with
  * `criterionEntryTargetFor`), and a well-formed one names at least one variant (`validityVariants`).
- * An entry on a variant in a repository that is not on this machine is not faulty (SR-006 AK2,
- * SR-089 AK2), so it counts.
+ * An entry on a variant in a repository that is not on this machine, or that the workspace file does
+ * not list, is not faulty (SR-006 AK2, SR-089 AK2), so it counts.
  */
 const withCriterionViews = (
   status: WorkspaceStatus,
