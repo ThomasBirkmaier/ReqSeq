@@ -21,6 +21,7 @@ const R3 = `${P}d3`;
 const R4 = `${P}d4`;
 const R7 = `${P}d7`;
 const R8 = `${P}d8`;
+const R10 = `${P}da`;
 const LETTER: Readonly<Record<string, string>> = { core: "core", [A]: "A", [B]: "B", [C]: "C" };
 const TAIL: Readonly<Record<string, string>> = {
   [R1]: "R1",
@@ -29,6 +30,7 @@ const TAIL: Readonly<Record<string, string>> = {
   [R4]: "R4",
   [R7]: "R7",
   [R8]: "R8",
+  [R10]: "R10",
 };
 
 const entry = (id: string, title: string, more = ""): string =>
@@ -253,6 +255,15 @@ describe("acceptance criteria that hold nowhere (SR-261 AK6)", () => {
         "    only-in:",
         `      - ${FAR}`,
       ]),
+      // Valid in the far variant and in B, its criterion only in B: every view here has one.
+      "requirements/SR-0000000000da.md": requirement(R10, "Show the rime", [
+        `validity: [${FAR}, ${entry(B, "Mountain")}]`,
+        "acceptance-criteria:",
+        "  - key: krim",
+        "    text: Given the mountain, then rime shows.",
+        "    only-in:",
+        `      - ${entry(B, "Mountain")}`,
+      ]),
     });
     const out = await run(workspace, "workspace.check", {});
     const own = (id: string) =>
@@ -266,6 +277,8 @@ describe("acceptance criteria that hold nowhere (SR-261 AK6)", () => {
     expect(own(R7)).toEqual([[WARNING, "kfon", undefined]]);
     // R8: no warning at "only in the far variant"; the info names B and not the far variant.
     expect(own(R8)).toEqual([[INFO, undefined, ["B"]]]);
+    // R10: the far variant is no view, so no info names it.
+    expect(own(R10)).toEqual([]);
   });
 
   it("reports in a restricted check the warning only at a changed requirement and never the info (SR-092)", async () => {
