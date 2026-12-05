@@ -269,7 +269,7 @@ describe("start with 50,000 elements and 200,000 relations (SR-082, N-036)", () 
     return started;
   };
 
-  it("[SR-082/AK-r2jc] [SR-258/AK-k63c] answers the first page of element.list within the bound of SR-082 AK2 from the spawn of reqseq serve api without the cache", async () => {
+  it("[SR-082/AK-r2jc] [SR-258/AK-k63c] [SR-262/AK-zj9r] answers the first page of element.list within the bound of SR-082 AK2 from the spawn of reqseq serve api without the cache", async () => {
     const root = fixture?.workspaceRoot ?? "";
     let measured: PerfMeasurement | undefined;
     await coldStart(async () => {
@@ -288,7 +288,7 @@ describe("start with 50,000 elements and 200,000 relations (SR-082, N-036)", () 
     expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(COLD_MS));
   }, 600_000);
 
-  it("[SR-082/AK-m65x] [SR-258/AK-r99q] answers the first page of element.list within the bound of SR-082 AK1 from the spawn of reqseq serve api with the cache", async () => {
+  it("[SR-082/AK-m65x] [SR-258/AK-r99q] [SR-262/AK-zdyw] answers the first page of element.list within the bound of SR-082 AK1 from the spawn of reqseq serve api with the cache", async () => {
     const root = fixture?.workspaceRoot ?? "";
     // Run alone (`-t "with the cache"`), the test writes the cache first, as the test without the cache does.
     if (modelCache === "") {
