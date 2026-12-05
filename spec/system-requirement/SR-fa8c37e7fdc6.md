@@ -27,7 +27,7 @@ refines:
   - { id: 6adc6bad-b94e-40cf-bd99-7ef5e126d1e6, version: n2:92e9eb83b9ef0a94, title: Bestand per Kommandozeile prüfen }
   - { id: bcf88b88-5b60-4d0c-ba56-236e6d453819, version: n2:8f7450aa2d7c5672, title: Den nächsten Schritt nennen }
   - { id: 6adc6c9a-01d7-43bd-9e05-4dd4c430de10, version: n2:9b3f5a3f1eca7d9e, title: Baseline anzeigen und vergleichen }
-  - { id: ad9557d1-874f-49d4-9973-4ce9f96ef998, version: n2:b989765fd9743f52, title: Requirements ohne bestandenen Test finden }
+  - { id: ad9557d1-874f-49d4-9973-4ce9f96ef998, version: n2:d8f2ec38f45e6258, title: Requirements ohne bestandenen Test finden }
 based-on:
   - { id: 82fd4d1b-0df8-4bb4-91d4-4635cf9ddcc3, version: n2:cedfd19af815d1be, title: "Befehle, die Befehle zusammenstellen" }
   - { id: 6ad47f0f-552c-42de-aa78-27c9c18f3d6b, version: n2:24b59ed5af881fec, title: Anlass einer Baseline liegt außerhalb des Tools }
