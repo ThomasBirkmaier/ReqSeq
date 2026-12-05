@@ -23,7 +23,7 @@ acceptance-criteria:
   - key: g0cz
     text: Gegeben SR-A mit Gültigkeit [A] hat die Beziehung ersetzt auf ein Requirement mit Gültigkeit oder auf ein Element ohne Property mit der Bedeutung Gültigkeit, zum Beispiel einen Need oder ein Paket, wenn eine Sicht berechnet wird oder `workspace.check` läuft, dann ändert sich keine Sicht, das Tool meldet einen Hinweis an der Zeile des Eintrags (wie SR-039 AK3), und im Unterschied von A zum Kern (SR-044) steht SR-A bei den ergänzten Requirements.
   - key: h2nt
-    text: "Gegeben SR-A mit Gültigkeit [A] ersetzt SR-K, und der Status von SR-A wird auf einen ungültigen Wert gesetzt (zum Beispiel abgelöst), wenn die Sicht von A berechnet wird, dann ersetzt SR-A das Kern-Requirement SR-K weiter: Der Status ändert die Sicht nicht; sie ändert sich erst, wenn die Beziehung „ersetzt“ oder die Gültigkeit entfernt wird oder ein Nachfolger SR-K ersetzt (Entscheidung des Produktverantwortlichen, 2026-10-30)."
+    text: "Gegeben SR-A mit Gültigkeit [A] ersetzt SR-K, und der Status von SR-A wird auf einen ungültigen Wert gesetzt (zum Beispiel abgelöst), wenn die Sicht von A berechnet wird, dann ersetzt SR-A das Kern-Requirement SR-K weiter: Der Status ändert die Sicht nicht; sie ändert sich erst, wenn die Beziehung „ersetzt“ oder die Gültigkeit entfernt wird oder ein Nachfolger SR-K ersetzt."
 verification-method: test
 packages:
   - { id: d033b1e9-39d8-4729-a08f-6285812ce348, version: n2:5c0f285dc2db4dc4, title: Varianten }
