@@ -1,10 +1,13 @@
 // What the client commands (SR-265) read of this computer: the platform, the environment, the home folder, the
-// installation that runs the command, the fixed folders of the command search (AK3), and bounded file-system calls
-// (AK1, AK2: no answer within 1 s counts as none). The default comes from the process (`processSystem`); tests pass
-// their own, with every place in a temporary folder.
+// installation that runs the command, the fixed folders of the command search (AK3), bounded file-system calls
+// (AK1, AK2: no answer within 1 s counts as none), and how a client's command is started and ended (AK8, AK9). The
+// default comes from the process (`processSystem`); tests pass their own, with every place in a temporary folder.
+import type { SpawnOptions } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import type { Readable } from "node:stream";
 import type { InvocationFacts } from "../agent-setup.js";
 import { deliveryLauncher } from "../agent-setup.js";
 import type { Installation } from "../installation.js";
@@ -33,6 +36,17 @@ export interface ClientFiles {
   readonly read: (file: string, maxBytes: number, noLink?: boolean) => Promise<Uint8Array>;
 }
 
+/** A started program as the client commands see it: a `ChildProcess` of Node, or a stub in tests. */
+export interface StartedProcess {
+  readonly pid?: number | undefined;
+  readonly stderr: Readable | null;
+  once(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
+  once(event: "error", listener: (error: Error) => void): this;
+}
+
+/** Starts `file` with `args` (`spawn` of Node, never with a shell); may throw at once, as `spawn` does. */
+export type StartProgram = (file: string, args: readonly string[], options: SpawnOptions) => StartedProcess;
+
 export interface ClientSystem {
   readonly platform: NodeJS.Platform;
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -48,7 +62,22 @@ export interface ClientSystem {
   readonly timeoutMs: number;
   /** The slots the calls run in (`listRun` of this process). */
   readonly run: BoundedRun;
+  /** Starts a client's command, and `taskkill.exe` on Windows (AK8, AK9). */
+  readonly start: StartProgram;
+  /** Sends `signal` to a process, or with a negative id to its process group (`process.kill`). */
+  readonly signal: (pid: number, signal: NodeJS.Signals) => void;
+  /** How long a client's command may run before ReqSeq ends it (30 s, AK9). */
+  readonly commandTimeoutMs: number;
 }
+
+/** The limit of a client's command (AK9). */
+export const COMMAND_TIMEOUT_MS = 30_000;
+
+/** `process.kill` of Node. */
+export const signalProcess: ClientSystem["signal"] = process.kill.bind(process);
+
+/** `spawn` of Node. */
+export const startProgram: StartProgram = (file, args, options) => spawn(file, [...args], options);
 
 /** The folders of AK3 outside the home folder, on macOS and Linux. */
 export const SYSTEM_FOLDERS: readonly string[] = ["/opt/homebrew/bin", "/usr/local/bin"];
@@ -153,6 +182,9 @@ export const processSystem = async (): Promise<ClientSystem> => {
     files: PROCESS_FILES,
     timeoutMs: EXISTS_TIMEOUT_MS,
     run: listRun,
+    start: startProgram,
+    signal: signalProcess,
+    commandTimeoutMs: COMMAND_TIMEOUT_MS,
   };
 };
 

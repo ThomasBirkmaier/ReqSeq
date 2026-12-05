@@ -185,7 +185,7 @@ describe("finding the clients' commands", () => {
     },
   );
 
-  it("[SR-265/AK-dd1t] on Windows looks for .exe, then .cmd, in each folder before the next (assumption of #2832)", async () => {
+  it("[SR-265/AK-dd1t] on Windows looks for .exe, then .cmd, in each folder before the next (AK3)", async () => {
     const { system } = await make();
     const windows = {
       ...system,

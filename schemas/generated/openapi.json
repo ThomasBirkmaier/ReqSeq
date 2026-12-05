@@ -3861,7 +3861,7 @@
     "/v1/commands/tool.addToClients": {
       "post": {
         "operationId": "tool_addToClients",
-        "summary": "Adds the MCP server of this installation as the entry `reqseq` to the configuration of the named clients and remembers the decision. For Claude Desktop it writes its file, after a backup next to it.",
+        "summary": "Adds the MCP server of this installation as the entry `reqseq` to the configuration of the named clients and remembers the decision. For Claude Desktop it writes its file, after a backup next to it; for Claude Code and Codex CLI it starts their own command.",
         "tags": [
           "tool"
         ],
@@ -3936,13 +3936,13 @@
                           "changed": {
                             "title": "Changed",
                             "type": "boolean",
-                            "description": "Whether a file of the client was written. Only when done."
+                            "description": "Whether the configuration of the client was changed. Only when done."
                           },
                           "next": {
                             "title": "Next",
                             "type": "string",
                             "minLength": 1,
-                            "description": "What to do after the file of the client was changed: quit Claude Desktop and open it again."
+                            "description": "What to do after the configuration of the client was changed: quit Claude Desktop and open it again, or start a new Claude Code or Codex CLI session."
                           },
                           "backup": {
                             "$ref": "#/components/schemas/common/$defs/outputPath",
@@ -3968,13 +3968,20 @@
                               }
                             },
                             "additionalProperties": false,
-                            "description": "The entry `reqseq` that was there before and is no more, with its program and arguments."
+                            "description": "The entry `reqseq` of another program that was there before, with its program and arguments: removed when the client is done, and when not, the reason says whether it is still there."
                           },
                           "reason": {
                             "title": "Reason",
                             "type": "string",
                             "minLength": 1,
                             "description": "Why the command did not do its work for the client."
+                          },
+                          "errorOutput": {
+                            "title": "Error output",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000,
+                            "description": "Only when not done after a command of Claude Code or Codex CLI ran: the last characters, at most 2,000, of the error output of the last command that ran, as it wrote them; left out when it wrote none."
                           },
                           "warning": {
                             "title": "Warning",
@@ -4107,7 +4114,7 @@
     "/v1/commands/tool.removeFromClients": {
       "post": {
         "operationId": "tool_removeFromClients",
-        "summary": "Remembers that the named clients declined the entry `reqseq`, then takes the entry, whatever program it names, out of the configuration of each; for Claude Desktop out of its file, after a backup next to it.",
+        "summary": "Remembers that the named clients declined the entry `reqseq`, then takes the entry, whatever program it names, out of the configuration of each; for Claude Desktop out of its file, after a backup next to it, and for Claude Code and Codex CLI through their own command.",
         "tags": [
           "tool"
         ],
@@ -4182,13 +4189,13 @@
                           "changed": {
                             "title": "Changed",
                             "type": "boolean",
-                            "description": "Whether a file of the client was written. Only when done."
+                            "description": "Whether the configuration of the client was changed. Only when done."
                           },
                           "next": {
                             "title": "Next",
                             "type": "string",
                             "minLength": 1,
-                            "description": "What to do after the file of the client was changed: quit Claude Desktop and open it again."
+                            "description": "What to do after the configuration of the client was changed: quit Claude Desktop and open it again, or start a new Claude Code or Codex CLI session; for Claude Code also, whenever it is done, that the entries it keeps for single folders stay."
                           },
                           "backup": {
                             "$ref": "#/components/schemas/common/$defs/outputPath",
@@ -4214,13 +4221,20 @@
                               }
                             },
                             "additionalProperties": false,
-                            "description": "The entry `reqseq` that was there before and is no more, with its program and arguments."
+                            "description": "The entry `reqseq` that was there before, with its program and arguments: removed when the client is done, and still there when not."
                           },
                           "reason": {
                             "title": "Reason",
                             "type": "string",
                             "minLength": 1,
                             "description": "Why the command did not do its work for the client."
+                          },
+                          "errorOutput": {
+                            "title": "Error output",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000,
+                            "description": "Only when not done after a command of Claude Code or Codex CLI ran: the last characters, at most 2,000, of the error output of the last command that ran, as it wrote them; left out when it wrote none."
                           },
                           "warning": {
                             "title": "Warning",

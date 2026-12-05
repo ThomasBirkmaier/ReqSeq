@@ -60,10 +60,10 @@ flowchart LR
   cli -- JSON Lines per state --> evaltools
   files -- Markdown --> evaltools
   partner <-- ReqIF files --> cli
-  cli -- reads their configuration, writes Claude Desktop's --> clients
+  cli -- reads their configuration, writes Claude Desktop's, starts claude and codex --> clients
 ```
 
-ReqSeq talks only to the local file system and the local `git` program. Everything across the network is done by the Git tool and the Git server. Outside the workspaces, ReqSeq reads the configuration files of three agent clients and writes one file of another tool, Claude Desktop's configuration, so that a client starts its MCP server (SR-265, ADR-0022).
+ReqSeq talks only to the local file system and the local programs `git`, `claude` and `codex`. Everything across the network is done by the Git tool and the Git server. Outside the workspaces, ReqSeq reads the configuration files of three agent clients and writes one file of another tool, Claude Desktop's configuration; the entries of Claude Code and Codex CLI it adds and removes through their own commands `claude` and `codex`, so that a client starts its MCP server (SR-265, ADR-0022).
 
 ## 4. Solution strategy
 
@@ -181,7 +181,7 @@ With `runtime` split, the imports have no cycle and form these layers, from the 
 | `runtime` | Entry: `invoke` (the one entry point of the adapters: validate input, run the command, map errors, add short IDs, record agent accesses, confine the local paths of API and MCP calls to the repositories, SR-142), `warmWorkspace` (SR-082). State: the `Workspace` object that holds all state of one workspace (SR-081), kept async states, contracts loaded for validation, the titles messages name commands by, readable input errors |
 | `workspace` | Read `reqseq-workspace.yaml`, locate repositories, report missing and not writable ones (SR-004, SR-006, SR-018); cache folder, recent workspaces |
 | `metamodel` | Load and merge metamodel files, inheritance, meanings, standard model (SR-011..SR-015) |
-| `clients` | The agent clients on this computer (SR-265): find them and their commands, read ReqSeq's entry in their configuration, add it to and take it out of Claude Desktop's file with a backup, the start rule, and the remembered decisions in the OS cache folder (ADR-0022) ([block file](../../packages/core/docs/clients.md)) |
+| `clients` | The agent clients on this computer (SR-265): find them and their commands, read ReqSeq's entry in their configuration, add it to and take it out of Claude Desktop's file with a backup and of Claude Code and Codex CLI through their own commands, the start rule, and the remembered decisions in the OS cache folder (ADR-0022) ([block file](../../packages/core/docs/clients.md)) |
 | `files` | Parse and write element and YAML files losslessly (ADR-0007, SR-008, SR-016) |
 | `version` | Normal form and hash (SR-021) |
 | `model` | Element store, indexes, cache, watcher (SR-003, SR-007, SR-081, SR-082). Sub-areas in the one folder: the store and its cold load (`store`, `contribution`, `discover`, `read-pool`, `model-cache`), writes (`write`, `relation-write`, `targets`, `status`, `supersede`, `bulk-update`), the Markdown scanner (`markdown-links`, `references`), file findings (`duplicates`, `missing-targets`, `required`, `values`, …), the Git-facing modules (`version-date`, `changed`, `uncommitted`, `repository-commit`), the watcher (`watch`, `watch-tree`, `watch-change`) and agent activity (`activity`, SR-117) |
@@ -196,7 +196,7 @@ With `runtime` split, the imports have no cycle and form these layers, from the 
 | `displays` | The display models the web UI and the HTML export share: one pure builder per display, built from command outputs, and the words they share; imports only types and import-free modules (ADR-0019) ([block file](../../packages/core/docs/displays.md)) |
 | `html-export` | The HTML export (SR-231 to SR-235): its pages and the safe rendering of texts, which the web UI loads as the subpath `markdown` (it and the core modules it imports load no `node:*` module and import only each other, the Markdown packages and KaTeX, ADR-0020); the folder it replaces is written by `files` (`export-folder`) ([block file](../../packages/core/docs/html-export.md)) |
 
-Rules: adapters depend on `@reqseq/core`'s public exports (`index.ts` and the subpaths `os-cache`, `displays`, `markdown`, `docs-site` and `command-error` in `package.json`; the lint rule `no-restricted-imports` in `eslint.config.js` rejects imports of core's source folders), and on no other package, with one exception that reuses a server instead of a second one: the CLI starts the API, the docs server and the UI server of `@reqseq/api` (`reqseq serve api`, `reqseq serve docs`, `reqseq ui`, ADR-0020). Inside `core`, `commands` may use every block; no block imports `commands`, except `runtime/invoke.ts`, which runs them. `git` is the only module that spawns processes (the cold load of `model` uses worker threads, not processes); `files` is the only module that writes to disk.
+Rules: adapters depend on `@reqseq/core`'s public exports (`index.ts` and the subpaths `os-cache`, `displays`, `markdown`, `docs-site` and `command-error` in `package.json`; the lint rule `no-restricted-imports` in `eslint.config.js` rejects imports of core's source folders), and on no other package, with one exception that reuses a server instead of a second one: the CLI starts the API, the docs server and the UI server of `@reqseq/api` (`reqseq serve api`, `reqseq serve docs`, `reqseq ui`, ADR-0020). Inside `core`, `commands` may use every block; no block imports `commands`, except `runtime/invoke.ts`, which runs them. `git` and `clients` are the only modules that spawn processes: `git` the read-only Git program, `clients` the commands of Claude Code and Codex CLI, with `cmd.exe` and `taskkill.exe` on Windows (ADR-0022; the cold load of `model` uses worker threads, not processes); `files` is the only module that writes to disk.
 
 ## 6. Runtime scenarios
 
