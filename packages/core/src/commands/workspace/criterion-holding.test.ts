@@ -19,8 +19,17 @@ const R1 = `${P}d1`;
 const R2 = `${P}d2`;
 const R3 = `${P}d3`;
 const R4 = `${P}d4`;
+const R7 = `${P}d7`;
+const R8 = `${P}d8`;
 const LETTER: Readonly<Record<string, string>> = { core: "core", [A]: "A", [B]: "B", [C]: "C" };
-const TAIL: Readonly<Record<string, string>> = { [R1]: "R1", [R2]: "R2", [R3]: "R3", [R4]: "R4" };
+const TAIL: Readonly<Record<string, string>> = {
+  [R1]: "R1",
+  [R2]: "R2",
+  [R3]: "R3",
+  [R4]: "R4",
+  [R7]: "R7",
+  [R8]: "R8",
+};
 
 const entry = (id: string, title: string, more = ""): string =>
   `{ id: ${id}, version: n2:0000000000000000, title: ${title}${more} }`;
@@ -183,6 +192,80 @@ describe("acceptance criteria that hold nowhere (SR-261 AK6)", () => {
       WARNING,
       INFO,
     ]);
+  });
+
+  it("[SR-261/AK-s8q1] warns in a requirement in no view only at a criterion with a validity of its own, and never at a faulty one", async () => {
+    const { workspace } = await open({
+      // Valid only in a variant that does not exist: R7 stands in no view.
+      "requirements/SR-0000000000d7.md": requirement(R7, "Show the dust", [
+        `validity: [${entry(`${P}e8`, "Gone")}]`,
+        "acceptance-criteria:",
+        "  - key: kdon",
+        "    text: Given dust, then it shows.",
+        "  - key: kdtw",
+        "    text: Given a dust storm, then a warning shows.",
+        "    only-in:",
+        // A variant that does not exist: a missing target (SR-261 AK4), no validity of its own here.
+        `      - ${entry(`${P}e9`, "Nowhere")}`,
+        "  - key: kdth",
+        "    text: Given the desert, then dunes show.",
+        "    only-in:",
+        `      - ${entry(C, "Desert")}`,
+      ]),
+    });
+    const out = await run(workspace, "workspace.check", {});
+    // Only the criterion with a validity the check reads gets the warning; no view, so no info.
+    expect(findingsOf(out.problems).filter(([, , r]) => r === "R7")).toEqual([
+      [WARNING, "warning", "R7", "kdth", undefined, 18],
+    ]);
+    // The faulty entry gets its AK4 error, and no warning.
+    expect(
+      out.problems
+        .filter((p) => p.elementId === R7 && p.criteria?.[0]?.key === "kdtw")
+        .map((p) => [p.code, p.severity]),
+    ).toEqual([["relation.missing-target", "error"]]);
+  });
+
+  it("[SR-261/AK-s8q1] counts a variant of the requirement's validity in a missing repository as no view", async () => {
+    const FAR = entry(`${P}f7`, "Far", ", repository: vault");
+    const { workspace } = await open({
+      // Valid only in a variant whose repository is not on this machine: in no view here.
+      "requirements/SR-0000000000d7.md": requirement(R7, "Show the frost", [
+        `validity: [${FAR}]`,
+        "acceptance-criteria:",
+        "  - key: kfon",
+        "    text: Given frost, then it shows.",
+        "    not-in:",
+        `      - ${entry(B, "Mountain")}`,
+        "  - key: kfow",
+        "    text: Given ice, then it shows.",
+        "  - key: kfoh",
+        "    text: Given the far land, then it shows.",
+        "    only-in:",
+        `      - ${FAR}`,
+      ]),
+      // Valid in the far variant and in B: only B is a view here.
+      "requirements/SR-0000000000d8.md": requirement(R8, "Show the hail", [
+        `validity: [${FAR}, ${entry(B, "Mountain")}]`,
+        "acceptance-criteria:",
+        "  - key: khal",
+        "    text: Given the far land, then hail shows.",
+        "    only-in:",
+        `      - ${FAR}`,
+      ]),
+    });
+    const out = await run(workspace, "workspace.check", {});
+    const own = (id: string) =>
+      findingsOf(out.problems.filter((p) => p.elementId === id)).map(([code, , , key, views]) => [
+        code,
+        key,
+        views,
+      ]);
+    // R7: the warning at "not in B" only; none at the criterion without a validity of its own, none
+    // at the one with an entry on the far variant; no info.
+    expect(own(R7)).toEqual([[WARNING, "kfon", undefined]]);
+    // R8: no warning at "only in the far variant"; the info names B and not the far variant.
+    expect(own(R8)).toEqual([[INFO, undefined, ["B"]]]);
   });
 
   it("reports in a restricted check the warning only at a changed requirement and never the info (SR-092)", async () => {
