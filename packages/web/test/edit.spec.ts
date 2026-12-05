@@ -347,23 +347,23 @@ test("an open search keeps its hits when the workspace changes while it is open"
   await open(`/edit/${refOf(made.element)}`);
   const option = page.locator(`[role=option][data-id="${second.id}"]`).first();
   /** The workspace changes elsewhere, and the form is drawn again around `field`. */
-  const redrawn = async (field: Locator, title: string): Promise<void> => {
-    await field.evaluate((x: HTMLElement) => {
-      x.dataset["before"] = "yes";
-    });
+  const redrawn = async (css: string, title: string): Promise<void> => {
+    const field = page.locator(css);
+    await mark(page, css);
     await ui.run("element.create", { type: type.key, title });
     await expect.poll(() => field.evaluate((x: HTMLElement) => x.dataset["before"] ?? "")).toBe("");
     await expect(field).toBeFocused();
     await expect(option).toHaveAttribute("aria-selected", "true");
   };
   // A search field of its own: the query and its hits stay, and Enter picks the active hit.
-  const search = page.locator(`.ed-field[data-kind="${kind.key}"] .pick-input`);
+  const searchCss = `.ed-field[data-kind="${kind.key}"] .pick-input`;
+  const search = page.locator(searchCss);
   await expect(async () => {
     await search.fill("");
     await search.fill(refOf(second));
     await expect(option).toBeVisible({ timeout: 2000 });
   }).toPass();
-  await redrawn(search, "Made while searching");
+  await redrawn(searchCss, "Made while searching");
   await expect(search).toHaveValue(refOf(second));
   await search.press("Enter");
   await expect(
@@ -375,7 +375,7 @@ test("an open search keeps its hits when the workspace changes while it is open"
   await text.press("End");
   await text.pressSequentially(`[[${refOf(second)}`);
   await expect(option).toBeVisible();
-  await redrawn(text, "Made while linking");
+  await redrawn("#f-text", "Made while linking");
   await text.press("Enter");
   await expect(text).toHaveValue(new RegExp(`^See \\[.+\\]\\(reqseq:${refOf(second)}\\)$`));
   // The form is drawn again while the search is still under way: the new list searches again and links.
@@ -386,11 +386,41 @@ test("an open search keeps its hits when the workspace changes while it is open"
   await text.fill("Also ");
   await text.press("End");
   await text.pressSequentially(`[[${refOf(second)}`);
-  await redrawn(text, "Made while the search runs");
+  await redrawn("#f-text", "Made while the search runs");
   await page.unroute("**/api/element.search");
   await text.press("Enter");
   await expect(text).toHaveValue(new RegExp(`^Also \\[.+\\]\\(reqseq:${refOf(second)}\\)$`));
 });
+
+// The two helpers below find their element in the same step of the page that changes it. A locator finds its element
+// in a step before the one that runs a function on it, so a redraw of the form in between would leave the change to
+// the element the form just replaced (#2780).
+
+/** Marks the one element `css` finds, so that a redraw of the form shows as the mark being gone. */
+async function mark(page: Page, css: string): Promise<void> {
+  const found = await page.evaluate((selector) => {
+    const xs = document.querySelectorAll<HTMLElement>(selector);
+    xs.forEach((x) => {
+      x.dataset["before"] = "yes";
+    });
+    return xs.length;
+  }, css);
+  expect(found).toBe(1);
+}
+
+/** Empties the one search field `css` finds as typing would, and says whether its list is open right after. */
+async function emptied(page: Page, css: string): Promise<string | null> {
+  const expanded = await page.evaluate((selector) => {
+    const xs = document.querySelectorAll<HTMLInputElement>(selector);
+    return [...xs].map((x) => {
+      x.value = "";
+      x.dispatchEvent(new Event("input", { bubbles: true }));
+      return x.getAttribute("aria-expanded");
+    });
+  }, css);
+  expect(expanded).toHaveLength(1);
+  return expanded[0] ?? null;
+}
 
 /** The ids of the options the list of `field` shows. */
 const optionIds = (field: Locator): Promise<(string | null)[]> =>
@@ -444,7 +474,8 @@ test("an empty relation search lists the possible targets on focus, and typing n
   const { mm, type } = await requirementType(ui.run);
   await open(`/edit/${refOf(made.element)}`);
   const field = page.locator(`.ed-field[data-kind="${kind.key}"]`);
-  const search = field.locator(".pick-input");
+  const searchCss = `.ed-field[data-kind="${kind.key}"] .pick-input`;
+  const search = page.locator(searchCss);
   // The element itself and its chosen target are not offered.
   const { ids, more, types } = await possibleTargets(ui.run, mm, kind.key, [made.element.id, first.id]);
   expect(ids.length).toBeGreaterThan(1);
@@ -458,9 +489,7 @@ test("an empty relation search lists the possible targets on focus, and typing n
   await search.press("ArrowDown");
   const option = field.locator(`[role=option][data-id="${ids[1] ?? ""}"]`);
   await expect(option).toHaveAttribute("aria-selected", "true");
-  await search.evaluate((x: HTMLElement) => {
-    x.dataset["before"] = "yes";
-  });
+  await mark(page, searchCss);
   await ui.run("element.create", { type: type.key, title: "Made while the list is open" });
   await expect.poll(() => search.evaluate((x: HTMLElement) => x.dataset["before"] ?? "")).toBe("");
   await expect(search).toBeFocused();
@@ -479,12 +508,7 @@ test("an empty relation search lists the possible targets on focus, and typing n
   }).toPass();
   await expect(field.locator(".pick-more")).toBeHidden();
   // Emptying the field hides the typed hits at once, so Enter cannot pick one before the possible targets come.
-  const expanded = await search.evaluate((x: HTMLInputElement) => {
-    x.value = "";
-    x.dispatchEvent(new Event("input", { bubbles: true }));
-    return x.getAttribute("aria-expanded");
-  });
-  expect(expanded).toBe("false");
+  expect(await emptied(page, searchCss)).toBe("false");
   await expect(field.locator(`[role=option][data-id="${ids[0] ?? ""}"]`)).toBeVisible();
   // Enter picks the active one.
   await search.press("Enter");
@@ -498,9 +522,7 @@ test("an empty relation search lists the possible targets on focus, and typing n
   await expect(page.locator(`#${(await text.getAttribute("aria-controls")) ?? ""}`)).toBeHidden();
   await expect(text).toHaveAttribute("aria-expanded", "false");
   // A change on disk draws the form anew; the new text says just as well that its list is closed.
-  await text.evaluate((x: HTMLElement) => {
-    x.dataset["before"] = "yes";
-  });
+  await mark(page, "#f-text");
   await ui.run("element.create", { type: type.key, title: "Made while a link is typed" });
   await expect.poll(() => text.evaluate((x: HTMLElement) => x.dataset["before"] ?? "")).toBe("");
   await expect(text).toHaveAttribute("aria-expanded", "false");
