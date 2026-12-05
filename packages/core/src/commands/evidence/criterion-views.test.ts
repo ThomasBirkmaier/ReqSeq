@@ -298,7 +298,7 @@ describe("the status with criterion validity (SR-031, SR-028, SR-093, SR-136)", 
       criteria: "[ktwo]",
       result: "failed",
     });
-    // Not failed, not outdated: open with none of its one holding criterion verified (assumption of #2781).
+    // Not failed, not outdated: open with none of its one holding criterion verified (SR-034 AK4).
     expect((await statusOf(workspace, R1))["B"]).toMatchObject({
       status: "open",
       criteria: { verified: 0, total: 1 },
@@ -398,6 +398,38 @@ describe("a parent's indirect status in a variant (SR-034, SR-173)", () => {
     expect(notParent["core"]).toMatchObject({ status: "open", missingChildren: [CHILD] });
     expect(notParent["A"]?.status).toBe("indirect");
     expect(notParent["B"]).toMatchObject({ status: "open", missingChildren: [CHILD] });
+  });
+
+  it("[SR-034/AK-qs03] a parent whose only record in a view counts for no criterion there stays open, though its child is verified there", async () => {
+    // The parent's AK2 holds only in A; its child has no criteria and no validity.
+    const first = await open({
+      "requirements/SR-0000000000e1.md": requirement(PARENT, "Parent", [
+        "acceptance-criteria:",
+        "  - key: kpa1",
+        "    text: Given wind, then it shows.",
+        "  - key: kpa2",
+        "    text: Given the coast, then waves show.",
+        "    only-in:",
+        `      - ${entry(A, "Coast")}`,
+      ]),
+      "requirements/SR-0000000000e2.md": requirement(CHILD, "Child", [
+        `derives-from: [${entry(PARENT, "Parent")}]`,
+      ]),
+    });
+    await record(first.workspace, CHILD, { variant: B, result: "passed" });
+    expect((await statusOf(first.workspace, CHILD))["B"]?.status).toBe("verified");
+    // Without an own record in B, the child decides there.
+    expect((await statusOf(first.workspace, PARENT))["B"]?.status).toBe("indirect");
+    // A record in B that names only AK2 counts for no criterion there (SR-031 AK14). Written by hand:
+    // `evidence.record` refuses it (SR-047 AK7).
+    const workspace = await handRecord(first.workspace, first.root, "kpa2-b", PARENT, {
+      variant: B,
+      criteria: "[kpa2]",
+      result: "passed",
+    });
+    const parent = (await statusOf(workspace, PARENT))["B"];
+    expect(parent).toMatchObject({ view: B, status: "open", criteria: { verified: 0, total: 1 } });
+    expect(parent).not.toHaveProperty("missingChildren");
   });
 });
 
