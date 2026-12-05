@@ -7,6 +7,7 @@ import {
   CommandError,
   PRODUCT_VERSION,
   Workspace,
+  WorkspaceSource,
   createCommandRuntime,
   defineTestCommand,
   getCommandRuntime,
@@ -512,6 +513,41 @@ describe("serveMcp without a workspace", () => {
       answer: "The list of recent workspaces holds 1 workspace.",
       workspaces: [{ root, opened: opened.toISOString(), exists: true }],
     });
+  });
+});
+
+describe("serveMcp with a workspace source (SR-266)", () => {
+  it("sends its instructions without a workspace, answers the refusal as a tool error, and serves the workspace it takes", async () => {
+    const refusal = new CommandError("workspace.not-found", "No workspace is open");
+    let found: Workspace | CommandError = refusal;
+    const source = new WorkspaceSource({
+      refusal,
+      placeholder: workspace,
+      again: () => Promise.resolve(found),
+    });
+    const toServer = new PassThrough();
+    const toClient = new PassThrough();
+    const served = serveMcp({
+      runtime,
+      workspace: source,
+      input: toServer,
+      output: { write: (text) => toClient.write(text) },
+    });
+    const client = new Client({ name: "test", version: "1" });
+    await client.connect(new LineTransport(toClient, { write: (text) => toServer.write(text) }));
+    expect(client.getInstructions()).toBe(`Guide for ${dir} with undefined names, instructions true`);
+    expect(errorOf(await client.callTool({ name: "test_echo", arguments: { text: "a" } }))).toEqual(
+      refusal.toJSON(),
+    );
+    const taken = new Workspace(path.join(dir, "taken"));
+    found = taken;
+    const echoed = await client.callTool({ name: "test_echo", arguments: { text: "b" } });
+    expect(echoed.structuredContent).toEqual({ text: "b", root: taken.root });
+    expect(source.workspace).toBe(taken);
+    toServer.end();
+    await served;
+    await client.close();
+    await taken.close();
   });
 });
 

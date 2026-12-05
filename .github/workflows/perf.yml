@@ -8,7 +8,8 @@ name: Performance
 # verification/performance.md, and a time over a threshold that is not for comparison only opens or updates
 # an issue labelled `perf`.
 # A test tagged `[SR-xxx/AK-<key>]` asserts its threshold and fails the run (ADR-0011: a pass on a runner at
-# or below the reference machine of 4 cores and 16 GB is evidence), and so do some untagged ones that assert a
+# or below the reference machine of 4 cores and 16 GB is evidence; for macOS it is a Mac with Apple M1 Pro and
+# 16 GB, D-087), and so do some untagged ones that assert a
 # bound of an ADR or an issue; the others only record. On Windows every time threshold is 1.5 times the one a test
 # names (D-086): the testkit applies it, so the record and the issue show the bound of the run's system. Failing
 # correctness assertions (wrong counts, findings, versions) fail it too. On Linux the suite runs inside
@@ -24,9 +25,9 @@ name: Performance
 # `perf-results-<system>` carries it, and evidence.yml records it as `perf-<system>.xml`. The suite runs without
 # `unshare` there (Linux only); the in-process network block of every Vitest run (block-network.mjs) still applies.
 # The record on the branch `perf-record` stays the Ubuntu nightly's; an exceeded threshold opens the issue on every
-# system. macOS is no option: the hosted `macos-26` runner has 3 cores and 7 GB, below the reference machine
-# (ADR-0011), and missed thresholds there (run 45207751660); macOS is measured on a machine of the reference size
-# before each release and recorded in verification/ (merge skill).
+# system. macOS is no option: the hosted `macos-26` runner has 3 cores and 7 GB, below the reference machine of
+# macOS (ADR-0011, D-087), and missed thresholds there (run 45207751660); macOS is measured on a Mac with Apple M1
+# Pro and 16 GB before each release and recorded in verification/ (merge skill).
 
 on:
   schedule:

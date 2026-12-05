@@ -3,6 +3,8 @@
 // (one with a skipped test case) and a Markdown inspection record. The records come from the record files;
 // a few tests add records through `evidenceRecordsState` on top of them, or write a variant on top. The
 // same output on every access: cross-access.test.ts. The key path in the app (AK1): app/test/without-passed-test.spec.ts.
+// AK2 (a passed test whose record counts for no criterion in the view) needs criterion validity:
+// criterion-views.test.ts.
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { FixtureOptions } from "@reqseq/testkit";

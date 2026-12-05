@@ -10,14 +10,17 @@
 //   gets no hint, D-044), with at least one criterion whose validity the holding rule reads
 //   (`readValidity` with `criterionEntryTargetFor`). Any other requirement has neither finding: all its
 //   criteria hold wherever it holds. A requirement without criteria gets neither (assumption of the
-//   PR); so does a criterion without a validity of its own in a requirement that stands in no view
-//   (assumption of #2785, option 1).
+//   PR). A criterion without a validity of its own, or with one the workspace check reports as an
+//   error (SR-261 AK4), gets no warning, also in a requirement that stands in no view (SR-261 AK6).
 // - The views of a requirement: those the view rule puts it in (`viewRuleIn`), the core first, then
 //   each variant in store order, also one whose status is invalid (its view stays selectable, SR-047
 //   AK6), as `criterionViewsOf` lists them.
 // - A criterion with an entry that is not accessible here (a repository that is not on this machine
 //   or that the workspace file does not list) counts as holding in that variant's view (AK6 sentence 3),
-//   so it gets no warning; that view is no view here, so it is not in the info.
+//   so it gets no warning; that view is no view here, so it is not in the info. A variant of the
+//   requirement's validity in such a repository is no view either: a requirement valid only there
+//   stands in no view, so each other criterion with a validity of its own gets the warning and the
+//   requirement no info (SR-261 AK6).
 // - The restricted check (SR-092) keeps the warning only at a changed requirement and drops the info
 //   (`workspace.check`).
 // - Cost (N-036): the index is one pass; the view rule index is built only when some requirement has

@@ -290,7 +290,8 @@ export const evidenceIndexWith = (
  * Nachweis", SR-022 AK3 `no-evidence`, SR-036 coverage; D-007 keeps validation apart): a record that
  * holds in the view (`holdsIn`: in the core one without a variant, in a variant one for that variant,
  * SR-047 AK1, AK2, and one without a variant when `independent`, the element's repository is marked
- * `variant-independent`, SR-173). Version and result do not count here (spec question ThomasBirkmaier/ReqSeq-archive#527).
+ * `variant-independent`, SR-173). Version and result do not count here (spec question ThomasBirkmaier/ReqSeq-archive#527), nor
+ * whether the record counts for a criterion in the view (SR-031 AK14; SR-036 AK7, #2792).
  */
 export const hasVerificationRecord = (
   index: EvidenceIndex,

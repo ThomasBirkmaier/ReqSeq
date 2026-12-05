@@ -160,11 +160,15 @@ export async function removeBuildLeftovers(folder) {
  */
 export const hardLinkEntries = (listing) => listing.split(/\r?\n/).filter((line) => line.startsWith("h"));
 
-/** The sections of the release notes (#346), in order; a subject goes to the first section that matches it. */
+/**
+ * The sections of the release notes (#346), in the order they are shown. A subject goes to "Specification" when it
+ * matches it, with type `spec` or any type whose scope is exactly `spec` (`docs(spec):`, `feat(spec):`, also `fix(spec):`, #2802), else to the first
+ * section that matches it.
+ */
 const NOTE_SECTIONS = [
   { title: "New", test: /^(?:feat(?:\([^)]*\))?!?|SR-\d+):/ },
   { title: "Fixes", test: /^fix(?:\([^)]*\))?!?:/ },
-  { title: "Specification", test: /^spec(?:\([^)]*\))?!?:/ },
+  { title: "Specification", test: /^(?:spec(?:\([^)]*\))?|[a-z]+\(spec\))!?:/, first: true },
 ];
 
 /**
@@ -177,7 +181,9 @@ const noteText = (subject) => subject.replaceAll(/(^|\s)(@[\w./-]+)/g, "$1`$2`")
 function noteGroups(subjects) {
   const groups = new Map([...NOTE_SECTIONS.map((s) => [s.title, []]), ["Other changes", []]]);
   for (const subject of subjects.map((s) => s.trim()).filter((s) => s !== "")) {
-    const section = NOTE_SECTIONS.find((s) => s.test.test(subject));
+    const section =
+      NOTE_SECTIONS.find((s) => s.first === true && s.test.test(subject)) ??
+      NOTE_SECTIONS.find((s) => s.test.test(subject));
     groups.get(section?.title ?? "Other changes").push(`- ${noteText(subject)}`);
   }
   return groups;

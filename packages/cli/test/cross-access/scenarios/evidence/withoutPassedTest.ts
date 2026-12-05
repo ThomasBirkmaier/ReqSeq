@@ -1,6 +1,7 @@
 // Cross-access scenarios of evidence.withoutPassedTest, in addition to the default one (cross-access.test.ts).
+import { expect } from "vitest";
 import { scenariosOf } from "../../scenario.js";
-import { EVIDENCE, FILTER, MATRIX_EVIDENCE } from "../../fixtures.js";
+import { CRITERION_OUT_OF_VIEW_ONLY, EVIDENCE, FILTER, MATRIX_EVIDENCE } from "../../fixtures.js";
 
 scenariosOf("evidence.withoutPassedTest", [
   {
@@ -20,6 +21,21 @@ scenariosOf("evidence.withoutPassedTest", [
     fixture: FILTER,
     input: { view: "VAR-0000c1" },
     expect: "output",
+  },
+  {
+    name: "a requirement whose only passed test in the view counts for no criterion there is not listed",
+    fixture: CRITERION_OUT_OF_VIEW_ONLY,
+    input: { view: "VAR-0000a1" },
+    tag: "[SR-120/AK-g1by]",
+    expect: "output",
+    check: (results) => {
+      for (const [access, result] of Object.entries(results)) {
+        const { elements } = (result.outcome as { output: { elements: readonly { shortId: string }[] } })
+          .output;
+        // SR-0000d3 has its passed test in Coast; SR-0000d1 has none there.
+        expect([access, elements.map((e) => e.shortId)]).toEqual([access, ["SR-0000d1"]]);
+      }
+    },
   },
   {
     name: "a workspace with an evidence location (ThomasBirkmaier/ReqSeq-archive#535)",

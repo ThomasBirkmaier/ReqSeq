@@ -5,6 +5,7 @@ import type { Scenario } from "../../scenario.js";
 import { scenariosOf } from "../../scenario.js";
 import {
   CRITERIA,
+  CRITERION_OUT_OF_VIEW_ONLY,
   CRITERION_VARIANT,
   CRITERION_VIEWS,
   EMERGENT,
@@ -317,6 +318,18 @@ scenariosOf("evidence.status", [
       expect(coast?.status).toBe("verified");
       expect(coast?.criteria).toBeUndefined();
       expect(coast?.notApplying?.map((c) => c.criterion)).toEqual([1]);
+    },
+  },
+  {
+    name: "a record that names only a criterion not holding in its view counts for nothing there (the fixture of SR-036 AK7, SR-120 AK2)",
+    fixture: CRITERION_OUT_OF_VIEW_ONLY,
+    input: {},
+    expect: "output",
+    check: (results) => {
+      // SR-0000d3's one record names AK1, which does not hold in Coast: open there, where the fixture's
+      // record without criteria verifies it (SR-031 AK14, AK15).
+      const [, r3] = verificationOf(results) as { view: string; status: string }[][];
+      expect(r3?.find((e) => e.view === CRITERION_VARIANT("a1"))?.status).toBe("open");
     },
   },
 ]);

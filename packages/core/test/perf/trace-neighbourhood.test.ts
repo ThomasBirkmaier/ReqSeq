@@ -58,7 +58,7 @@ describe("trace.neighbourhood with 50,000 elements and 200,000 relations (SR-107
 
   const firstNeed = (): string => tree.elements.find((e) => e.type === "need")?.id ?? "";
 
-  it("[SR-082/AK-h27y] [SR-258/AK-jg42] gives the first page of the direct neighbours over every kind within the bound of SR-082 AK4", async () => {
+  it("[SR-082/AK-h27y] [SR-258/AK-jg42] [SR-262/AK-dq5d] gives the first page of the direct neighbours over every kind within the bound of SR-082 AK4", async () => {
     // The incoming relation index and the short IDs are built once per store, not per call (ADR-0008).
     await neighbourhood({ ref: firstNeed() });
     const { result, measurement } = await measure(
@@ -75,7 +75,7 @@ describe("trace.neighbourhood with 50,000 elements and 200,000 relations (SR-107
     expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(RESULT_MS));
   });
 
-  it("[SR-082/AK-h27y] [SR-258/AK-jg42] gives the first page of the derivation chain to depth 3 within the bound of SR-082 AK4", async () => {
+  it("[SR-082/AK-h27y] [SR-258/AK-jg42] [SR-262/AK-dq5d] gives the first page of the derivation chain to depth 3 within the bound of SR-082 AK4", async () => {
     const { result, measurement } = await measure(
       "neighbourhood: first page (200) of the derivations of the first need to depth 3",
       () => neighbourhood({ ref: firstNeed(), meanings: ["derivation"], maxDepth: 3 }),

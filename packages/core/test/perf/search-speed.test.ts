@@ -309,7 +309,7 @@ describe("search with 50,000 elements and 200,000 relations (SR-098, N-036)", ()
     expect(result.hits).toHaveLength(50);
   });
 
-  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] shows the first hits of every search term within the bound of SR-098 AK1 (median of 7 runs)", async () => {
+  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] [SR-264/AK-k1vx] shows the first hits of every search term within the bound of SR-098 AK1 (median of 7 runs)", async () => {
     const { terms, record } = perfTerms();
     const title = String(record.data["title"]);
     const shortId = `${String(findType(metamodel, record.type)?.prefix)}-${record.id.slice(-6)}`;
@@ -354,7 +354,7 @@ describe("search with 50,000 elements and 200,000 relations (SR-098, N-036)", ()
     }
   });
 
-  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] shows the first 50 and 500 hits with their snippets from texts of 5 KB, also hard-wrapped, within the bound of SR-098 AK1 (SR-174, median of 7 runs)", async () => {
+  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] [SR-264/AK-k1vx] shows the first 50 and 500 hits with their snippets from texts of 5 KB, also hard-wrapped, within the bound of SR-098 AK1 (SR-174, median of 7 runs)", async () => {
     if (workspace === undefined) {
       throw new Error("no workspace");
     }
@@ -430,7 +430,7 @@ describe("search with 50,000 elements and 200,000 relations (SR-098, N-036)", ()
     }
   });
 
-  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] shows the first grouped hits of the costliest terms within the bound of SR-098 AK1 (SR-149, median of 7 runs)", async () => {
+  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] [SR-264/AK-k1vx] shows the first grouped hits of the costliest terms within the bound of SR-098 AK1 (SR-149, median of 7 runs)", async () => {
     // A grouped search sorts every hit and deals them into groups (element.search `group`): the
     // costliest terms find (almost) every element. By status, by package (the targets looked up) and
     // by a choice property, the first page of 50 rows and one page deep in the rows.
@@ -466,7 +466,7 @@ describe("search with 50,000 elements and 200,000 relations (SR-098, N-036)", ()
     }
   });
 
-  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] shows the first hits of a search restricted to fields within the bound of SR-098 AK1 (SR-216, median of 7 runs)", async () => {
+  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] [SR-264/AK-k1vx] shows the first hits of a search restricted to fields within the bound of SR-098 AK1 (SR-216, median of 7 runs)", async () => {
     // The costliest terms in single properties, in a property and the text, in the title, in all
     // properties and in the IDs: each finds at most what the search in every field finds.
     if (workspace === undefined) {
@@ -508,7 +508,7 @@ describe("search with 50,000 elements and 200,000 relations (SR-098, N-036)", ()
     }
   });
 
-  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] shows the first hits of a phrase within the bound of SR-098 AK1 (SR-068 AK4, median of 7 runs)", async () => {
+  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] [SR-264/AK-k1vx] shows the first hits of a phrase within the bound of SR-098 AK1 (SR-068 AK4, median of 7 runs)", async () => {
     // A phrase is found by its words, then checked against the texts (search-index.ts `phraseFound`):
     // the costliest phrases check every text. Three words of every text in this order; two words of
     // every text that never stand together (every text checked, none found); a phrase across bold in
@@ -552,7 +552,7 @@ describe("search with 50,000 elements and 200,000 relations (SR-098, N-036)", ()
     }
   });
 
-  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] shows the first hits of a search through other designations within the bound of SR-098 AK1 (SR-220, median of 7 runs)", async () => {
+  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] [SR-264/AK-k1vx] shows the first hits of a search through other designations within the bound of SR-098 AK1 (SR-220, median of 7 runs)", async () => {
     // A designation of about 100 elements is expanded by their titles, of six words each, and a German
     // word of three words by them and its English noun (see the file comment); with a word, and the
     // title of one of the elements, whose other designations are the noun and the German word.
@@ -597,7 +597,7 @@ describe("search with 50,000 elements and 200,000 relations (SR-098, N-036)", ()
     }
   });
 
-  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] shows the first hits of a word found only inside longer words within the bound of SR-098 AK1 (SR-221, median of 7 runs)", async () => {
+  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] [SR-264/AK-k1vx] shows the first hits of a word found only inside longer words within the bound of SR-098 AK1 (SR-221, median of 7 runs)", async () => {
     // Every text holds 6 compounds of a vocabulary of about 83,000 (compounds.test-helper.ts): the costliest
     // 4-letter part (inside the most distinct words) and the most frequent tail, neither of them a
     // word or a word start; in every field with pages of 50 and 500 hits with snippets, grouped, in
@@ -706,7 +706,7 @@ describe("search with 50,000 elements and 200,000 relations (SR-098, N-036)", ()
     expect(compared).toBeGreaterThan(0);
   });
 
-  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] shows the first hits of the first search after a save within the bound of SR-098 AK1 (median of 5 saves)", async () => {
+  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] [SR-264/AK-k1vx] shows the first hits of the first search after a save within the bound of SR-098 AK1 (median of 5 saves)", async () => {
     // A save carries the index (`carrySearchIndex`): the first search after it, once the carry is done
     // (it runs in the background and a search waits for it, which the test does before it measures),
     // reads arrays that the carry built. A search of the largest term, after the save of an element.

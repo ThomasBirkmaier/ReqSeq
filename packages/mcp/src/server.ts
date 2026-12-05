@@ -6,6 +6,7 @@ import {
   CommandError,
   PRODUCT_NAME,
   PRODUCT_VERSION,
+  WorkspaceSource,
   getCommandRuntime,
   internalError,
   jsonByteLength,
@@ -20,8 +21,11 @@ import type { InputStream, TextSink } from "./transport.js";
 import { LineTransport, MAX_MESSAGE_BYTES } from "./transport.js";
 
 export interface McpServerOptions {
-  /** The workspace every call runs on; the caller closes it after the session. */
-  readonly workspace: Workspace;
+  /**
+   * The workspace every call runs on, or the source a server without a fixed workspace takes it from (SR-266);
+   * the caller closes it after the session.
+   */
+  readonly workspace: Workspace | WorkspaceSource;
   /** Default: the runtime of this process (`getCommandRuntime()`). */
   readonly runtime?: CommandRuntime;
   /** Largest output also sent as JSON text; default `MAX_TEXT_BYTES` (tests take small ones). */
@@ -66,16 +70,25 @@ const listed = (tool: ServerTool): Tool => ({
   ...(tool._meta === undefined ? {} : { _meta: { ...tool._meta } }),
 });
 
-/** One tool call: the command output, or the CommandError as a tool error. Never rejects. */
+/** `workspace` as a source. */
+const sourceOf = (workspace: Workspace | WorkspaceSource): WorkspaceSource =>
+  workspace instanceof WorkspaceSource ? workspace : WorkspaceSource.of(workspace);
+
+/**
+ * One tool call: the command output, or the CommandError as a tool error, also the refusal of a source without
+ * a workspace (SR-266). Never rejects.
+ */
 export async function callTool(
   runtime: CommandRuntime,
-  workspace: Workspace,
+  source: Workspace | WorkspaceSource,
   command: string,
   args: unknown,
   signal: AbortSignal,
   maxTextBytes: number = MAX_TEXT_BYTES,
 ): Promise<CallToolResult> {
+  let workspace: Workspace | undefined;
   try {
+    workspace = await sourceOf(source).forCommand(command);
     const output = await runtime.invoke(command, args, { workspace, signal, access: "mcp" });
     // Catalog outputs are objects (catalog.meta.schema.json), checked in tests and debug builds.
     const structured = output as Record<string, unknown>;
@@ -89,7 +102,11 @@ export async function callTool(
     const object = (
       error instanceof CommandError
         ? error
-        : internalError("Internal error in the MCP server", error, { workspace })
+        : internalError(
+            "Internal error in the MCP server",
+            error,
+            workspace === undefined ? {} : { workspace },
+          )
     ).toJSON();
     // Text only: `structuredContent` is always the command output (its schema is in mcp-tools.json).
     return { isError: true, content: [{ type: "text", text: JSON.stringify(object) }] };
@@ -154,11 +171,23 @@ export interface ServeMcpOptions extends McpServerOptions {
  * API or the command line).
  */
 export async function serveMcp(options: ServeMcpOptions): Promise<void> {
-  const instructions = await mcpInstructions(options.runtime ?? getCommandRuntime(), options.workspace);
+  const source = sourceOf(options.workspace);
+  // The instructions come from no folder (SR-229 AK16), so a server without a workspace sends them too (SR-266 AK3).
+  const instructions = await mcpInstructions(options.runtime ?? getCommandRuntime(), source.current);
   let connection: AgentRecording | undefined;
+  let connected: { readonly client: unknown } | undefined;
+  // A workspace taken later counts from then on, as a connection that begins then (SR-266 AK2, SR-228 AK1).
+  source.onTaken((workspace) => {
+    if (connected !== undefined) {
+      connection = recordAgentConnection(workspace, connected.client);
+    }
+  });
   const transport = new LineTransport(options.input, options.output, {
     onConnect: (client) => {
-      connection = recordAgentConnection(options.workspace, client);
+      connected = { client };
+      if (source.workspace !== undefined) {
+        connection = recordAgentConnection(source.workspace, client);
+      }
     },
   });
   const handle = serveStdio(() => createMcpServer({ ...options, instructions }), { transport });

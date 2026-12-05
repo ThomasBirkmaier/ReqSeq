@@ -224,12 +224,12 @@ describe("criteria with a validity of their own in 1 % of the system requirement
     variants: 1,
   });
 
-  it("[SR-082/AK-h27y] [SR-258/AK-jg42] applies the filter on the verification status in the view of a variant within the bound of SR-082 AK4 (SR-031 AK14)", async () => {
+  it("[SR-082/AK-h27y] [SR-258/AK-jg42] [SR-262/AK-dq5d] applies the filter on the verification status in the view of a variant within the bound of SR-082 AK4 (SR-031 AK14)", async () => {
     const measurement = await filter();
     expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(RESULT_MS));
   });
 
-  it("[SR-082/AK-tndr] [SR-258/AK-gzkk] opens a requirement with criterion validities within the bound of SR-082 AK3 (SR-261 AK2)", async () => {
+  it("[SR-082/AK-tndr] [SR-258/AK-gzkk] [SR-262/AK-yfg7] opens a requirement with criterion validities within the bound of SR-082 AK3 (SR-261 AK2)", async () => {
     const measurement = await open();
     expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(OPEN_MS));
   });
