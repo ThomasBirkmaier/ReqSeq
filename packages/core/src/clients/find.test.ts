@@ -182,6 +182,10 @@ describe("finding the clients' commands", () => {
     expect(commandFolders("codex", { ...windows, env: {} }).at(-1)).toBe(
       "C:\\Users\\a\\AppData\\Roaming\\npm",
     );
+    // A folder on another computer is never looked at, also when the home folder or APPDATA names one.
+    expect(
+      commandFolders("codex", { ...windows, env: { Path: "C:\\one", APPDATA: "\\\\server\\profiles\\a" } }),
+    ).toEqual(["C:\\one", "C:\\Users\\a\\.local\\bin"]);
     expect(await findCommand("missing", { ...windows, files })).toBeUndefined();
   });
 });

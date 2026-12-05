@@ -548,6 +548,51 @@ describe("UI server: commands and workspaces", () => {
     expect(order).toEqual(["read aborted", "write done"]);
   });
 
+  it("[SR-265/AK-tn56] runs a client command while a switch waits for a write, on the workspace being opened", async () => {
+    const first = await createFixtureWorkspace({ fixture: "SR-007/external-changes" });
+    const second = await createFixtureWorkspace({ fixture: "SR-007/external-changes" });
+    onTestFinished(() => first.cleanup());
+    onTestFinished(() => second.cleanup());
+    const server = await start({ workspace: first.root });
+    let finishWrite: (() => void) | undefined;
+    const writing = new Promise<void>((resolve) => {
+      behaviour = (name) => {
+        if (name === "element.update") {
+          resolve();
+          return new Promise((done) => {
+            finishWrite = () => {
+              done({ written: true });
+            };
+          });
+        }
+        if (name === "tool.addToClients") {
+          return Promise.reject(new CommandError("clients.not-done", "Not done for 1 client.", {}));
+        }
+        return Promise.resolve({ ran: name });
+      };
+    });
+    const write = command(server, "element.update", { ref: "SR-1" }, 1);
+    await writing;
+    const switched = request(
+      server,
+      "POST",
+      "/ui/workspace",
+      auth(server, 1),
+      JSON.stringify({ path: second.root }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // The switch waits for the write; the client commands do not wait for the switch.
+    const declined = await command(server, "tool.declineClients", { clients: ["codex-cli"] }, 1);
+    expect([declined.status, declined.json()]).toEqual([200, { ran: "tool.declineClients" }]);
+    expect(calls.at(-1)).toMatchObject({ name: "tool.declineClients", root: second.root });
+    // Its own error stands, not "the workspace changed".
+    const failed = await command(server, "tool.addToClients", { clients: ["codex-cli"] }, 1);
+    expect([failed.status, failed.json()]).toMatchObject([409, { code: "clients.not-done" }]);
+    finishWrite?.();
+    expect((await write).json()).toEqual({ written: true });
+    expect((await switched).json()).toEqual({ generation: 2, root: second.root });
+  });
+
   it("lets a write without a workspace finish before a switch opens the next one", async () => {
     const next = await createFixtureWorkspace({ fixture: "SR-007/external-changes" });
     onTestFinished(() => next.cleanup());

@@ -52,22 +52,32 @@ export interface ClientSystem {
 /** The folders of AK3 outside the home folder, on macOS and Linux. */
 export const SYSTEM_FOLDERS: readonly string[] = ["/opt/homebrew/bin", "/usr/local/bin"];
 
-/** At most `maxBytes + 1` bytes of `file`. */
+/** The first bytes of `handle`, at most `length`. */
+const readInto = async (handle: fs.FileHandle, length: number): Promise<Uint8Array> => {
+  const buffer = Buffer.alloc(length);
+  let filled = 0;
+  let bytesRead: number;
+  do {
+    ({ bytesRead } = await handle.read(buffer, filled, buffer.length - filled, filled));
+    filled += bytesRead;
+  } while (bytesRead > 0 && filled < buffer.length);
+  return buffer.subarray(0, filled);
+};
+
+/**
+ * At most `maxBytes + 1` bytes of `file`. The buffer is as large as the file and one byte more, so a small file
+ * never costs the bound; a file that grew while it was read is read again up to the bound.
+ */
 const readAtMost = async (file: string, maxBytes: number): Promise<Uint8Array> => {
   const handle = await fs.open(file, "r");
   try {
-    // A size above the bound needs no read at all; the bytes read are judged all the same (a file that grows).
-    if ((await handle.stat()).size > maxBytes) {
+    const { size } = await handle.stat();
+    // A size above the bound needs no read at all.
+    if (size > maxBytes) {
       return new Uint8Array(maxBytes + 1);
     }
-    const buffer = Buffer.alloc(maxBytes + 1);
-    let length = 0;
-    let bytesRead: number;
-    do {
-      ({ bytesRead } = await handle.read(buffer, length, buffer.length - length, length));
-      length += bytesRead;
-    } while (bytesRead > 0 && length < buffer.length);
-    return buffer.subarray(0, length);
+    const bytes = await readInto(handle, size + 1);
+    return bytes.byteLength <= size ? bytes : await readInto(handle, maxBytes + 1);
   } finally {
     await handle.close();
   }

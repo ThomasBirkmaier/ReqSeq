@@ -115,10 +115,14 @@ describe("the client commands", () => {
     await mkdir(path.join(made.home, ".claude"));
     await mkdir(path.join(made.home, ".codex"));
     await mkdir(desktopFolder(), { recursive: true });
-    const added = await addToClients(["claude-code", "codex-cli"], { system: made.system });
+    // The command to run gives the entry of this installation; a word with a blank is quoted.
+    const installation = { runtime: "/opt/re seq/node", entry: "/opt/re seq/cli/dist/bin.js" };
+    const added = await addToClients(["claude-code", "codex-cli"], {
+      system: { ...made.system, installation, platform: "linux" },
+    });
     expect(added.map((result) => result.reason)).toEqual([
-      "ReqSeq does not add itself to Claude Code yet; run the command Connect AI agent shows for it in a terminal instead",
-      "ReqSeq does not add itself to Codex CLI yet; run the command Connect AI agent shows for it in a terminal instead",
+      'ReqSeq does not add itself to Claude Code yet; run claude mcp add --scope user reqseq -- "/opt/re seq/node" "/opt/re seq/cli/dist/bin.js" mcp --search-from-env CLAUDE_PROJECT_DIR in a terminal instead',
+      'ReqSeq does not add itself to Codex CLI yet; run codex mcp add reqseq -- "/opt/re seq/node" "/opt/re seq/cli/dist/bin.js" mcp --search in a terminal instead',
     ]);
     expect(
       await addToClients(["claude-desktop"], { system: { ...made.system, installation: undefined } }),
@@ -129,13 +133,21 @@ describe("the client commands", () => {
         reason: "The command line of this installation (its bin.js) is missing, so no client could start it",
       },
     ]);
-    const removed = await removeFromClients(["codex-cli", "claude-desktop"], { system: made.system });
+    const removed = await removeFromClients(["codex-cli", "claude-code", "claude-desktop"], {
+      system: made.system,
+    });
     expect(removed).toEqual([
       {
         client: "codex-cli",
         done: false,
         reason:
           "ReqSeq does not remove itself from Codex CLI yet; run codex mcp remove reqseq in a terminal instead",
+      },
+      {
+        client: "claude-code",
+        done: false,
+        reason:
+          "ReqSeq does not remove itself from Claude Code yet; run claude mcp remove --scope user reqseq in a terminal instead",
       },
       { client: "claude-desktop", done: true, changed: false },
     ]);

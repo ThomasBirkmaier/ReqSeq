@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { setInstallation } from "../installation.js";
 import { envValue, invocationFactsOf, launcherExistsFor, processSystem, thisInstallation } from "./system.js";
 
@@ -58,5 +58,13 @@ describe("this computer as the client commands see it", () => {
     expect(Buffer.from(await files.read(file, 10)).toString()).toBe("abcdef");
     expect((await files.read(file, 3)).byteLength).toBe(4);
     expect((await files.lstat(file)).isFile()).toBe(true);
+    // A file that grows while it is read (its size said 2 bytes) is read again, up to the bound.
+    const open = fs.open.bind(fs);
+    vi.spyOn(fs, "open").mockImplementationOnce(async (...args: Parameters<typeof fs.open>) => {
+      const handle = await open(...args);
+      const stat = handle.stat.bind(handle);
+      return Object.assign(handle, { stat: async () => Object.assign(await stat(), { size: 2 }) });
+    });
+    expect(Buffer.from(await files.read(file, 10)).toString()).toBe("abcdef");
   });
 });

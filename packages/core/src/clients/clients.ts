@@ -8,7 +8,7 @@ import type { Decisions, DecisionsRefusal } from "./decisions.js";
 import { DECISIONS_REFUSALS, readDecisions, recordDecisions } from "./decisions.js";
 import type { DesktopChangeOptions } from "./desktop-file.js";
 import { changeDesktopFile } from "./desktop-file.js";
-import type { EntryReading } from "./entry.js";
+import type { EntryReading, Program } from "./entry.js";
 import { readEntry } from "./entry.js";
 import { expectedProgram } from "./expected.js";
 import type { ClientName, ClientPlace } from "./find.js";
@@ -162,12 +162,30 @@ export const NEXT_STEPS: Readonly<Record<ClientName, string>> = {
   "codex-cli": "Start a new Codex CLI session.",
 };
 
-/** Why Claude Code and Codex CLI are not changed by this version, with what to do instead. */
-const byOwnCommand = (client: ClientName, adding: boolean): string => {
-  const command = CLIENT_COMMANDS[client as "claude-code" | "codex-cli"];
-  return adding
-    ? `ReqSeq does not add itself to ${CLIENT_TITLES[client]} yet; run the command Connect AI agent shows for it in a terminal instead`
-    : `ReqSeq does not remove itself from ${CLIENT_TITLES[client]} yet; run ${command} mcp remove reqseq in a terminal instead`;
+/** A word of a command line to type, in double quotes when it holds a blank. */
+const typed = (word: string): string => (/\s/.test(word) ? `"${word}"` : word);
+
+/** The scope option of a client's own command: Claude Code keeps ReqSeq's entry in the user scope. */
+const SCOPE: Readonly<Record<"claude-code" | "codex-cli", readonly string[]>> = {
+  "claude-code": ["--scope", "user"],
+  "codex-cli": [],
+};
+
+/**
+ * Why Claude Code and Codex CLI are not changed by this version, with the command of the client to run instead: for
+ * adding, the one that gives the entry of this installation (`expected`), so the survey then names it as such.
+ */
+const byOwnCommand = (client: "claude-code" | "codex-cli", expected: Program | undefined): string => {
+  const words = [
+    CLIENT_COMMANDS[client],
+    "mcp",
+    expected === undefined ? "remove" : "add",
+    ...SCOPE[client],
+    "reqseq",
+  ];
+  const program = expected === undefined ? [] : ["--", expected.command, ...expected.args];
+  const command = [...words, ...program].map(typed).join(" ");
+  return `ReqSeq does not ${expected === undefined ? "remove itself from" : "add itself to"} ${CLIENT_TITLES[client]} yet; run ${command} in a terminal instead`;
 };
 
 /** The write commands of this process, one after the other. */
@@ -202,9 +220,6 @@ export const addToClients = (clients: readonly ClientName[], options: ClientOpti
         if (!place.found) {
           return notFound(client, place);
         }
-        if (client !== "claude-desktop") {
-          return { client, done: false, reason: byOwnCommand(client, true) };
-        }
         const expected = expectedProgram(client, system);
         if (expected === undefined) {
           return {
@@ -213,6 +228,9 @@ export const addToClients = (clients: readonly ClientName[], options: ClientOpti
             reason:
               "The command line of this installation (its bin.js) is missing, so no client could start it",
           };
+        }
+        if (client !== "claude-desktop") {
+          return { client, done: false, reason: byOwnCommand(client, expected) };
         }
         const outcome = await changeDesktopFile(place, system, expected, options.desktop);
         if (!outcome.done) {
@@ -243,7 +261,7 @@ export const addToClients = (clients: readonly ClientName[], options: ClientOpti
   });
 
 /**
- * Records „abgelehnt“ for `clients` first and refuses (`NotRecorded`) when it cannot (AK11, AK12), then
+ * Records `declined` for `clients` first and refuses (`NotRecorded`) when it cannot (AK11, AK12), then
  * removes the entry `reqseq` from Claude Desktop's file. Claude Code and Codex CLI are refused before anything is
  * recorded for them.
  */
@@ -261,7 +279,7 @@ export const removeFromClients = (
     return Promise.all(
       clients.map(async (client): Promise<ClientDone> => {
         if (client !== "claude-desktop") {
-          return { client, done: false, reason: byOwnCommand(client, false) };
+          return { client, done: false, reason: byOwnCommand(client, undefined) };
         }
         const place = await findClient(client, system);
         if (!place.found) {
@@ -283,7 +301,7 @@ export const removeFromClients = (
     );
   });
 
-/** Records „abgelehnt“ for `clients` and changes no file of theirs (AK12); refuses when it cannot. */
+/** Records `declined` for `clients` and changes no file of theirs (AK12); refuses when it cannot. */
 export const declineClients = (
   clients: readonly ClientName[],
   options: ClientOptions,

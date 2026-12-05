@@ -7,7 +7,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { userPlacesIn } from "@reqseq/core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { reqseq, requireBuiltCli } from "../support/reqseq.js";
 
 let home = "";
@@ -18,14 +18,13 @@ const desktopFolder = (): string =>
     ? path.join(home, "Library", "Application Support", "Claude")
     : path.join(env[process.platform === "win32" ? "APPDATA" : "XDG_CONFIG_HOME"] ?? "", "Claude");
 
-beforeAll(async () => {
+// Each test has a home folder of its own, so the order of the tests (the e2e run shuffles them) does not matter.
+beforeEach(async () => {
   requireBuiltCli("pnpm test:e2e");
-  home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-clients-e2e-")));
+  const made = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-clients-e2e-")));
+  onTestFinished(() => fs.rm(made, { recursive: true, force: true }));
+  home = made;
   env = userPlacesIn(home);
-});
-
-afterAll(async () => {
-  await fs.rm(home, { recursive: true, force: true });
 });
 
 describe("reqseq tool add-to-clients", () => {

@@ -17,13 +17,13 @@ const TABLE: readonly (readonly [Decision | undefined, EntryKind, boolean, Start
   ["agreed", "other", true, "offer"],
   [undefined, "unreadable", true, "explain"],
   ["agreed", "unreadable", true, "explain"],
-  // „Mit Grund nennen“ goes before „erneuern“ and „anbieten“.
+  // `explain` goes before `renew` and `offer`.
   ["agreed", "none", false, "explain"],
   ["agreed", "program-missing", false, "explain"],
   ["agreed", "other", false, "explain"],
   [undefined, "none", false, "explain"],
   [undefined, "other", false, "explain"],
-  // The entry of this installation with the command not found: „nichts“ (assumption of #2831).
+  // The entry of this installation with the command not found: `nothing` (assumption of #2831).
   ["agreed", "this-installation", false, "nothing"],
   [undefined, "this-installation", false, "nothing"],
 ];

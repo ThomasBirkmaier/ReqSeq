@@ -17,8 +17,8 @@ export interface StartFacts {
 }
 
 /**
- * The action of AK4. „Mit Grund nennen“ goes before „erneuern“ and „anbieten“; for the entry of this installation
- * with the command not found, „nichts“ applies (assumption of #2831): the entry works without the command.
+ * The action of AK4. `explain` goes before `renew` and `offer`; for the entry of this installation with the command
+ * not found, `nothing` applies (assumption of #2831): the entry works without the command.
  */
 export const startAction = (facts: StartFacts): StartAction => {
   const { found, kind, decision } = facts;

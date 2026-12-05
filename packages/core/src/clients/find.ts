@@ -113,12 +113,16 @@ export const findClient = async (client: ClientName, system: ClientSystem): Prom
 export const findClients = (clients: readonly ClientName[], system: ClientSystem): Promise<ClientPlace[]> =>
   Promise.all(clients.map((client) => findClient(client, system)));
 
-/** The folders the command of a client is looked for in, in order (AK3). */
-export const commandFolders = (name: string, system: ClientSystem): readonly string[] => {
+/** The folders the command of a client is looked for in, in order (AK3); none on another computer (SR-078). */
+export const commandFolders = (name: string, system: ClientSystem): readonly string[] =>
+  allCommandFolders(name, system).filter((folder) => !isNetworkPlace(folder));
+
+/** The folders of AK3, a folder on another computer included. */
+const allCommandFolders = (name: string, system: ClientSystem): readonly string[] => {
   const p = pathsOf(system);
   const searchPath = (envValue(system, "PATH") ?? "")
     .split(p.delimiter)
-    .filter((folder) => folder !== "" && p.isAbsolute(folder) && !isNetworkPlace(folder));
+    .filter((folder) => folder !== "" && p.isAbsolute(folder));
   if (system.platform === "win32") {
     const appData = envValue(system, "APPDATA");
     const roaming =
@@ -137,7 +141,8 @@ export const commandFolders = (name: string, system: ClientSystem): readonly str
 /**
  * Where the command `name` lies (AK3): the first file, or link to a file, of that name in `commandFolders`, on
  * Windows within each folder with `.exe` first, then with `.cmd` (assumption of #2832); undefined when there is
- * none. A place without an answer within 1 s counts as none.
+ * none. The places are looked at one after the other, so the first one found wins without asking the rest; a place
+ * without an answer within 1 s counts as none.
  */
 export const findCommand = async (name: string, system: ClientSystem): Promise<string | undefined> => {
   const p = pathsOf(system);
@@ -145,16 +150,17 @@ export const findCommand = async (name: string, system: ClientSystem): Promise<s
   const candidates = commandFolders(name, system).flatMap((folder) =>
     names.map((file) => p.join(folder, file)),
   );
-  const answers = await Promise.all(
-    candidates.map((candidate) =>
-      bounded(system, async () => {
-        try {
-          return (await system.files.stat(candidate)).isFile();
-        } catch {
-          return false;
-        }
-      }),
-    ),
-  );
-  return candidates.find((_candidate, index) => answers[index] === true);
+  for (const candidate of candidates) {
+    const answer = await bounded(system, async () => {
+      try {
+        return (await system.files.stat(candidate)).isFile();
+      } catch {
+        return false;
+      }
+    });
+    if (answer === true) {
+      return candidate;
+    }
+  }
+  return undefined;
 };

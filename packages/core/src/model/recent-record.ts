@@ -107,14 +107,14 @@ export async function forgetRecentWorkspaces(
 
 /**
  * Whether a file of the user in `folder` may be written for a call on `workspace`: not inside one of its
- * repositories (D-036, ADR-0008). A call without a workspace (no `reqseq-workspace.yaml` at its root, or one that
- * cannot be read) has no repository to keep out of (SR-265 AK14).
+ * repositories (D-036, ADR-0008). A call without a workspace (no `reqseq-workspace.yaml` at its root) has no
+ * repository to keep out of (SR-265 AK14); a workspace whose repositories cannot be told counts as holding it.
  */
 export async function outsideRepositoriesOf(workspace: Workspace, folder: string): Promise<boolean> {
   try {
     const layout = await workspace.get(workspaceLayoutState);
     return !insideRepository(folder, layout);
-  } catch {
-    return true;
+  } catch (error) {
+    return error instanceof CommandError && error.code === "workspace.not-found";
   }
 }

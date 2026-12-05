@@ -320,6 +320,8 @@ export async function createUiServer(options: UiServerOptions): Promise<UiServer
     await old.workspace.close();
   };
 
+  /** The workspace a switch opens, while it runs. */
+  let opening: Workspace | undefined;
   const open = async (
     root: string,
   ): Promise<{ readonly generation: number; readonly root: string; readonly notMarked?: string }> => {
@@ -328,8 +330,15 @@ export async function createUiServer(options: UiServerOptions): Promise<UiServer
     notMarkedAtStart = undefined;
     const old = session;
     session = undefined;
-    await end(old);
-    session = await begin(workspace);
+    // A command that writes only state of the user runs during the switch on the workspace being opened, so its
+    // rule against writing into a repository of that workspace holds (D-036, ADR-0022).
+    opening = workspace;
+    try {
+      await end(old);
+      session = await begin(workspace);
+    } finally {
+      opening = undefined;
+    }
     const notMarked = await markOpened(workspace);
     broadcast(eventText("workspace", { generation }));
     return notMarked === undefined
@@ -356,7 +365,7 @@ export async function createUiServer(options: UiServerOptions): Promise<UiServer
   ): Promise<unknown> => {
     const entry = runner.contracts.entry(name);
     const write = entry?.effect === "write-files";
-    const workspace = current?.workspace ?? placeholder;
+    const workspace = current?.workspace ?? opening ?? placeholder;
     const context: InvokeContext = write
       ? { workspace, access: "ui" }
       : {
@@ -387,7 +396,8 @@ export async function createUiServer(options: UiServerOptions): Promise<UiServer
     });
     // A command that writes only files of the user outside every workspace (`userState`, ADR-0022) runs while a
     // switch waits for the writes on the workspace (SR-265 AK14).
-    if (runner.contracts.entry(name)?.userState !== true) {
+    const userState = runner.contracts.entry(name)?.userState === true;
+    if (!userState) {
       await switching.catch(() => undefined);
     }
     const current = session;
@@ -410,7 +420,8 @@ export async function createUiServer(options: UiServerOptions): Promise<UiServer
         await send(response, 503, STOPPING, COMMON_HEADERS);
         return;
       }
-      if (current?.reads.signal.aborted === true) {
+      // A command on state of the user is not stopped by a switch: its own error stands (SR-265 AK13).
+      if (!userState && current?.reads.signal.aborted === true) {
         await send(response, 409, CHANGED, COMMON_HEADERS);
         return;
       }
