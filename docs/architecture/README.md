@@ -42,6 +42,7 @@ flowchart LR
   gitserver[[Git server with merge requests: GitLab, GitHub, Gitea, ...]]
   gittool[[Git tool of the user]]
   testtools[[Test tools writing JUnit XML]]
+  clients[[Agent clients: Claude Desktop, Claude Code, Codex CLI]]
   evaltools[[Grafana, DuckDB, Pandoc]]
   partner[[Customer or supplier tools via ReqIF]]
 
@@ -59,9 +60,10 @@ flowchart LR
   cli -- JSON Lines per state --> evaltools
   files -- Markdown --> evaltools
   partner <-- ReqIF files --> cli
+  cli -- reads their configuration, writes Claude Desktop's --> clients
 ```
 
-ReqSeq talks only to the local file system and the local `git` program. Everything across the network is done by the Git tool and the Git server.
+ReqSeq talks only to the local file system and the local `git` program. Everything across the network is done by the Git tool and the Git server. Outside the workspaces, ReqSeq reads the configuration files of three agent clients and writes one file of another tool, Claude Desktop's configuration, so that a client starts its MCP server (SR-265, ADR-0022).
 
 ## 4. Solution strategy
 
@@ -111,6 +113,7 @@ flowchart TB
       baselines[baselines<br/>read baseline files]
       model[model<br/>element store, indexes, cache, writes, watcher, activity]
       mm[metamodel<br/>types, properties, relation kinds, statuses, meanings]
+      clients[clients<br/>agent clients: find, read and write their entry, decisions]
       ws[workspace<br/>workspace file, repositories, layout, cache folder, recent]
       files[files<br/>frontmatter, YAML document, atomic write, lock]
       version[version<br/>normal form, hash]
@@ -139,15 +142,16 @@ flowchart TB
   baselines --> files & mm & model & ws
   model --> files & git & mm & version & ws
   mm --> files & ws
+  clients --> files & ws
   ws --> files & git
 ```
 
-An arrow means that at least one module of the source imports a value (a function, a class, a constant) from the target. `packages/shell`, the desktop shell (ADR-0021), imports no package: it starts the UI server of the same release and shows the pages of `packages/web`, so it has no arrow. Imports of types only (`import type`, today only `data` → `git`, `query` and runtime state) are not drawn, nor are the imports of the shared modules; the table lists both. Besides `runtime/invoke.ts`, `index.ts` re-exports helpers of `catalog`, `product`, `runtime`, `workspace`, `model`, `files`, `query`, `evidence` and `version` for the adapters.
+An arrow means that at least one module of the source imports a value (a function, a class, a constant) from the target. `packages/shell`, the desktop shell (ADR-0021), imports no package: it starts the UI server of the same release and shows the pages of `packages/web`, so it has no arrow. Imports of types only (`import type`, today only `data` → `git`, `query` and runtime state) are not drawn, nor are the imports of the shared modules; the table lists both. Besides `runtime/invoke.ts`, `index.ts` re-exports helpers of `catalog`, `product`, `runtime`, `workspace`, `model`, `files`, `query`, `evidence`, `version` and `clients` (the user places tests isolate, the name of the file of decisions) for the adapters.
 
 | Block | Imports (values) | Imports (types only) |
 |---|---|---|
 | runtime entry (`invoke`, `warm`, `element-short-ids`, `local-path-fields`, `output-count`, `answer-names`) | commands, metamodel, model, query, runtime state, workspace | |
-| `commands` | baselines, data, evidence, files, graph, hints, html-export, metamodel, model, query, reqif, runtime state, trace, variants, version, workspace | |
+| `commands` | baselines, clients, data, evidence, files, graph, hints, html-export, metamodel, model, query, reqif, runtime state, trace, variants, version, workspace | |
 | `data` | evidence, files, metamodel, model, variants, workspace | git, query, runtime state |
 | `reqif` | files, metamodel, model, runtime state, workspace | |
 | `html-export` | displays, evidence, files, hints, metamodel, model, query, trace, variants, workspace | runtime state |
@@ -158,6 +162,7 @@ An arrow means that at least one module of the source imports a value (a functio
 | `evidence` | files, metamodel, model, runtime state, trace, variants, workspace | |
 | `trace` | metamodel, model, runtime state, workspace | |
 | `variants` | metamodel, model, runtime state, workspace | |
+| `clients` | files, workspace | |
 | `baselines` | files, metamodel, model, runtime state, workspace | |
 | `model` | files, git, metamodel, runtime state, version, workspace | |
 | `metamodel` | files, runtime state, workspace | |
@@ -168,7 +173,7 @@ An arrow means that at least one module of the source imports a value (a functio
 
 Every block may also import the root modules `catalog.ts`, `product.ts`, `problem-titles.ts` (the title of every problem kind, SR-224 AK6), `hint-order.ts` (which findings are hints and their order, the rule of `hint.list` for one element; it imports nothing), `type-order.ts` (the order of types of `element.facets` and the HTML export; it imports nothing), `build-info.ts` (the build of a delivery, SR-161), `installation.ts` (the installation a process stands for) and `agent-setup.ts` (the setup of a client of an agent, SR-227; it imports only the type `Installation`), `next-steps.ts` (the next steps of SR-226; it imports only generated types) and the generated types and data in `generated/`; `catalog.ts` imports only the type `Workspace` of `runtime/workspace.ts`.
 
-With `runtime` split, the imports have no cycle and form these layers, from the bottom: `files`, `version`, `git`, `docs-site` and runtime state; `workspace`; `metamodel`; `model`; `trace`, `variants`, `baselines`; `evidence`; `hints`, `query`; `graph`; `displays`; `data`, `reqif`, `html-export`; `commands`; runtime entry. Every import points to a lower layer. The test `packages/core/src/block-layers.test.ts` holds these layers and the table below and fails on any relative import of the product code that goes to the same or a higher layer or that the table does not list, naming the file, the import and the rule (ThomasBirkmaier/ReqSeq-archive#635); a new block, runtime module or allowed import is added to this section and to that test.
+With `runtime` split, the imports have no cycle and form these layers, from the bottom: `files`, `version`, `git`, `docs-site` and runtime state; `workspace`; `metamodel`, `clients`; `model`; `trace`, `variants`, `baselines`; `evidence`; `hints`, `query`; `graph`; `displays`; `data`, `reqif`, `html-export`; `commands`; runtime entry. Every import points to a lower layer. The test `packages/core/src/block-layers.test.ts` holds these layers and the table below and fails on any relative import of the product code that goes to the same or a higher layer or that the table does not list, naming the file, the import and the rule (ThomasBirkmaier/ReqSeq-archive#635); a new block, runtime module or allowed import is added to this section and to that test.
 
 | Block | Responsibility |
 |---|---|
@@ -176,6 +181,7 @@ With `runtime` split, the imports have no cycle and form these layers, from the 
 | `runtime` | Entry: `invoke` (the one entry point of the adapters: validate input, run the command, map errors, add short IDs, record agent accesses, confine the local paths of API and MCP calls to the repositories, SR-142), `warmWorkspace` (SR-082). State: the `Workspace` object that holds all state of one workspace (SR-081), kept async states, contracts loaded for validation, the titles messages name commands by, readable input errors |
 | `workspace` | Read `reqseq-workspace.yaml`, locate repositories, report missing and not writable ones (SR-004, SR-006, SR-018); cache folder, recent workspaces |
 | `metamodel` | Load and merge metamodel files, inheritance, meanings, standard model (SR-011..SR-015) |
+| `clients` | The agent clients on this computer (SR-265): find them and their commands, read ReqSeq's entry in their configuration, add it to and take it out of Claude Desktop's file with a backup, the start rule, and the remembered decisions in the OS cache folder (ADR-0022) ([block file](../../packages/core/docs/clients.md)) |
 | `files` | Parse and write element and YAML files losslessly (ADR-0007, SR-008, SR-016) |
 | `version` | Normal form and hash (SR-021) |
 | `model` | Element store, indexes, cache, watcher (SR-003, SR-007, SR-081, SR-082). Sub-areas in the one folder: the store and its cold load (`store`, `contribution`, `discover`, `read-pool`, `model-cache`), writes (`write`, `relation-write`, `targets`, `status`, `supersede`, `bulk-update`), the Markdown scanner (`markdown-links`, `references`), file findings (`duplicates`, `missing-targets`, `required`, `values`, …), the Git-facing modules (`version-date`, `changed`, `uncommitted`, `repository-commit`), the watcher (`watch`, `watch-tree`, `watch-change`) and agent activity (`activity`, SR-117) |

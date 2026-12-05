@@ -415,8 +415,11 @@ export function createExistenceChecker(options: ExistenceOptions = {}): Existenc
   return (roots) => Promise.all(roots.map((root) => run(() => holdsWorkspace(stat, root), timeoutMs)));
 }
 
-/** The slots of this process for the `stat`s of the roots of the list: EXISTS_SLOTS at once. */
-const listRun: BoundedRun = createBoundedRunner(EXISTS_SLOTS);
+/**
+ * The slots of this process for the `stat`s of the roots of the list, EXISTS_SLOTS at once; the reads of the
+ * clients' folders and files take them too (`clients/`), so a share that hangs holds at most these threads.
+ */
+export const listRun: BoundedRun = createBoundedRunner(EXISTS_SLOTS);
 
 /** The existence check of this process for the roots of the list (`listRun`). */
 const listCheck: ExistenceChecker = createExistenceChecker({ run: listRun });

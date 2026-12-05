@@ -102,6 +102,7 @@ One file per block, so you read only the area you work on. Update the file of th
 
 - [Workspace block (`src/workspace/`)](docs/workspace.md)
 - [Metamodel block (`src/metamodel/`)](docs/metamodel.md)
+- [Clients block (`src/clients/`)](docs/clients.md)
 - Model block (`src/model/`): [store, watcher, short IDs, current versions](docs/model-store.md), [value kinds, required properties, statuses, metamodel changes](docs/model-checks.md), [writing, reading, status, bulk update, supersede, relations](docs/model-write.md), [superseded targets, duplicates, relation targets and types](docs/model-findings.md)
 - [Checking the whole workspace (`workspace.check`, SR-019)](docs/workspace-check.md)
 - [Variants block (`src/variants/`)](docs/variants.md)

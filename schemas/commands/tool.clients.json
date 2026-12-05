@@ -1,0 +1,171 @@
+{
+  "name": "tool.clients",
+  "title": "Agent clients",
+  "summary": "Finds Claude Desktop, Claude Code and Codex CLI on this computer and says for each whether its configuration has the entry `reqseq` of this installation, the decision remembered for it, and what the desktop shell does with it at its start. Reads only.",
+  "details": "A client is found when its folder exists; a folder on another computer (`//` or `\\\\`) is not looked at, and one that does not answer within 1 s counts as missing. The entry is read from `mcpServers` of Claude Desktop's file, from `mcpServers` at the top of `.claude.json` in the home folder (Claude Code) and from the table `mcp_servers.reqseq` of `config.toml` (Codex CLI); the output names nothing of these files but the program and arguments of `reqseq`. For Claude Code and Codex CLI it also says where their command lies, searched in the folders of the search path, then `~/.local/bin`, for `claude` `~/.claude/local`, `~/.npm-global/bin`, `/opt/homebrew/bin` and `/usr/local/bin`, on Windows `%USERPROFILE%\\.local\\bin` and `%APPDATA%\\npm`, each with `.exe` before `.cmd`. It starts no program and creates or changes no file, and needs no workspace.",
+  "effect": "read",
+  "stage": 6,
+  "implements": ["SR-265"],
+  "arguments": [],
+  "input": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "answer": {
+        "$ref": "../common.schema.json#/$defs/answer"
+      },
+      "clients": {
+        "title": "Clients",
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": {
+          "type": "object",
+          "properties": {
+            "client": {
+              "title": "Client",
+              "enum": ["claude-desktop", "claude-code", "codex-cli"],
+              "description": "The client: `claude-desktop` (Claude Desktop), `claude-code` (Claude Code) or `codex-cli` (Codex CLI)."
+            },
+            "found": {
+              "title": "Found",
+              "type": "boolean",
+              "description": "Whether the folder of the client exists: for Claude Desktop the folder of its file, for Claude Code `.claude` in the home folder, for Codex CLI the folder `CODEX_HOME` names or else `.codex` in the home folder."
+            },
+            "reason": {
+              "title": "Reason",
+              "type": "string",
+              "minLength": 1,
+              "description": "Why the client counts as not found: its folder does not exist, lies on another computer (it starts with `//` or `\\\\`), did not answer within 1 s, or `CODEX_HOME` names no absolute path."
+            },
+            "folder": {
+              "$ref": "../common.schema.json#/$defs/outputPath",
+              "title": "Folder",
+              "description": "The absolute path of the folder looked at."
+            },
+            "file": {
+              "$ref": "../common.schema.json#/$defs/outputPath",
+              "title": "File",
+              "description": "The absolute path of the file the entry is read from. Only for a client that is found."
+            },
+            "entry": {
+              "title": "Entry",
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "title": "Kind",
+                  "enum": ["none", "this-installation", "program-missing", "other", "unreadable"],
+                  "description": "`none`: no entry, also when the file is missing and, for Claude Desktop, when it is empty or only white space; `this-installation`: the program of this installation with exactly the arguments adding writes; `program-missing`: its program is an absolute path where no file lies within 1 s; `other`: any other entry, also one without a program; `unreadable`: the file cannot be read, is too large (1 MiB, Claude Code 64 MiB), is no JSON or TOML, or does not meet the conditions of adding (Claude Desktop)."
+                },
+                "command": {
+                  "title": "Program",
+                  "type": "string",
+                  "description": "The program of the entry, its path or name."
+                },
+                "args": {
+                  "title": "Arguments",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Its arguments, when the entry has them as texts."
+                },
+                "reason": {
+                  "title": "Reason",
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Why the file cannot be read; it quotes nothing of the file. Only for `unreadable`."
+                },
+                "line": {
+                  "title": "Line",
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The line of the fault in the file, where it has one."
+                },
+                "column": {
+                  "title": "Column",
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The column of the fault in its line, where it has one."
+                }
+              },
+              "additionalProperties": false,
+              "required": ["kind"],
+              "description": "The entry `reqseq` in the file. Only for a client that is found."
+            },
+            "clientCommand": {
+              "title": "Client command",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "title": "Name",
+                  "enum": ["claude", "codex"],
+                  "description": "`claude` or `codex`."
+                },
+                "found": {
+                  "title": "Found",
+                  "type": "boolean",
+                  "description": "Whether a file of that name, or a link to one, was found (on Windows with `.exe`, then `.cmd`)."
+                },
+                "path": {
+                  "$ref": "../common.schema.json#/$defs/outputPath",
+                  "title": "Path",
+                  "description": "The absolute path of the command found first."
+                }
+              },
+              "additionalProperties": false,
+              "required": ["name", "found"],
+              "description": "Whether the command `claude` or `codex` of the client was found and where, in the folders of the search path and the usual install folders. Only for Claude Code and Codex CLI when they are found."
+            },
+            "decision": {
+              "title": "Decision",
+              "enum": ["agreed", "declined", "none"],
+              "description": "The decision remembered for the client: `agreed` after adding, `declined` after removing or declining, `none` without one or when the file of decisions cannot be read."
+            },
+            "onStart": {
+              "title": "On start",
+              "type": "object",
+              "properties": {
+                "action": {
+                  "title": "Action",
+                  "enum": ["renew", "nothing", "offer", "explain"],
+                  "description": "`renew`: add the entry again, which the user agreed to; `nothing`; `offer`: offer to add it; `explain`: say why it cannot, with `reason`."
+                },
+                "reason": {
+                  "title": "Reason",
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The reason to show. Only with `explain`."
+                }
+              },
+              "additionalProperties": false,
+              "required": ["action"],
+              "description": "What the web UI in the desktop shell does with the client when it starts."
+            }
+          },
+          "additionalProperties": false,
+          "required": ["client", "found", "decision", "onStart"]
+        },
+        "description": "Claude Desktop, Claude Code and Codex CLI, in this order."
+      },
+      "decisionsUnreadable": {
+        "title": "Decisions unreadable",
+        "type": "string",
+        "minLength": 1,
+        "description": "Why the file of decisions `client-entries.json` cannot be read: then no client has a decision and the action of each is `nothing`."
+      },
+      "translocated": {
+        "title": "Moved app needed",
+        "type": "string",
+        "minLength": 1,
+        "description": "ReqSeq runs from a temporary place macOS gave it for this start: the action of each client is `nothing`, and this says what to do."
+      }
+    },
+    "additionalProperties": false,
+    "required": ["answer", "clients"]
+  }
+}

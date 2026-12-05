@@ -15,7 +15,7 @@ export default defineConfig({
     // #2707: random order, no state left by an earlier test, and an assertion in every test (isolation.mjs).
     ...isolation,
     sequence: shuffle,
-    setupFiles: ["./scripts/test-support/block-network.mjs"],
+    setupFiles: ["./scripts/test-support/block-network.mjs", "./scripts/test-support/user-places.mjs"],
     // One compile cache for all spawned CLIs, filled before the first file runs (#1448).
     globalSetup: ["./packages/cli/test/support/compile-cache.ts"],
     env: { REQSEQ_VALIDATE_OUTPUT: "1" },

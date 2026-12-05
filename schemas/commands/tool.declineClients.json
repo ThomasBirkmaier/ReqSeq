@@ -1,0 +1,118 @@
+{
+  "name": "tool.declineClients",
+  "title": "Decline clients",
+  "summary": "Remembers that the named clients declined the entry `reqseq`, so the desktop shell no longer offers or renews it; an entry there stays as it is.",
+  "details": "The decision goes into `client-entries.json` in the folder `reqseq` of the OS cache folder. When it cannot be written, because another process holds its lock, it cannot be read as ReqSeq's own, or it would lie inside a repository of the open workspace, the command refuses and changes nothing. Changes no file of a client and needs no workspace.",
+  "effect": "write-files",
+  "whileReadOnly": "allow",
+  "whileReadOnlyReason": "It writes only a file of the user outside every workspace, so a read-only workspace does not stop it.",
+  "userState": true,
+  "stage": 6,
+  "implements": ["SR-265"],
+  "arguments": [
+    {
+      "field": "clients",
+      "complete": "choice"
+    }
+  ],
+  "input": {
+    "type": "object",
+    "properties": {
+      "clients": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 3,
+        "uniqueItems": true,
+        "items": {
+          "enum": ["claude-desktop", "claude-code", "codex-cli"]
+        },
+        "description": "The clients that declined, each once: `claude-desktop`, `claude-code`, `codex-cli`."
+      }
+    },
+    "additionalProperties": false,
+    "required": ["clients"]
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "answer": {
+        "$ref": "../common.schema.json#/$defs/answer"
+      },
+      "clients": {
+        "title": "Clients",
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 3,
+        "items": {
+          "type": "object",
+          "properties": {
+            "client": {
+              "title": "Client",
+              "enum": ["claude-desktop", "claude-code", "codex-cli"],
+              "description": "The client: `claude-desktop` (Claude Desktop), `claude-code` (Claude Code) or `codex-cli` (Codex CLI)."
+            },
+            "done": {
+              "title": "Done",
+              "type": "boolean",
+              "description": "Whether the command did its work for the client."
+            },
+            "changed": {
+              "title": "Changed",
+              "type": "boolean",
+              "description": "Whether a file of the client was written. Only when done."
+            },
+            "next": {
+              "title": "Next",
+              "type": "string",
+              "minLength": 1,
+              "description": "What to do after the file of the client was changed: quit Claude Desktop and open it again."
+            },
+            "backup": {
+              "$ref": "../common.schema.json#/$defs/outputPath",
+              "title": "Backup",
+              "description": "The absolute path of the backup written next to the file, `<file>.reqseq-backup`, with the bytes the file had before."
+            },
+            "previous": {
+              "title": "Previous entry",
+              "type": "object",
+              "properties": {
+                "command": {
+                  "title": "Program",
+                  "type": "string",
+                  "description": "Its program, its path or name."
+                },
+                "args": {
+                  "title": "Arguments",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Its arguments, when the entry has them as texts."
+                }
+              },
+              "additionalProperties": false,
+              "description": "The entry `reqseq` that was there before and is no more, with its program and arguments."
+            },
+            "reason": {
+              "title": "Reason",
+              "type": "string",
+              "minLength": 1,
+              "description": "Why the command did not do its work for the client."
+            },
+            "warning": {
+              "title": "Warning",
+              "type": "string",
+              "minLength": 1,
+              "description": "Why the decision could not be recorded; the entry stays."
+            }
+          },
+          "additionalProperties": false,
+          "required": ["client", "done"]
+        },
+        "description": "Each named client; the decision is remembered for all of them."
+      }
+    },
+    "additionalProperties": false,
+    "required": ["answer", "clients"]
+  }
+}

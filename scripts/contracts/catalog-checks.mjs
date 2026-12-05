@@ -74,6 +74,16 @@ export const removesDefinition = (cmd) =>
   cmd.effect === "write-files" &&
   (cmd.implements ?? []).includes("SR-236");
 
+/**
+ * Whether `cmd` is the command that takes the entry `reqseq` out of the configuration of a client (SR-265 AK11):
+ * exactly `tool.removeFromClients`, which removes an entry of another tool, never an element (D-045). It may say
+ * remove, never delete.
+ */
+export const removesClientEntry = (cmd) =>
+  cmd.name === "tool.removeFromClients" &&
+  cmd.effect === "write-files" &&
+  (cmd.implements ?? []).includes("SR-265");
+
 /** Titles: unique, and D-045: no access offers deleting an element; a `deletes` entry may say delete. */
 function checkTitle(cmd, titles) {
   const errors = [];
@@ -81,7 +91,9 @@ function checkTitle(cmd, titles) {
     errors.push(`title "${cmd.title}" is also the title of ${titles.get(cmd.title)}`);
   }
   titles.set(cmd.title, cmd.name);
-  const definition = removesDefinition(cmd) && /^Remove [a-z ]+$/.test(cmd.title);
+  const definition =
+    (removesDefinition(cmd) && /^Remove [a-z ]+$/.test(cmd.title)) ||
+    (removesClientEntry(cmd) && cmd.title === "Remove ReqSeq from clients");
   if (
     /delete|remove/i.test(cmd.title) &&
     !cmd.name.startsWith("relation.") &&

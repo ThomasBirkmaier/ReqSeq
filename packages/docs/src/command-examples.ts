@@ -5,7 +5,7 @@
 // its own, as the files a write leaves behind would change the next example. What differs between two builds (the
 // temporary folder, today's date and time, a new random UUID) is replaced by a fixed text.
 import { execFile } from "node:child_process";
-import { cp, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { Readable } from "node:stream";
@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { argvFor, runCli } from "@reqseq/cli";
 import type { CatalogEntry, CommandRuntime } from "@reqseq/core";
-import { Workspace, rememberWorkspace } from "@reqseq/core";
+import { USER_PLACE_VARIABLES, Workspace, rememberWorkspace, userPlacesIn } from "@reqseq/core";
 
 /** The fixed workspace the examples run on. */
 export const EXAMPLE_FIXTURE: string = fileURLToPath(
@@ -250,8 +250,30 @@ async function templateIn(top: string, runtime: CommandRuntime): Promise<string>
   return root;
 }
 
-/** What a command needs before it runs, beyond the fixed workspace: the list of recent workspaces. */
-const PREPARE: Readonly<Record<string, (root: string) => Promise<void>>> = {
+/** The home folder the outputs show instead of the temporary one of the build. */
+export const SHOWN_HOME = "/home/user";
+
+/**
+ * Writes `config` as Claude Desktop's file in the home folder `home`, at its place on each OS (SR-227 AK2), so the
+ * example reads the same file on every system.
+ */
+const claudeDesktopWith = async (home: string, config: unknown): Promise<void> => {
+  const places = userPlacesIn(home);
+  for (const folder of [
+    join(home, "Library", "Application Support", "Claude"),
+    join(places.APPDATA, "Claude"),
+    join(places.XDG_CONFIG_HOME, "Claude"),
+  ]) {
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "claude_desktop_config.json"), `${JSON.stringify(config, null, 2)}\n`);
+  }
+};
+
+/**
+ * What a command needs before it runs, beyond the fixed workspace in `root`: the list of recent workspaces, or a
+ * client in the home folder `home`.
+ */
+const PREPARE: Readonly<Record<string, (root: string, home: string) => Promise<void>>> = {
   "workspace.recent": async (root) => {
     await rememberWorkspace(root, { now: new Date(SHOWN_TIME) });
   },
@@ -259,6 +281,16 @@ const PREPARE: Readonly<Record<string, (root: string) => Promise<void>>> = {
   "workspace.forget": async (root) => {
     await rememberWorkspace(join(root, "moved-away"), { now: new Date(BASELINE_TIME) });
     await rememberWorkspace(root, { now: new Date(SHOWN_TIME) });
+  },
+  // Claude Desktop with a file that holds another server, which stays.
+  "tool.addToClients": async (_root, home) => {
+    await claudeDesktopWith(home, { mcpServers: { weather: { command: "weather-mcp", args: [] } } });
+  },
+  // Claude Desktop with an entry reqseq of another installation.
+  "tool.removeFromClients": async (_root, home) => {
+    await claudeDesktopWith(home, {
+      mcpServers: { reqseq: { command: "/opt/reqseq/bin/reqseq", args: ["mcp", "--recent"] } },
+    });
   },
   // Every type of the standard model is named by a relation kind or a property, so none can be removed
   // (SR-237 AK5): the example removes a type of a second metamodel file that nothing uses or names.
@@ -277,25 +309,29 @@ const PREPARE: Readonly<Record<string, (root: string) => Promise<void>>> = {
   },
 };
 
-/** The variables that name the user's home and cache folders, which `workspace.recent` and the activity read. */
-const HOME_VARIABLES = ["HOME", "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA"] as const;
-
-/** Runs `body` with the home and cache folders in `home`, so no example reads or writes the user's own. */
+/**
+ * Runs `body` with every user place (home, configuration and cache folders, the folders of the agent clients:
+ * `USER_PLACE_VARIABLES` of core) in `home`, so no example reads or writes the user's own, such as the real
+ * configuration of Claude Desktop.
+ */
 async function withHome<T>(home: string, body: () => Promise<T>): Promise<T> {
-  const saved = HOME_VARIABLES.map((name) => [name, process.env[name]] as const);
-  for (const name of HOME_VARIABLES) {
-    process.env[name] = name === "XDG_CACHE_HOME" || name === "LOCALAPPDATA" ? join(home, ".cache") : home;
+  const places = userPlacesIn(home);
+  // The values set before, which come back afterwards; a variable that was not set is taken out again.
+  const saved: Record<string, string> = Object.fromEntries(
+    USER_PLACE_VARIABLES.map((name): [string, string | undefined] => [name, process.env[name]]).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    ),
+  );
+  for (const name of USER_PLACE_VARIABLES) {
+    process.env[name] = places[name];
   }
   try {
     return await body();
   } finally {
-    for (const [name, value] of saved) {
-      if (value === undefined) {
-        Reflect.deleteProperty(process.env, name);
-      } else {
-        process.env[name] = value;
-      }
+    for (const name of USER_PLACE_VARIABLES) {
+      Reflect.deleteProperty(process.env, name);
     }
+    Object.assign(process.env, saved);
   }
 }
 
@@ -337,7 +373,8 @@ export async function commandExamples(
     const known = await uuidsIn(template);
     const examples = new Map<string, CommandExample>();
     const failures: string[] = [];
-    await withHome(join(top, "home"), async () => {
+    const home = join(top, "home");
+    await withHome(home, async () => {
       for (const [index, entry] of entries.entries()) {
         const input = inputs.get(entry.name);
         if (input === undefined) {
@@ -345,7 +382,7 @@ export async function commandExamples(
         }
         const root = join(top, String(index), "weather-station");
         await cp(template, root, { recursive: true });
-        await PREPARE[entry.name]?.(root);
+        await PREPARE[entry.name]?.(root, home);
         const argv = [...argvFor(entry, input, runtime.contracts.schemas), "--json"];
         const cli = ["reqseq", ...argv].map(shellWord).join(" ");
         const from = new Date();
@@ -355,7 +392,10 @@ export async function commandExamples(
           failures.push(`${entry.name}: \`${cli}\`: exit code ${String(result.exitCode)}\n${result.stderr}`);
           continue;
         }
-        const folders = shownFolders([root, join(made, String(index), "weather-station")]);
+        const folders = [
+          ...shownFolders([root, join(made, String(index), "weather-station")]),
+          ...shownFolders([home, join(made, "home")]).map(([folder]) => [folder, SHOWN_HOME] as const),
+        ];
         examples.set(entry.name, {
           input,
           cli,

@@ -40,6 +40,7 @@ export default defineConfig({
     globalSetup: ["./scripts/test-support/html-export-vendor.mjs"],
     setupFiles: [
       "./scripts/test-support/block-network.mjs",
+      "./scripts/test-support/user-places.mjs",
       "./scripts/test-support/fail-on-console.mjs",
       "./scripts/test-support/dom-selection.mjs",
       "./scripts/test-support/readonly-maps.mjs",
