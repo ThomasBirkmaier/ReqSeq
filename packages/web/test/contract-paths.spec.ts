@@ -2,8 +2,9 @@
 // workspace is refused as over the API (SR-142 AK1): the same error as core gives the access `api` for the same
 // input, and nothing is written outside. Opening or creating a workspace outside, and listing folders for it
 // (`workspace.listFolder`), work; a path that only names an entry of the list of recent workspaces
-// (`workspace.forget`, SR-256) is no path to read or write and is not limited. The requests come from the page,
-// with its token.
+// (`workspace.forget`, SR-256) is no path to read or write and is not limited, nor are the places of the clients of
+// AI agents and of the decisions about them, which the commands of SR-265 read and write and no caller names. The
+// requests come from the page, with its token.
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Page } from "@playwright/test";
@@ -18,7 +19,7 @@ import {
 import type { Ui } from "./fixtures.js";
 import { expect, test as base } from "./fixtures.js";
 import { scratch } from "./contract.js";
-import { createWorkspace, runOn, startUi, withOsCache } from "./start-ui.js";
+import { createWorkspace, runOn, startUi, withOsCache, withUserPlaces } from "./start-ui.js";
 
 const test = base.extend<object, { ui: Ui }>({
   ui: [
@@ -174,6 +175,47 @@ test("[SR-248/AK-nyy5] a path outside the repositories that names an entry of th
     });
   } finally {
     await outside.done();
+    await workspace.cleanup();
+  }
+});
+
+test("[SR-248/AK-nyy5] the client commands read and write the places of the clients outside the repositories", async ({
+  page,
+}) => {
+  const workspace = await createWorkspace("no-identifier");
+  try {
+    await withUserPlaces(async (home) => {
+      // The product's runtime: the places lie below `home`, outside the repositories of the workspace.
+      const server = await startUi(workspace.root, getCommandRuntime());
+      try {
+        const ui: Ui = { server, root: workspace.root, run: runOn(workspace.root) };
+        await page.goto(server.url);
+        const survey = await post(page, ui, "api/tool.clients", {}, 1);
+        expect(survey.status).toBe(200);
+        const clients = survey.body["clients"] as { client: string; folder: string }[];
+        const desktop = clients.find((c) => c.client === "claude-desktop")?.folder ?? "";
+        expect(path.relative(home, desktop).startsWith("..")).toBe(false);
+        expect(path.relative(workspace.root, desktop).startsWith("..")).toBe(true);
+        await fs.mkdir(desktop, { recursive: true });
+        const added = await post(page, ui, "api/tool.addToClients", { clients: ["claude-desktop"] }, 1);
+        expect([added.status, (added.body["clients"] as { done: boolean }[])[0]?.done]).toEqual([200, true]);
+        const file = JSON.parse(
+          await fs.readFile(path.join(desktop, "claude_desktop_config.json"), "utf8"),
+        ) as { mcpServers: Record<string, unknown> };
+        expect(Object.keys(file.mcpServers)).toEqual(["reqseq"]);
+        const removed = await post(
+          page,
+          ui,
+          "api/tool.removeFromClients",
+          { clients: ["claude-desktop"] },
+          1,
+        );
+        expect(removed.status).toBe(200);
+      } finally {
+        await server.close();
+      }
+    });
+  } finally {
     await workspace.cleanup();
   }
 });

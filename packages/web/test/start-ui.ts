@@ -7,7 +7,7 @@ import path from "node:path";
 import type { CommandRunner, UiServer } from "@reqseq/api";
 import { createUiServer } from "@reqseq/api";
 import type { CommandTypes, InvokeContext } from "@reqseq/core";
-import { Workspace, getCommandRuntime, invoke } from "@reqseq/core";
+import { USER_PLACE_VARIABLES, Workspace, getCommandRuntime, invoke, userPlacesIn } from "@reqseq/core";
 import type { FixtureWorkspace, RunCommand } from "@reqseq/testkit";
 import {
   createNoIdentifierWorkspace,
@@ -107,3 +107,27 @@ export async function withOsCache(use: (folder: string) => Promise<void>): Promi
 /** The UI server on `workspace`, or without one; `run` runs its commands (default `runner`). */
 export const startUi = (workspace?: string, run: CommandRunner = runner): Promise<UiServer> =>
   createUiServer({ pages: PAGES, runner: run, ...(workspace === undefined ? {} : { workspace }) });
+
+/**
+ * Runs `use` with every user place of this process (home, OS configuration and cache folders, the folders of the
+ * clients: `USER_PLACE_VARIABLES` of core) below a new temporary folder, so `tool.clients` and the commands that add
+ * and remove ReqSeq's entry never reach the real configuration of a client (ADR-0022). The variables are set back
+ * afterwards and the folder removed. `use` gets the folder.
+ */
+export async function withUserPlaces(use: (home: string) => Promise<void>): Promise<void> {
+  const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-web-places-")));
+  const before = USER_PLACE_VARIABLES.map((name) => [name, process.env[name]] as const);
+  Object.assign(process.env, userPlacesIn(home));
+  try {
+    await use(home);
+  } finally {
+    for (const [name, value] of before) {
+      if (value === undefined) {
+        Reflect.deleteProperty(process.env, name);
+      } else {
+        process.env[name] = value;
+      }
+    }
+    await fs.rm(home, { recursive: true, force: true, maxRetries: 3 });
+  }
+}

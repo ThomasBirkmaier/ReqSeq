@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TokenPlace } from "./token.js";
 import { forgetToken, takeToken } from "./token.js";
 
@@ -51,5 +51,18 @@ describe("takeToken", () => {
 
   it("takes no token from another fragment", () => {
     expect(takeToken(place("#token=a b"))).toBeUndefined();
+  });
+});
+
+describe("tokenFromAddress", () => {
+  it("says whether the token of this page came from the address, not from a reload", async () => {
+    vi.resetModules();
+    const reloaded = await import("./token.js");
+    reloaded.takeToken(place("#/q/overview", new Map([["reqseq.token", "kept"]])));
+    expect(reloaded.tokenFromAddress()).toBe(false);
+    vi.resetModules();
+    const started = await import("./token.js");
+    started.takeToken(place("#token=fresh"));
+    expect(started.tokenFromAddress()).toBe(true);
   });
 });

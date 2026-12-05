@@ -14,9 +14,10 @@ import { listen } from "./events.js";
 import { VIEW_CHANGED, errorBox, messagePage, setMenu, showNotMarked } from "./layout.js";
 import { reveal } from "./motion.js";
 import { HOME, parseHash, renderOf } from "./router.js";
-import { markFrame } from "./shell.js";
+import { CLIENTS, atShellStart } from "./clients.js";
+import { inShell, markFrame } from "./shell.js";
 import { load } from "./store.js";
-import { forgetToken, pagePlace, takeToken } from "./token.js";
+import { forgetToken, pagePlace, takeToken, tokenFromAddress } from "./token.js";
 // The areas.
 import "./areas/overview.js";
 import "./areas/element.js";
@@ -62,7 +63,8 @@ async function route({ keepFocus = false } = {}): Promise<void> {
   const mine = ++rendering;
   const current = parseHash(location.hash);
   const render = renderOf(current);
-  if (!isWorkspaceOpen() && current.hash !== WORKSPACES) {
+  // Without a workspace, only the page to open one and the page of the clients on this computer are drawn.
+  if (!isWorkspaceOpen() && current.hash !== WORKSPACES && current.hash !== CLIENTS) {
     location.replace(`#${WORKSPACES}`);
     return;
   }
@@ -101,7 +103,8 @@ async function route({ keepFocus = false } = {}): Promise<void> {
 /** No workspace is open: the page to open or create one (area `workspace`) is the only one drawn. */
 function noWorkspace(): void {
   setWorkspaceOpen(false);
-  if (parseHash(location.hash).hash === WORKSPACES) {
+  const hash = parseHash(location.hash).hash;
+  if (hash === WORKSPACES || hash === CLIENTS) {
     void route();
   } else {
     location.replace(`#${WORKSPACES}`);
@@ -275,6 +278,11 @@ function boot(): void {
   });
   window.addEventListener("hashchange", () => void route());
   listen(token, onEvent);
+  // The first page of the server in the window of the desktop shell offers and renews the clients' entries; a reload
+  // and a browser do nothing of their own (SR-267 AK1, AK3, AK4). The page loads without waiting for it.
+  if (inShell() && tokenFromAddress()) {
+    void atShellStart();
+  }
 }
 
 document.addEventListener("click", (event) => {
