@@ -48,11 +48,13 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const settings = ${JSON.stringify(settings)};
+// The real paths (on Windows with long names, not RUNNER~1), compared without case on Windows.
+const real = (place) => { try { return fs.realpathSync.native(place); } catch { return place; } };
+const spelled = (place) => (process.platform === "win32" ? place.toLowerCase() : place);
 const below = (place) => {
-  let real = place;
-  try { real = fs.realpathSync(place); } catch {}
-  return [os.tmpdir(), fs.realpathSync(os.tmpdir())].some((root) => {
-    const rest = path.relative(root, real);
+  const at = spelled(real(place));
+  return [os.tmpdir(), real(os.tmpdir())].map(spelled).some((root) => {
+    const rest = path.relative(root, at);
     return rest !== "" && !rest.startsWith("..") && !path.isAbsolute(rest);
   });
 };

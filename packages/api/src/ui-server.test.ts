@@ -8,7 +8,7 @@ import path from "node:path";
 import type { InvokeContext } from "@reqseq/core";
 import { CommandError, getCommandRuntime } from "@reqseq/core";
 import { TEST_BIN, createFixtureWorkspace, fakeCalls, fakeClientCommand } from "@reqseq/testkit";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { UiServer, UiServerOptions } from "./ui-server.js";
 import { PAGE_CSP, createUiServer } from "./ui-server.js";
 
@@ -580,11 +580,19 @@ describe("UI server: commands and workspaces", () => {
       auth(server, 1),
       JSON.stringify({ path: second.root }),
     );
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    // The switch waits for the write; the client commands do not wait for the switch.
-    const declined = await command(server, "tool.declineClients", { clients: ["codex-cli"] }, 1);
-    expect([declined.status, declined.json()]).toEqual([200, { ran: "tool.declineClients" }]);
-    expect(calls.at(-1)).toMatchObject({ name: "tool.declineClients", root: second.root });
+    // A failed check must not leave the write open, or closing the server waits for it.
+    onTestFinished(() => finishWrite?.());
+    // The switch waits for the write; the client commands do not wait for the switch. Until the switch has opened
+    // the next workspace (which takes its own time), a client command runs on the open one; then on the one being
+    // opened.
+    await vi.waitFor(
+      async () => {
+        const declined = await command(server, "tool.declineClients", { clients: ["codex-cli"] }, 1);
+        expect([declined.status, declined.json()]).toEqual([200, { ran: "tool.declineClients" }]);
+        expect(calls.at(-1)).toMatchObject({ name: "tool.declineClients", root: second.root });
+      },
+      { timeout: 10_000, interval: 50 },
+    );
     // Its own error stands, not "the workspace changed".
     const failed = await command(server, "tool.addToClients", { clients: ["codex-cli"] }, 1);
     expect([failed.status, failed.json()]).toMatchObject([409, { code: "clients.not-done" }]);
