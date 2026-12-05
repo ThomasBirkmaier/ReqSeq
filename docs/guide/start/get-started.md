@@ -3,7 +3,7 @@ title: Get started
 description: Create a workspace, a first need and a requirement derived from it, look at the trace chain and check the workspace.
 ---
 
-This page creates a workspace with a need and a system requirement derived from it, on the command line and in the web UI. The commands run when the documentation is built, so they work with its ReqSeq version.
+This page creates a workspace with a need and a system requirement derived from it, on the command line and in the web UI. The commands run when the documentation is built, with its ReqSeq version.
 
 ## Install
 
@@ -39,7 +39,7 @@ next:
   reqseq element create <type> <title>              Create element
 ```
 
-**Show metamodel** lists the element types of the workspace ([Extend the metamodel](/how-to/extend-the-metamodel/)); **Connect AI agent** prints the setup for your AI agent's client ([Connect an AI agent](/how-to/connect-an-ai-agent/)).
+**Show metamodel** lists the element types of the workspace ([Extend the metamodel](/how-to/extend-the-metamodel/)); **Connect AI agent** prints the setup for your AI agent's client ([Connect an AI agent](/how-to/connect-an-ai-agent/)), or the desktop shell [adds ReqSeq itself](/how-to/add-reqseq-to-agent-clients/).
 
 ReqSeq never commits: put the folder under Git yourself.
 
@@ -85,7 +85,7 @@ warning  trace.no-parent  ...
 
 A system requirement also needs a requirement type and acceptance criteria, which ReqSeq never fills in for you: set them in the file or with `reqseq element update SR-c67baa --set requirement-type=functional`. `trace.no-parent` says it has no parent yet.
 
-Relate the requirement to the need it derives from, with your own short IDs:
+Relate the requirement to its need, with your own short IDs:
 
 ```sh
 reqseq relation add SR-c67baa derives-from N-7fe707

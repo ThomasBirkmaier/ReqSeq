@@ -9,6 +9,7 @@
 // its routes, and the cross-access test that all accesses give the same result.
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { execFile, spawn } from "node:child_process";
+import path from "node:path";
 import { promisify } from "node:util";
 import type { Page, Response } from "@playwright/test";
 import { BIN, scratch, startCliUi } from "./contract.js";
@@ -80,7 +81,7 @@ async function routes(read: Run): Promise<string[]> {
       out.push(`/c/${changed.id}`);
     }
   }
-  out.push("/w/problems", "/w/export", "/w/import", "/w/settings", "/w/open");
+  out.push("/w/problems", "/w/export", "/w/import", "/w/settings", "/w/open", "/w/clients");
   return out;
 }
 
@@ -294,11 +295,16 @@ test("[SR-080/AK-hn1m] every value the web UI shows is the output of a command t
     USERPROFILE: home.dir,
     XDG_CACHE_HOME: home.dir,
     LOCALAPPDATA: home.dir,
+    // The places of the clients of AI agents (`tool.clients` on the page of the clients) below the same folder.
+    APPDATA: path.join(home.dir, "AppData", "Roaming"),
+    XDG_CONFIG_HOME: path.join(home.dir, ".config"),
+    CODEX_HOME: path.join(home.dir, ".codex"),
+    CLAUDE_CONFIG_DIR: path.join(home.dir, ".claude"),
   };
   try {
     const commands = catalog();
     const walk = await routes(runOn(workspace.root));
-    const ui = await startCliUi({ root: workspace.root, home: home.dir });
+    const ui = await startCliUi({ root: workspace.root, home: home.dir, env });
     try {
       const recorded = record(page, new URL(ui.url).origin);
       for (const route of walk) {

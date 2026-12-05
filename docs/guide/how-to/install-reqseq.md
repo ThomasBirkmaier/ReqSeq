@@ -42,7 +42,7 @@ The release is not signed with a developer certificate. Once after unpacking:
 
 ## CLI
 
-Add the folder of the launcher `reqseq` to the path, then open a new terminal:
+Add the folder of `reqseq` to the path, then open a new terminal:
 
 - macOS (zsh): `echo 'export PATH="/Applications/ReqSeq.app/Contents/Resources/bin:$PATH"' >> ~/.zprofile`.
 - Linux (bash): `echo 'export PATH="$HOME/ReqSeq/bin:$PATH"' >> ~/.bashrc`, and in `~/.profile` for login shells and scripts.
@@ -68,7 +68,7 @@ On Linux the desktop shell alone needs the system's web engine, on Ubuntu 24.04 
 
 ## MCP
 
-An agent's client starts the MCP server with `reqseq mcp` and the workspace. `reqseq workspace connect-agent` prints that setup for each client: see [Connect an AI agent](/how-to/connect-an-ai-agent/).
+An agent's client starts the MCP server with `reqseq mcp`. `reqseq workspace connect-agent` prints the setup for each client ([Connect an AI agent](/how-to/connect-an-ai-agent/)), and the desktop shell [adds it itself](/how-to/add-reqseq-to-agent-clients/).
 
 ## Update or remove
 
