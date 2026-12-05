@@ -60,21 +60,43 @@ const open = async (files: Readonly<Record<string, string>> = {}): Promise<Opene
 /**
  * Reads store and metamodel, starts the real watcher and waits until it reports changes in the
  * metamodel folder: a probe file that is no metamodel file (`*.txt`) is written there until the
- * metamodel was reset. macOS starts FSEvents asynchronously, so the first change after `ready`
- * could be lost.
+ * watcher reports a metamodel change. macOS starts FSEvents asynchronously, so the first change
+ * after `ready` could be lost.
+ *
+ * FSEvents can also report changes made just before the watch started (libuv/libuv#4503): the
+ * copy of the fixture. A late event of the metamodel file is reported as a probe is, and one of the
+ * workspace file reads the layout and the element store again and starts the watch anew, which can
+ * again lose a change or report an old one. So the probing goes on until two rounds in a row each
+ * saw a metamodel change and no change of the whole workspace: FSEvents reports one watch's events
+ * in the order of the changes, so by then a probe was reported, and every change before it.
  */
 const watching = async ({ fixture, workspace }: Opened): Promise<void> => {
   await workspace.get(elementStoreState);
   await workspace.get(metamodelState);
-  await watchWorkspace(workspace).ready;
-  await untilWatching({
-    probe: async (attempt) => {
-      await workspace.get(metamodelState);
-      await fixture.write("metamodel/probe.txt", `Probe ${String(attempt)}\n`);
-    },
-    seen: () => Promise.resolve(workspace.peek(metamodelState) === undefined),
+  const watcher = watchWorkspace(workspace);
+  await watcher.ready;
+  /** The scopes the watcher reported in the current round. */
+  const seen = new Set<string>();
+  const unsubscribe = watcher.onChange(({ scope }) => {
+    seen.add(scope);
   });
-  await watchWorkspace(workspace).settled();
+  try {
+    for (let round = 1, clean = 0; clean < 2; round += 1) {
+      seen.clear();
+      await untilWatching({
+        probe: (attempt) =>
+          fixture.write("metamodel/probe.txt", `Probe ${String(round)}.${String(attempt)}\n`),
+        seen: () => Promise.resolve(seen.has("metamodel") || seen.has("workspace")),
+      });
+      await watcher.settled();
+      clean = seen.has("metamodel") && !seen.has("workspace") ? clean + 1 : 0;
+    }
+  } finally {
+    unsubscribe();
+  }
+  // A late event of the copy may have read the store again: the tests compare with the store from here on.
+  await workspace.get(elementStoreState);
+  await workspace.get(metamodelState);
 };
 
 const metamodelOf = async (workspace: Workspace): Promise<MetamodelOutput> =>
