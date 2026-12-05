@@ -26,7 +26,7 @@ derives-from:
   - { id: 6adc5c63-608a-4196-b8c0-3037e8876029, version: n2:341a607c926aaf31, title: Alles ohne Oberfläche bedienbar }
 based-on:
   - { id: 177556f3-8d4f-434d-8cc8-04def92b4fa4, version: n2:7ceedce59082e86f, title: Antwortsatz und Angaben aus dem Befehlskatalog }
-  - { id: 6adc5c64-fe36-4191-85d8-c57756a89310, version: n2:b68c1780920b121b, title: API und MCP-Server neben Kommandozeile und Web-Oberfläche }
+  - { id: 6adc5c64-fe36-4191-85d8-c57756a89310, version: n2:1aee1a42ae3f0030, title: API und MCP-Server neben Kommandozeile und Web-Oberfläche }
   - { id: cb583de8-288a-4d8a-82f0-b2be57da2cce, version: n2:973ec19c47b64747, title: Nutzerdokumentation aus den Quellen des Tools }
 ---
 
