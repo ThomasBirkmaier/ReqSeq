@@ -6,8 +6,8 @@
 //   a subtype is its own level), in metamodel order; the elements of other types have no level
 //   (assumption, spec question ThomasBirkmaier/ReqSeq-archive#527 Q1, Q2). Only levels with a counted element are listed.
 // - The views are the selection's (its own, then the saved filter's); without one, the core (AK5:
-//   „Gegeben eine Auswahl ohne gewählte Variante ... dann zählen nur Requirements, Children und
-//   Nachweise des Kerns“; #203 Q4, as the degree, the matrix and the filter count).
+//   „Gegeben eine Auswahl ohne gewählte Variante ... dann zählen nur Elemente und Children in der Sicht
+//   des Kerns und Nachweise des Kerns“; #203 Q4, as the degree, the matrix and the filter count).
 // - Counted are the elements whose status the metamodel does not mark invalid (AK4, D-044:
 //   „Ungültige Elemente zählen weder für die Abdeckung ...“) and that every view holds
 //   (`viewsInclude`, the view rule; without a selected view an element valid only in a variant).
@@ -20,7 +20,8 @@
 //   ein Requirement“): `hasVerificationRecord` of the index in the first view (as the filter
 //   condition `verification`; a record without variant also in a variant for an element of a
 //   repository marked `variant-independent`, SR-173). Any version and any result count (spec question ThomasBirkmaier/ReqSeq-archive#527 Q3), the same
-//   rule as the filter's „ohne Nachweis“ and the chain's `no-evidence` gap.
+//   rule as the filter's „ohne Nachweis“ and the chain's `no-evidence` gap. A record that counts for no
+//   criterion in the view (SR-031 AK14) is evidence there all the same (AK7, #2792).
 // Nothing here reads or writes a status beyond comparing it with the metamodel (D-030). Cost: one pass
 // over the selection, each element's incoming relations once (N-036).
 import type { EvidenceCoverageOutput } from "../generated/types.js";

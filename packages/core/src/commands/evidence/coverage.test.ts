@@ -9,7 +9,8 @@
 // Without a selected view the coverage counts the core (AK5): S4 and its record of V2 count only in V2.
 // The evidence records are given through `evidenceRecordsState` (ThomasBirkmaier/ReqSeq-archive#127 option 1): the readers come
 // with SR-028 and SR-093, whose end-to-end tests read record files. The same output on every access:
-// cross-access.test.ts.
+// cross-access.test.ts. AK7 (a record that counts for no criterion in the view) needs criterion validity:
+// criterion-views.test.ts.
 import { readFile, rm } from "node:fs/promises";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { FixtureWorkspace } from "@reqseq/testkit";
