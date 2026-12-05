@@ -21,6 +21,7 @@ import {
   openCopied,
   openCopiedFile,
 } from "../copied.test-helper.js";
+import { OUT_COAST, OUT_D1, OUT_D3, OUT_OF_VIEW } from "../out-of-view.test-helper.js";
 
 type Output = CommandOutput<"trace.chain">;
 
@@ -791,5 +792,35 @@ describe("trace.chain: test cases and executions in the chain (SR-033)", () => {
     expect((await chain(workspace, { ref: WIND, direction: "down" })).incomplete).toBe(true);
     // The upward chain reads the records for the root's validation, so they make it incomplete too (#646).
     expect((await chain(workspace, { ref: SHOW, direction: "up" })).incomplete).toBe(true);
+  });
+});
+
+describe("trace.chain: records that count for no criterion in the view (SR-022 AK7)", () => {
+  // The records and why each counts for no criterion in its view: out-of-view.test-helper.ts.
+  const status = async (workspace: Workspace, id: string, view: string): Promise<unknown> =>
+    ((await invoke("evidence.status", {}, { workspace })) as CommandOutput<"evidence.status">).elements
+      .find((e) => e.id === id)
+      ?.verification?.find((v) => v.view === view)?.status;
+
+  it("[SR-022/AK-hr58] marks no evidence gap at a requirement whose only records in the view count for no criterion there", async () => {
+    const workspace = await open(OUT_OF_VIEW);
+    // In Coast, SR-0000d3's one record counts for no criterion (open, not failed), and closes the gap.
+    expect(await status(workspace, OUT_D3, OUT_COAST)).toBe("open");
+    expect(gapsOf(await chain(workspace, { ref: OUT_D3, direction: "down", view: OUT_COAST }))).toEqual([]);
+    // SR-0000d1 has no record in Coast: the gap stays.
+    expect(gapsOf(await chain(workspace, { ref: OUT_D1, direction: "down", view: OUT_COAST }))).toEqual([
+      [OUT_D1, "no-evidence"],
+    ]);
+  });
+
+  it("[SR-022/AK-hr58] without a chosen variant, a record that counts for no criterion in the core closes the gap there", async () => {
+    const workspace = await open(OUT_OF_VIEW);
+    // SR-0000d1's record without variant names only ktwo, which holds only in Coast: open in the core.
+    expect(await status(workspace, OUT_D1, "core")).toBe("open");
+    expect(gapsOf(await chain(workspace, { ref: OUT_D1, direction: "down" }))).toEqual([]);
+    // SR-0000d3's only record is for Coast: in the core it has none, and the gap stays.
+    expect(gapsOf(await chain(workspace, { ref: OUT_D3, direction: "down" }))).toEqual([
+      [OUT_D3, "no-evidence"],
+    ]);
   });
 });

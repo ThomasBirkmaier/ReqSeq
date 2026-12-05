@@ -8,7 +8,8 @@
 //
 // Evidence (SR-022 AK1, AK3; SR-033), only when the chain goes down: the evidence index decides the
 // `no-evidence` gap of every element (`hasVerificationRecord` in the view, the core without one; any
-// version and result, spec questions ThomasBirkmaier/ReqSeq-archive#527 Q3 and Q4), and gives the test cases and records below
+// version and result, spec questions ThomasBirkmaier/ReqSeq-archive#527 Q3 and Q4; also a record that counts there for no
+// acceptance criterion, SR-031 AK14, SR-022 AK7), and gives the test cases and records below
 // each expanded downward node of the page (`chainEvidenceOf`: verification records that hold in the
 // view, every one without a view; assumptions A2 and A5 of ThomasBirkmaier/ReqSeq-archive#528 Q4). An evidence location that is
 // not on this machine makes the chain `incomplete` (SR-006 AK2), in either direction, since the

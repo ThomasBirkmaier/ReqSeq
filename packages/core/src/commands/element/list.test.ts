@@ -27,6 +27,7 @@ import { evidenceStatusState } from "../../query/index.js";
 import { invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
 import { WRITTEN_VERSION } from "../../model/version-forms.test-helper.js";
+import { OUT_COAST, OUT_D1, OUT_D3, OUT_OF_VIEW } from "../out-of-view.test-helper.js";
 import type { FullList } from "../list.test-helper.js";
 
 type Output = FullList;
@@ -914,5 +915,20 @@ describe("element.list, evidence conditions without a chosen variant (SR-069 AK4
     // In Pro, for contrast: R09 is verified and has evidence there; R01's record holds only in the core.
     expect(await among(ws, { verification: ["verified"] }, "VAR-00c001")).toEqual([R09]);
     expect(await among(ws, noEvidence, "VAR-00c001")).toEqual([R01, RV]);
+  });
+});
+
+describe("element.list without evidence: records that count for no criterion in the view (SR-069 AK6)", () => {
+  it("[SR-069/AK-kss1] without evidence does not select a requirement whose only records in the view count for no criterion there", async () => {
+    // The records and why each counts for no criterion in its view: out-of-view.test-helper.ts.
+    const ws = await open(OUT_OF_VIEW);
+    const noEvidence = { relation: { direction: "evidence" }, exists: false };
+    const both = (ids: readonly string[]): string[] => ids.filter((e) => e === OUT_D1 || e === OUT_D3);
+    // In Coast, SR-0000d3's one record counts for no criterion: open, not failed; still evidence there.
+    expect(both(await where(ws, { verification: ["open"] }, { view: OUT_COAST }))).toEqual([OUT_D1, OUT_D3]);
+    expect(both(await where(ws, noEvidence, { view: OUT_COAST }))).toEqual([OUT_D1]);
+    // No variant chosen: the core (AK4), where SR-0000d1's one record counts for no criterion.
+    expect(both(await where(ws, { verification: ["open"] }))).toEqual([OUT_D1, OUT_D3]);
+    expect(both(await where(ws, noEvidence))).toEqual([OUT_D3]);
   });
 });
