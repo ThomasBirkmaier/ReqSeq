@@ -28,7 +28,6 @@ export const FORMATS: readonly string[] = [
   "activity",
   "agent-connection",
   "recent-workspaces",
-  "client-entries",
 ];
 
 const COMMON = "common";

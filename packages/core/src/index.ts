@@ -29,9 +29,6 @@ export {
   workspaceKey,
 } from "./workspace/recent.js";
 export type { RecentWorkspace, RecentWorkspaceState } from "./workspace/recent.js";
-export { USER_PLACE_VARIABLES, userPlacesIn } from "./clients/places.js";
-export type { UserPlaceVariable } from "./clients/places.js";
-export { CLIENT_ENTRIES_FILE } from "./clients/decisions.js";
 export {
   MAX_FOLDERS_BELOW,
   WORKSPACE_FREE_COMMANDS,

@@ -147,31 +147,6 @@ export interface BaselineElsewhere {
 }
 
 /**
- * `client-entries.json` in `<OS cache>/reqseq/` (ADR-0008, ADR-0022): the decision remembered for each client on the entry `reqseq` of ReqSeq's MCP server (SR-265). `tool.addToClients` records `agreed` for a client it added the entry to, `tool.removeFromClients` and `tool.declineClients` record `declined`, and `tool.clients` reads it. It is private (mode 0600), at most 64 KiB, and lies outside every working tree. A file ReqSeq cannot read as its own is never overwritten; without the file no client has a decision.
- * Schema: `schemas/client-entries.schema.json#`.
- */
-export interface ClientEntriesFile {
-  /** Version of this file format. */
-  readonly format: 1;
-  /** The decision of each client that has one, by the name of the client. */
-  readonly clients: {
-    readonly "claude-desktop"?: ClientEntriesDecision;
-    readonly "claude-code"?: ClientEntriesDecision;
-    readonly "codex-cli"?: ClientEntriesDecision;
-  };
-}
-
-/**
- * The decision on the entry of one client and when it was made.
- * Schema: `schemas/client-entries.schema.json#/$defs/decision`.
- */
-export interface ClientEntriesDecision {
-  /** `agreed`: the user had the entry added; `declined`: the user took it out or declined it. */
-  readonly decision: "agreed" | "declined";
-  readonly decided: IsoDateTime;
-}
-
-/**
  * A criterion key (D-072, SR-204 AK5): a lower-case letter a to z, then 3 to 15 lower-case letters a to z or digits.
  * Schema: `schemas/common.schema.json#/$defs/criterionKey`.
  */
@@ -574,12 +549,11 @@ export interface CommandErrorObject {
     | "agent.app-translocated"
     | "agent.path-unsupported"
     | "agent.cli-missing"
-    | "clients.not-done"
     | "command.not-implemented"
     | "internal";
   /** What went wrong, for people. */
   readonly message: string;
-  /** Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there (SR-226 AK1). For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version (SR-255 AK5); when `workspace.pinVersion` refuses a line of the workspace file instead, `file` and `line` (SR-255 AK4). For `tool.guide` with `write` when a place of the skill files was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `clients.not-done` (`tool.addToClients`, `tool.removeFromClients`): `command` and `clients`, each named client as the output lists it, with whether the command did its work for it. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`. */
+  /** Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there (SR-226 AK1). For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version (SR-255 AK5); when `workspace.pinVersion` refuses a line of the workspace file instead, `file` and `line` (SR-255 AK4). For `tool.guide` with `write` when a place of the skill files was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`. */
   readonly details?: Readonly<Record<string, unknown>>;
 }
 
@@ -2294,10 +2268,6 @@ export interface CommandCatalog {
     readonly whileReadOnly?: "refuse" | "allow";
     /** Why the command has its `whileReadOnly` value, in one line for the people who change it. Required with `whileReadOnly`. */
     readonly whileReadOnlyReason?: string;
-    /** The command reads no file of the workspace and writes only files of the user outside every workspace (the configuration of a client, the decisions in the OS cache folder, SR-265): it runs outside the write queue of the workspace (`runCommand`), which a write on the workspace holds, and the web UI runs it while a workspace is switched (ADR-0022). `workspace.markOpened` and `workspace.forget` do not have it: they read the repositories of the workspace to keep their list out of them. Allowed only on `write-files` entries. */
-    readonly userState?: true;
-    /** The command adds, overwrites or takes out the entry `reqseq` in the configuration of another tool (SR-265): it sets the MCP `destructiveHint` (ADR-0022). Allowed only with `userState`. */
-    readonly changesClientConfiguration?: true;
     /** The command deletes a file, the file of a perspective or saved filter, which is no element (D-056, SR-217 AK5): only with a boolean `confirm` input whose default is false (`catalog-checks.mjs`). Allowed only on `write-files` entries of the groups `perspective` and `filter`. It allows delete words in the name and title and sets the MCP `destructiveHint` (ADR-0002 rule 5, ADR-0009). */
     readonly deletes?: "saved-file";
     /** The command is on the everyday path of an agent: the MCP server marks its tool with `_meta["anthropic/alwaysLoad"]: true`, so a client that defers tools loads this one with its schema at once (ADR-0009, #1926). Left out on every other command; other accesses ignore it. */
@@ -2899,197 +2869,6 @@ export interface ToolGuideOutput {
     readonly action: "created" | "replaced" | "unchanged";
     /** The ReqSeq version that wrote the replaced file. */
     readonly previousVersion?: string;
-  }[];
-}
-
-/**
- * Input of `tool.clients` as `run` gets it: validated, properties with a `default` filled in. Finds Claude Desktop, Claude Code and Codex CLI on this computer and says for each whether its configuration has the entry `reqseq` of this installation, the decision remembered for it, and what the desktop shell does with it at its start. Reads only.
- * Schema: `schemas/commands/tool.clients.json input`.
- */
-export type ToolClientsInput = Readonly<Record<string, never>>;
-
-/**
- * Output of `tool.clients`. Finds Claude Desktop, Claude Code and Codex CLI on this computer and says for each whether its configuration has the entry `reqseq` of this installation, the decision remembered for it, and what the desktop shell does with it at its start. Reads only.
- * Schema: `schemas/commands/tool.clients.json output`.
- */
-export interface ToolClientsOutput {
-  readonly answer: Answer;
-  /** Claude Desktop, Claude Code and Codex CLI, in this order. */
-  readonly clients: readonly {
-    /** The client: `claude-desktop` (Claude Desktop), `claude-code` (Claude Code) or `codex-cli` (Codex CLI). */
-    readonly client: "claude-desktop" | "claude-code" | "codex-cli";
-    /** Whether the folder of the client exists: for Claude Desktop the folder of its file, for Claude Code `.claude` in the home folder, for Codex CLI the folder `CODEX_HOME` names or else `.codex` in the home folder. */
-    readonly found: boolean;
-    /** Why the client counts as not found: its folder does not exist, lies on another computer (it starts with `//` or `\\`), did not answer within 1 s, or `CODEX_HOME` names no absolute path. */
-    readonly reason?: string;
-    /** The absolute path of the folder looked at. */
-    readonly folder?: OutputPath;
-    /** The absolute path of the file the entry is read from. Only for a client that is found. */
-    readonly file?: OutputPath;
-    /** The entry `reqseq` in the file. Only for a client that is found. */
-    readonly entry?: {
-      /** `none`: no entry, also when the file is missing and, for Claude Desktop, when it is empty or only white space; `this-installation`: the program of this installation with exactly the arguments adding writes; `program-missing`: its program is an absolute path where no file lies within 1 s; `other`: any other entry, also one without a program; `unreadable`: the file cannot be read, is too large (1 MiB, Claude Code 64 MiB), is no JSON or TOML, or does not meet the conditions of adding (Claude Desktop). */
-      readonly kind: "none" | "this-installation" | "program-missing" | "other" | "unreadable";
-      /** The program of the entry, its path or name. */
-      readonly command?: string;
-      /** Its arguments, when the entry has them as texts. */
-      readonly args?: readonly string[];
-      /** Why the file cannot be read; it quotes nothing of the file. Only for `unreadable`. */
-      readonly reason?: string;
-      /** The line of the fault in the file, where it has one. */
-      readonly line?: number;
-      /** The column of the fault in its line, where it has one. */
-      readonly column?: number;
-    };
-    /** Whether the command `claude` or `codex` of the client was found and where, in the folders of the search path and the usual install folders. Only for Claude Code and Codex CLI when they are found. */
-    readonly clientCommand?: {
-      /** `claude` or `codex`. */
-      readonly name: "claude" | "codex";
-      /** Whether a file of that name, or a link to one, was found (on Windows with `.exe`, then `.cmd`). */
-      readonly found: boolean;
-      /** The absolute path of the command found first. */
-      readonly path?: OutputPath;
-    };
-    /** The decision remembered for the client: `agreed` after adding, `declined` after removing or declining, `none` without one or when the file of decisions cannot be read. */
-    readonly decision: "agreed" | "declined" | "none";
-    /** What the web UI in the desktop shell does with the client when it starts. */
-    readonly onStart: {
-      /** `renew`: add the entry again, which the user agreed to; `nothing`; `offer`: offer to add it; `explain`: say why it cannot, with `reason`. */
-      readonly action: "renew" | "nothing" | "offer" | "explain";
-      /** The reason to show. Only with `explain`. */
-      readonly reason?: string;
-    };
-  }[];
-  /** Why the file of decisions `client-entries.json` cannot be read: then no client has a decision and the action of each is `nothing`. */
-  readonly decisionsUnreadable?: string;
-  /** ReqSeq runs from a temporary place macOS gave it for this start: the action of each client is `nothing`, and this says what to do. */
-  readonly translocated?: string;
-}
-
-/**
- * Input of `tool.addToClients` as `run` gets it: validated, properties with a `default` filled in. Adds the MCP server of this installation as the entry `reqseq` to the configuration of the named clients and remembers the decision. For Claude Desktop it writes its file, after a backup next to it; for Claude Code and Codex CLI it starts their own command.
- * Schema: `schemas/commands/tool.addToClients.json input`.
- */
-export interface ToolAddToClientsInput {
-  /** The clients to add the entry to, each once: `claude-desktop`, `claude-code`, `codex-cli`. */
-  readonly clients: readonly ("claude-desktop" | "claude-code" | "codex-cli")[];
-}
-
-/**
- * Output of `tool.addToClients`. Adds the MCP server of this installation as the entry `reqseq` to the configuration of the named clients and remembers the decision. For Claude Desktop it writes its file, after a backup next to it; for Claude Code and Codex CLI it starts their own command.
- * Schema: `schemas/commands/tool.addToClients.json output`.
- */
-export interface ToolAddToClientsOutput {
-  readonly answer: Answer;
-  /** Each named client with whether the entry was added. */
-  readonly clients: readonly {
-    /** The client: `claude-desktop` (Claude Desktop), `claude-code` (Claude Code) or `codex-cli` (Codex CLI). */
-    readonly client: "claude-desktop" | "claude-code" | "codex-cli";
-    /** Whether the command did its work for the client. */
-    readonly done: boolean;
-    /** Whether the configuration of the client was changed. Only when done. */
-    readonly changed?: boolean;
-    /** What to do after the configuration of the client was changed: quit Claude Desktop and open it again, or start a new Claude Code or Codex CLI session. */
-    readonly next?: string;
-    /** The absolute path of the backup written next to the file, `<file>.reqseq-backup`, with the bytes the file had before. */
-    readonly backup?: OutputPath;
-    /** The entry `reqseq` of another program that was there before, with its program and arguments: removed when the client is done, and when not, the reason says whether it is still there. */
-    readonly previous?: {
-      /** Its program, its path or name. */
-      readonly command?: string;
-      /** Its arguments, when the entry has them as texts. */
-      readonly args?: readonly string[];
-    };
-    /** Why the command did not do its work for the client. */
-    readonly reason?: string;
-    /** Only when not done after a command of Claude Code or Codex CLI ran: the last characters, at most 2,000, of the error output of the last command that ran, as it wrote them; left out when it wrote none. */
-    readonly errorOutput?: string;
-    /** Why the decision could not be recorded; the entry stays. */
-    readonly warning?: string;
-  }[];
-}
-
-/**
- * Input of `tool.removeFromClients` as `run` gets it: validated, properties with a `default` filled in. Remembers that the named clients declined the entry `reqseq`, then takes the entry, whatever program it names, out of the configuration of each; for Claude Desktop out of its file, after a backup next to it, and for Claude Code and Codex CLI through their own command.
- * Schema: `schemas/commands/tool.removeFromClients.json input`.
- */
-export interface ToolRemoveFromClientsInput {
-  /** The clients to take the entry out of, each once: `claude-desktop`, `claude-code`, `codex-cli`. */
-  readonly clients: readonly ("claude-desktop" | "claude-code" | "codex-cli")[];
-}
-
-/**
- * Output of `tool.removeFromClients`. Remembers that the named clients declined the entry `reqseq`, then takes the entry, whatever program it names, out of the configuration of each; for Claude Desktop out of its file, after a backup next to it, and for Claude Code and Codex CLI through their own command.
- * Schema: `schemas/commands/tool.removeFromClients.json output`.
- */
-export interface ToolRemoveFromClientsOutput {
-  readonly answer: Answer;
-  /** Each named client with whether the entry was taken out. */
-  readonly clients: readonly {
-    /** The client: `claude-desktop` (Claude Desktop), `claude-code` (Claude Code) or `codex-cli` (Codex CLI). */
-    readonly client: "claude-desktop" | "claude-code" | "codex-cli";
-    /** Whether the command did its work for the client. */
-    readonly done: boolean;
-    /** Whether the configuration of the client was changed. Only when done. */
-    readonly changed?: boolean;
-    /** What to do after the configuration of the client was changed: quit Claude Desktop and open it again, or start a new Claude Code or Codex CLI session; for Claude Code also, whenever it is done, that the entries it keeps for single folders stay. */
-    readonly next?: string;
-    /** The absolute path of the backup written next to the file, `<file>.reqseq-backup`, with the bytes the file had before. */
-    readonly backup?: OutputPath;
-    /** The entry `reqseq` that was there before, with its program and arguments: removed when the client is done, and still there when not. */
-    readonly previous?: {
-      /** Its program, its path or name. */
-      readonly command?: string;
-      /** Its arguments, when the entry has them as texts. */
-      readonly args?: readonly string[];
-    };
-    /** Why the command did not do its work for the client. */
-    readonly reason?: string;
-    /** Only when not done after a command of Claude Code or Codex CLI ran: the last characters, at most 2,000, of the error output of the last command that ran, as it wrote them; left out when it wrote none. */
-    readonly errorOutput?: string;
-    /** Why the decision could not be recorded; the entry stays. */
-    readonly warning?: string;
-  }[];
-}
-
-/**
- * Input of `tool.declineClients` as `run` gets it: validated, properties with a `default` filled in. Remembers that the named clients declined the entry `reqseq`, so the desktop shell no longer offers or renews it; an entry there stays as it is.
- * Schema: `schemas/commands/tool.declineClients.json input`.
- */
-export interface ToolDeclineClientsInput {
-  /** The clients that declined, each once: `claude-desktop`, `claude-code`, `codex-cli`. */
-  readonly clients: readonly ("claude-desktop" | "claude-code" | "codex-cli")[];
-}
-
-/**
- * Output of `tool.declineClients`. Remembers that the named clients declined the entry `reqseq`, so the desktop shell no longer offers or renews it; an entry there stays as it is.
- * Schema: `schemas/commands/tool.declineClients.json output`.
- */
-export interface ToolDeclineClientsOutput {
-  readonly answer: Answer;
-  /** Each named client; the decision is remembered for all of them. */
-  readonly clients: readonly {
-    /** The client: `claude-desktop` (Claude Desktop), `claude-code` (Claude Code) or `codex-cli` (Codex CLI). */
-    readonly client: "claude-desktop" | "claude-code" | "codex-cli";
-    /** Whether the command did its work for the client. */
-    readonly done: boolean;
-    /** Whether a file of the client was written. Only when done. */
-    readonly changed?: boolean;
-    /** What to do after the file of the client was changed: quit Claude Desktop and open it again. */
-    readonly next?: string;
-    /** The absolute path of the backup written next to the file, `<file>.reqseq-backup`, with the bytes the file had before. */
-    readonly backup?: OutputPath;
-    /** The entry `reqseq` that was there before and is no more, with its program and arguments. */
-    readonly previous?: {
-      /** Its program, its path or name. */
-      readonly command?: string;
-      /** Its arguments, when the entry has them as texts. */
-      readonly args?: readonly string[];
-    };
-    /** Why the command did not do its work for the client. */
-    readonly reason?: string;
-    /** Why the decision could not be recorded; the entry stays. */
-    readonly warning?: string;
   }[];
 }
 
@@ -6363,10 +6142,6 @@ export interface CommandTypes {
   readonly "workspace.pinVersion": { readonly input: WorkspacePinVersionInput; readonly output: WorkspacePinVersionOutput };
   readonly "tool.info": { readonly input: ToolInfoInput; readonly output: ToolInfoOutput };
   readonly "tool.guide": { readonly input: ToolGuideInput; readonly output: ToolGuideOutput };
-  readonly "tool.clients": { readonly input: ToolClientsInput; readonly output: ToolClientsOutput };
-  readonly "tool.addToClients": { readonly input: ToolAddToClientsInput; readonly output: ToolAddToClientsOutput };
-  readonly "tool.removeFromClients": { readonly input: ToolRemoveFromClientsInput; readonly output: ToolRemoveFromClientsOutput };
-  readonly "tool.declineClients": { readonly input: ToolDeclineClientsInput; readonly output: ToolDeclineClientsOutput };
   readonly "metamodel.get": { readonly input: MetamodelGetInput; readonly output: MetamodelGetOutput };
   readonly "metamodel.mermaid": { readonly input: MetamodelMermaidInput; readonly output: MetamodelMermaidOutput };
   readonly "metamodel.addType": { readonly input: MetamodelAddTypeInput; readonly output: MetamodelAddTypeOutput };

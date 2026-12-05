@@ -12,9 +12,6 @@
   "include": ["e2e/**/*.ts", "test/**/*.ts", "vitest.shell.config.ts"],
   "references": [
     {
-      "path": "../core"
-    },
-    {
       "path": "../testkit"
     }
   ]

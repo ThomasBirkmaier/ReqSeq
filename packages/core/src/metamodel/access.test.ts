@@ -175,19 +175,16 @@ describe("read-only workspace", () => {
     expect(await exists(faulty.path("written-by-test.create.txt"))).toBe(true);
   });
 
-  it("allows only workspace.init, workspace.markOpened, workspace.forget, tool.guide and the client commands while read-only in the product catalog, until an SR decides otherwise", () => {
+  it("allows only workspace.init, workspace.markOpened, workspace.forget and tool.guide while read-only in the product catalog, until an SR decides otherwise", () => {
     const writes = loadContracts().commands.filter((c) => c.effect === "write-files");
     // tool.guide writes only the skill file, which the tool writes also while it refuses write commands (SR-229 AK8).
     // workspace.markOpened and workspace.forget write only the user's list of recent workspaces, no file of
-    // the workspace (SR-250, SR-256). The client commands write only outside every workspace (SR-265 AK14, ADR-0022).
+    // the workspace (SR-250, SR-256).
     expect(writes.filter((c) => c.whileReadOnly === "allow").map((c) => c.name)).toEqual([
       "workspace.init",
       "workspace.markOpened",
       "workspace.forget",
       "tool.guide",
-      "tool.addToClients",
-      "tool.removeFromClients",
-      "tool.declineClients",
     ]);
   });
 

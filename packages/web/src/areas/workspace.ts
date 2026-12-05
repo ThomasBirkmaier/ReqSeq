@@ -1,6 +1,6 @@
 // The workspace area: open, create and switch workspaces (`#/w/open`), the problems ReqSeq finds in the workspace
 // (`#/w/problems` and the queue `problems`), exports into the repositories (`#/w/export`), the ReqIF import
-// (`#/w/import`), the settings (`#/w/settings`) and the clients of AI agents on this computer (`#/w/clients`). Every result is what a catalog command answers; the page writes
+// (`#/w/import`) and the settings (`#/w/settings`). Every result is what a catalog command answers; the page writes
 // no file and reads none itself.
 import "../css/workspace.css";
 import type { InputOf, OutputOf } from "../api.js";
@@ -16,8 +16,6 @@ import type { Route } from "../router.js";
 import { addRoute, hashOf, isCurrent, withFrom } from "../router.js";
 import { el, load, refOf, store } from "../store.js";
 import { absoluteFolder, pathField } from "../shell.js";
-import type { ClientName, Survey } from "../clients.js";
-import { CLIENT_NAMES, clientsLink, decisionWords, entryWords, runAndShow } from "../clients.js";
 import { mappingFields } from "../reqif-editor.js";
 import type { Mapping } from "../reqif-mapping.js";
 import { datatypeNote, emptyMapping, withChoices, withOmitOthers } from "../reqif-mapping.js";
@@ -678,16 +676,6 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
     isOpen() && info !== undefined ? h("p", null, path(info.workspace.path)) : null,
     out,
     recentCard,
-    card(
-      "AI agents",
-      h(
-        "p",
-        null,
-        "Add ReqSeq to the clients of your AI agents on this computer, or remove it: ",
-        clientsLink("Clients on this computer"),
-        ".",
-      ),
-    ),
     card("Open a workspace", h("div", { class: "frow" }, openField.box, openButton)),
     card(
       "Create a workspace",
@@ -1342,13 +1330,6 @@ function agentsCard(
       "An agent works on this workspace through ReqSeq's MCP server. Choose its program to see how to connect it.",
     ),
     h(
-      "p",
-      { class: "note" },
-      "ReqSeq adds its entry to Claude Desktop, Claude Code and Codex CLI itself: ",
-      clientsLink("Clients on this computer"),
-      ".",
-    ),
-    h(
       "div",
       { class: "frow" },
       h("div", { class: "fld" }, h("label", { for: "agent-client" }, "Program"), select),
@@ -1574,130 +1555,6 @@ async function settingsPage(route: Route): Promise<HTMLElement | undefined> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The clients on this computer (SR-267 AK5, AK2): with or without a workspace, each with what `tool.clients` says of
-// its entry and the decision remembered for it, and buttons that add and remove the entry of each one
-
-/** The rows of the clients; each button runs its command for its one client and shows the output in `out`. */
-function clientRows(survey: Survey, out: HTMLElement, again: () => Promise<void>): HTMLElement {
-  const act = (
-    name: "tool.addToClients" | "tool.removeFromClients",
-    client: ClientName,
-    words: string,
-  ): HTMLButtonElement => {
-    const b = h(
-      "button",
-      { type: "button", class: "btn sm", "aria-label": `${words} ${CLIENT_NAMES[client]}` },
-      words,
-    );
-    onPress(b, out, async () => {
-      const { shown } = await runAndShow(name, [client]);
-      // The output stays even when reading the clients again fails (AK2).
-      try {
-        await again();
-      } catch (error) {
-        return h("div", null, shown, errorBox(error));
-      }
-      return shown;
-    });
-    return b;
-  };
-  return h(
-    "div",
-    { class: "tscroll" },
-    h(
-      "table",
-      { class: "wtable ctable" },
-      h(
-        "thead",
-        null,
-        h(
-          "tr",
-          null,
-          h("th", { scope: "col" }, "Client"),
-          h("th", { scope: "col" }, "Entry"),
-          h("th", { scope: "col" }, "Decision"),
-          h("th", { scope: "col" }, h("span", { class: "sr" }, "Actions")),
-        ),
-      ),
-      h(
-        "tbody",
-        null,
-        survey.clients.map((client) =>
-          h(
-            "tr",
-            { "data-client": client.client },
-            h("th", { scope: "row" }, CLIENT_NAMES[client.client]),
-            h("td", null, entryWords(client)),
-            h("td", null, decisionWords(client)),
-            h(
-              "td",
-              null,
-              act("tool.addToClients", client.client, "Add"),
-              act("tool.removeFromClients", client.client, "Remove"),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-async function clientsPage(route: Route): Promise<HTMLElement | undefined> {
-  const first = await call("tool.clients");
-  if (!isCurrent(route)) {
-    return undefined;
-  }
-  const out = h("div", { "aria-live": "polite" });
-  const shown = h("div", { class: "cbody" });
-  const draw = (survey: Survey): void => {
-    shown.replaceChildren(
-      h(
-        "div",
-        null,
-        h("p", null, survey.answer),
-        survey.translocated === undefined ? null : h("p", { class: "notice bad" }, survey.translocated),
-        survey.decisionsUnreadable === undefined
-          ? null
-          : h("p", { class: "notice bad" }, survey.decisionsUnreadable),
-        clientRows(survey, out, again),
-      ),
-    );
-  };
-  const again = async (): Promise<void> => {
-    draw(await call("tool.clients"));
-  };
-  draw(first);
-  return page(
-    "w-clients",
-    "Clients on this computer",
-    "The clients of AI agents that ReqSeq adds itself to, with ReqSeq's entry in the configuration of each.",
-    isOpen() ? null : h("p", null, h("a", { class: "link", href: `#${WORKSPACES}` }, "Back to Workspaces")),
-    card(
-      "Clients",
-      h(
-        "p",
-        { class: "note" },
-        "Add writes the entry reqseq, which starts the MCP server of this ReqSeq; Remove takes the entry reqseq out, whatever program it names. ReqSeq remembers each choice.",
-      ),
-      shown,
-      out,
-    ),
-    isOpen()
-      ? card(
-          "Another client",
-          h(
-            "p",
-            null,
-            "Settings shows the setup for each client to enter by hand, under AI agents: ",
-            h("a", { class: "link", href: hashOf(AREA, "settings") }, "Settings"),
-            ".",
-          ),
-        )
-      : null,
-  );
-}
-
-// ---------------------------------------------------------------------------------------------------------------
 // Routes and rail
 
 const PAGES: Readonly<
@@ -1722,7 +1579,6 @@ const PAGES: Readonly<
   export: { title: "Export", draw: () => Promise.resolve(exportPage()), form: true },
   import: { title: "Import ReqIF", draw: () => Promise.resolve(importPage()), form: true },
   settings: { title: "Settings", draw: settingsPage, form: true },
-  clients: { title: "Clients on this computer", draw: clientsPage, form: true },
 };
 
 async function render(root: HTMLElement, route: Route): Promise<void> {

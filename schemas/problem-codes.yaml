@@ -493,14 +493,14 @@ errors:
     cause: The given commit is not available locally in any repository of the workspace.
     remedy: Fetch the commit, or deepen a shallow clone.
   file.changed-on-disk:
-    cause: The file changed on disk since it was read, so writing it would overwrite someone else's change; `workspace.init` also gives it when the workspace file or the metamodel file exists already, `workspace.markOpened` and `workspace.forget` while another process writes the list of recent workspaces, and the commands that add ReqSeq to the agent clients, take it out or decline it while another process writes the file of these decisions.
-    remedy: Read the element again and repeat the change; for `workspace.init`, choose a folder without these files; for `workspace.markOpened`, `workspace.forget` and the client commands, run it again.
+    cause: The file changed on disk since it was read, so writing it would overwrite someone else's change; `workspace.init` also gives it when the workspace file or the metamodel file exists already, and `workspace.markOpened` and `workspace.forget` while another process writes the list of recent workspaces.
+    remedy: Read the element again and repeat the change; for `workspace.init`, choose a folder without these files; for `workspace.markOpened` and `workspace.forget`, run it again.
   file.faulty:
-    cause: A file the command needs cannot be read correctly, for example a faulty `reqseq-workspace.yaml`, an image to attach or a folder that cannot be read, a file to be replaced, the list of recent workspaces, the file of decisions on the agent clients, or the file of an element selected for a baseline, which then has no version.
+    cause: A file the command needs cannot be read correctly, for example a faulty `reqseq-workspace.yaml`, an image to attach or a folder that cannot be read, a file to be replaced, the list of recent workspaces, or the file of an element selected for a baseline, which then has no version.
     remedy: Fix the file or its permissions as the message says, or move it away, and run the command again.
   file.read-only:
-    cause: The folder of the file is not writable. `workspace.markOpened` and `workspace.forget` also give it when the list of recent workspaces would lie inside a repository of the workspace, which ReqSeq never writes into, `workspace.markOpened` when the list cannot hold the root of the workspace (longer than 4096 characters), and the client commands when the file of decisions on the agent clients would lie inside a repository or cannot be written.
-    remedy: Check the permissions of the folder; for `workspace.markOpened`, `workspace.forget` or the client commands inside a repository, point XDG_CACHE_HOME (LOCALAPPDATA on Windows) to a folder outside the repository.
+    cause: The folder of the file is not writable. `workspace.markOpened` and `workspace.forget` also give it when the list of recent workspaces would lie inside a repository of the workspace, which ReqSeq never writes into, and `workspace.markOpened` when the list cannot hold the root of the workspace (longer than 4096 characters).
+    remedy: Check the permissions of the folder; for `workspace.markOpened` or `workspace.forget` inside a repository, point XDG_CACHE_HOME (LOCALAPPDATA on Windows) to a folder outside the repository.
   file.not-regular:
     cause: The path is a symbolic link or not a regular file, or a path above a folder to create is a file.
     remedy: Use a path to a regular file or folder.
@@ -516,9 +516,6 @@ errors:
   agent.cli-missing:
     cause: The command line of this installation (its `bin.js`) is missing, for example in a checkout that was not built, so there is no program an agent's client could start.
     remedy: Build the command line (`pnpm build` in a checkout), or use a delivery of ReqSeq.
-  clients.not-done:
-    cause: Adding ReqSeq to agent clients or taking it out of them did not work for at least one of the named clients, for example because the client was not found or its file cannot be read or written. The other clients were done; the message says for each client what happened and what to do next.
-    remedy: Do what the message says for the client that was not done, and run the command again for it.
   command.not-implemented:
     cause: The command is in the catalog, but this ReqSeq version does not implement it yet.
     remedy: Use a later ReqSeq version.

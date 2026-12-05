@@ -95,7 +95,7 @@ const tool = (entry: CatalogEntry): McpTool => ({
   description: entry.summary,
   annotations: {
     readOnlyHint: entry.effect === "read",
-    destructiveHint: entry.deletes !== undefined || entry.changesClientConfiguration === true,
+    destructiveHint: entry.deletes !== undefined,
     openWorldHint: false,
   },
   // Command schemas sit in schemas/commands/; their refs name the file, so the file here is a fallback only.

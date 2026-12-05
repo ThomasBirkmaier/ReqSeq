@@ -287,9 +287,6 @@ importers:
       minisearch:
         specifier: 7.2.0
         version: 7.2.0
-      smol-toml:
-        specifier: 1.9.1
-        version: 1.9.1
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -362,9 +359,6 @@ importers:
 
   packages/shell:
     devDependencies:
-      '@reqseq/core':
-        specifier: workspace:*
-        version: link:../core
       '@reqseq/testkit':
         specifier: workspace:*
         version: link:../testkit
@@ -2428,10 +2422,6 @@ packages:
   signal-exit@4.1.0:
     resolution: {integrity: sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==}
     engines: {node: '>=14'}
-
-  smol-toml@1.9.1:
-    resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
-    engines: {node: '>= 18'}
 
   source-map-js@1.2.2:
     resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
@@ -4997,8 +4987,6 @@ snapshots:
       side-channel-weakmap: 1.0.2
 
   signal-exit@4.1.0: {}
-
-  smol-toml@1.9.1: {}
 
   source-map-js@1.2.2: {}
 

@@ -114,14 +114,8 @@ export const deliveryLauncher = (installation: Installation, platform: string): 
   return folder === undefined ? undefined : pathsOf(platform).join(folder, "bin", LAUNCHER);
 };
 
-/** The facts the program of an installation is made from (AK3). */
-export type InvocationFacts = Pick<SetupFacts, "installation" | "platform" | "launcherExists">;
-
-/**
- * The program, arguments and environment that run the command line of this installation with `words`: the
- * launcher of a delivery when it exists, else the runtime with the entry first (on Windows always).
- */
-export const invocationOf = (facts: InvocationFacts, words: readonly string[]): Server => {
+/** The program, arguments and environment that run the command line of this installation with `words`. */
+const invocationOf = (facts: SetupFacts, words: readonly string[]): Server => {
   const { installation, platform } = facts;
   const launcher = deliveryLauncher(installation, platform);
   if (launcher !== undefined && facts.launcherExists) {
@@ -175,10 +169,7 @@ const absoluteOr = (p: path.PlatformPath, value: string | undefined, fallback: s
   value !== undefined && p.isAbsolute(value) ? value : fallback;
 
 /** The configuration file of the client on this system, for the clients configured by a file. */
-export const configFile = (
-  client: "claude-desktop" | "cursor",
-  facts: Pick<SetupFacts, "platform" | "home" | "env">,
-): string => {
+const configFile = (client: "claude-desktop" | "cursor", facts: SetupFacts): string => {
   const p = pathsOf(facts.platform);
   if (client === "cursor") {
     return p.join(facts.home, ".cursor", "mcp.json");
@@ -293,28 +284,21 @@ const validSentence = (facts: SetupFacts): string => {
   return `The setup holds as long as the command line stays in ${p.dirname(p.dirname(facts.installation.entry))} and its runtime at ${facts.installation.runtime}.`;
 };
 
-/**
- * Why no program of this installation can be given (AK4): the desktop shell runs from a temporary place macOS gave
- * it for this start; undefined otherwise.
- */
-export const translocationOf = (installation: Installation, platform: string): SetupRefusal | undefined =>
-  platform === "darwin" &&
-  // Split at both separators, so the check is the same wherever the tests run.
-  [installation.runtime, installation.entry].some((value) =>
-    value.split(/[\\/]/).includes("AppTranslocation"),
-  )
-    ? {
-        code: "agent.app-translocated",
-        message:
-          "ReqSeq runs from a temporary place macOS gave it for this start, so a setup would stop working. Move ReqSeq.app to /Applications, start it from there, and run Connect AI agent again.",
-      }
-    : undefined;
-
 /** Why no setup is given for these facts (AK4, and paths `code.cmd` cannot take); undefined when one is. */
 export const refusalOf = (client: Client, facts: SetupFacts, server: Server): SetupRefusal | undefined => {
-  const translocated = translocationOf(facts.installation, facts.platform);
-  if (translocated !== undefined) {
-    return translocated;
+  const { installation } = facts;
+  if (
+    facts.platform === "darwin" &&
+    // Split at both separators, so the check is the same wherever the tests run.
+    [installation.runtime, installation.entry].some((value) =>
+      value.split(/[\\/]/).includes("AppTranslocation"),
+    )
+  ) {
+    return {
+      code: "agent.app-translocated",
+      message:
+        "ReqSeq runs from a temporary place macOS gave it for this start, so a setup would stop working. Move ReqSeq.app to /Applications, start it from there, and run Connect AI agent again.",
+    };
   }
   if (client === "vscode" && facts.platform === "win32") {
     const bad = CMD_SPECIAL.exec([server.command, ...server.args].join(""));

@@ -16,13 +16,7 @@ export interface HowToGroup {
 export const HOW_TO_GROUPS: readonly HowToGroup[] = [
   {
     label: "Set up",
-    pages: [
-      "install-reqseq",
-      "open-a-workspace",
-      "connect-an-ai-agent",
-      "add-reqseq-to-agent-clients",
-      "check-a-workspace-in-ci",
-    ],
+    pages: ["install-reqseq", "open-a-workspace", "connect-an-ai-agent", "check-a-workspace-in-ci"],
   },
   {
     label: "Elements",
