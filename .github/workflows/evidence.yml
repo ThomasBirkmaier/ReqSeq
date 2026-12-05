@@ -298,7 +298,8 @@ jobs:
             # A perf run on macOS or Windows records only its variant (#2469): its runner may be weaker than the
             # reference machine (ADR-0011), so its result must not decide the core view, which the Ubuntu run does.
             # perf.yml offers no macOS run, because the hosted macOS runner (3 cores, 7 GB) is below the reference
-            # machine; the macOS perf results are records in verification/ (merge skill, release).
+            # machine of macOS, a Mac with Apple M1 Pro and 16 GB (D-087); the macOS perf results are records in
+            # verification/ (merge skill, release).
             core=(--variant core)
             if [ "$KIND" = perf ] && [[ "$os" != ubuntu-* ]]; then core=(); fi
             set +e
@@ -552,10 +553,13 @@ jobs:
           gh api -X POST "repos/$repo/issues/$number/labels" -f 'labels[]=task' -f 'labels[]=dev' > /dev/null
           gh pr merge "$number" --repo "$repo" --auto --squash
           # Older evidence pull requests of the same source (a kind; for perf a kind and system, #2469) edit the same
-          # files; this one replaces them, once it exists. Those of another source edit other files and stay.
+          # files; this one replaces them, once it exists. Those of another source edit other files and stay. The branch
+          # of a replaced one goes with it, since nothing merges it any more (#2803).
           bot="${APP_SLUG}[bot]"
-          for n in $(gh api "repos/$repo/pulls?state=open&per_page=100" --jq ".[] | select(.head.repo.full_name == \"$repo\" and .user.login == \"$bot\" and (.head.ref | startswith(\"evidence/$ORIGIN-run-\")) and .number != $number) | .number"); do
-            gh api -X PATCH "repos/$repo/pulls/$n" -f state=closed > /dev/null
-            gh api -X POST "repos/$repo/issues/$n/comments" -f body="Replaced by the evidence of $WORKFLOW run $RUN." > /dev/null
-          done
+          gh api "repos/$repo/pulls?state=open&per_page=100" --jq ".[] | select(.head.repo.full_name == \"$repo\" and .user.login == \"$bot\" and (.head.ref | startswith(\"evidence/$ORIGIN-run-\")) and .number != $number) | \"\\(.number) \\(.head.ref)\"" \
+            | while read -r n ref; do
+              gh api -X PATCH "repos/$repo/pulls/$n" -f state=closed > /dev/null
+              gh api -X POST "repos/$repo/issues/$n/comments" -f body="Replaced by the evidence of $WORKFLOW run $RUN." > /dev/null
+              gh api -X DELETE "repos/$repo/git/refs/heads/$ref" > /dev/null
+            done
           echo "Pull request #$number" >> "$GITHUB_STEP_SUMMARY"

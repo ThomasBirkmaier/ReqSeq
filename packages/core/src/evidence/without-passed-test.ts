@@ -1,5 +1,5 @@
 // The requirements without a passed test execution (SR-120, ThomasBirkmaier/ReqSeq-archive#431): „Das Tool muss alle Requirements, die
-// keine bestandene Testausführung haben, mit wenigen Tastendrücken zeigen.“ A derived list, not a status:
+// keine bestandene Durchführung mit der Methode Test haben, mit einem Befehl liefern.“ A derived list, not a status:
 // it never changes the element's `status` and reads it only for the invalid flag (D-030). The assumptions
 // are those of spec question ThomasBirkmaier/ReqSeq-archive#532 (the review of the plan answered them from the spec and the glossary):
 //
@@ -7,14 +7,16 @@
 //    `method: test` and `result: passed` that holds in the view (`holdsIn`: in the core a record without
 //    variant, in a variant a record for it, and one without variant for an element of a repository
 //    marked `variant-independent`; SR-047, SR-173, #817 Q4). Of any version, and also when a later run failed
-//    (AK2: „mindestens einer bestandenen Testausführung“). Inspection, analysis and demonstration are no
+//    (AK1: „mindestens einer bestandenen Durchführung“), and also when its record counts for no criterion
+//    in the view (SR-031 AK14; AK2, #2792). Inspection, analysis and demonstration are no
 //    test execution, and validation records never count (D-007). A skipped JUnit test case gives no
 //    record (ADR-0012), so it is none.
 // 2. Listed are the elements whose type has the meaning `requirement`, whose status the metamodel does not
 //    mark invalid (D-044) and that the view holds (`includes`: the view rule, SR-043, so also one of a
 //    type without the validity property with a stray validity, AK10): the elements `evidence.degree` counts
-//    (`countedIn`). An indirectly verified parent without own test execution is listed (AK2: „ohne
-//    Testausführung … steht darin“), and so is a requirement verified by inspection only.
+//    (`countedIn`). An indirectly verified parent without own test execution is listed (AK1: „ein
+//    Requirement ohne eine solche Durchführung … steht darin“), and so is a requirement verified by
+//    inspection only.
 // 3. While the metamodel is not valid the status source has no records, so every requirement is listed,
 //    as `evidence.status` gives every requirement `open` then.
 //

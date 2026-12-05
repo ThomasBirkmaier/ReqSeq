@@ -7,12 +7,16 @@ import {
   CommandError,
   PRODUCT_VERSION,
   Workspace,
+  WorkspaceSource,
   cacheFolder,
   errorClass,
   findWorkspaceRoot,
   getCommandRuntime,
   internalError,
   jsonLines,
+  recentWorkspace,
+  searchStart,
+  searchWorkspace,
   warmWorkspace,
   watchWorkspace,
 } from "@reqseq/core";
@@ -357,9 +361,86 @@ async function serveUi(
   await server.close();
 }
 
-/** Run a server on the workspace until it is stopped; the workspace is closed afterwards. */
+/**
+ * `workspace` watched, and loading in the background: a cold load (up to 30 s at 50,000 elements, SR-082 AK2)
+ * must not hold up the MCP handshake; the first tool call waits for it. A server keeps its workspace open, so
+ * files changed outside the tool show without a restart (SR-007); it loads only once the folders are watched,
+ * so a change during the load is seen.
+ */
+const servedForMcp = async (workspace: Workspace): Promise<Workspace> => {
+  try {
+    await watchWorkspace(workspace).ready;
+  } catch (error) {
+    await workspace.close().catch(() => undefined);
+    throw error;
+  }
+  void warmWorkspace(workspace);
+  return workspace;
+};
+
+/**
+ * Where `reqseq mcp` takes its workspace from (SR-266): `--workspace` or the search of every command; with
+ * `--search` or `--search-from-env` the search from that start, also one level down; with `--recent` the first
+ * entry of the list of recently opened workspaces, looked at again at each command that needs a workspace while
+ * there is none. A workspace taken is watched and loads in the background.
+ */
+async function mcpWorkspace(
+  request: Extract<ServeRequest, { readonly server: "mcp" }>,
+  cwd: string,
+): Promise<WorkspaceSource> {
+  const { find } = request;
+  if (find === undefined) {
+    return WorkspaceSource.of(await servedForMcp(openWorkspace(await workspaceRoot(request.workspace, cwd))));
+  }
+  if (find === "recent") {
+    const choice = await recentWorkspace();
+    if ("root" in choice) {
+      return WorkspaceSource.of(await servedForMcp(openWorkspace(choice.root)));
+    }
+    return new WorkspaceSource({
+      refusal: choice.refusal,
+      placeholder: new Workspace(cwd),
+      again: async () => {
+        const next = await recentWorkspace();
+        return "root" in next ? servedForMcp(openWorkspace(next.root)) : next.refusal;
+      },
+    });
+  }
+  const start = await searchStart(find === "search" ? { cwd } : { cwd, variable: find.variable });
+  const choice = await searchWorkspace(start);
+  return "root" in choice
+    ? WorkspaceSource.of(await servedForMcp(openWorkspace(choice.root)))
+    : new WorkspaceSource({ refusal: choice.refusal, placeholder: new Workspace(start) });
+}
+
+/** `reqseq mcp` until the input ends or it is stopped; its workspace is closed afterwards. */
+async function serveMcpUntilStopped(
+  request: Extract<ServeRequest, { readonly server: "mcp" }>,
+  options: RunCliOptions,
+  runtime: CommandRuntime,
+  signal: AbortSignal,
+): Promise<void> {
+  const source = await mcpWorkspace(request, options.cwd);
+  const served = await settle(
+    (async () => {
+      // Loaded only for the server (#178): every other call starts without the MCP SDK.
+      const { serveMcp } = await import("@reqseq/mcp");
+      // Standard output carries the protocol: nothing else is written there.
+      await serveMcp({ runtime, workspace: source, input: options.stdin, output: options.stdout, signal });
+    })(),
+  );
+  const closed = await settle(source.close());
+  if (!served.ok) {
+    throw served.error;
+  }
+  if (!closed.ok) {
+    throw closed.error;
+  }
+}
+
+/** Run the API server on the workspace until it is stopped; the workspace is closed afterwards. */
 async function serveUntilStopped(
-  request: Exclude<ServeRequest, { readonly server: "docs" | "ui" }>,
+  request: Extract<ServeRequest, { readonly server: "api" }>,
   options: RunCliOptions,
   runtime: CommandRuntime,
   signal: AbortSignal,
@@ -370,17 +451,6 @@ async function serveUntilStopped(
       // A server keeps its workspace open: files changed outside the tool show without a restart (SR-007).
       // The workspace loads only once the folders are watched, so a change during the load is seen.
       const watching = watchWorkspace(workspace).ready;
-      if (request.server === "mcp") {
-        await watching;
-        // Loaded only for the server (#178): every other call starts without the MCP SDK.
-        const { serveMcp } = await import("@reqseq/mcp");
-        // The workspace loads while the client connects: a cold load (up to 30 s at 50,000 elements,
-        // SR-082 AK2) must not hold up the handshake. The first tool call waits for it.
-        void warmWorkspace(workspace);
-        // Standard output carries the protocol: nothing else is written there.
-        await serveMcp({ runtime, workspace, input: options.stdin, output: options.stdout, signal });
-        return;
-      }
       // Loaded only for the server (#178), as the MCP server is.
       const { checkPort, refuseRunningApi, startApiServer } = await import("@reqseq/api");
       // A wrong port and a second API for the copy are refused before anything loads (ADR-0009).
@@ -422,7 +492,9 @@ async function serve(
       ? serveDocs(request.port, options, signal)
       : request.server === "ui"
         ? serveUi(request, options, runtime, signal)
-        : serveUntilStopped(request, options, runtime, signal));
+        : request.server === "mcp"
+          ? serveMcpUntilStopped(request, options, runtime, signal)
+          : serveUntilStopped(request, options, runtime, signal));
   } catch (caught) {
     const error = asCommandError(caught);
     options.stderr.write(renderError(error, false));

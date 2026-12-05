@@ -2,7 +2,10 @@
 import type { FixtureOptions } from "@reqseq/testkit";
 import { expect } from "vitest";
 import { scenariosOf } from "../../scenario.js";
-import { DEGREE, EVIDENCE } from "../../fixtures.js";
+import { CRITERION_OUT_OF_VIEW_ONLY, DEGREE, EVIDENCE } from "../../fixtures.js";
+
+/** The UUID prefix of the requirements of CRITERION_OUT_OF_VIEW_ONLY. */
+const D = "26126126-0000-4000-8000-0000000000";
 
 /** A level of evidence.coverage, as far as the package scenario reads it. */
 interface CoverageLevel {
@@ -105,6 +108,25 @@ scenariosOf("evidence.coverage", [
         ["need", 1, 0, undefined],
         ["system-requirement", 10, 1, 8],
       ]);
+    },
+  },
+  {
+    name: "a requirement whose only record in the view counts for no criterion there has evidence",
+    fixture: CRITERION_OUT_OF_VIEW_ONLY,
+    input: { selection: { view: "VAR-0000a1" } },
+    tag: "[SR-036/AK-k9ch]",
+    expect: "output",
+    check: (results) => {
+      for (const [access, result] of Object.entries(results)) {
+        const { levels } = (
+          result.outcome as { output: { levels: readonly { elements: Record<string, unknown> }[] } }
+        ).output;
+        // SR-0000d3 has evidence in Coast; SR-0000d1, without a record there, has none.
+        expect([
+          access,
+          levels.map((l) => [l.elements["withEvidence"], l.elements["withoutEvidence"]]),
+        ]).toEqual([access, [[[`${D}d3`], [`${D}d1`]]]]);
+      }
     },
   },
   {
