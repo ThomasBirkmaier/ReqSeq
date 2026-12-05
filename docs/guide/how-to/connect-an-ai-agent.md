@@ -24,6 +24,10 @@ From the CLI tarball (`npm install -g`), it starts Node with the command line's 
 
 A path with `&`, `^`, `%`, `<`, `>`, `|` or `!` cannot pass VS Code's command on Windows; choose `other` and add its block by hand.
 
+## Claude Desktop bundle
+
+On macOS and Windows, download `ReqSeq-<version>.mcpb` of your installed version from its release and open it in Claude Desktop; first remove an entry `reqseq` you added to its configuration by hand. The server takes the workspace last opened in the web UI and keeps it until Claude Desktop restarts the server; without one, open or create a workspace first. After an update, install the new version's bundle.
+
 ## An entry for .mcp.json
 
 For Claude Code, the output also gives an entry for `.mcp.json`, for a Git repository checked out where `reqseq` is on the PATH, such as a cloud container that installs ReqSeq after the checkout. The file belongs in the Git root of the workspace folder (without Git, the workspace folder), which the output names. The entry starts `reqseq mcp --workspace` with the workspace path relative to that folder, for macOS and Linux and for Windows (`cmd /c reqseq`). The Windows form is left out when that path holds a space or one of `&^%<>|!"(),;=\`.

@@ -2,7 +2,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { Ajv } from "ajv";
+import addFormats from "ajv-formats";
 import { afterEach, describe, expect, it } from "vitest";
+import { zipEntries } from "./mcpb.mjs";
 
 const root = path.resolve(import.meta.dirname, "..", "..");
 const STATIC_IMPORT = /^(?:import|export)\b[^;]*?\bfrom\s+"([^"]+)"|^import\s+"([^"]+)"/gm;
@@ -249,5 +252,124 @@ describe("stage.mjs --whats-new", () => {
     expect(() => body("HEAD")).toThrow(/no summary of version 1\.1\.0: write docs\/releases\/1\.1\.0\.md/);
     await fs.writeFile(path.join(temporary, "docs", "releases", "1.1.0.md"), "**Next.**\n");
     expect(body("HEAD")).toMatch(/^\*\*Next\.\*\*\n[\s\S]*- feat: next \(#3\)/);
+  });
+});
+
+describe("stage.mjs --mcpb", () => {
+  const VERSION = "1.2.3";
+  /** The files of the staged command line that --pack packs; one path is longer than a tar header holds. */
+  const LONG = `dist/${"deep/".repeat(22)}module.js`;
+  const files = {
+    "dist/bin.js": "#!/usr/bin/env node\nconsole.log('cli');\n",
+    [LONG]: "export {};\n",
+    LICENSE: "Apache-2.0 text\n",
+    NOTICE: "Copyright notice\n",
+    "THIRD_PARTY_NOTICES.txt": "notices\n",
+    "node_modules/dep/index.js": "module.exports = 1;\n",
+    "node_modules/dep/package.json": JSON.stringify({ name: "dep", version: "1.0.0" }),
+  };
+
+  /**
+   * A copy of stage.mjs with a CLI tarball of `files` that npm pack wrote into delivery/, as --pack does; runs
+   * --mcpb and gives the bundle's entries and npm's list of the tarball's files.
+   */
+  async function bundle() {
+    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "mcpb-"));
+    await fs.cp(path.join(root, "scripts", "package"), path.join(temporary, "scripts", "package"), {
+      recursive: true,
+      filter: (source) => !source.endsWith(".test.mjs"),
+    });
+    await fs.cp(path.join(root, "scripts", "licenses"), path.join(temporary, "scripts", "licenses"), {
+      recursive: true,
+      filter: (source) => !source.includes("node_modules") && !source.endsWith(".test.mjs"),
+    });
+    await fs.cp(
+      path.join(root, "toolchain", "packaging", "names.json"),
+      path.join(temporary, "toolchain", "packaging", "names.json"),
+    );
+    await fs.writeFile(
+      path.join(temporary, "package.json"),
+      JSON.stringify({
+        version: VERSION,
+        description: "Requirements for agents.",
+        author: "A. Author",
+        type: "module",
+        engines: { node: ">=22.12" },
+      }),
+    );
+    const cli = path.join(temporary, "build", "package", "cli");
+    for (const [file, text] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(cli, file)), { recursive: true });
+      await fs.writeFile(path.join(cli, file), text);
+    }
+    await fs.writeFile(
+      path.join(cli, "package.json"),
+      JSON.stringify({
+        name: "@reqseq/cli",
+        version: VERSION,
+        type: "module",
+        bin: { reqseq: "./dist/bin.js" },
+        bundleDependencies: true,
+        dependencies: { dep: "1.0.0" },
+      }),
+    );
+    await fs.mkdir(path.join(temporary, "delivery"));
+    const packed = JSON.parse(
+      execFileSync("npm", ["pack", "--json", "--offline", "--pack-destination", "../../../delivery"], {
+        cwd: cli,
+        encoding: "utf8",
+        shell: process.platform === "win32",
+        // No look for a newer npm: the tests open no connection.
+        env: { ...process.env, npm_config_update_notifier: "false" },
+      }),
+    );
+    const output = execFileSync(process.execPath, ["scripts/package/stage.mjs", "--mcpb"], {
+      cwd: temporary,
+      encoding: "utf8",
+    });
+    const target = path.join(temporary, "delivery", `ReqSeq-${VERSION}.mcpb`);
+    expect(output.trim()).toBe(target);
+    return { entries: zipEntries(await fs.readFile(target)), packed: packed[0].files.map((f) => f.path) };
+  }
+
+  it("[SR-269/AK-z45b] writes ReqSeq-<version>.mcpb with a manifest.json at its root that is valid against the MCP bundle manifest schema 0.3", async () => {
+    const { entries } = await bundle();
+    expect((await fs.readdir(path.join(temporary, "delivery"))).filter((f) => f.endsWith(".mcpb"))).toEqual([
+      `ReqSeq-${VERSION}.mcpb`,
+    ]);
+    const manifest = JSON.parse(entries.find((e) => e.path === "manifest.json")?.data.toString("utf8") ?? "");
+    const schema = JSON.parse(
+      await fs.readFile(
+        path.join(root, "toolchain", "packaging", "mcpb", "manifest-v0.3.schema.json"),
+        "utf8",
+      ),
+    );
+    const ajv = new Ajv({ allErrors: true, strict: false });
+    addFormats(ajv);
+    const validate = ajv.compile(schema);
+    expect(validate(manifest), JSON.stringify(validate.errors)).toBe(true);
+    expect(manifest).toEqual({
+      manifest_version: "0.3",
+      name: "reqseq",
+      display_name: "ReqSeq",
+      version: VERSION,
+      description: "Requirements for agents.",
+      author: { name: "A. Author" },
+      server: {
+        type: "node",
+        entry_point: "dist/bin.js",
+        mcp_config: { command: "node", args: ["${__dirname}/dist/bin.js", "mcp", "--recent"] },
+      },
+      compatibility: { platforms: ["darwin", "win32"], runtimes: { node: ">=22.12" } },
+    });
+    expect(entries.map((e) => e.path)).toContain(manifest.server.entry_point);
+  });
+
+  it("[SR-269/AK-vqnr] the bundle holds the files of the CLI tarball, licence and notices included, and nothing else", async () => {
+    const { entries, packed } = await bundle();
+    expect(entries.map((e) => e.path).sort()).toEqual(["manifest.json", ...packed].sort());
+    for (const file of ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt", LONG, "node_modules/dep/index.js"]) {
+      expect(entries.find((e) => e.path === file)?.data.toString("utf8"), file).toBe(files[file]);
+    }
   });
 });
