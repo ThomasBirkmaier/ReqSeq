@@ -16,7 +16,7 @@ This file is the starting point. It holds the rules that apply to every change, 
 | every push | skill `verify` |
 | opening, reviewing or merging a PR, or a release | skill `merge` |
 | architecture work | `docs/architecture/README.md` and the ADRs of your area |
-| work in `packages/core` | its README and only the part under its `docs/` you work on (ADR-0008 and ADR-0010 are split the same way) |
+| work in `packages/core` | its README and only the part under its `docs/` you work on (ADR-0008 is split the same way) |
 
 Skills are in `.claude/skills/<name>/SKILL.md`. A session that starts outside this checkout may list them as `reqseq:<name>`, or not at all; then read the file. The review is the built-in `/code-review`, plus `/security-review` for file access, the UI server and the desktop shell's host code, or dependencies.
 
@@ -64,7 +64,7 @@ The way of working (picture in `docs/process.md`):
 
 ## Traceability
 
-- Commits follow Conventional Commits; the body ends with `Implements: SR-036` (one line per SR, taken from the issue's SR line) and `Refs #<issue>`. The PR body has `Closes #<issue>` and a "Verification" section. The PR title starts with the SR ID only when the PR completes the SR, and its author runs `pnpm trace-check --require SR-036` first; a PR for one task of an SR names the SR in its body only.
+- Commits follow Conventional Commits, and so does the PR title, because it becomes the subject of the squash commit and the release notes sort by its type (a spec PR: `spec: …`; a PR that completes an SR: `SR-036: …`, below); the body ends with `Implements: SR-036` (one line per SR, taken from the issue's SR line) and `Refs #<issue>`. The PR body has `Closes #<issue>` and a "Verification" section. The PR title starts with the SR ID only when the PR completes the SR, and its author runs `pnpm trace-check --require SR-036` first; a PR for one task of an SR names the SR in its body only.
 - Each acceptance criterion with method Test has a test named `[SR-036/AK-k7f3] ...`, with the criterion key from the element file in `spec/` (`key:` of its entry in `acceptance-criteria`), never its number (SR-029 AK13; `pnpm trace-check` and `evidence enrich-junit` refuse `[SR-036/AK2]`). Prose keeps the number: "SR-036 AK2" in issues, PRs, comments and docs (AK counted from 1 in the order of the spec file). Other methods get a record in `verification/SR-036.md`, which a person confirms at milestone acceptance. ReqSeq computes the verification status from these test names, the CI evidence and the records, not from issues or labels.
 - `pnpm trace-check` must pass; it reads no PR text. A PR text must not name an SR ID that is not in `spec/` yet.
 - `spec/evidence/ci/` holds the test evidence of the spec, written only by `evidence.yml` through its own pull requests (`verification/README.md`). They merge themselves without an agent review; agents leave them alone and never write there by hand.
