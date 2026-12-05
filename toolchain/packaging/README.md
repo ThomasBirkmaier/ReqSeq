@@ -28,6 +28,7 @@ the folder itself on Windows and Linux, `ReqSeq.app/Contents/Resources/` on macO
 | `lib/docs/` | in the home: the documentation site of this version (SR-141) |
 | `examples/junit/` | in the home: the example of connecting a test tool (`toolchain/junit/`) |
 | `THIRD_PARTY_NOTICES.txt` | in the home: the licences of everything inside, Node's full `LICENSE` and the crates of the shell included |
+| `LICENSE`, `NOTICE` | in the home: the licence of ReqSeq (Apache-2.0) and its copyright notice |
 
 Every path is relative, so the folder, or `ReqSeq.app`, can be moved as a whole. The shell finds `runtime/` and `lib/`
 in its home (`packages/shell/shell/src/start.rs`). The release job `shell` builds it on each system with Cargo

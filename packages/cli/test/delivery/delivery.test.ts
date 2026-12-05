@@ -485,6 +485,16 @@ describe("the CLI tarball", () => {
     return prefix;
   };
 
+  it("the CLI tarball ships the licence of ReqSeq and its notice", async (ctx) => {
+    if (!existsSync(tarball)) {
+      ctx.skip(`not built: ${path.basename(tarball)}`);
+    }
+    const { stdout } = await promisify(execFile)("tar", ["-tzf", tarball]);
+    const entries = stdout.split(/\r?\n/);
+    expect(entries).toContain("package/LICENSE");
+    expect(entries).toContain("package/NOTICE");
+  });
+
   it("[SR-078/AK-n50j] the CLI tarball installs without network and runs on Node", async (ctx) => {
     if (!existsSync(tarball)) {
       ctx.skip(`not built: ${path.basename(tarball)}`);
