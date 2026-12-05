@@ -214,7 +214,8 @@ const PACKAGE = "package/";
 /**
  * The entries of the bundle (SR-269 AK1, AK3): `manifest.json` (`mcpbManifest`) and every file of the CLI tarball
  * (`tarEntries`), moved from `package/` to the root. The start script is the `bin` of the launcher's name in the
- * tarball's package.json. Throws when a file lies outside `package/`, the tarball has a `manifest.json` of its own,
+ * tarball's package.json. Throws when a file lies outside `package/`, a path is empty, absolute or holds `\` or a
+ * `..` segment, the tarball has a `manifest.json` of its own,
  * or the start script is missing.
  */
 export function mcpbEntries(tarball, { names, version, description, author, node }) {
@@ -223,6 +224,18 @@ export function mcpbEntries(tarball, { names, version, description, author, node
     throw new Error(`CLI tarball: files outside ${PACKAGE}: ${outside.map((e) => e.path).join(", ")}`);
   }
   const files = tarball.map((entry) => ({ ...entry, path: entry.path.slice(PACKAGE.length) }));
+  // A path that would land outside the bundle's folder, or none at all, when Claude Desktop unpacks it.
+  const unsafe = files.filter(
+    ({ path: file }) =>
+      file === "" ||
+      file.startsWith("/") ||
+      /^[A-Za-z]:/.test(file) ||
+      file.includes("\\") ||
+      file.split("/").includes(".."),
+  );
+  if (unsafe.length > 0) {
+    throw new Error(`CLI tarball: unsafe paths: ${unsafe.map((e) => JSON.stringify(e.path)).join(", ")}`);
+  }
   const byPath = new Map(files.map((file) => [file.path, file]));
   if (byPath.has("manifest.json")) {
     throw new Error("CLI tarball: it holds a manifest.json, which is the bundle's own");

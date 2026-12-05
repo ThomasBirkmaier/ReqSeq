@@ -108,6 +108,17 @@ describe("mcpbEntries", () => {
 
   it("refuses files outside package/, a manifest.json of its own and a missing start script", () => {
     expect(() => mcpbEntries([{ ...binJs, path: "other/x" }], meta)).toThrow(/outside package\/: other\/x/);
+    for (const unsafe of [
+      "package/",
+      "package//etc/x",
+      "package/a/../../x",
+      "package/C:/x",
+      "package/a\\b",
+    ]) {
+      expect(() =>
+        mcpbEntries([pkg({ reqseq: "dist/bin.js" }), binJs, { ...binJs, path: unsafe }], meta),
+      ).toThrow(/unsafe paths/);
+    }
     expect(() =>
       mcpbEntries([pkg({ reqseq: "dist/bin.js" }), binJs, { ...binJs, path: "package/manifest.json" }], meta),
     ).toThrow(/holds a manifest.json/);
