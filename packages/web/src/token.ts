@@ -14,7 +14,6 @@ export interface TokenPlace {
 }
 
 let held: string | undefined;
-let fromAddress = false;
 
 const stored = (place: TokenPlace): string | undefined => {
   try {
@@ -32,7 +31,6 @@ export function takeToken(place: TokenPlace): string | undefined {
   const found = FRAGMENT.exec(place.location.hash)?.[1];
   if (found !== undefined) {
     held = found;
-    fromAddress = true;
     try {
       place.storage?.setItem(KEY, found);
     } catch {
@@ -43,12 +41,6 @@ export function takeToken(place: TokenPlace): string | undefined {
   }
   return held ?? stored(place);
 }
-
-/**
- * Whether `takeToken` took the token from the address: the first page the server serves after its start, since a
- * reload takes it from the storage of the tab (the desktop shell opens the printed address once, SR-267 AK1).
- */
-export const tokenFromAddress = (): boolean => fromAddress;
 
 /** Forgets the token after the server refused it, so a reload does not send it again. */
 export function forgetToken(place: TokenPlace): void {

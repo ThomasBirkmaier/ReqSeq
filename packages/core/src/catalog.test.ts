@@ -200,7 +200,6 @@ describe("error classes", () => {
       "agent.app-translocated",
       "agent.path-unsupported",
       "agent.cli-missing",
-      "clients.not-done",
     ]);
     expect(byClass("unavailable")).toEqual(["git.unavailable"]);
     expect(byClass("not-implemented")).toEqual(["command.not-implemented"]);

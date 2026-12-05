@@ -60,14 +60,6 @@
             "pattern": "^[^\\n]+$",
             "description": "Why the command has its `whileReadOnly` value, in one line for the people who change it. Required with `whileReadOnly`."
           },
-          "userState": {
-            "const": true,
-            "description": "The command reads no file of the workspace and writes only files of the user outside every workspace (the configuration of a client, the decisions in the OS cache folder, SR-265): it runs outside the write queue of the workspace (`runCommand`), which a write on the workspace holds, and the web UI runs it while a workspace is switched (ADR-0022). `workspace.markOpened` and `workspace.forget` do not have it: they read the repositories of the workspace to keep their list out of them. Allowed only on `write-files` entries."
-          },
-          "changesClientConfiguration": {
-            "const": true,
-            "description": "The command adds, overwrites or takes out the entry `reqseq` in the configuration of another tool (SR-265): it sets the MCP `destructiveHint` (ADR-0022). Allowed only with `userState`."
-          },
           "deletes": {
             "const": "saved-file",
             "description": "The command deletes a file, the file of a perspective or saved filter, which is no element (D-056, SR-217 AK5): only with a boolean `confirm` input whose default is false (`catalog-checks.mjs`). Allowed only on `write-files` entries of the groups `perspective` and `filter`. It allows delete words in the name and title and sets the MCP `destructiveHint` (ADR-0002 rule 5, ADR-0009)."
@@ -248,14 +240,6 @@
           }
         },
         "allOf": [
-          {
-            "if": { "required": ["userState"] },
-            "then": { "properties": { "effect": { "const": "write-files" } } }
-          },
-          {
-            "if": { "required": ["changesClientConfiguration"] },
-            "then": { "required": ["userState"] }
-          },
           {
             "if": { "required": ["deletes"] },
             "then": {

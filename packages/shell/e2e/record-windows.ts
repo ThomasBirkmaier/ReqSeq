@@ -10,8 +10,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { userPlacesIn } from "@reqseq/core";
-import { SHELL, shellHome } from "./support.js";
+import { SHELL } from "./support.js";
 
 const run = promisify(execFile);
 const SCRIPT = path.join(import.meta.dirname, "record-windows.ps1");
@@ -475,8 +474,7 @@ export class WindowsRecorder {
     // Refusals, connections and lookups name a process ID and a time; they count for the process that held the ID.
     const ofTree = (e: { pid: number; time: string }): boolean =>
       heldByTree(created, treeIndexes, e.pid, e.time);
-    // The shell runs with the user places of `shellHome`, so WebView2 keeps its data below that profile.
-    const engineData = path.join(userPlacesIn(await shellHome()).LOCALAPPDATA, APP_ID);
+    const engineData = path.join(process.env["LOCALAPPDATA"] ?? "", APP_ID);
     await paths.learn(this.dir, [
       ...[this.node, SHELL, engineData, ...this.engines, ...this.rules],
       ...lines.map((l) => l.name),

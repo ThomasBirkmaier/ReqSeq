@@ -250,7 +250,6 @@ export const COMMAND_ERROR_CLASSES: Readonly<Record<CommandErrorCode, CommandErr
   "agent.app-translocated": "conflict",
   "agent.path-unsupported": "conflict",
   "agent.cli-missing": "conflict",
-  "clients.not-done": "conflict",
   "command.not-implemented": "not-implemented",
   internal: "internal",
 };

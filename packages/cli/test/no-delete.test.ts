@@ -36,15 +36,9 @@ const DEFINITION_REMOVES: readonly string[] = [
   "metamodel.removeProperty",
   "metamodel.removeRelationKind",
 ];
-/** Takes ReqSeq's entry out of an agent client's configuration outside every workspace (SR-265, ADR-0022). */
-const CLIENT_REMOVE = "tool.removeFromClients";
 /** Every delete-like command of the catalog, in catalog order; none of them deletes an element. */
 const ALLOWED = catalogNames.filter(
-  (name) =>
-    name === RELATION_REMOVE ||
-    name === CLIENT_REMOVE ||
-    SAVED_DELETES.includes(name) ||
-    DEFINITION_REMOVES.includes(name),
+  (name) => name === RELATION_REMOVE || SAVED_DELETES.includes(name) || DEFINITION_REMOVES.includes(name),
 );
 
 const ELEMENT_FILE = "requirements/SR-6328cee88fb3.md";
@@ -227,10 +221,9 @@ describe("the MCP server offers no delete (SR-099)", () => {
       expect(
         tools.map((t) => t.name).filter((name) => DELETE_LIKE.test(name.slice(name.indexOf("_") + 1))),
       ).toEqual(ALLOWED.map(toolName));
-      // Only the tools with `deletes` in the catalog (SR-217 AK5) and those that change an agent client's
-      // configuration (ADR-0022) are destructive.
+      // Only the tools with `deletes` in the catalog are destructive (SR-217 AK5).
       expect(tools.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name)).toEqual(
-        ["tool.addToClients", CLIENT_REMOVE, ...SAVED_DELETES].map(toolName),
+        SAVED_DELETES.map(toolName),
       );
 
       await expect(client.callTool({ name: "element_delete", arguments: { ref: REF } })).rejects.toThrow(

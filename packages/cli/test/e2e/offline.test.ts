@@ -10,12 +10,11 @@ import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { userPlacesIn } from "@reqseq/core";
 import { LineTransport } from "@reqseq/mcp";
 import type { FixtureWorkspace } from "@reqseq/testkit";
-import { createFixtureWorkspace, fakeCalls, fakeClientCommand } from "@reqseq/testkit";
+import { createFixtureWorkspace } from "@reqseq/testkit";
 import { Client } from "@modelcontextprotocol/client";
-import { afterEach, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { bin, blockNetwork, cliEnv, fileSha256, reqseq, requireBuiltCli } from "../support/reqseq.js";
 
 const fixtures: FixtureWorkspace[] = [];
@@ -131,42 +130,5 @@ describe("without network", () => {
     expect(await fs.readFile(ws.path(file.replace(/^[^:]+:/, "")), "utf8")).toContain(
       "Show the wind on land",
     );
-  });
-
-  it("[SR-265/AK-cd5f] asks for, adds and removes the entry of every client with no connection to another machine", async () => {
-    const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-offline-clients-")));
-    onTestFinished(() => fs.rm(home, { recursive: true, force: true }));
-    const places = userPlacesIn(home);
-    const desktop =
-      process.platform === "darwin"
-        ? path.join(home, "Library", "Application Support", "Claude")
-        : path.join(process.platform === "win32" ? places.APPDATA : places.XDG_CONFIG_HOME, "Claude");
-    for (const folder of [desktop, path.join(home, ".claude"), places.CODEX_HOME]) {
-      await fs.mkdir(folder, { recursive: true });
-    }
-    // The commands of the clients are fakes that open no connection.
-    const bin = path.join(home, "fake-bin");
-    const fakes = [fakeClientCommand(bin, "claude"), fakeClientCommand(bin, "codex")];
-    const base = cliEnv(home);
-    const key = Object.keys(base).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
-    const log = await networkLog();
-    const env = {
-      ...places,
-      XDG_CACHE_HOME: home,
-      LOCALAPPDATA: home,
-      [key]: `${bin}${path.delimiter}${String(base[key])}`,
-      REQSEQ_NETWORK_LOG: log,
-    };
-    const all = ["--clients", "claude-desktop", "--clients", "claude-code", "--clients", "codex-cli"];
-    for (const args of [
-      ["tool", "clients", "--json"],
-      ["tool", "add-to-clients", ...all],
-      ["tool", "remove-from-clients", ...all],
-    ]) {
-      const result = await reqseq(args, { cwd: home, env });
-      expect([args.join(" "), result.code, result.stderr]).toEqual([args.join(" "), 0, ""]);
-    }
-    expect(fakes.map((fake) => fakeCalls(fake).length)).toEqual([2, 2]);
-    expect(existsSync(log)).toBe(false);
   });
 });

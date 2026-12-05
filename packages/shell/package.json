@@ -10,7 +10,6 @@
     "test:e2e": "vitest run --config vitest.shell.config.ts"
   },
   "devDependencies": {
-    "@reqseq/core": "workspace:*",
     "@reqseq/testkit": "workspace:*",
     "vitest": "5.0.5"
   }

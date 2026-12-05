@@ -33,8 +33,6 @@ const NOT_AN_ELEMENT_DELETE: Readonly<Record<string, string>> = {
     "removes a status from a type in the metamodel files, refused while an element of it has the status (SR-236 AK7); no element file changes",
   "filter.delete": "deletes the file of a saved filter, which is no element (D-056, SR-217 AK5)",
   "perspective.delete": "deletes the file of a perspective, which is no element (D-056, SR-217 AK5)",
-  "tool.removeFromClients":
-    "takes ReqSeq's entry out of an agent client's configuration outside every workspace (SR-265, ADR-0022); no file of the workspace changes",
 };
 
 const contracts = loadContracts();
@@ -295,10 +293,6 @@ const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   // Takes entries off the list of recent workspaces in the OS cache folder, never a file of the workspace.
   "workspace.forget": [{ missing: true }, { roots: [path.resolve("/no-workspace-here")] }, {}],
   "workspace.pinVersion": [{}, {}, { extra: true }],
-  // Write only outside every workspace: Claude Desktop's file, its backup and the decisions (ADR-0022).
-  "tool.addToClients": [{ clients: ["claude-desktop"] }, { clients: ["codex-cli"] }],
-  "tool.removeFromClients": [{ clients: ["claude-desktop"] }, { clients: [] }],
-  "tool.declineClients": [{ clients: ["codex-cli"] }, { clients: ["cursor"] }],
 };
 
 /** Every file below `root` (relative, with `/`), except Git's own. */
@@ -409,10 +403,8 @@ describe("no delete of an element (SR-099, D-045)", () => {
       .filter((e) => e.isFile() && e.name.endsWith(".ts") && !e.name.endsWith(".test.ts"))
       .map((e) => path.relative(src, path.join(e.parentPath, e.name)).split(path.sep).join("/"))
       // The shared scenarios of the tests remove the temporary OS cache folder they set up
-      // (`isolateOsCache`), and the systems of the client tests theirs; a test helper, which the package leaves out of dist, removes no user file.
-      .filter(
-        (file) => file !== "commands/scenarios.test-helper.ts" && file !== "clients/system.test-helper.ts",
-      );
+      // (`isolateOsCache`); a test helper, which the package leaves out of dist, removes no user file.
+      .filter((file) => file !== "commands/scenarios.test-helper.ts");
     const read = (file: string): string => fs.readFileSync(path.join(src, file), "utf8");
     const removing = sources
       .filter((file) =>

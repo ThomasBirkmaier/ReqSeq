@@ -83,10 +83,6 @@ export const NO_WORKSPACE_COMMANDS: readonly string[] = [
   "workspace.forget",
   "workspace.listFolder",
   "workspace.init",
-  "tool.clients",
-  "tool.addToClients",
-  "tool.removeFromClients",
-  "tool.declineClients",
 ];
 
 /** The fixed `Content-Type` of each extension served; a file with another one is not served. */
@@ -320,8 +316,6 @@ export async function createUiServer(options: UiServerOptions): Promise<UiServer
     await old.workspace.close();
   };
 
-  /** The workspace a switch opens, while it runs. */
-  let opening: Workspace | undefined;
   const open = async (
     root: string,
   ): Promise<{ readonly generation: number; readonly root: string; readonly notMarked?: string }> => {
@@ -330,15 +324,8 @@ export async function createUiServer(options: UiServerOptions): Promise<UiServer
     notMarkedAtStart = undefined;
     const old = session;
     session = undefined;
-    // A command that writes only state of the user runs during the switch on the workspace being opened, so its
-    // rule against writing into a repository of that workspace holds (D-036, ADR-0022).
-    opening = workspace;
-    try {
-      await end(old);
-      session = await begin(workspace);
-    } finally {
-      opening = undefined;
-    }
+    await end(old);
+    session = await begin(workspace);
     const notMarked = await markOpened(workspace);
     broadcast(eventText("workspace", { generation }));
     return notMarked === undefined
@@ -351,35 +338,6 @@ export async function createUiServer(options: UiServerOptions): Promise<UiServer
   }
   // Where the commands without a workspace run: they use its root only for a relative path.
   const placeholder = new Workspace(cwd);
-
-  /**
-   * Starts `name` on the workspace open now. A write runs to its end (ADR-0020: a switch lets running writes
-   * finish) and a switch waits for it, unless it writes only files of the user outside every workspace
-   * (`userState`, ADR-0022); a read stops when its client goes away, the workspace is switched or the server closes.
-   */
-  const start = (
-    name: string,
-    input: unknown,
-    current: Session | undefined,
-    gone: AbortController,
-  ): Promise<unknown> => {
-    const entry = runner.contracts.entry(name);
-    const write = entry?.effect === "write-files";
-    const workspace = current?.workspace ?? opening ?? placeholder;
-    const context: InvokeContext = write
-      ? { workspace, access: "ui" }
-      : {
-          workspace,
-          access: "ui",
-          signal: AbortSignal.any([gone.signal, closing.signal, ...(current ? [current.reads.signal] : [])]),
-        };
-    const running = runner.invoke(name, input, context);
-    if (write && entry.userState !== true) {
-      writes.add(running);
-      void running.finally(() => writes.delete(running)).catch(() => undefined);
-    }
-    return running;
-  };
 
   const runCommand = async (
     name: string,
@@ -394,12 +352,7 @@ export async function createUiServer(options: UiServerOptions): Promise<UiServer
         gone.abort();
       }
     });
-    // A command that writes only files of the user outside every workspace (`userState`, ADR-0022) runs while a
-    // switch waits for the writes on the workspace (SR-265 AK14).
-    const userState = runner.contracts.entry(name)?.userState === true;
-    if (!userState) {
-      await switching.catch(() => undefined);
-    }
+    await switching.catch(() => undefined);
     const current = session;
     if (request.headers[WORKSPACE_HEADER] !== String(generation)) {
       await send(response, 409, CHANGED, COMMON_HEADERS);
@@ -410,7 +363,23 @@ export async function createUiServer(options: UiServerOptions): Promise<UiServer
         command: name,
       });
     }
-    const running = start(name, parseBody(text), current, gone);
+    const input = parseBody(text);
+    const workspace = current?.workspace ?? placeholder;
+    const write = runner.contracts.entry(name)?.effect === "write-files";
+    // A write runs to its end (ADR-0020: a switch lets running writes finish); a read stops when its client
+    // goes away, the workspace is switched or the server closes.
+    const context: InvokeContext = write
+      ? { workspace, access: "ui" }
+      : {
+          workspace,
+          access: "ui",
+          signal: AbortSignal.any([gone.signal, closing.signal, ...(current ? [current.reads.signal] : [])]),
+        };
+    const running = runner.invoke(name, input, context);
+    if (write) {
+      writes.add(running);
+      void running.finally(() => writes.delete(running)).catch(() => undefined);
+    }
     let output: unknown;
     try {
       output = await running;
@@ -420,8 +389,7 @@ export async function createUiServer(options: UiServerOptions): Promise<UiServer
         await send(response, 503, STOPPING, COMMON_HEADERS);
         return;
       }
-      // A command on state of the user is not stopped by a switch: its own error stands (SR-265 AK13).
-      if (!userState && current?.reads.signal.aborted === true) {
+      if (current?.reads.signal.aborted === true) {
         await send(response, 409, CHANGED, COMMON_HEADERS);
         return;
       }

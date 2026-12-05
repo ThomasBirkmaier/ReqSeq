@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Workspace } from "../runtime/workspace.js";
 import type { CacheEnvironment } from "../workspace/cache.js";
 import { readRecentWorkspaces, recentWorkspacesFolder, rememberWorkspace } from "../workspace/recent.js";
-import { forgetRecentWorkspaces, markOpenedWorkspace, outsideRepositoriesOf } from "./recent-record.js";
+import { forgetRecentWorkspaces, markOpenedWorkspace } from "./recent-record.js";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -91,20 +91,5 @@ describe("markOpenedWorkspace", () => {
       await forgetRecentWorkspaces(new Workspace(cache), { roots: [other], missing: false }, { environment }),
     ).toEqual({ removed: [other], notInList: [], notChecked: [] });
     expect(await readRecentWorkspaces(environment)).toEqual([]);
-  });
-});
-
-describe("outsideRepositoriesOf", () => {
-  it("keeps a file of the user out of the repositories, and counts a workspace it cannot read as holding it", async () => {
-    const ws = await fixture();
-    const outside = await fs.realpath(os.tmpdir());
-    expect(await outsideRepositoriesOf(new Workspace(ws.root), path.join(ws.root, "cache"))).toBe(false);
-    expect(await outsideRepositoriesOf(new Workspace(ws.root), path.join(outside, "elsewhere"))).toBe(true);
-    // A workspace file that does not parse: its repositories are unknown, so nothing is written (D-036).
-    await fs.writeFile(path.join(ws.root, "reqseq-workspace.yaml"), "garbage: [\n");
-    expect(await outsideRepositoriesOf(new Workspace(ws.root), path.join(outside, "elsewhere"))).toBe(false);
-    // No workspace file: no repository to keep out of (SR-265 AK14).
-    await fs.rm(path.join(ws.root, "reqseq-workspace.yaml"));
-    expect(await outsideRepositoriesOf(new Workspace(ws.root), path.join(outside, "elsewhere"))).toBe(true);
   });
 });

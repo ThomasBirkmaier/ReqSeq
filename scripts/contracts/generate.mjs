@@ -191,8 +191,8 @@ const mcp = {
       description: cmd.summary,
       annotations: {
         readOnlyHint: cmd.effect === "read",
-        // True for the commands with `deletes` (SR-217 AK5, ADR-0009) and those that change the configuration of an agent client (ADR-0022).
-        destructiveHint: cmd.deletes !== undefined || cmd.changesClientConfiguration === true,
+        // True for the commands with `deletes` in the catalog (SR-217 AK5, ADR-0009).
+        destructiveHint: cmd.deletes !== undefined,
         openWorldHint: false,
       },
       inputSchema: rewrite(cmd.input, toRef),

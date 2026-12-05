@@ -7,8 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import type { InvokeContext } from "@reqseq/core";
 import { CommandError, getCommandRuntime } from "@reqseq/core";
-import { TEST_BIN, createFixtureWorkspace, fakeCalls, fakeClientCommand } from "@reqseq/testkit";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { createFixtureWorkspace } from "@reqseq/testkit";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import type { UiServer, UiServerOptions } from "./ui-server.js";
 import { PAGE_CSP, createUiServer } from "./ui-server.js";
 
@@ -548,59 +548,6 @@ describe("UI server: commands and workspaces", () => {
     expect(order).toEqual(["read aborted", "write done"]);
   });
 
-  it("[SR-265/AK-tn56] runs a client command while a switch waits for a write, on the workspace being opened", async () => {
-    const first = await createFixtureWorkspace({ fixture: "SR-007/external-changes" });
-    const second = await createFixtureWorkspace({ fixture: "SR-007/external-changes" });
-    onTestFinished(() => first.cleanup());
-    onTestFinished(() => second.cleanup());
-    const server = await start({ workspace: first.root });
-    let finishWrite: (() => void) | undefined;
-    const writing = new Promise<void>((resolve) => {
-      behaviour = (name) => {
-        if (name === "element.update") {
-          resolve();
-          return new Promise((done) => {
-            finishWrite = () => {
-              done({ written: true });
-            };
-          });
-        }
-        if (name === "tool.addToClients") {
-          return Promise.reject(new CommandError("clients.not-done", "Not done for 1 client.", {}));
-        }
-        return Promise.resolve({ ran: name });
-      };
-    });
-    const write = command(server, "element.update", { ref: "SR-1" }, 1);
-    await writing;
-    const switched = request(
-      server,
-      "POST",
-      "/ui/workspace",
-      auth(server, 1),
-      JSON.stringify({ path: second.root }),
-    );
-    // A failed check must not leave the write open, or closing the server waits for it.
-    onTestFinished(() => finishWrite?.());
-    // The switch waits for the write; the client commands do not wait for the switch. Until the switch has opened
-    // the next workspace (which takes its own time), a client command runs on the open one; then on the one being
-    // opened.
-    await vi.waitFor(
-      async () => {
-        const declined = await command(server, "tool.declineClients", { clients: ["codex-cli"] }, 1);
-        expect([declined.status, declined.json()]).toEqual([200, { ran: "tool.declineClients" }]);
-        expect(calls.at(-1)).toMatchObject({ name: "tool.declineClients", root: second.root });
-      },
-      { timeout: 10_000, interval: 50 },
-    );
-    // Its own error stands, not "the workspace changed".
-    const failed = await command(server, "tool.addToClients", { clients: ["codex-cli"] }, 1);
-    expect([failed.status, failed.json()]).toMatchObject([409, { code: "clients.not-done" }]);
-    finishWrite?.();
-    expect((await write).json()).toEqual({ written: true });
-    expect((await switched).json()).toEqual({ generation: 2, root: second.root });
-  });
-
   it("lets a write without a workspace finish before a switch opens the next one", async () => {
     const next = await createFixtureWorkspace({ fixture: "SR-007/external-changes" });
     onTestFinished(() => next.cleanup());
@@ -709,38 +656,5 @@ describe("UI server: commands and workspaces", () => {
       createUiServer({ pages, runner, port: first.port, workspace: ws.root }),
     ).rejects.toMatchObject({ code: "input.invalid" });
     expect(marked).toEqual([]);
-  });
-});
-
-describe("the client commands through the UI server", () => {
-  it("[SR-265/AK-rqvr] start a client's command with the token in no argument and no variable", async () => {
-    // The places of the setup file: the home folder below the temporary folder, and its folder for fakes first in
-    // the search path.
-    const key = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
-    const bin = String(process.env[key]).split(path.delimiter)[0] ?? "";
-    expect(path.basename(bin)).toBe(TEST_BIN);
-    const home = os.homedir();
-    const below = path.relative(await fs.realpath(os.tmpdir()), await fs.realpath(home));
-    // Not above it, and not on another drive (an absolute rest).
-    expect([below.startsWith(".."), path.isAbsolute(below)]).toEqual([false, false]);
-    await fs.mkdir(path.join(home, ".claude"), { recursive: true });
-    onTestFinished(async () => {
-      await fs.rm(path.join(home, ".claude"), { recursive: true, force: true });
-      await fs.rm(path.join(home, ".claude.json"), { force: true });
-      // The fake leaves the folder, so the guard after it stands for `claude` again.
-      for (const file of await fs.readdir(bin)) {
-        await fs.rm(path.join(bin, file), { recursive: true, force: true });
-      }
-    });
-    const fake = fakeClientCommand(bin, "claude");
-    const server = await start({ runner: getCommandRuntime() });
-    const added = await command(server, "tool.addToClients", { clients: ["claude-code"] });
-    expect([added.status, added.json()]).toMatchObject([
-      200,
-      { clients: [{ client: "claude-code", done: true }] },
-    ]);
-    const [call] = fakeCalls(fake);
-    expect(call?.argv.slice(0, 2)).toEqual(["mcp", "add"]);
-    expect(JSON.stringify(call)).not.toContain(server.token);
   });
 });

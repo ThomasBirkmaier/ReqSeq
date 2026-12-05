@@ -1,6 +1,6 @@
 # ADR-0015: Dependency policy
 
-Status: Accepted · Based on: N-046, N-047, D-051 · Changed by [ADR-0021](0021-desktop-shell.md) (#2376): Rust crates: pins, licence check, audit · The Electron app (`packages/app`) named here was removed (#2310): the entries for its stage 3 shell, SR-100, SR-065, SR-129 and SR-111 describe dependencies that went with it (#2399), and those for SR-096 a use of KaTeX and Mermaid that went with it · Changed by [ADR-0022](0022-agent-client-configuration.md) (#2820): `smol-toml`
+Status: Accepted · Based on: N-046, N-047, D-051 · Changed by [ADR-0021](0021-desktop-shell.md) (#2376): Rust crates: pins, licence check, audit · The Electron app (`packages/app`) named here was removed (#2310): the entries for its stage 3 shell, SR-100, SR-065, SR-129 and SR-111 describe dependencies that went with it (#2399), and those for SR-096 a use of KaTeX and Mermaid that went with it
 
 ## Decision
 
@@ -47,5 +47,3 @@ HTML export (#1963, SR-231 AK5): `katex` 0.19.0 (MIT) is a runtime dependency of
 Workflow lint (#2608): `actionlint` 1.7.12 (MIT), `zizmor` 1.32.0 (MIT) and `shellcheck` 0.10.0 (GPL-3.0, through the PyPI package `shellcheck-py` 0.10.0.1, MIT) check `.github/` in the step `Workflow lint` of the job `static` (ci.yml). They run only in CI and never ship, so the allowlist does not need to cover shellcheck. actionlint comes from its release tarball, checked against the SHA-256 of the release's checksums file; zizmor and shellcheck are installed with `pip install --require-hashes` from `.github/workflow-lint.requirements.txt`. The pins are exact and were at least two weeks old when chosen; an update changes the version and its hash together.
 
 Shell format (#2730): `shfmt` 3.12.0 (BSD-3-Clause) checks the format of the shell scripts in the step `Shell format` of the job `static`, with the settings of `.editorconfig`. It runs only in CI and never ships; its release binary is checked against the SHA-256 of the release's `sha256sums.txt`.
-
-Agent clients (#2820, SR-265 AK2, ADR-0022): `smol-toml` 1.9.1 (BSD-3-Clause) is a runtime dependency of `@reqseq/core` and reads Codex CLI's `config.toml`. It has no dependencies, no install script and no network or file access, parses TOML 1.0 strictly (a duplicate key is an error) and gives line and column of an error; its message, which quotes the file, is never passed on. The pin is exact and was more than two weeks old when chosen. Rejected: `@iarna/toml` and `toml` (unmaintained, TOML 0.5 and 0.4 only) and `@ltd/j-toml` (LGPL-3.0, outside the allowlist).

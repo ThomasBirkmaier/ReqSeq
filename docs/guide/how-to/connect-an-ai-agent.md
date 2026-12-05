@@ -3,9 +3,7 @@ title: Connect an AI agent
 description: Print the ready-made setup that lets an AI agent's client start the MCP server of ReqSeq for a workspace.
 ---
 
-The desktop shell [adds ReqSeq to some clients itself](/how-to/add-reqseq-to-agent-clients/).
-
-An agent works with ReqSeq through its client, which starts the MCP server (`reqseq mcp`) for a workspace. **Connect AI agent** prints what to enter in the client, with the absolute paths of the ReqSeq that runs it and of the workspace. It writes no file and opens no connection.
+An agent works with ReqSeq through its client, which starts the MCP server (`reqseq mcp`) for a workspace. **Connect AI agent** prints what to enter in the client, with the absolute paths of the ReqSeq that runs it and of the workspace. It creates and changes no file and opens no connection.
 
 | Client | Value | Setup |
 |---|---|---|
@@ -16,13 +14,13 @@ An agent works with ReqSeq through its client, which starts the MCP server (`req
 | Cursor | `cursor` | a JSON block and the file on this system it belongs in |
 | Other | `other` | a JSON block in the common `mcpServers` form |
 
-Run Claude Code's command in the folder where you start it. For every client but Claude Desktop, the output also names a terminal command with the same absolute paths, `tool guide --skill --write` for the workspace, which writes the skill files `managing-requirements` and `following-practices`. On Windows each command is for PowerShell. A file there that ReqSeq did not write, or that was changed since, is overwritten only with `--replace`. Add a JSON block under `mcpServers` of the file, keeping the other entries, and restart the client.
+Run Claude Code's command in the folder where you start Claude Code. For every client but Claude Desktop, the output also names a terminal command with the same absolute paths, `tool guide --skill --write` for the workspace, which writes the skill files `managing-requirements` and `following-practices`. On Windows each command is for PowerShell. A file there that ReqSeq did not write, or that was changed since, is overwritten only with `--replace`. Add a JSON block under `mcpServers` of the file, keeping the other entries, and restart the client.
 
 The setup holds as long as ReqSeq stays where it is: after a move, print it again. The server is named `reqseq`, so a second workspace in the same client needs another name.
 
 From a downloaded release, the setup starts the launcher `bin/reqseq` on Linux and `ReqSeq.app/Contents/Resources/bin/reqseq` on macOS. On Windows, where a client cannot start `reqseq.cmd` without a shell, it names Node.
 
-From the CLI tarball, it starts Node with the command line's `bin.js` on every system.
+From the CLI tarball (`npm install -g`), it starts Node with the command line's `bin.js` on every system.
 
 A path with `&`, `^`, `%`, `<`, `>`, `|` or `!` cannot pass VS Code's command on Windows; choose `other` and add its block by hand.
 
@@ -36,7 +34,7 @@ It assumes Claude Code starts in that folder. Without `reqseq` on the PATH its s
 
 Open **Settings** in the rail. Under **AI agents**, choose the program and click **Show setup**: the page shows what to do, the configuration file if any, the command or JSON block, and how to go on. **Copy** puts the block on the clipboard. For Claude Code it also shows the `.mcp.json` entries.
 
-The card also says whether an agent is connected through the MCP server, and since when.
+The card also says whether an agent is connected through the MCP server now, and since when.
 
 Without an open workspace, open or create one first ([Open or create a workspace](/how-to/open-a-workspace/)). **Create a workspace** writes the skill files too, unless you clear **Write the skill files for AI agents**.
 
