@@ -65,6 +65,8 @@ const nodeArchives = process.env.REQSEQ_NODE_ARCHIVES ?? path.join(root, "build"
 const shellBuilds = process.env.REQSEQ_SHELL_BUILDS ?? path.join(root, "build", "shell");
 /** ADR-0020: the web UI bundles KaTeX and the IBM Plex fonts, so the notices must name them. */
 const REQUIRED_NOTICES = ["katex", "@fontsource/ibm-plex-sans", "@fontsource/ibm-plex-mono"];
+// The licence of ReqSeq and its notice, from the root of the repository.
+const LICENSE_FILES = ["LICENSE", "NOTICE"];
 
 const readJson = async (file) => JSON.parse(await fs.readFile(file, "utf8"));
 const names = await readJson(path.join(packaging, "names.json"));
@@ -215,6 +217,10 @@ async function stage() {
       [],
     ),
   );
+  // The licence of ReqSeq (Apache-2.0) and its notice go with the CLI tarball and every archive.
+  for (const file of LICENSE_FILES) {
+    await fs.copyFile(path.join(root, file), path.join(cli, file));
+  }
 
   await fs.rm(delivery, { recursive: true, force: true });
   await fs.mkdir(delivery, { recursive: true });
@@ -235,6 +241,10 @@ async function stage() {
     await fs.cp(cli, path.join(home, "lib"), { recursive: true });
     // The archive has one notices file, in the folder of bin/.
     await fs.rm(path.join(home, "lib", "THIRD_PARTY_NOTICES.txt"));
+    // The licence and its notice, too, sit next to bin/.
+    for (const file of LICENSE_FILES) {
+      await fs.rename(path.join(home, "lib", file), path.join(home, file));
+    }
     await fs.mkdir(path.join(home, "runtime"));
     await fs.copyFile(node.binary, path.join(home, "runtime", DELIVERY_SYSTEMS[system].node));
     await fs.chmod(path.join(home, "runtime", DELIVERY_SYSTEMS[system].node), 0o755);

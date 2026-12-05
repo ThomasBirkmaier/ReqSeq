@@ -2,7 +2,7 @@
   "name": "@reqseq/shell",
   "version": "0.0.0",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "description": "The desktop shell (ADR-0021): a Cargo workspace (Tauri) and its e2e tests; pnpm build and pnpm test do not touch it.",
   "type": "module",
   "scripts": {

@@ -97,6 +97,9 @@ export interface DeliveryLayout {
   /** The example of connecting a test tool. */
   readonly examples: string;
   readonly notices: string;
+  /** The licence of the tool (Apache-2.0) and its notice. */
+  readonly license: string;
+  readonly notice: string;
   /** Files that must keep their executable bit in the archive. */
   readonly executables: readonly string[];
 }
@@ -129,6 +132,8 @@ export function deliveryLayout(names: DeliveryNames, system: DeliverySystem): De
     docs: path.join(lib, "docs"),
     examples: path.join(root, "examples", "junit"),
     notices: path.join(root, "THIRD_PARTY_NOTICES.txt"),
+    license: path.join(root, "LICENSE"),
+    notice: path.join(root, "NOTICE"),
     executables: win ? [] : [...new Set([launcher, runtime, shellStart, shellBinary])],
   };
 }
@@ -234,6 +239,8 @@ async function fileFindings(
     path.join(layout.docs, "search-index.json"),
     path.join(layout.examples, "README.md"),
     layout.notices,
+    layout.license,
+    layout.notice,
     layout.shellStart,
     layout.shellBinary,
     ...(layout.infoPlist === undefined ? [] : [layout.infoPlist]),

@@ -2,7 +2,7 @@
   "name": "@reqseq/web",
   "version": "0.0.0",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "description": "The pages of the web UI that `reqseq ui` serves (ADR-0020): TypeScript, built with Vite into dist/.",
   "type": "module",
   "scripts": {

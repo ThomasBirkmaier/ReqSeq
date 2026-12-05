@@ -16,7 +16,7 @@ Each GitHub release has these files, `<version>` being its version.
 | Windows 11 x64 | `ReqSeq-<version>-win-x64.zip` |
 | Pipelines with Node 22 | `reqseq-cli-<version>.tgz`, the command line and the MCP server only |
 
-Each archive holds one folder, `ReqSeq-<version>-<system>/`, with the [desktop shell](/concepts/the-desktop-shell/), the command line `reqseq` with the MCP server and the web UI, the Node they run on, this documentation, an example of connecting a test tool (`examples/junit/`) and the licences (`THIRD_PARTY_NOTICES.txt`):
+Each archive holds one folder, `ReqSeq-<version>-<system>/`, with the [desktop shell](/concepts/the-desktop-shell/), the command line `reqseq` with the MCP server and the web UI, the Node they run on, this documentation, an example of connecting a test tool (`examples/junit/`) and the licences (`LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.txt`):
 
 | System | Desktop shell | Command line |
 |---|---|---|
