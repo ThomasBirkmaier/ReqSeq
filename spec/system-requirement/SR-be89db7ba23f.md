@@ -18,6 +18,8 @@ acceptance-criteria:
     text: "Gegeben ein Element eines Typs mit der Bedeutung Requirement, das über keine Beziehung mit der Bedeutung Ableitung einen Parent hat, wenn seine Kette angezeigt wird (CLI, API, MCP: `trace.chain`), dann ist der fehlende Parent als Lücke gekennzeichnet."
   - key: bb3n
     text: "Gegeben dasselbe Element, wenn der Bestand geprüft wird (CLI, API, MCP: `workspace.check`), dann meldet das Tool es als Hinweis mit seiner ID."
+  - key: hr58
+    text: "Gegeben ein Requirement ohne Child hat in der Sicht der Kette (ohne gewählte Variante: im Kern, wie bei der Abdeckung, SR-036 AK5) mindestens einen Datensatz der Art Nachweis, und jeder davon zählt dort nach SR-031 AK14 nicht, wenn die Kette angezeigt wird (CLI, API, MCP: `trace.chain`), dann ist es nicht als Lücke ohne Nachweis gekennzeichnet (AK3, wie SR-036 AK7)."
 verification-method: test
 packages:
   - { id: 546c26ea-a25f-4ccf-a9c7-ce63607961b3, version: n2:dd8ebe8868421160, title: Traceability }
@@ -26,7 +28,7 @@ derives-from:
   - { id: 6ad49bf0-0608-4419-8ed7-17ae97059199, version: n1:a8503d8bd977adba, title: Traceability bis zum Nachweis }
 based-on:
   - { id: 6ad4ffaa-f5ad-494e-97eb-a4c77c54dccc, version: n2:288b56c4b4c59de3, title: Fest eingebaute Bedeutungen des Metamodells }
-rationale: "Ein Requirement ohne Parent soll mit einem Befehl auffindbar sein, ohne eigenes Metamodell. Eine Entscheidung wird dagegen kein Parent: Based on bleibt ohne Bedeutung für die Kette; ein Projekt, das Entscheidungen als Parent zeigen will, gibt seiner Beziehungsart im eigenen Metamodell die Bedeutung Ableitung. Anlass ist ein Befund aus dem ersten Pilotlauf (#626)."
+rationale: "Ein Requirement ohne Parent soll mit einem Befehl auffindbar sein, ohne eigenes Metamodell. Eine Entscheidung wird dagegen kein Parent: Based on bleibt ohne Bedeutung für die Kette; ein Projekt, das Entscheidungen als Parent zeigen will, gibt seiner Beziehungsart im eigenen Metamodell die Bedeutung Ableitung. Anlass ist ein Befund aus dem ersten Pilotlauf (#626).\n\nAK7: Für die Lücke ohne Nachweis zählt, ob es in der Sicht einen Datensatz der Art Nachweis gibt, nicht, ob er dort für ein Akzeptanzkriterium zählt, wie bei der Abdeckung (SR-036 AK7) und so wie das Tool es umsetzt (#2792)."
 ---
 
 Das Tool muss zu jedem Element die vollständige Kette aufwärts bis zu den obersten Parents und abwärts bis zu den Nachweisen zeigen.
