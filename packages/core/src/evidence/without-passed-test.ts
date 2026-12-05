@@ -1,5 +1,5 @@
 // The requirements without a passed test execution (SR-120, ThomasBirkmaier/ReqSeq-archive#431): „Das Tool muss alle Requirements, die
-// keine bestandene Testausführung haben, mit wenigen Tastendrücken zeigen.“ A derived list, not a status:
+// keine bestandene Durchführung mit der Methode Test haben, mit einem Befehl liefern.“ A derived list, not a status:
 // it never changes the element's `status` and reads it only for the invalid flag (D-030). The assumptions
 // are those of spec question ThomasBirkmaier/ReqSeq-archive#532 (the review of the plan answered them from the spec and the glossary):
 //
