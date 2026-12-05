@@ -274,7 +274,8 @@ describe("stage.mjs --mcpb", () => {
    * --mcpb and gives the bundle's entries and npm's list of the tarball's files.
    */
   async function bundle() {
-    temporary = await fs.mkdtemp(path.join(os.tmpdir(), "mcpb-"));
+    // The real path: on macOS the temporary folder is a link (/var to /private/var), and stage.mjs prints real paths.
+    temporary = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "mcpb-")));
     await fs.cp(path.join(root, "scripts", "package"), path.join(temporary, "scripts", "package"), {
       recursive: true,
       filter: (source) => !source.endsWith(".test.mjs"),
