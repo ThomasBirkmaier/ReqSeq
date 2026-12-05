@@ -89,7 +89,8 @@ const usableStart = async (value: string, platform: NodeJS.Platform): Promise<bo
 
 /**
  * Where the search starts (SR-266 AK1): the working folder, or with `variable` the folder its value names when
- * that is an absolute path of a readable folder that does not begin with `//` or `\\`, else the working folder.
+ * that is an absolute path of a readable folder that does not begin with `//` or `\\` (on Windows any two of `/`
+ * and `\`), else the working folder.
  */
 export async function searchStart(options: SearchStartOptions): Promise<string> {
   const cwd = path.resolve(options.cwd);
