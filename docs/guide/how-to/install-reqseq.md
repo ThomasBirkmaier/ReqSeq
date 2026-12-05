@@ -69,7 +69,7 @@ On Linux the desktop shell alone needs the system's web engine, on Ubuntu 24.04 
 
 ## MCP
 
-An agent's client starts the MCP server with `reqseq mcp` and the workspace. `reqseq workspace connect-agent` prints that setup for each client: see [Connect an AI agent](/how-to/connect-an-ai-agent/).
+An agent's client starts the MCP server with `reqseq mcp` and the workspace. `reqseq workspace connect-agent` [prints that setup](/how-to/connect-an-ai-agent/) for each client.
 
 ## Update or remove
 
