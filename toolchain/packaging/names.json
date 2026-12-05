@@ -5,6 +5,7 @@
   "shellProgram": "reqseq-shell",
   "packageScope": "@reqseq/",
   "cliTarball": "reqseq-cli-${version}.tgz",
+  "mcpb": "${productName}-${version}.mcpb",
   "artifact": "${productName}-${version}-${os}-${arch}.${ext}",
   "folder": "${productName}-${version}-${os}-${arch}"
 }

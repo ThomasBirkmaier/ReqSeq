@@ -5,8 +5,9 @@ builds it; pull requests never do.
 
 | File | What |
 | --- | --- |
-| `names.json` | Every product, artifact and launcher name: product name, app id, launcher, the desktop shell's own program (`shellProgram`), package scope, CLI tarball, artifact name pattern and the pattern of the one folder each archive holds. A rename changes this file only, and the launcher crate's program name (`packages/shell/launcher/Cargo.toml`). |
+| `names.json` | Every product, artifact and launcher name: product name, app id, launcher, the desktop shell's own program (`shellProgram`), package scope, CLI tarball, MCP bundle (`mcpb`), artifact name pattern and the pattern of the one folder each archive holds. A rename changes this file only, and the launcher crate's program name (`packages/shell/launcher/Cargo.toml`). |
 | `node.json` | The Node runtime the archives ship: its exact version (of the major version of the exact version in `.nvmrc`, the Node CI runs on), the download address and, per system, the file name and SHA-256 of Node's archive, taken from the `SHASUMS256.txt` of that version on nodejs.org. Only `bin/node` (`node.exe`) and `LICENSE` are taken from it: no npm, npx or corepack. |
+| `mcpb/` | The manifest schema 0.3 of MCP bundles (`manifest-v0.3.schema.json`, SHA-256 `3a0ac9d845711a1b9b17dfa5a52f8b60628239d6a86a9db417206a9efc78592d`), copied unchanged from `schemas/` of [modelcontextprotocol/mcpb](https://github.com/modelcontextprotocol/mcpb) with that project's `LICENSE` (MIT, Apache-2.0 for newer contributions). The tests of SR-269 check the bundle's manifest against it without network; it does not ship. |
 | `launchers/` | The command line launcher `bin/<launcher>` (POSIX shell) and `bin\<launcher>.cmd` (Windows): they run `lib/dist/bin.js` on `runtime/node` and unset `NODE_OPTIONS`. |
 | `icon/` | The icon (#410): the master `icon.svg` and what `scripts/icon/generate.mjs` renders from it (`icon.icns`, `icon.ico`, `icons/<size>x<size>.png`; also the `icon.icns` of `ReqSeq.app`, the icon of `ReqSeq.exe` and the favicons of the docs and the web UI, whose SVG switches to the dark form in dark mode). After changing the master, run `node scripts/icon/generate.mjs` (Playwright's Chromium of `packages/web`, or `REQSEQ_CHROMIUM=<path>`) and commit its output. `AppIcon.icon` is the macOS 26 icon with its light and dark appearance (Icon Composer format, the same R); the release compiles it with `actool` into `Assets.car`, so a change of the master is made there by hand too. |
 
@@ -49,6 +50,7 @@ mkdir -p build/node-archives && node scripts/package/stage.mjs --node-urls |
 #   node scripts/licenses/crates.mjs --notices <target> build/shell/<system>/crates.json
 node scripts/package/stage.mjs                      # stages build/package/, writes the three archives
 node scripts/package/stage.mjs --pack               # the CLI tarball
+node scripts/package/stage.mjs --mcpb               # the MCP bundle for Claude Desktop, from the CLI tarball (SR-269)
 scripts/package/delivery-tests.sh                   # the delivery tests (Linux: as a normal user with sudo, xvfb and
                                                     # dbus; it removes libwebkit2gtk-4.1-0 at its end)
 ```

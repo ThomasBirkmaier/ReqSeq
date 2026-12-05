@@ -2,7 +2,7 @@ name: Release
 
 # ADR-0020 (#2308): builds the portable delivery without Electron, one archive per system with the desktop shell
 # (ADR-0021, #2379), the launcher, the pinned Node, the command line with the MCP server and the UI server, the pages
-# of the web UI and the documentation, and the CLI tarball; installs (unpacks) and tests it on each system (ADR-0011), and publishes it as a GitHub release.
+# of the web UI and the documentation, the CLI tarball and the MCP bundle for Claude Desktop (SR-269); installs (unpacks) and tests it on each system (ADR-0011), and publishes it as a GitHub release.
 # Only on a stage tag (`v*`) or by hand, never on pull requests or pushes (the delivery must not slow down PR CI). The
 # tag releases only when it is `v<version>` of the root package.json (`v<major>.<minor>` for a patch of 0) and on
 # `main`. Each system is tested on GitHub's runner of SR-249's reference system (macOS 26, Ubuntu 24.04, Windows), so
@@ -195,6 +195,9 @@ jobs:
           key: ${{ steps.node-cache.outputs.cache-primary-key }}
       - name: Pack the command line (CLI tarball)
         run: node scripts/package/stage.mjs --pack
+      # The files of the CLI tarball with manifest.json, which Claude Desktop installs (SR-269).
+      - name: Write the MCP bundle for Claude Desktop
+        run: node scripts/package/stage.mjs --mcpb
       # The macOS archive goes to the job `seal` first; `delivery` and `delivery-mac` together are the delivery.
       - name: Upload the delivery
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -204,6 +207,7 @@ jobs:
             delivery/*.zip
             delivery/*.tar.gz
             delivery/*.tgz
+            delivery/*.mcpb
             !delivery/*-mac-*.zip
           if-no-files-found: error
           retention-days: 1

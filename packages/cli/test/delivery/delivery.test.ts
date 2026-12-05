@@ -4,6 +4,7 @@
 // as a non-root user. A test that cannot run here is skipped with its reason, never left out.
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { execFile, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -12,6 +13,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { commandPagePath } from "@reqseq/core/docs-site";
 import { LineTransport } from "@reqseq/mcp";
+import { Ajv } from "ajv";
+import addFormats from "ajv-formats";
 import MiniSearch from "minisearch";
 import type { DeliveryNames, DeliverySystem, FixtureWorkspace } from "@reqseq/testkit";
 import {
@@ -25,6 +28,7 @@ import {
   deliveryLayout,
   inspectDelivery,
   installDelivery,
+  mcpbName,
   offlineProblems,
 } from "@reqseq/testkit";
 import { Client } from "@modelcontextprotocol/client";
@@ -34,7 +38,13 @@ const repo = fileURLToPath(new URL("../../../../", import.meta.url));
 const names = JSON.parse(
   readFileSync(path.join(repo, "toolchain", "packaging", "names.json"), "utf8"),
 ) as DeliveryNames;
-const { version } = JSON.parse(readFileSync(path.join(repo, "package.json"), "utf8")) as { version: string };
+const rootPackage = JSON.parse(readFileSync(path.join(repo, "package.json"), "utf8")) as {
+  version: string;
+  description: string;
+  author: string;
+  engines: { node: string };
+};
+const { version } = rootPackage;
 const deliveryDir = process.env["REQSEQ_DELIVERY_DIR"] ?? path.join(repo, "delivery");
 const node = JSON.parse(readFileSync(path.join(repo, "toolchain", "packaging", "node.json"), "utf8")) as {
   version: string;
@@ -534,5 +544,142 @@ describe("the CLI tarball", () => {
     const prefix = await installTarball();
     const docs = path.join(prefix, "lib", "node_modules", ...`${names.packageScope}cli`.split("/"), "docs");
     await serveDocsAndSearch(path.join(prefix, "bin", names.launcher), docs);
+  });
+});
+
+describe("the MCP bundle", () => {
+  const bundle = path.join(deliveryDir, mcpbName(names, version));
+  const built = existsSync(bundle);
+  const notBuilt = `not built: ${path.basename(bundle)}`;
+  let unpacked = "";
+
+  beforeAll(async () => {
+    if (built) {
+      // Unpacked by the system's own tool (unzip, ditto, bsdtar), as for the archives.
+      unpacked = await tempFolder();
+      await installDelivery(bundle, unpacked);
+    }
+  });
+
+  /** The files below `folder`, as paths with `/`, sorted, each with the SHA-256 of its content. */
+  const filesOf = async (folder: string): Promise<[string, string][]> => {
+    const entries = await fs.readdir(folder, { recursive: true, withFileTypes: true });
+    const files = await Promise.all(
+      entries
+        .filter((entry) => entry.isFile())
+        .map(async (entry): Promise<[string, string]> => {
+          const file = path.join(entry.parentPath, entry.name);
+          const hash = createHash("sha256")
+            .update(await fs.readFile(file))
+            .digest("hex");
+          return [path.relative(folder, file).split(path.sep).join("/"), hash];
+        }),
+    );
+    return files.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  };
+
+  it("[SR-269/AK-z45b] the release has one MCP bundle ReqSeq-<version>.mcpb, whose manifest.json is valid against the manifest schema 0.3 and starts the command line on Node with mcp --recent", async (ctx) => {
+    if (!built) {
+      ctx.skip(notBuilt);
+    }
+    expect((await fs.readdir(deliveryDir)).filter((file) => file.endsWith(".mcpb"))).toEqual([
+      `ReqSeq-${version}.mcpb`,
+    ]);
+    const manifest = JSON.parse(await fs.readFile(path.join(unpacked, "manifest.json"), "utf8")) as unknown;
+    const schema = JSON.parse(
+      readFileSync(path.join(repo, "toolchain", "packaging", "mcpb", "manifest-v0.3.schema.json"), "utf8"),
+    ) as object;
+    const ajv = new Ajv({ allErrors: true, strict: false });
+    addFormats.default(ajv);
+    const validate = ajv.compile(schema);
+    expect(validate(manifest), JSON.stringify(validate.errors)).toBe(true);
+    // The start script of the command line: the bin of the CLI package in the bundle.
+    const cli = JSON.parse(await fs.readFile(path.join(unpacked, "package.json"), "utf8")) as {
+      bin: Record<string, string>;
+    };
+    expect(path.posix.normalize(cli.bin["reqseq"] ?? "")).toBe("dist/bin.js");
+    expect((await fs.stat(path.join(unpacked, "dist", "bin.js"))).isFile()).toBe(true);
+    expect(manifest).toEqual({
+      manifest_version: "0.3",
+      name: "reqseq",
+      display_name: "ReqSeq",
+      version,
+      description: rootPackage.description,
+      author: { name: rootPackage.author },
+      server: {
+        type: "node",
+        entry_point: "dist/bin.js",
+        mcp_config: { command: "node", args: ["${__dirname}/dist/bin.js", "mcp", "--recent"] },
+      },
+      compatibility: { platforms: ["darwin", "win32"], runtimes: { node: rootPackage.engines.node } },
+    });
+  });
+
+  it("[SR-269/AK-vqnr] the MCP bundle holds the files of the CLI tarball of the same version, its licence and notices included", async (ctx) => {
+    const tarball = path.join(deliveryDir, cliTarballName(names, version));
+    if (!built || !existsSync(tarball)) {
+      ctx.skip(built ? `not built: ${path.basename(tarball)}` : notBuilt);
+    }
+    const cli = await installDelivery(tarball, await tempFolder());
+    expect(path.basename(cli)).toBe("package");
+    const expected = await filesOf(cli);
+    const files = (await filesOf(unpacked)).filter(([file]) => file !== "manifest.json");
+    expect(files).toEqual(expected);
+    expect(files.map(([file]) => file)).toEqual(
+      expect.arrayContaining(["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt"]),
+    );
+  });
+
+  it("[SR-269/AK-d01r] the start of the manifest runs the bundle on Node and answers initialize and tools/list as reqseq mcp of the delivery", async (ctx) => {
+    if (!built) {
+      ctx.skip(notBuilt);
+    }
+    const system = DELIVERY_SYSTEMS.find(
+      (s) => DELIVERY_TARGET[s].platform === process.platform && DELIVERY_TARGET[s].cpu === process.arch,
+    );
+    const artifact =
+      system === undefined ? undefined : path.join(deliveryDir, deliveryArtifactName(names, system, version));
+    if (system === undefined || artifact === undefined || !existsSync(artifact)) {
+      ctx.skip(`no delivery for ${process.platform} on ${process.arch} to compare with`);
+    }
+    // Linux checks the namespace with loopback only (SR-078); macOS and Windows have none and run it as it is.
+    if (process.platform === "linux") {
+      await assertOffline();
+    }
+    const ws = await createFixtureWorkspace({ fixture: "SR-004/one-repository", git: true });
+    fixtures.push(ws);
+    const home = ws.path("home");
+    const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_CACHE_HOME: home, LOCALAPPDATA: home };
+    /** initialize and tools/list of a started server: its server info and its tools. */
+    const answers = async (child: ChildProcessWithoutNullStreams): Promise<unknown> => {
+      children.push(child);
+      const client = new Client({ name: "delivery", version: "1" });
+      await client.connect(new LineTransport(child.stdout, { write: (text) => child.stdin.write(text) }));
+      const { tools } = await client.listTools();
+      const server = client.getServerVersion();
+      child.stdin.end();
+      expect(await exited(child)).toBe(0);
+      await client.close();
+      return { server, tools };
+    };
+    // The start of the manifest, with the bundle's folder for ${__dirname}, from a folder that is no workspace.
+    const { mcp_config: start } = (
+      JSON.parse(await fs.readFile(path.join(unpacked, "manifest.json"), "utf8")) as {
+        server: { mcp_config: { command: string; args: string[] } };
+      }
+    ).server;
+    const fromBundle = await answers(
+      spawn(
+        start.command,
+        start.args.map((arg) => arg.replaceAll("${__dirname}", unpacked)),
+        { cwd: await tempFolder(), stdio: "pipe", env },
+      ),
+    );
+    const installed = await installDelivery(artifact ?? "", await tempFolder());
+    const fromDelivery = await answers(
+      launch(path.join(installed, deliveryLayout(names, system ?? "linux").launcher), ["mcp"], ws),
+    );
+    expect(fromBundle).toEqual(fromDelivery);
+    expect(fromBundle).toMatchObject({ server: { version } });
   });
 });

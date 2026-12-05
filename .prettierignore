@@ -16,3 +16,5 @@ packages/core/src/html-export/*.generated.ts
 .claude/
 # The shelf's metamodel, copied unchanged; an update of the practices replaces it (reqseq-practices/README.md).
 reqseq-practices/metamodel/
+# The manifest schema of MCP bundles, copied unchanged with its licence (toolchain/packaging/README.md).
+toolchain/packaging/mcpb/

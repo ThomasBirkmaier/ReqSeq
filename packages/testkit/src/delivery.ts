@@ -21,6 +21,8 @@ export interface DeliveryNames {
   readonly packageScope: string;
   /** File name of the CLI tarball with `${version}`. */
   readonly cliTarball: string;
+  /** File name of the MCP bundle for Claude Desktop (SR-269) with `${productName}` and `${version}`. */
+  readonly mcpb: string;
   /** File name pattern of the artifacts with `${productName}`, `${version}`, `${os}`, `${arch}`, `${ext}`. */
   readonly artifact: string;
   /** Name pattern of the one folder an archive holds, with the same placeholders but `${ext}`. */
@@ -68,6 +70,11 @@ export function deliveryFolderName(names: DeliveryNames, system: DeliverySystem,
 /** The file name of the CLI tarball for `version`. */
 export function cliTarballName(names: DeliveryNames, version: string): string {
   return names.cliTarball.replaceAll("${version}", version);
+}
+
+/** The file name of the MCP bundle for Claude Desktop for `version` (SR-269). */
+export function mcpbName(names: DeliveryNames, version: string): string {
+  return names.mcpb.replaceAll("${productName}", names.productName).replaceAll("${version}", version);
 }
 
 /** Where the parts lie, relative to the unpacked folder of the archive (ADR-0020, ADR-0021). */

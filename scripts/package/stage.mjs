@@ -15,6 +15,8 @@
 //                                                 and the licences of what it ships, and put it with its
 //                                                 notices into $REQSEQ_DOCS_SITE (default build/docs-site/)
 //   node scripts/package/stage.mjs --pack        npm pack the staged CLI into delivery/ (the CLI tarball)
+//   node scripts/package/stage.mjs --mcpb        write the MCP bundle for Claude Desktop into delivery/ from the CLI
+//                                                 tarball of --pack (SR-269): its files and manifest.json
 //   node scripts/package/stage.mjs --check-tag T exit 0 when tag T releases the root version, else 1
 //   node scripts/package/stage.mjs --release-body R F  print the GitHub release text of ref R (a release tag, or
 //                                                 a commit of the root version): the summary docs/releases/<version>.md,
@@ -52,6 +54,7 @@ import {
   whatsNewPage,
   writeBuildInfo,
 } from "./lib.mjs";
+import { bundleProblems, mcpbEntries, mcpbName, tarEntries, zipArchive, zipEntries } from "./mcpb.mjs";
 
 const root = path.resolve(import.meta.dirname, "..", "..");
 const packaging = path.join(root, "toolchain", "packaging");
@@ -70,7 +73,8 @@ const LICENSE_FILES = ["LICENSE", "NOTICE"];
 
 const readJson = async (file) => JSON.parse(await fs.readFile(file, "utf8"));
 const names = await readJson(path.join(packaging, "names.json"));
-const { version } = await readJson(path.join(root, "package.json"));
+const rootManifest = await readJson(path.join(root, "package.json"));
+const { version } = rootManifest;
 const SCOPE = names.packageScope;
 
 const run = (command, args, options = {}) =>
@@ -349,6 +353,30 @@ async function pack() {
   console.log(target);
 }
 
+/**
+ * `--mcpb`: the MCP bundle for Claude Desktop (SR-269) from the CLI tarball of `--pack`, its files at the bundle's
+ * root, with the description, author and `engines.node` of the root package.json in its manifest. The written archive
+ * is read back and must hold exactly those files (AK3).
+ */
+async function mcpb() {
+  const tarball = path.join(delivery, names.cliTarball.replace("${version}", version));
+  const entries = mcpbEntries(tarEntries(await fs.readFile(tarball)), {
+    names,
+    version,
+    description: rootManifest.description,
+    author: rootManifest.author,
+    node: rootManifest.engines.node,
+  });
+  const target = path.join(delivery, mcpbName(names, version));
+  await fs.writeFile(target, zipArchive(entries));
+  const problems = bundleProblems(entries, zipEntries(await fs.readFile(target)));
+  if (problems.length > 0) {
+    await fs.rm(target);
+    throw new Error(`the MCP bundle differs from the CLI tarball:\n${problems.join("\n")}`);
+  }
+  console.log(target);
+}
+
 /** The release notes of `ref` (#346), from the git history; the repository must have its tags. */
 function notes(ref) {
   const git = (...args) =>
@@ -446,6 +474,8 @@ if (mode === undefined) {
   await docsSiteStage();
 } else if (mode === "--pack") {
   await pack();
+} else if (mode === "--mcpb") {
+  await mcpb();
 } else if (mode === "--check-tag" && argument !== undefined) {
   const ok = tagReleasesVersion(argument, version);
   console.log(ok ? `${argument} releases ${version}` : `${argument} does not release version ${version}`);
@@ -456,7 +486,7 @@ if (mode === undefined) {
   await fs.writeFile(argument, whatsNewPage(await releasesForWhatsNew()));
 } else {
   console.error(
-    "usage: node scripts/package/stage.mjs [--node-urls | --docs-site | --pack | --check-tag <tag> | --release-body <ref> <file> | --whats-new <file>]",
+    "usage: node scripts/package/stage.mjs [--node-urls | --docs-site | --pack | --mcpb | --check-tag <tag> | --release-body <ref> <file> | --whats-new <file>]",
   );
   process.exitCode = 2;
 }
