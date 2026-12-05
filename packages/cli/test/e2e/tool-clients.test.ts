@@ -29,7 +29,7 @@ const desktopFolder = (): string =>
 beforeEach(async () => {
   requireBuiltCli("pnpm test:e2e");
   const made = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-clients-e2e-")));
-  onTestFinished(() => fs.rm(made, { recursive: true, force: true }));
+  onTestFinished(() => fs.rm(made, { recursive: true, force: true, maxRetries: 3 }));
   home = made;
   env = userPlacesIn(home);
 });
@@ -130,8 +130,11 @@ const serverWorksOn = async (
   const status = (await client.callTool({ name: "workspace_status", arguments: {} })).structuredContent as {
     repositories?: { absolutePath?: string }[];
   };
+  // The server ends with its input, and is waited for, so it writes no cache file while the home folder is removed.
+  const ended = new Promise((resolve) => child.once("close", resolve));
   await client.close();
   child.stdin.end();
+  await ended;
   return { initialized, repository: status.repositories?.[0]?.absolutePath };
 };
 
