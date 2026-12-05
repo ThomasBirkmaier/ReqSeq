@@ -79,7 +79,7 @@ describe("perf report", () => {
     });
     expect(report).toContain("Verification method: Analyse");
     expect(report).toContain(
-      "The reference machine of the performance SRs has 4 cores, 16 GB and an SSD, for macOS a Mac with Apple M1 Pro and 16 GB (D-087);",
+      "The reference machine of the performance SRs has 4 cores, 16 GB and an SSD, for macOS a Mac with Apple M1 Pro, 16 GB and an SSD (D-087);",
     );
     expect(report).toContain("**Not confirmed.**");
     expect(report).toContain("- Commit: abc123\n- Run: https://github.com/o/r/actions/runs/1\n");

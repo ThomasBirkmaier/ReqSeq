@@ -276,7 +276,7 @@ See [docs/adr](../adr/README.md).
 | Risk or open point | Handling |
 |---|---|
 | Version date needs Git history; shallow clones | Date shown as unknown; documented. |
-| CI runners differ from the reference machine | Times are recorded as analysis, nightly and on PRs labelled `perf`; tagged AK tests assert their threshold, and the record names the runner's cores and memory (ADR-0011). macOS, whose reference machine is a Mac with Apple M1 Pro and 16 GB (D-087), is measured on such a Mac before each release. |
+| CI runners differ from the reference machine | Times are recorded as analysis, nightly and on PRs labelled `perf`; tagged AK tests assert their threshold, and the record names the runner's cores and memory (ADR-0011). macOS, whose reference machine is a Mac with Apple M1 Pro and 16 GB (D-087), is measured before each release on a Mac with Apple M1 Pro and 16 GB, or Apple M1 with at most 16 GB (ADR-0011). |
 
 ## 11. Glossary
 
