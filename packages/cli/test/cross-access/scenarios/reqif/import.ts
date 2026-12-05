@@ -8,6 +8,7 @@ import {
   DATATYPES,
   DELIVERY,
   FIRST_IMPORT,
+  NEW_CRITERION_KEYS,
   OMIT_OTHERS,
   PARTIAL_DELIVERY,
   PARTIAL_MAPPING,
@@ -61,6 +62,29 @@ const GROUPED: FixtureOptions = {
 };
 /** A workspace with the standard model only, and an export of SR-052/package in folder in (SR-052). */
 const ROUND_TRIP: FixtureOptions = { fixture: "SR-052/empty", git: true };
+/**
+ * SR-052/empty with the meaning acceptance-criteria in its model, which the SR-052 fixtures lack, to
+ * import in/criteria.reqif: an export of SR-052/package with criteria that hold only in or not in
+ * variants, without the variant Inland (SR-052 AK4).
+ */
+const CRITERIA: FixtureOptions = {
+  ...ROUND_TRIP,
+  files: {
+    "metamodel/standard-model.yaml": readFileSync(
+      new URL("../../../../../../fixtures/SR-052/empty/metamodel/standard-model.yaml", import.meta.url),
+      "utf8",
+    ).replace(
+      "  - key: acceptance-criteria\n",
+      "  - key: acceptance-criteria\n    meaning: acceptance-criteria\n",
+    ),
+  },
+};
+/** The variant Inland, which that export does not hold. */
+const INLAND = "52052052-0000-4000-8000-0000000052c2";
+/** The written file of the requirement Warn of storms in `result`. */
+const warning = (result: Result): string =>
+  Object.values(result.files).find((text) => text.includes("title: Warn of storms")) ?? "";
+
 /** Every access left the files of delivery 1 as they were. */
 const unchangedRepeat = (results: Readonly<Record<string, Result>>): void => {
   for (const result of Object.values(results)) {
@@ -91,6 +115,31 @@ scenariosOf("reqif.import", [
     input: { file: "in/all.reqif", delivery: "round trip" },
     expect: "output",
     newElement: true,
+  },
+  {
+    tag: "[SR-052/AK-ys33]",
+    name: "a file of ReqSeq with criteria that hold only in or not in variants: entries rewritten or kept",
+    fixture: CRITERIA,
+    input: { file: "in/criteria.reqif", delivery: "criteria" },
+    expect: "output",
+    newElement: true,
+    masks: NEW_CRITERION_KEYS,
+    check: (results) => {
+      for (const result of Object.values(results)) {
+        const file = warning(result);
+        // The entry on the exported variant Coast names the imported one; the one on Inland stays.
+        expect(file).not.toContain("52052052-0000-4000-8000-0000000052c1");
+        // Each new element is masked as <idN>; the one titled Coast is the imported variant.
+        const coast = /^id: (<id\d+>)$/m.exec(
+          Object.values(result.files).find((text) => text.includes("type: variant")) ?? "",
+        )?.[1];
+        expect(coast).toBeDefined();
+        expect(file).toContain(
+          `    only-in:\n      - { id: ${String(coast)}, version: <version>, title: Coast }\n`,
+        );
+        expect(file).toContain(`    not-in:\n      - { id: ${INLAND}, version: <version> }\n`);
+      }
+    },
   },
   {
     tag: "[SR-053/AK-y54s]",

@@ -2,7 +2,14 @@
 // `planOwnValues`), the check of their relations (`checkOwnRelations`) and the types that take them
 // (`oneToOneTypes`). Part of import.ts, whose file comment says what the plan does; "the file
 // comment" here means that one.
-import { acceptanceCriteriaKeyOf, passedKeys } from "../model/acceptance-criteria.js";
+import { acceptanceCriteriaKeyOf, passedKeys, withCriterionKeys } from "../model/acceptance-criteria.js";
+import {
+  criterionText,
+  criterionValidityFields,
+  isCriterionMapping,
+  mapCriterionEntries,
+  namesCriterionValidity,
+} from "../model/criterion-items.js";
 import type { FlowMappingValue, ItemValue, PropertyValue, ScalarValue } from "../files/index.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { allowsType, findType } from "../metamodel/index.js";
@@ -97,14 +104,34 @@ const isItemShape = (value: unknown): boolean =>
   isScalarShape(value) ||
   (value instanceof Object && !Array.isArray(value) && Object.values(value).every(isScalarShape));
 
+/** True for an item shape or a list of item shapes. */
+const isItemsShape = (value: unknown): boolean =>
+  isItemShape(value) || (Array.isArray(value) && value.every(isItemShape));
+
+/**
+ * True for an acceptance criterion with its own validity (SR-261): a criterion mapping whose
+ * `only-in` and `not-in` each hold an item shape or a list of those, as `renderCriterionValidity`
+ * writes them (SR-052 AK4).
+ */
+const isCriterionShape = (value: unknown): boolean =>
+  isCriterionMapping(value) &&
+  isScalarShape(value.key ?? null) &&
+  Object.values(criterionValidityFields(value)).every(isItemsShape);
+
 /**
  * The first of `keys` whose value in `data` has a shape no element file holds (`PropertyValue`: a
- * scalar, a relation target or a list of those, a number finite), so the import cannot write it (#716).
+ * scalar, a relation target or a list of those, a number finite; in the acceptance criteria `criteria`
+ * also a criterion with its validity), so the import cannot write it (#716).
  */
-const misshapenKey = (keys: readonly string[], data: Readonly<Record<string, unknown>>): string | undefined =>
+const misshapenKey = (
+  keys: readonly string[],
+  data: Readonly<Record<string, unknown>>,
+  criteria: string | undefined,
+): string | undefined =>
   keys.find((key) => {
     const value = data[key];
-    return value !== undefined && !isItemShape(value) && !(Array.isArray(value) && value.every(isItemShape));
+    const item = (v: unknown): boolean => isItemShape(v) || (key === criteria && isCriterionShape(v));
+    return value !== undefined && !isItemShape(value) && !(Array.isArray(value) && value.every(item));
   });
 
 /** Values in a form two sets compare by, ordered by attribute. */
@@ -204,7 +231,7 @@ export const ownChannels = (
       ),
       ...metamodel.relations.map((r) => r.key),
     ];
-    const misshapen = misshapenKey(taken, data);
+    const misshapen = misshapenKey(taken, data, acceptanceCriteriaKeyOf(metamodel));
     if (misshapen !== undefined) {
       throw invalidFile(
         `SPEC-OBJECT ${object.identifier} holds a value of ${misshapen} in reqseq-values that ReqSeq cannot write`,
@@ -225,24 +252,38 @@ export const ownChannels = (
   return undefined;
 };
 
-/** `value` with each relation item that names an object of this call pointed at its element. */
-const ownTargets = (context: Context, value: unknown): PropertyValue => {
-  const mapped = (item: unknown): unknown => {
-    if (!hasId(item)) {
-      return item;
-    }
-    const id = context.ids.get(ownId.element(item.id));
-    if (id === undefined) {
-      return item;
-    }
-    // The element lies in the repository of this call, so a stored repository no longer applies.
-    const { repository: _repository, ...rest } = item;
-    const pointed: Record<string, ScalarValue> = { ...(rest as FlowMappingValue), id, version: "" };
-    context.pending.set(id, [...(context.pending.get(id) ?? []), pointed]);
-    return pointed;
-  };
-  return (Array.isArray(value) ? value.map(mapped) : mapped(value)) as PropertyValue;
+/** `item` pointed at its element when it is a relation item that names an object of this call (`ownTargets`). */
+const ownTarget = (context: Context, item: unknown): unknown => {
+  if (!hasId(item)) {
+    return item;
+  }
+  const id = context.ids.get(ownId.element(item.id));
+  if (id === undefined) {
+    return item;
+  }
+  // The element lies in the repository of this call, so a stored repository no longer applies.
+  const { repository: _repository, ...rest } = item;
+  const pointed: Record<string, ScalarValue> = { ...(rest as FlowMappingValue), id, version: "" };
+  context.pending.set(id, [...(context.pending.get(id) ?? []), pointed]);
+  return pointed;
 };
+
+/** `value` with `mapped` applied to each item of a list, or to the value itself. */
+const eachItem = (value: unknown, mapped: (item: unknown) => unknown): PropertyValue =>
+  (Array.isArray(value) ? value.map(mapped) : mapped(value)) as PropertyValue;
+
+/** `value` with each relation item that names an object of this call pointed at its element. */
+const ownTargets = (context: Context, value: unknown): PropertyValue =>
+  eachItem(value, (item) => ownTarget(context, item));
+
+/**
+ * The acceptance criteria `value` with each entry of their own validities that names an object of
+ * this call pointed at its element, as an item of `validity` (SR-052 AK4); any other entry stays as
+ * stored (SR-059). The pointed entries are the ones `pending` holds, so `settleVersions` sets their
+ * versions in the written file.
+ */
+const ownCriteria = (context: Context, value: unknown): PropertyValue =>
+  eachItem(value, (item) => mapCriterionEntries(item, (entry) => ownTarget(context, entry)));
 
 /** The folder `imageLink` resolves the links of a text against when only their paths are compared. */
 const ANY_ELEMENT = "a/b/c/d/e/f/g/h/element.md";
@@ -321,6 +362,7 @@ export const planOwnValues = async (
   const { metamodel, keys } = context;
   const { data } = channels;
   const origin = new Set<string>(Object.values(keys));
+  const criteria = acceptanceCriteriaKeyOf(metamodel);
   const loss: Loss = (code, reason) => {
     context.losses.push({ identifier: object.identifier, kind: "spec-object", id: draft.id, code, reason });
   };
@@ -341,7 +383,14 @@ export const planOwnValues = async (
       continue;
     }
     const relation = metamodel.properties.find((p) => p.key === key)?.kind === "relation";
-    draft.properties.set(key, relation ? ownTargets(context, value) : (value as PropertyValue));
+    draft.properties.set(
+      key,
+      relation
+        ? ownTargets(context, value)
+        : key === criteria
+          ? ownCriteria(context, value)
+          : (value as PropertyValue),
+    );
   }
   draft.ownRelations = new Map(
     metamodel.relations.flatMap((r) =>
@@ -403,6 +452,56 @@ export const checkOwnRelations = (context: Context, drafts: ReadonlyMap<string, 
       }
     }
   }
+};
+
+/**
+ * The text and the own validity of a criterion in a form two criteria compare by: per kind the
+ * set of its entries (a value that is no list as one), each entry with an `id` as the UUID `id`
+ * gives it, so order, title, version and repository do not count.
+ */
+const validityForm = (item: unknown, id: (entry: { readonly id: string }) => string): string =>
+  JSON.stringify([
+    criterionText(item),
+    Object.entries(criterionValidityFields(item)).map(([kind, value]) => [
+      kind,
+      [...new Set([value].flat().map((e: unknown) => JSON.stringify(hasId(e) ? id(e) : e)))].sort(),
+    ]),
+  ]);
+
+/**
+ * A loss `omitted-value` (SR-053 AK2) for each acceptance criterion naming its own validity, of any
+ * form (`namesCriterionValidity`), that `reqseq-values` of an object another tool changed holds
+ * (`context.stored`), when the criteria `draft` writes, as they reach its file
+ * (`withCriterionKeys`: a repeated delivery keeps the validity of an unchanged criterion, SR-261
+ * AK3), have no criterion with that text and that validity, its entries on objects of this call
+ * pointed at their elements. A criteria attribute the mapping omits gives no such loss: then the
+ * type's mapping is not the one-to-one one, so `reqseq-values` is not read (`context.stored`).
+ */
+export const criterionValidityLosses = (context: Context, object: ReqifSpecObject, draft: Draft): void => {
+  const { metamodel } = context;
+  const criteria = acceptanceCriteriaKeyOf(metamodel);
+  const stored = criteria === undefined ? undefined : context.stored.get(object.identifier)?.[criteria];
+  if (criteria === undefined || !Array.isArray(stored)) {
+    return;
+  }
+  const planned = draft.properties.get(criteria);
+  const written = Array.isArray(planned)
+    ? withCriterionKeys(metamodel, criteria, draft.existing?.record.data[criteria], planned)
+    : [];
+  const as = (e: { readonly id: string }): string => e.id;
+  const held = new Set(written.map((item) => validityForm(item, as)));
+  const pointed = (e: { readonly id: string }): string => context.ids.get(ownId.element(e.id)) ?? e.id;
+  stored.forEach((item: unknown, index) => {
+    if (namesCriterionValidity(item) && !held.has(validityForm(item, pointed))) {
+      context.losses.push({
+        identifier: object.identifier,
+        kind: "spec-object",
+        id: draft.id,
+        code: "omitted-value",
+        reason: `the own validity of acceptance criterion ${String(index + 1)} is not imported: only reqseq-values holds it, and the readable values are imported`,
+      });
+    }
+  });
 };
 
 /** The SPEC-RELATIONs of `file` by source, as `<type>|<target>`. */
