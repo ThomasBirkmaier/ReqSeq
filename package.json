@@ -1,6 +1,8 @@
 {
   "name": "reqseq",
   "version": "0.17.0",
+  "description": "Requirements engineering for agents and people: describe a need in plain words, and your agent breaks it down into system requirements, acceptance criteria and tests, which ReqSeq traces through to the evidence record of each test run.",
+  "author": "Thomas Birkmaier",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
