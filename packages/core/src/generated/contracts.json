@@ -8744,8 +8744,8 @@
       {
         "name": "tool.addToClients",
         "title": "Add ReqSeq to clients",
-        "summary": "Adds the MCP server of this installation as the entry `reqseq` to the configuration of the named clients and remembers the decision. For Claude Desktop it writes its file, after a backup next to it.",
-        "details": "Claude Desktop's file is created when it is missing, empty or only white space. It is left as it is, with the reason, when it is a link or a folder, cannot be read, is larger than 1 MiB, starts with a byte order mark, is no JSON object, has a key twice at any depth, has a number that cannot be read without loss, or has `mcpServers` that is no object. Before a change its bytes go to `<file>.reqseq-backup` with the same permissions, over an earlier backup; then only `mcpServers.reqseq` changes, to the program of this installation with `mcp --recent`, and a file another process changed since it was read is not written. An entry that is already exactly this one is not written again. Claude Code and Codex CLI are not changed by this version: run the command Connect AI agent shows for them instead. A client that is not found gets no entry and no folder. On macOS, ReqSeq running from the temporary place of a downloaded app that was not moved adds nothing. A successful add remembers `agreed`; when that cannot be written the entry stays, with a warning. Needs no workspace. When it fails for one client, it still works for the others and fails as a whole (`clients.not-done`): the command line ends with an exit code other than 0, and the API and the MCP server give an error whose message names each client with its outcome and whose `details.clients` holds them as the output would.",
+        "summary": "Adds the MCP server of this installation as the entry `reqseq` to the configuration of the named clients and remembers the decision. For Claude Desktop it writes its file, after a backup next to it; for Claude Code and Codex CLI it starts their own command.",
+        "details": "Claude Desktop's file is created when it is missing, empty or only white space. It is left as it is, with the reason, when it is a link or a folder, cannot be read, is larger than 1 MiB, starts with a byte order mark, is no JSON object, has a key twice at any depth, has a number that cannot be read without loss, or has `mcpServers` that is no object. Before a change its bytes go to `<file>.reqseq-backup` with the same permissions, over an earlier backup; then only `mcpServers.reqseq` changes, to the program of this installation with `mcp --recent`, and a file another process changed since it was read is not written. An entry that is already exactly this one is not written again. For Claude Code and Codex CLI it starts `claude mcp add --transport stdio --scope user reqseq --` or `codex mcp add reqseq --` with the program of this installation and `mcp --search-from-env CLAUDE_PROJECT_DIR` or `mcp --search`, in the home folder; an entry `reqseq` of another program is removed first with `claude mcp remove --scope user reqseq` or `codex mcp remove reqseq`, and the output names it as `previous`. An entry that is already exactly this one starts nothing, and neither does a command that is not found or a file that cannot be read. The command runs with no input, with the folder it was found in first in the search path, and is ended with the processes it started after 30 s; on Windows a `.cmd` runs through `cmd.exe /d /s /c` only when no word holds `\"`, `%`, `!`, `^` or a line end. Adding is done when every started command exited with 0 and the entry is then the one of this installation; otherwise the output names the reason and, in `errorOutput`, the last characters of the error output of the command that failed. A client that is not found gets no entry and no folder. On macOS, ReqSeq running from the temporary place of a downloaded app that was not moved adds nothing. A successful add remembers `agreed`; when that cannot be written the entry stays, with a warning. Needs no workspace. When it fails for one client, it still works for the others and fails as a whole (`clients.not-done`): the command line ends with an exit code other than 0, and the API and the MCP server give an error whose message names each client with its outcome and whose `details.clients` holds them as the output would.",
         "effect": "write-files",
         "whileReadOnly": "allow",
         "whileReadOnlyReason": "It writes only files of the user outside every workspace, so a read-only workspace does not stop it.",
@@ -8815,13 +8815,13 @@
                   "changed": {
                     "title": "Changed",
                     "type": "boolean",
-                    "description": "Whether a file of the client was written. Only when done."
+                    "description": "Whether the configuration of the client was changed. Only when done."
                   },
                   "next": {
                     "title": "Next",
                     "type": "string",
                     "minLength": 1,
-                    "description": "What to do after the file of the client was changed: quit Claude Desktop and open it again."
+                    "description": "What to do after the configuration of the client was changed: quit Claude Desktop and open it again, or start a new Claude Code or Codex CLI session."
                   },
                   "backup": {
                     "$ref": "../common.schema.json#/$defs/outputPath",
@@ -8847,13 +8847,20 @@
                       }
                     },
                     "additionalProperties": false,
-                    "description": "The entry `reqseq` that was there before and is no more, with its program and arguments."
+                    "description": "The entry `reqseq` of another program that was there before, with its program and arguments: removed when the client is done, and when not, the reason says whether it is still there."
                   },
                   "reason": {
                     "title": "Reason",
                     "type": "string",
                     "minLength": 1,
                     "description": "Why the command did not do its work for the client."
+                  },
+                  "errorOutput": {
+                    "title": "Error output",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "Only when not done after a command of Claude Code or Codex CLI ran: the last characters, at most 2,000, of the error output of the last command that ran, as it wrote them; left out when it wrote none."
                   },
                   "warning": {
                     "title": "Warning",
@@ -8924,6 +8931,10 @@
             "title": "Reason"
           },
           {
+            "path": "clients[].errorOutput",
+            "title": "Error output"
+          },
+          {
             "path": "clients[].warning",
             "title": "Warning"
           }
@@ -8932,8 +8943,8 @@
       {
         "name": "tool.removeFromClients",
         "title": "Remove ReqSeq from clients",
-        "summary": "Remembers that the named clients declined the entry `reqseq`, then takes the entry, whatever program it names, out of the configuration of each; for Claude Desktop out of its file, after a backup next to it.",
-        "details": "`declined` is remembered first; when that cannot be written, the command refuses and changes nothing. A client that is not found, a file without the entry or a missing file is left as it is without an error. Claude Desktop's file is changed under the same conditions as adding: a backup first, only `mcpServers.reqseq` goes, and a file another process changed since it was read is not written. Claude Code and Codex CLI are not changed by this version, and nothing is remembered for them: run `claude mcp remove reqseq` or `codex mcp remove reqseq` instead. Needs no workspace. When it fails for one client, it still works for the others and fails as a whole (`clients.not-done`): the command line ends with an exit code other than 0, and the API and the MCP server give an error whose message names each client with its outcome and whose `details.clients` holds them as the output would.",
+        "summary": "Remembers that the named clients declined the entry `reqseq`, then takes the entry, whatever program it names, out of the configuration of each; for Claude Desktop out of its file, after a backup next to it, and for Claude Code and Codex CLI through their own command.",
+        "details": "`declined` is remembered first; when that cannot be written, the command refuses and changes nothing. A client that is not found, a file without the entry or a missing file is left as it is without an error. Claude Desktop's file is changed under the same conditions as adding: a backup first, only `mcpServers.reqseq` goes, and a file another process changed since it was read is not written. For Claude Code and Codex CLI it starts `claude mcp remove --scope user reqseq` or `codex mcp remove reqseq` as adding does (no input, the home folder, 30 s); a command that is not found or a file that cannot be read starts nothing and gives the reason. Removing is done when no entry `reqseq` is left afterwards; otherwise the output names the reason and, in `errorOutput`, the last characters of the error output of the command when it failed. For Claude Code only the entry for the user is removed; the entries Claude Code keeps for single folders stay, and `next` says so. Needs no workspace. When it fails for one client, it still works for the others and fails as a whole (`clients.not-done`): the command line ends with an exit code other than 0, and the API and the MCP server give an error whose message names each client with its outcome and whose `details.clients` holds them as the output would.",
         "effect": "write-files",
         "whileReadOnly": "allow",
         "whileReadOnlyReason": "It writes only files of the user outside every workspace, so a read-only workspace does not stop it.",
@@ -9003,13 +9014,13 @@
                   "changed": {
                     "title": "Changed",
                     "type": "boolean",
-                    "description": "Whether a file of the client was written. Only when done."
+                    "description": "Whether the configuration of the client was changed. Only when done."
                   },
                   "next": {
                     "title": "Next",
                     "type": "string",
                     "minLength": 1,
-                    "description": "What to do after the file of the client was changed: quit Claude Desktop and open it again."
+                    "description": "What to do after the configuration of the client was changed: quit Claude Desktop and open it again, or start a new Claude Code or Codex CLI session; for Claude Code also, whenever it is done, that the entries it keeps for single folders stay."
                   },
                   "backup": {
                     "$ref": "../common.schema.json#/$defs/outputPath",
@@ -9035,13 +9046,20 @@
                       }
                     },
                     "additionalProperties": false,
-                    "description": "The entry `reqseq` that was there before and is no more, with its program and arguments."
+                    "description": "The entry `reqseq` that was there before, with its program and arguments: removed when the client is done, and still there when not."
                   },
                   "reason": {
                     "title": "Reason",
                     "type": "string",
                     "minLength": 1,
                     "description": "Why the command did not do its work for the client."
+                  },
+                  "errorOutput": {
+                    "title": "Error output",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "Only when not done after a command of Claude Code or Codex CLI ran: the last characters, at most 2,000, of the error output of the last command that ran, as it wrote them; left out when it wrote none."
                   },
                   "warning": {
                     "title": "Warning",
@@ -9110,6 +9128,10 @@
           {
             "path": "clients[].reason",
             "title": "Reason"
+          },
+          {
+            "path": "clients[].errorOutput",
+            "title": "Error output"
           },
           {
             "path": "clients[].warning",

@@ -12,3 +12,4 @@ export * from "./pinned-version.js";
 export * from "./verification-gaps.js";
 export * from "./ui-workspaces.js";
 export * from "./status-versions.js";
+export * from "./client-commands.js";

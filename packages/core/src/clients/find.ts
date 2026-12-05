@@ -140,7 +140,7 @@ const allCommandFolders = (name: string, system: ClientSystem): readonly string[
 
 /**
  * Where the command `name` lies (AK3): the first file, or link to a file, of that name in `commandFolders`, on
- * Windows within each folder with `.exe` first, then with `.cmd` (assumption of #2832); undefined when there is
+ * Windows within each folder with `.exe` first, then with `.cmd` (AK3); undefined when there is
  * none. The places are looked at one after the other, so the first one found wins without asking the rest; a place
  * without an answer within 1 s counts as none.
  */
