@@ -6,7 +6,10 @@
 // difference is kept, N-036): one row per changed text, acceptance criterion (by criterion key) and property that
 // counts to the version, with the old and the new wording as one word-level difference (`word-diff.ts`: removed words
 // struck through, added words marked), and the relations added and removed, each target named as it is now where the
-// workspace has it (resolved from the element's repository), else by its UUID. Without that commit in the local
+// workspace has it (resolved from the element's repository), else by its UUID. A criterion row names the own validity
+// of each side that has one (SR-232 AK11 with SR-051 AK8): where it changed (`validityChanged`, also with the same
+// wording), the old one struck and the new one marked, "no own validity" for the side without one; else the one it
+// has. Without that commit in the local
 // history (not fetched, a shallow clone), or where Git cannot tell, the page says the difference is not available, and
 // why. Each baseline is one line with the link to its page; a baseline with a difference has it below the line in a
 // `<details>` "Difference since <baseline>" (the newest such baseline open, the others collapsed), so it works without
@@ -17,6 +20,7 @@ import type { BaselineRow, ExportBaseline } from "./baselines.js";
 import { baselinePage, dayOf } from "./baselines.js";
 import type { ElementPage, ElementPageContext } from "./element-page.js";
 import { escapeHtml } from "./markdown.js";
+import { validityWords } from "./section-criteria.js";
 import { named } from "./variants.js";
 import { wordDiff } from "./word-diff.js";
 
@@ -45,6 +49,18 @@ const target = (context: ElementPageContext, source: ElementRecord, relation: Ch
   return `${escapeHtml(fieldName(context.metamodel, relation.kind))}: ${name}`;
 };
 
+/** The own validity of a changed criterion (see the file comment); nothing where neither side has one. */
+const validityHtml = (context: ElementPageContext, c: FieldDifference["criteria"][number]): string => {
+  const { validityBefore: was, validityAfter: is } = c;
+  const words = (validity: typeof was): string =>
+    escapeHtml(validity === undefined ? "no own validity" : validityWords(context, validity));
+  if (c.validityChanged === true) {
+    return `<p class="rq-diff-text">Validity: <del>${words(was)}</del> <ins>${words(is)}</ins></p>`;
+  }
+  const shown = is ?? was;
+  return shown === undefined ? "" : `<p class="rq-diff-text">Validity: ${words(shown)}</p>`;
+};
+
 /** The field difference as HTML. */
 const differenceHtml = (
   context: ElementPageContext,
@@ -58,7 +74,9 @@ const differenceHtml = (
   for (const c of difference.criteria) {
     const number = c.numberAfter ?? c.numberBefore;
     const label = `Acceptance criterion AK${String(number)}${c.key === undefined ? "" : ` (${c.key})`}${c.before === undefined ? ", added" : c.after === undefined ? ", removed" : ""}${c.validityChanged === true ? ", validity changed" : ""}`;
-    items.push(`<dt>${escapeHtml(label)}</dt><dd>${wording(c.before, c.after)}</dd>`);
+    items.push(
+      `<dt>${escapeHtml(label)}</dt><dd>${wording(c.before, c.after)}${validityHtml(context, c)}</dd>`,
+    );
   }
   for (const p of difference.properties) {
     items.push(

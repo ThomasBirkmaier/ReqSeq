@@ -212,3 +212,99 @@ describe("html.export shows the open hints above the text (SR-232 AK4)", () => {
     expect(page).toContain(`<li>${escapeHtml(String(hint?.message))}</li>`);
   });
 });
+
+describe("html.export shows each acceptance criterion with its validity (SR-232 AK3, AK11)", () => {
+  /**
+   * R with a criterion only in A (c1), one without validity, one not in A, and one whose validity names an entry without
+   * UUID (another form, SR-261 AK4: it holds wherever R holds).
+   */
+  const withValidity = (): Readonly<Record<string, string>> => ({
+    ...FILES,
+    "requirements/SR-0000000000e5.md":
+      `---\nid: ${R}\ntype: system-requirement\nstatus: draft\ntitle: Show the wind\n` +
+      "acceptance-criteria:\n" +
+      `  - { key: kred, text: "Given wind at the coast, then it shows.", only-in: [{ id: ${ID("c1")}, title: Coast }] }\n` +
+      '  - { key: kdas, text: "Given calm, then 0 shows." }\n' +
+      `  - { key: kfoo, text: "Given fog, then it warns.", not-in: [{ id: ${ID("c1")} }] }\n` +
+      '  - { key: kbad, text: "Given hail, then it warns.", only-in: [{ title: Elsewhere }] }\n' +
+      "---\n\nThe station shows the wind.\n",
+  });
+
+  /** The list item of the criterion whose text is `text`, up to the next criterion. */
+  const criterionItem = (page: string, text: string): string => {
+    const end = page.indexOf(text);
+    const start = page.lastIndexOf('<li><p class="rq-criterion', end);
+    return page.slice(start, page.indexOf("</details></li>", end) + "</details></li>".length);
+  };
+
+  it("[SR-232/AK-z2fm] puts a record without criterion at each criterion that holds in its view", async () => {
+    const fixture = await createFixtureWorkspace({
+      fixture: "SR-043/example",
+      files: withValidity(),
+      git: true,
+    });
+    onTestFinished(() => fixture.cleanup());
+    const first = new Workspace(fixture.root);
+    const r = await versionOf(first, R);
+    await first.close();
+    const D = "2026-11-02T10:00:00Z";
+    for (const [file, fields] of [
+      ["evidence/core.md", { result: "passed", date: D, method: "inspection" }],
+      ["evidence/a.md", { result: "passed", date: D, variant: "c1", testCase: "in A" }],
+      ["evidence/b.md", { result: "failed", date: D, variant: "c2", testCase: "in B" }],
+    ] as const) {
+      await fixture.write(file, record(R, r, fields));
+    }
+    const workspace = new Workspace(fixture.root);
+    onTestFinished(() => workspace.close());
+    await invoke("html.export", { output: "site" }, { workspace });
+    const page = contentOf(await fs.readFile(fixture.path(`site/elements/${R}.html`), "utf8"));
+    const a =
+      '<li><code dir="auto">in A</code> <span class="rq-legend">test · passed · 2026-11-02T10:00:00Z · VAR-0000c1</span></li>';
+    const b =
+      '<li><code dir="auto">in B</code> <span class="rq-legend">test · failed · 2026-11-02T10:00:00Z · VAR-0000c2</span></li>';
+    const core = '<li>inspection <span class="rq-legend">passed · 2026-11-02T10:00:00Z · core</span></li>';
+    // Only in A: the record of A only.
+    expect(criterionItem(page, "Given wind at the coast")).toContain(
+      `<summary>Evidence records (1)</summary><ul>${a}</ul>`,
+    );
+    // Without validity: every view's record.
+    expect(criterionItem(page, "Given calm")).toContain(
+      `<summary>Evidence records (3)</summary><ul>${b}${a}${core}</ul>`,
+    );
+    // Not in A: all but A's.
+    expect(criterionItem(page, "Given fog")).toContain(
+      `<summary>Evidence records (2)</summary><ul>${b}${core}</ul>`,
+    );
+  });
+
+  it("[SR-232/AK-mb2p] names each criterion's validity and the verification status only of the views it holds in", async () => {
+    const fixture = await createFixtureWorkspace({
+      fixture: "SR-043/example",
+      files: withValidity(),
+      git: true,
+    });
+    onTestFinished(() => fixture.cleanup());
+    const workspace = new Workspace(fixture.root);
+    onTestFinished(() => workspace.close());
+    await invoke("html.export", { output: "site" }, { workspace });
+    const page = contentOf(await fs.readFile(fixture.path(`site/elements/${R}.html`), "utf8"));
+    expect(page).toContain(
+      '<strong>AK1</strong> <code>kred</code> <span class="rq-criterion-validity">only in VAR-0000c1</span> ' +
+        '<span class="rq-criterion-status" title="VAR-0000c1: open">',
+    );
+    // No validity: no words for it, the status of the core and every variant.
+    expect(page).toContain(
+      '<strong>AK2</strong> <code>kdas</code> <span class="rq-criterion-status" title="core: open · VAR-0000c1: open · VAR-0000c2: open · VAR-0000c3: open">',
+    );
+    expect(page).toContain(
+      '<strong>AK3</strong> <code>kfoo</code> <span class="rq-criterion-validity">not in VAR-0000c1</span> ' +
+        '<span class="rq-criterion-status" title="core: open · VAR-0000c2: open · VAR-0000c3: open">',
+    );
+    // An entry without UUID as "?", as element.get gives the validity; it holds wherever R holds.
+    expect(page).toContain(
+      '<strong>AK4</strong> <code>kbad</code> <span class="rq-criterion-validity">only in ?</span> ' +
+        '<span class="rq-criterion-status" title="core: open · VAR-0000c1: open · VAR-0000c2: open · VAR-0000c3: open">',
+    );
+  });
+});

@@ -83,6 +83,8 @@ const withFront = (front: string, body: string, files: Readonly<Record<string, s
     ...files,
   },
 });
+/** A variant of `withFront`'s workspace. */
+const COAST = "51515151-0000-4000-8000-0000000000c1";
 const OLD = "0b7c6e1a-1111-4222-8333-444455556666";
 const FAR = "7f7f7f7f-1111-4222-8333-0000001a2b3c";
 
@@ -406,6 +408,28 @@ scenariosOf("html.export", [
         expect(page).toContain("<p>Given wind, then it shows.</p>");
         expect(page).toContain(
           '<strong>AK2</strong> <span class="rq-criterion-status" title="core: open"><span class="sl-badge caution small astro-qnj5uuvn">open</span></span></p><p>Given calm, then 0 shows.</p>',
+        );
+      }
+    },
+  },
+  {
+    tag: "[SR-232/AK-mb2p]",
+    name: "an acceptance criterion shows its own validity and the status only of the views it holds in",
+    fixture: withFront(
+      "acceptance-criteria:\n  - key: kred\n    text: Given wind at the coast, then it shows.\n" +
+        `    only-in: [{ id: ${COAST}, title: Coast }]\n`,
+      "Text.",
+      {
+        "variants/VAR-0000000000c1.md": `---\nid: ${COAST}\ntype: variant\nstatus: draft\ntitle: Coast\n---\n\nAt the coast.\n`,
+      },
+    ),
+    input: { output: "site" },
+    expect: "output",
+    masks: DATE,
+    check: (results) => {
+      for (const { files } of Object.values(results)) {
+        expect(contentOf(String(files[PAGE]))).toContain(
+          '<strong>AK1</strong> <code>kred</code> <span class="rq-criterion-validity">only in VAR-0000c1</span> <span class="rq-criterion-status" title="VAR-0000c1: open">',
         );
       }
     },
