@@ -74,7 +74,6 @@ import type {
 } from "../model/index.js";
 import {
   criterionKey,
-  criterionValidity,
   isCriterionKey,
   currentVersions,
   currentVersionsOf,
@@ -289,7 +288,11 @@ interface StatedRepository {
  * `element` with `criterionViews` (SR-205 AK5, SR-261 AK2): for a requirement of which at least one
  * acceptance criterion carries its own validity, every criterion with the views it holds in
  * (`criterionViewsOf`); unchanged otherwise, so a workspace without such criteria exports nothing more
- * (N-036: no list per criterion and view).
+ * (N-036: no list per criterion and view). A validity the check reports under SR-261 AK4 does not
+ * count: the status source reads each validity as the check does (`readValidity` with
+ * `criterionEntryTargetFor`), and a well-formed one names at least one variant (`validityVariants`).
+ * An entry on a variant in a repository that is not on this machine, or that the workspace file does
+ * not list, is not faulty (SR-006 AK2, SR-089 AK2), so it counts.
  */
 const withCriterionViews = (
   status: WorkspaceStatus,
@@ -299,14 +302,14 @@ const withCriterionViews = (
   if (!status.source.requirements.has(record.type)) {
     return element;
   }
-  const { items } = status.source.criteriaOf(record);
-  if (!items.some((item) => criterionValidity(item) !== undefined)) {
+  const criteria = status.source.criteriaOf(record);
+  if (criteria.validityVariants().size === 0) {
     return element;
   }
   const viewsAt = criterionViewsOf(status, record);
   return {
     ...element,
-    criterionViews: items.map((item, i) => {
+    criterionViews: criteria.items.map((item, i) => {
       const key = criterionKey(item);
       return { criterion: i + 1, ...(isCriterionKey(key) ? { key } : {}), views: viewsAt(i + 1) };
     }),
