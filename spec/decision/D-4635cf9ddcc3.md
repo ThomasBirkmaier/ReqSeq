@@ -7,7 +7,7 @@ spec-id: D-082
 based-on:
   - { id: 177556f3-8d4f-434d-8cc8-04def92b4fa4, version: n2:7ceedce59082e86f, title: Antwortsatz und Angaben aus dem Befehlskatalog }
   - { id: 6ad47f0f-552c-42de-aa78-27c9c18f3d6b, version: n2:24b59ed5af881fec, title: Anlass einer Baseline liegt außerhalb des Tools }
-  - { id: 6adc5c64-fe36-4191-85d8-c57756a89310, version: n2:1aee1a42ae3f0030, title: API und MCP-Server neben Kommandozeile und Web-Oberfläche }
+  - { id: 6adc5c64-fe36-4191-85d8-c57756a89310, version: n2:b68c1780920b121b, title: API und MCP-Server neben Kommandozeile und Web-Oberfläche }
   - { id: 6adc4eb0-23e6-4e81-9ae8-e964fba47a8d, version: n2:882381883f0fb18e, title: Zusammenarbeit liegt außerhalb des Tools }
 status-version: n2:cedfd19af815d1be
 ---

@@ -29,8 +29,8 @@ verification-method: test
 derives-from:
   - { id: 6adc50a5-7bcc-4472-8749-22e86aaf86bd, version: n2:f032ba6e52d789ed, title: Filter speichern }
 based-on:
-  - { id: 6adc78cf-bdda-461d-9245-ee53800698fb, version: n2:ce6f1f3af1d92669, title: Aufbau der Dateien mit fester Länge des Dateinamens }
-  - { id: 6adc5c64-fe36-4191-85d8-c57756a89310, version: n2:1aee1a42ae3f0030, title: API und MCP-Server neben Kommandozeile und Web-Oberfläche }
+  - { id: 6adc78cf-bdda-461d-9245-ee53800698fb, version: n2:3bcd34b03d5f6b06, title: Aufbau der Dateien mit fester Länge des Dateinamens }
+  - { id: 6adc5c64-fe36-4191-85d8-c57756a89310, version: n2:b68c1780920b121b, title: API und MCP-Server neben Kommandozeile und Web-Oberfläche }
 ---
 
 Das Tool muss eine [Liste von Elementen](reqseq:a6eba69f-df0b-490c-8bc2-a22659e9d1f7?version=n2:7e9877e518749273) mit ihrer [Auswahl](reqseq:f0c30c41-91fa-4ac5-8e7c-9054c84ccfc8?version=n2:29932e80a50c6573), ihrer Gruppierung und ihrer Sortierung als [Perspektive](reqseq:bdee772f-96c2-4c77-b180-f06f9d8c795a?version=n2:4d85ddcb346bfe06) mit Namen als Datei im [Repository](reqseq:62da75c7-9827-47d1-9566-5bf509291b94?version=n2:a0761b06955a7b20) speichern und jede Perspektive über [Kommandozeile](reqseq:f5c404b5-7886-4c69-af41-5ecc43b71f52?version=n2:2556c6eb1781011b), API und MCP-Server beim Namen aufrufen lassen.

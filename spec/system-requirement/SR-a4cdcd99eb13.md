@@ -37,8 +37,8 @@ derives-from:
   - { id: 6adc6939-93a9-4871-b675-ea0d9f64db7a, version: n2:6401e4834f106721, title: Zugänge und Web-Oberfläche nur lokal }
   - { id: 4e9f9a9e-3a7e-4d6b-867c-37db7e1e2253, version: n2:7c57d49e4aa70297, title: Nach dem Herunterladen ohne Vorwissen beginnen }
 based-on:
-  - { id: 3fcc9c21-164a-4fa1-9d69-2ff8e055c094, version: n2:3be48596940e8ed1, title: Web-Oberfläche statt Desktop-App }
-  - { id: 6adc5c64-fe36-4191-85d8-c57756a89310, version: n2:1aee1a42ae3f0030, title: API und MCP-Server neben Kommandozeile und Web-Oberfläche }
+  - { id: 3fcc9c21-164a-4fa1-9d69-2ff8e055c094, version: n2:ab1a775d09c8134c, title: Web-Oberfläche statt Desktop-App }
+  - { id: 6adc5c64-fe36-4191-85d8-c57756a89310, version: n2:b68c1780920b121b, title: API und MCP-Server neben Kommandozeile und Web-Oberfläche }
 rationale: "Vermerk abgelehnt (AK12, #2358): Die Liste der zuletzt geöffneten Arbeitsbereiche erleichtert nur das Wiederfinden; ein Vermerk, der sich nicht schreiben lässt, soll niemanden vom Arbeiten abhalten. Die Web-Oberfläche zeigt den Grund, weil die Fehlerausgabe des Servers im laufenden Betrieb nicht immer zu sehen ist; die Desktop-Hülle zeigt sie nur, wenn der Server sich nicht starten lässt oder endet (SR-252 AK5)."
 ---
 
