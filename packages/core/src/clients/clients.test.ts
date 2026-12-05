@@ -45,6 +45,12 @@ describe("the client commands", () => {
       ["codex-cli", "none", { action: "explain", reason: "The command codex of Codex CLI was not found" }],
     ]);
     expect(survey.clients[2]?.clientCommand).toEqual({ name: "codex", found: false });
+    // A command on the search path is named with its place.
+    const claude = path.join(made.root, "path-bin", process.platform === "win32" ? "claude.exe" : "claude");
+    await mkdir(path.dirname(claude), { recursive: true });
+    await writeFile(claude, "");
+    const withCommand = await surveyClients(["claude-code"], { system: made.system });
+    expect(withCommand.clients[0]?.clientCommand).toEqual({ name: "claude", found: true, path: claude });
     // The decisions cannot be read: nothing for every client, and the reason.
     await mkdir(decisionsFolder(), { recursive: true });
     await writeFile(path.join(decisionsFolder(), CLIENT_ENTRIES_FILE), "not json");
