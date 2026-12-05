@@ -19,6 +19,8 @@ const R1 = `${P}d1`;
 const R2 = `${P}d2`;
 const R3 = `${P}d3`;
 const R4 = `${P}d4`;
+const R5 = `${P}d5`;
+const R6 = `${P}d6`;
 const LETTER: Readonly<Record<string, string>> = { core: "core", [A]: "A", [B]: "B", [C]: "C" };
 
 const entry = (id: string, title: string): string =>
@@ -451,6 +453,10 @@ describe("outputs name the validity of a criterion (SR-205 AK5)", () => {
 
   it("[SR-205/AK-wwx0] data.export names the views of every criterion of a requirement with a criterion validity, search names the validity only", async () => {
     const { workspace } = await open({
+      // A second repository that is not on this machine (SR-006 AK2).
+      "reqseq-workspace.yaml": (FILES["reqseq-workspace.yaml"] ?? "")
+        .replace("MARK", "false")
+        .replace("metamodel:", '  - { name: vault, url: "git@git.example.com:ws/vault.git" }\nmetamodel:'),
       "requirements/SR-0000000000d4.md": requirement(R4, "Show the rain", [
         "acceptance-criteria:",
         "  - Given rain, then it shows.",
@@ -458,8 +464,31 @@ describe("outputs name the validity of a criterion (SR-205 AK5)", () => {
         "    only-in:",
         `      - ${entry(A, "Coast")}`,
       ]),
+      // Its only criterion validity names an unknown variant: an error of SR-261 AK4, so it does not count.
+      "requirements/SR-0000000000d5.md": requirement(R5, "Show the hail", [
+        "acceptance-criteria:",
+        "  - key: ksev",
+        "    text: Given hail, then it shows.",
+        "    only-in:",
+        `      - ${entry(`${P}e9`, "Gone")}`,
+      ]),
+      // Its only criterion validity names a variant of a repository that is not here: not faulty, so it counts.
+      "requirements/SR-0000000000d6.md": requirement(R6, "Show the heat", [
+        "acceptance-criteria:",
+        "  - key: keig",
+        "    text: Given heat, then it shows.",
+        "    only-in:",
+        `      - { id: ${P}f7, version: n2:0000000000000000, title: Far, repository: vault }`,
+      ]),
     });
+    const problems = (await run(workspace, "workspace.check", {})).problems;
+    const errorsAt = (id: string) =>
+      problems.filter((p) => p.elementId === id && p.severity === "error").map((p) => p.code);
+    expect(errorsAt(R5)).toEqual(["relation.missing-target"]);
+    expect(errorsAt(R6)).toEqual([]);
     const exported = await run(workspace, "data.export", {});
+    // vault is listed but not here, so R6's entry is the inaccessible case.
+    expect(exported.repositories.find((r) => r.name === "vault")).toMatchObject({ available: false });
     const of = (id: string) => exported.elements.find((e) => e.id === id);
     expect(of(R1)?.criterionViews?.map((c) => [c.criterion, c.key, letters(c.views)])).toEqual([
       [1, "kone", ["core", "A", "B", "C"]],
@@ -472,9 +501,12 @@ describe("outputs name the validity of a criterion (SR-205 AK5)", () => {
       [1, undefined, ["core", "A", "B", "C"]],
       [2, undefined, ["A"]],
     ]);
+    // A faulty validity alone gives no views per criterion; one on a variant that is not here does.
+    expect(of(R5)?.criterionViews).toBeUndefined();
+    expect(of(R6)?.criterionViews).toEqual([{ criterion: 1, key: "keig", views: [] }]);
     // A requirement without any criterion validity: nothing more.
     const other = exported.elements.find(
-      (e) => e.type === "system-requirement" && ![R1, R2, R3, R4].includes(e.id),
+      (e) => e.type === "system-requirement" && ![R1, R2, R3, R4, R5, R6].includes(e.id),
     );
     expect(other?.criterionViews).toBeUndefined();
     expect(exported["reqseq-data"]).toBe(6);

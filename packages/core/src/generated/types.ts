@@ -937,7 +937,7 @@ export interface DataExportElement {
   }[];
   /** The variants that exclude this core requirement (SR-042, SR-046). Left out when empty. */
   readonly excludedBy?: readonly Uuid[];
-  /** Only data.export fills it (SR-205 AK5, SR-261 AK2): for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. Left out when no criterion carries a validity: each then holds in every view of `verification`. The validity itself is in `properties`. */
+  /** Only data.export fills it (SR-205 AK5, SR-261 AK2): for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. A validity the workspace check reports as an error (SR-261 AK4) does not count. Left out when no criterion carries a validity that counts: each then holds in every view of `verification`. The validity itself is in `properties`. */
   readonly criterionViews?: readonly {
     /** The number: the position in the current version, counted from 1. */
     readonly criterion: number;
@@ -999,7 +999,7 @@ export interface DataExportElementPart {
   }[];
   /** The variants that exclude this core requirement (SR-042, SR-046). Left out when empty. */
   readonly excludedBy?: readonly Uuid[];
-  /** Only data.export fills it (SR-205 AK5, SR-261 AK2): for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. Left out when no criterion carries a validity: each then holds in every view of `verification`. The validity itself is in `properties`. */
+  /** Only data.export fills it (SR-205 AK5, SR-261 AK2): for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. A validity the workspace check reports as an error (SR-261 AK4) does not count. Left out when no criterion carries a validity that counts: each then holds in every view of `verification`. The validity itself is in `properties`. */
   readonly criterionViews?: readonly {
     /** The number: the position in the current version, counted from 1. */
     readonly criterion: number;
@@ -1061,7 +1061,7 @@ export interface DataExportLine {
   }[];
   /** The variants that exclude this core requirement (SR-042, SR-046). Left out when empty. */
   readonly excludedBy?: readonly Uuid[];
-  /** Only data.export fills it (SR-205 AK5, SR-261 AK2): for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. Left out when no criterion carries a validity: each then holds in every view of `verification`. The validity itself is in `properties`. */
+  /** Only data.export fills it (SR-205 AK5, SR-261 AK2): for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. A validity the workspace check reports as an error (SR-261 AK4) does not count. Left out when no criterion carries a validity that counts: each then holds in every view of `verification`. The validity itself is in `properties`. */
   readonly criterionViews?: readonly {
     /** The number: the position in the current version, counted from 1. */
     readonly criterion: number;
@@ -1133,7 +1133,7 @@ export interface DataExportElementFields {
   }[];
   /** The variants that exclude this core requirement (SR-042, SR-046). Left out when empty. */
   readonly excludedBy?: readonly Uuid[];
-  /** Only data.export fills it (SR-205 AK5, SR-261 AK2): for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. Left out when no criterion carries a validity: each then holds in every view of `verification`. The validity itself is in `properties`. */
+  /** Only data.export fills it (SR-205 AK5, SR-261 AK2): for a requirement of which at least one acceptance criterion carries its own validity, every acceptance criterion of the current version in its order, with the views it holds in as `views` of element.get gives them. A validity the workspace check reports as an error (SR-261 AK4) does not count. Left out when no criterion carries a validity that counts: each then holds in every view of `verification`. The validity itself is in `properties`. */
   readonly criterionViews?: readonly {
     /** The number: the position in the current version, counted from 1. */
     readonly criterion: number;
