@@ -3,7 +3,7 @@ import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommandError } from "../catalog.js";
 import { Workspace } from "../runtime/workspace.js";
 import type { CacheEnvironment } from "./cache.js";
@@ -69,6 +69,34 @@ describe("searchStart", () => {
       path.join(top, "file"),
     ]) {
       expect(await searchStart({ cwd, variable: "START", env: { START: value } }), String(value)).toBe(cwd);
+    }
+  });
+
+  it("[SR-266/AK-tzmn] starts in the working folder when the named folder does not answer within 1 s", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const cwd = path.join(top, "cwd");
+    let answer = (): void => undefined;
+    // A late answer is closed; a failure of that close goes nowhere.
+    const closed = vi.fn(() => Promise.reject(new Error("close failed")));
+    const opendir = vi.spyOn(fs, "opendir").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => {
+            resolve({ close: closed } as unknown as Awaited<ReturnType<typeof fs.opendir>>);
+          };
+        }),
+    );
+    try {
+      const started = searchStart({ cwd, variable: "START", env: { START: path.join(top, "share") } });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await started).toBe(cwd);
+      answer();
+      await vi.waitFor(() => {
+        expect(closed).toHaveBeenCalled();
+      });
+    } finally {
+      opendir.mockRestore();
+      vi.useRealTimers();
     }
   });
 
@@ -262,6 +290,69 @@ describe("WorkspaceSource", () => {
     expect(looks).toBe(2);
     await source.close();
     expect([found.closed, placeholder.closed]).toEqual([true, true]);
+  });
+
+  it("closes a workspace a running look takes after close, and looks no more", async () => {
+    const placeholder = new Workspace(top);
+    const late = new Workspace(path.join(top, "late"));
+    let release = (): void => undefined;
+    let looks = 0;
+    const source = new WorkspaceSource({
+      refusal: refused,
+      placeholder,
+      again: () => {
+        looks += 1;
+        return new Promise((resolve) => {
+          release = () => {
+            resolve(late);
+          };
+        });
+      },
+    });
+    const taken: Workspace[] = [];
+    source.onTaken((workspace) => taken.push(workspace));
+    const command = source.forCommand("element.get");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const closing = source.close();
+    release();
+    await closing;
+    await expect(command).rejects.toBe(refused);
+    expect([late.closed, placeholder.closed, source.workspace, taken]).toEqual([true, true, undefined, []]);
+    await expect(source.forCommand("element.get")).rejects.toBe(refused);
+    expect(looks).toBe(1);
+  });
+
+  it("passes a failed look to its command, and closes after it", async () => {
+    const placeholder = new Workspace(top);
+    const failure = new Error("watch failed");
+    const source = new WorkspaceSource({
+      refusal: refused,
+      placeholder,
+      again: () =>
+        new Promise((_, reject) =>
+          setTimeout(() => {
+            reject(failure);
+          }, 5),
+        ),
+    });
+    const command = source.forCommand("element.get");
+    await source.close();
+    await expect(command).rejects.toBe(failure);
+    expect(placeholder.closed).toBe(true);
+  });
+
+  it("does not fail the command that took the workspace when a listener throws", async () => {
+    const found = new Workspace(top);
+    const source = new WorkspaceSource({
+      refusal: refused,
+      placeholder: found,
+      again: () => Promise.resolve(found),
+    });
+    source.onTaken(() => {
+      throw new Error("listener failed");
+    });
+    expect(await source.forCommand("element.get")).toBe(found);
+    await source.close();
   });
 
   it("closes both and rejects with the first failure", async () => {

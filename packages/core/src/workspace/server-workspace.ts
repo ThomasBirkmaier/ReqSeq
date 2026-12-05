@@ -39,13 +39,34 @@ export interface SearchStartOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
+/** `promise`, or `"timeout"` when it has not settled `ms` after the call; a late answer is dropped. */
+const within = async <T>(promise: Promise<T>, ms: number): Promise<T | "timeout"> => {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => {
+      resolve("timeout");
+    }, ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 /** Whether `value` names a folder the search may start in: absolute, no network path, readable (SR-266 AK1). */
 const usableStart = async (value: string): Promise<boolean> => {
   if (!path.isAbsolute(value) || value.startsWith("//") || value.startsWith("\\\\")) {
     return false;
   }
+  const opening = fs.opendir(value);
   try {
-    const dir = await fs.opendir(value);
+    // A folder that does not answer in time (a mount that hangs) cannot be read now.
+    const dir = await within(opening, BELOW_TIMEOUT_MS);
+    if (dir === "timeout") {
+      void opening.then((late) => late.close()).catch(() => undefined);
+      return false;
+    }
     await dir.close();
     return true;
   } catch {
@@ -109,21 +130,6 @@ const lookBelow = async (start: string, fileSystem: BelowFileSystem): Promise<Be
     candidates.map((name) => holdsWorkspaceFile(fileSystem, path.join(start, name))),
   );
   return { found: candidates.filter((_, index) => holds[index] === true).sort() };
-};
-
-/** `promise`, or `"timeout"` when it has not settled `ms` after the call; a late answer is dropped. */
-const within = async <T>(promise: Promise<T>, ms: number): Promise<T | "timeout"> => {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<"timeout">((resolve) => {
-    timer = setTimeout(() => {
-      resolve("timeout");
-    }, ms);
-  });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
 };
 
 const NAME_ONE = "name one with --workspace";
@@ -242,6 +248,7 @@ export class WorkspaceSource {
   readonly #placeholder: Workspace;
   readonly #again: (() => Promise<Workspace | CommandError>) | undefined;
   #looking: Promise<void> | undefined;
+  #closed = false;
   readonly #listeners: ((workspace: Workspace) => void)[] = [];
 
   /** A source of `workspace`; closing the source closes it. */
@@ -298,7 +305,7 @@ export class WorkspaceSource {
   /** One look of `again` at a time; a call during a look waits for that one. */
   async #look(): Promise<void> {
     const again = this.#again;
-    if (again === undefined) {
+    if (again === undefined || this.#closed) {
       return;
     }
     this.#looking ??= (async () => {
@@ -308,9 +315,18 @@ export class WorkspaceSource {
           this.#state = { refusal: found };
           return;
         }
+        // Taken after `close`: nobody serves it any more, so it is closed, not kept.
+        if (this.#closed) {
+          await found.close();
+          return;
+        }
         this.#state = { workspace: found };
         for (const listener of this.#listeners) {
-          listener(found);
+          try {
+            listener(found);
+          } catch {
+            // A listener never fails the command that took the workspace.
+          }
         }
       } finally {
         this.#looking = undefined;
@@ -319,8 +335,13 @@ export class WorkspaceSource {
     await this.#looking;
   }
 
-  /** Closes the workspace and the placeholder; rejects with the first failure after both were closed. */
+  /**
+   * Closes the workspace and the placeholder, after a running look, and takes no workspace after it; rejects
+   * with the first failure after both were closed.
+   */
   async close(): Promise<void> {
+    this.#closed = true;
+    await this.#looking?.catch(() => undefined);
     const closing = [...new Set([this.workspace, this.#placeholder])]
       .filter((w) => w !== undefined)
       .map((w) => w.close());
