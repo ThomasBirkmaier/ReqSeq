@@ -29,6 +29,15 @@ export {
   workspaceKey,
 } from "./workspace/recent.js";
 export type { RecentWorkspace, RecentWorkspaceState } from "./workspace/recent.js";
+export {
+  MAX_FOLDERS_BELOW,
+  WORKSPACE_FREE_COMMANDS,
+  WorkspaceSource,
+  recentWorkspace,
+  searchStart,
+  searchWorkspace,
+} from "./workspace/server-workspace.js";
+export type { WorkspaceChoice, WorkspaceSourceOptions } from "./workspace/server-workspace.js";
 export { isTempFile, JSON_CHUNK_LENGTH, jsonByteLength, jsonChunks, jsonLines } from "./files/index.js";
 export type { JsonChunkOptions, JsonLinesSpec } from "./files/index.js";
 export { degreePercent, degreeShareOf, minimumHeadText } from "./evidence/degree-text.js";

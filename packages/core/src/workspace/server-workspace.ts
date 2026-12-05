@@ -1,0 +1,333 @@
+// The workspace of a server started without a fixed one (SR-266): `reqseq mcp --search`, `--search-from-env
+// <name>` and `--recent`. `searchStart` and `searchWorkspace` look from a folder, upwards as every command does
+// (`findWorkspaceRoot`) and then one level down; `recentWorkspace` takes the first entry of the list of recently
+// opened workspaces (SR-250) and no other, and never changes the list. `WorkspaceSource` holds what a server
+// found for as long as it runs: its workspace, or the refusal of every command that needs one; with `again`
+// (`--recent`) it looks once more at each such command and keeps the first workspace it takes.
+import type { Dirent } from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { CommandError } from "../catalog.js";
+import type { Workspace } from "../runtime/workspace.js";
+import type { CacheEnvironment } from "./cache.js";
+import type { ExistenceChecker } from "./recent.js";
+import { EXISTS_TIMEOUT_MS, createExistenceChecker, readRecentWorkspaces } from "./recent.js";
+import { findWorkspaceRoot } from "./root.js";
+import { WORKSPACE_FILE } from "./workspace-file.js";
+
+/** With more folders than this directly below the search start, the search takes none of them (SR-266 AK1). */
+export const MAX_FOLDERS_BELOW = 200;
+
+/** How long the look one level below the search start may take (SR-266 AK1). */
+export const BELOW_TIMEOUT_MS = EXISTS_TIMEOUT_MS;
+
+/** The practices workspace of a Git repository (D-079): never the workspace a search finds below its start. */
+export const PRACTICES_FOLDER = "reqseq-practices";
+
+/** The commands that run while a server has no workspace: they read none (`workspace.recent`, SR-131). */
+export const WORKSPACE_FREE_COMMANDS: readonly string[] = ["workspace.recent"];
+
+/** What a search found: the root to open (a workspace, or the folder that counts as one), or why it took none. */
+export type WorkspaceChoice = { readonly root: string } | { readonly refusal: CommandError };
+
+export interface SearchStartOptions {
+  /** The working folder of the process. */
+  readonly cwd: string;
+  /** `--search-from-env <name>`: the name of the environment variable; left out for `--search`. */
+  readonly variable?: string;
+  /** Default: `process.env`. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}
+
+/** Whether `value` names a folder the search may start in: absolute, no network path, readable (SR-266 AK1). */
+const usableStart = async (value: string): Promise<boolean> => {
+  if (!path.isAbsolute(value) || value.startsWith("//") || value.startsWith("\\\\")) {
+    return false;
+  }
+  try {
+    const dir = await fs.opendir(value);
+    await dir.close();
+    return true;
+  } catch {
+    // Missing, a file, or not readable.
+    return false;
+  }
+};
+
+/**
+ * Where the search starts (SR-266 AK1): the working folder, or with `variable` the folder its value names when
+ * that is an absolute path of a readable folder that does not begin with `//` or `\\`, else the working folder.
+ */
+export async function searchStart(options: SearchStartOptions): Promise<string> {
+  const cwd = path.resolve(options.cwd);
+  if (options.variable === undefined) {
+    return cwd;
+  }
+  const value = (options.env ?? process.env)[options.variable];
+  return value !== undefined && (await usableStart(value)) ? path.resolve(value) : cwd;
+}
+
+/** The file system calls of the look below the start; tests pass their own. */
+export interface BelowFileSystem {
+  readonly readdir: (folder: string) => Promise<readonly Dirent[]>;
+  readonly stat: (file: string) => Promise<{ isFile(): boolean }>;
+}
+
+const nodeFileSystem: BelowFileSystem = {
+  readdir: (folder) => fs.readdir(folder, { withFileTypes: true }),
+  stat: (file) => fs.stat(file),
+};
+
+export interface SearchOptions {
+  readonly fileSystem?: BelowFileSystem;
+  /** Default `BELOW_TIMEOUT_MS`. */
+  readonly timeoutMs?: number;
+}
+
+type Below = { readonly found: readonly string[] } | { readonly folders: number };
+
+const holdsWorkspaceFile = async (fileSystem: BelowFileSystem, folder: string): Promise<boolean> =>
+  fileSystem.stat(path.join(folder, WORKSPACE_FILE)).then(
+    (stat) => stat.isFile(),
+    () => false,
+  );
+
+/**
+ * The folders directly below `start` that hold a workspace file, by name and sorted, links and the practices
+ * folder left out; `{ folders }` when more than MAX_FOLDERS_BELOW folders lie there. A start that cannot be
+ * read has none.
+ */
+const lookBelow = async (start: string, fileSystem: BelowFileSystem): Promise<Below> => {
+  const entries = await fileSystem.readdir(start).catch(() => []);
+  // A link to a folder is not a folder here (`isDirectory` of the entry itself, not of its target).
+  const folders = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  if (folders.length > MAX_FOLDERS_BELOW) {
+    return { folders: folders.length };
+  }
+  const candidates = folders.filter((name) => name !== PRACTICES_FOLDER);
+  const holds = await Promise.all(
+    candidates.map((name) => holdsWorkspaceFile(fileSystem, path.join(start, name))),
+  );
+  return { found: candidates.filter((_, index) => holds[index] === true).sort() };
+};
+
+/** `promise`, or `"timeout"` when it has not settled `ms` after the call; a late answer is dropped. */
+const within = async <T>(promise: Promise<T>, ms: number): Promise<T | "timeout"> => {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => {
+      resolve("timeout");
+    }, ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const NAME_ONE = "name one with --workspace";
+
+/** The refusal of a search that took no workspace below `start` (SR-266 AK1). */
+const undecided = (message: string, below?: readonly string[]): { readonly refusal: CommandError } => ({
+  refusal: new CommandError("workspace.not-found", message, {
+    file: WORKSPACE_FILE,
+    ...(below === undefined ? {} : { below }),
+  }),
+});
+
+/**
+ * The workspace a server takes from `start` (SR-266 AK1): the nearest one upwards, as without `--workspace`;
+ * else the one folder directly below `start` with a workspace file, not a link and not `reqseq-practices`;
+ * else `start` itself, which then counts as a folder without `--workspace` (SR-004 AK5, SR-226 AK1). With
+ * several such folders, more than MAX_FOLDERS_BELOW folders, or no answer from `start` within the timeout,
+ * it takes none, and the refusal names the folders found or the cause.
+ */
+export async function searchWorkspace(start: string, options: SearchOptions = {}): Promise<WorkspaceChoice> {
+  const root = path.resolve(start);
+  const above = await findWorkspaceRoot(root);
+  if (above !== undefined) {
+    return { root: above };
+  }
+  const timeoutMs = options.timeoutMs ?? BELOW_TIMEOUT_MS;
+  const below = await within(lookBelow(root, options.fileSystem ?? nodeFileSystem), timeoutMs);
+  if (below === "timeout") {
+    return undecided(
+      `No workspace taken: ${root} did not answer within ${String(timeoutMs / 1000)} s; ${NAME_ONE}`,
+    );
+  }
+  if ("folders" in below) {
+    return undecided(
+      `No workspace taken: ${String(below.folders)} folders lie directly below ${root}, more than ${String(MAX_FOLDERS_BELOW)} are not searched; ${NAME_ONE}`,
+    );
+  }
+  const [only, ...more] = below.found;
+  if (only === undefined) {
+    return { root };
+  }
+  if (more.length === 0) {
+    return { root: path.join(root, only) };
+  }
+  return undecided(
+    `No workspace taken: several folders directly below ${root} hold ${WORKSPACE_FILE}: ${below.found.join(", ")}; ${NAME_ONE}`,
+    below.found,
+  );
+}
+
+export interface RecentOptions {
+  readonly environment?: CacheEnvironment;
+  /** Default: a check of its own, with EXISTS_TIMEOUT_MS. */
+  readonly check?: ExistenceChecker;
+}
+
+/** The next step of a refusal without a workspace from the list (SR-266 AK2). */
+const OPEN_IN_UI = "open or create a workspace in the web UI, then call again";
+
+/** The check of the first entry: bounded as the list's own (`createExistenceChecker`). */
+const firstCheck: ExistenceChecker = createExistenceChecker();
+
+/**
+ * The workspace a server takes with `--recent` (SR-266 AK2): the root of the first entry of the list of
+ * recently opened workspaces when it holds a workspace file and answers within EXISTS_TIMEOUT_MS, and no other
+ * entry. Without the list, with none in it, with a list that cannot be read, or with a first entry that holds
+ * none or does not answer, the refusal names the path of the first entry, if there is one, and as the next step
+ * to open or create a workspace in the web UI. Reads the list only.
+ */
+export async function recentWorkspace(options: RecentOptions = {}): Promise<WorkspaceChoice> {
+  const [first] = await readRecentWorkspaces(options.environment);
+  if (first === undefined) {
+    return {
+      refusal: new CommandError(
+        "workspace.not-found",
+        `No workspace is open: the list of recently opened workspaces has no entry or cannot be read; ${OPEN_IN_UI}`,
+      ),
+    };
+  }
+  const [answer] = await (options.check ?? firstCheck)([first.root]);
+  if (answer === true) {
+    return { root: first.root };
+  }
+  const why =
+    answer === "timeout"
+      ? `did not answer within ${String(EXISTS_TIMEOUT_MS / 1000)} s`
+      : `holds no ${WORKSPACE_FILE}`;
+  return {
+    refusal: new CommandError(
+      "workspace.not-found",
+      `No workspace is open: ${first.root}, the first entry of the list of recently opened workspaces, ${why}; ${OPEN_IN_UI}`,
+      { file: WORKSPACE_FILE },
+    ),
+  };
+}
+
+/** A source without a workspace yet. */
+export interface WorkspaceSourceOptions {
+  /** Why there is none: the error of every command that needs one, until one is taken. */
+  readonly refusal: CommandError;
+  /** Where the commands that need none run (`WORKSPACE_FREE_COMMANDS`), and the MCP instructions are made. */
+  readonly placeholder: Workspace;
+  /** Looks again (`--recent`): the workspace to keep, opened, or why there is none. Without it, none is taken. */
+  readonly again?: () => Promise<Workspace | CommandError>;
+}
+
+/**
+ * The workspace of a server for as long as it runs: fixed (`WorkspaceSource.of`), or none yet, with the refusal
+ * of each command that needs one. With `again` it looks once more at each such command, one look at a time,
+ * and keeps the first workspace it takes (SR-266 AK2); `onTaken` hears of it. `close` closes what it holds.
+ */
+export class WorkspaceSource {
+  /** The workspace, or the refusal while there is none. */
+  #state: { readonly workspace: Workspace } | { readonly refusal: CommandError };
+  /** Where a command that needs no workspace runs while there is none; the workspace of `of`. */
+  readonly #placeholder: Workspace;
+  readonly #again: (() => Promise<Workspace | CommandError>) | undefined;
+  #looking: Promise<void> | undefined;
+  readonly #listeners: ((workspace: Workspace) => void)[] = [];
+
+  /** A source of `workspace`; closing the source closes it. */
+  static of(workspace: Workspace): WorkspaceSource {
+    return new WorkspaceSource({ workspace });
+  }
+
+  constructor(options: WorkspaceSourceOptions | { readonly workspace: Workspace }) {
+    if ("workspace" in options) {
+      this.#state = { workspace: options.workspace };
+      this.#placeholder = options.workspace;
+      this.#again = undefined;
+      return;
+    }
+    this.#state = { refusal: options.refusal };
+    this.#placeholder = options.placeholder;
+    this.#again = options.again;
+  }
+
+  /** The workspace, once there is one. */
+  get workspace(): Workspace | undefined {
+    return "workspace" in this.#state ? this.#state.workspace : undefined;
+  }
+
+  /** The workspace, else the placeholder: where a call that needs none runs. */
+  get current(): Workspace {
+    return this.workspace ?? this.#placeholder;
+  }
+
+  /** Calls `listener` with the workspace once `again` took one. */
+  onTaken(listener: (workspace: Workspace) => void): void {
+    this.#listeners.push(listener);
+  }
+
+  /**
+   * The workspace `command` runs on: the workspace, the placeholder for a command that needs none, or, with
+   * `again`, the workspace a new look takes. Rejects with the refusal when there is none.
+   */
+  async forCommand(command: string): Promise<Workspace> {
+    const free = WORKSPACE_FREE_COMMANDS.includes(command);
+    if (this.workspace === undefined && !free) {
+      await this.#look();
+    }
+    const state = this.#state;
+    if ("workspace" in state) {
+      return state.workspace;
+    }
+    if (free) {
+      return this.#placeholder;
+    }
+    throw state.refusal;
+  }
+
+  /** One look of `again` at a time; a call during a look waits for that one. */
+  async #look(): Promise<void> {
+    const again = this.#again;
+    if (again === undefined) {
+      return;
+    }
+    this.#looking ??= (async () => {
+      try {
+        const found = await again();
+        if (found instanceof CommandError) {
+          this.#state = { refusal: found };
+          return;
+        }
+        this.#state = { workspace: found };
+        for (const listener of this.#listeners) {
+          listener(found);
+        }
+      } finally {
+        this.#looking = undefined;
+      }
+    })();
+    await this.#looking;
+  }
+
+  /** Closes the workspace and the placeholder; rejects with the first failure after both were closed. */
+  async close(): Promise<void> {
+    const closing = [...new Set([this.workspace, this.#placeholder])]
+      .filter((w) => w !== undefined)
+      .map((w) => w.close());
+    const settled = await Promise.allSettled(closing);
+    const failed = settled.find((result) => result.status === "rejected");
+    if (failed !== undefined) {
+      throw failed.reason;
+    }
+  }
+}
