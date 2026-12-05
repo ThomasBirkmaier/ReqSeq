@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import type { InvokeContext } from "@reqseq/core";
 import { CommandError, getCommandRuntime } from "@reqseq/core";
-import { createFixtureWorkspace } from "@reqseq/testkit";
+import { TEST_BIN, createFixtureWorkspace, fakeCalls, fakeClientCommand } from "@reqseq/testkit";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import type { UiServer, UiServerOptions } from "./ui-server.js";
 import { PAGE_CSP, createUiServer } from "./ui-server.js";
@@ -701,5 +701,33 @@ describe("UI server: commands and workspaces", () => {
       createUiServer({ pages, runner, port: first.port, workspace: ws.root }),
     ).rejects.toMatchObject({ code: "input.invalid" });
     expect(marked).toEqual([]);
+  });
+});
+
+describe("the client commands through the UI server", () => {
+  it("[SR-265/AK-rqvr] start a client's command with the token in no argument and no variable", async () => {
+    // The places of the setup file: the home folder below the temporary folder, and its folder for fakes first in
+    // the search path.
+    const key = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+    const bin = String(process.env[key]).split(path.delimiter)[0] ?? "";
+    expect(path.basename(bin)).toBe(TEST_BIN);
+    const home = os.homedir();
+    expect(path.relative(await fs.realpath(os.tmpdir()), home).startsWith("..")).toBe(false);
+    await fs.mkdir(path.join(home, ".claude"), { recursive: true });
+    onTestFinished(async () => {
+      await fs.rm(path.join(home, ".claude"), { recursive: true, force: true });
+      await fs.rm(path.join(home, ".claude.json"), { force: true });
+      await fs.rm(path.join(bin, "claude.calls.jsonl"), { force: true });
+    });
+    const fake = fakeClientCommand(bin, "claude");
+    const server = await start({ runner: getCommandRuntime() });
+    const added = await command(server, "tool.addToClients", { clients: ["claude-code"] });
+    expect([added.status, added.json()]).toMatchObject([
+      200,
+      { clients: [{ client: "claude-code", done: true }] },
+    ]);
+    const [call] = fakeCalls(fake);
+    expect(call?.argv.slice(0, 2)).toEqual(["mcp", "add"]);
+    expect(JSON.stringify(call)).not.toContain(server.token);
   });
 });

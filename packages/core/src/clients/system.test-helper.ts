@@ -6,8 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { expect } from "vitest";
 import { createBoundedRunner } from "../workspace/recent.js";
+import { userPlacesIn } from "./places.js";
 import type { ClientFiles, ClientSystem, PathFacts } from "./system.js";
-import { PROCESS_FILES } from "./system.js";
+import { COMMAND_TIMEOUT_MS, PROCESS_FILES, signalProcess, startProgram } from "./system.js";
 
 export interface TestSystem {
   readonly root: string;
@@ -30,10 +31,12 @@ export const testSystem = async (overrides: Partial<ClientSystem> = {}): Promise
   await writeFile(entry, "");
   const system: ClientSystem = {
     platform: process.platform,
+    // The user places below the home folder, so a started command sees them too; on Windows the folder of the
+    // system, where `cmd.exe` and `taskkill.exe` lie.
     env: {
+      ...userPlacesIn(home),
       PATH: path.join(root, "path-bin"),
-      APPDATA: path.join(home, "AppData", "Roaming"),
-      XDG_CONFIG_HOME: path.join(home, ".config"),
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name === "SystemRoot")),
     },
     home,
     installation: { runtime, entry },
@@ -42,6 +45,9 @@ export const testSystem = async (overrides: Partial<ClientSystem> = {}): Promise
     files: PROCESS_FILES,
     timeoutMs: 1_000,
     run: createBoundedRunner(2),
+    start: startProgram,
+    signal: signalProcess,
+    commandTimeoutMs: COMMAND_TIMEOUT_MS,
     ...overrides,
   };
   return {

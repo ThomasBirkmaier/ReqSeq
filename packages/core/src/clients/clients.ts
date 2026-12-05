@@ -1,5 +1,6 @@
 // The work of the client commands (SR-265): `surveyClients` for `tool.clients` (AK1 to AK4), and `addToClients`,
-// `removeFromClients` and `declineClients` (AK5 to AK7, AK11 for Claude Desktop, AK12, AK13). They read no workspace
+// `removeFromClients` and `declineClients` (AK5 to AK13; Claude Code and Codex CLI through their own commands,
+// `own-command.ts`). They read no workspace
 // and run outside its write queue (`userState`, ADR-0022); the three that write run one after the other in this
 // process (`inTurn`), so two calls never refuse each other over the lock of the decisions.
 import { translocationOf } from "../agent-setup.js";
@@ -8,12 +9,19 @@ import type { Decisions, DecisionsRefusal } from "./decisions.js";
 import { DECISIONS_REFUSALS, readDecisions, recordDecisions } from "./decisions.js";
 import type { DesktopChangeOptions } from "./desktop-file.js";
 import { changeDesktopFile } from "./desktop-file.js";
-import type { EntryReading, Program } from "./entry.js";
+import type { EntryReading } from "./entry.js";
 import { readEntry } from "./entry.js";
 import { expectedProgram } from "./expected.js";
 import type { ClientName, ClientPlace } from "./find.js";
 import { CLIENT_COMMANDS, CLIENT_TITLES, findClient, findCommand } from "./find.js";
 import type { StartAction } from "./start-rule.js";
+import {
+  NEXT_AFTER_CHANGE,
+  addByOwnCommand,
+  notFoundRemoved,
+  removeByOwnCommand,
+  unreadableReason,
+} from "./own-command.js";
 import { startAction } from "./start-rule.js";
 import type { ClientSystem } from "./system.js";
 
@@ -57,9 +65,7 @@ const explanationOf = (client: ClientName, file: string, entry: EntryReading): s
   if (entry.kind !== "unreadable") {
     return `The command ${CLIENT_COMMANDS[client as "claude-code" | "codex-cli"]} of ${CLIENT_TITLES[client]} was not found`;
   }
-  const where =
-    entry.line === undefined ? "" : ` (line ${String(entry.line)}, column ${String(entry.column)})`;
-  return `The file ${file} ${String(entry.reason)}${where}`;
+  return unreadableReason(file, entry);
 };
 
 /** The survey of one client (AK1 to AK4), with the decisions read once. */
@@ -143,9 +149,11 @@ export interface ClientDone {
   /** What to do next after a change. */
   readonly next?: string;
   readonly backup?: string;
-  /** The entry there was before and is no more. */
+  /** The entry `reqseq` there was before, of another program: removed when done, maybe still there when not (AK8). */
   readonly previous?: { readonly command?: string; readonly args?: readonly string[] };
   readonly reason?: string;
+  /** The last characters, at most 2,000, of the error output of the client's command that failed (AK8). */
+  readonly errorOutput?: string;
   /** Why the decision could not be recorded (AK12: the entry stays). */
   readonly warning?: string;
 }
@@ -158,34 +166,7 @@ export interface NotRecorded {
 /** The step after a change of a client's file (AK13). */
 export const NEXT_STEPS: Readonly<Record<ClientName, string>> = {
   "claude-desktop": "Quit Claude Desktop and open it again.",
-  "claude-code": "Start a new Claude Code session.",
-  "codex-cli": "Start a new Codex CLI session.",
-};
-
-/** A word of a command line to type, in double quotes when it holds a blank. */
-const typed = (word: string): string => (/\s/.test(word) ? `"${word}"` : word);
-
-/** The scope option of a client's own command: Claude Code keeps ReqSeq's entry in the user scope. */
-const SCOPE: Readonly<Record<"claude-code" | "codex-cli", readonly string[]>> = {
-  "claude-code": ["--scope", "user"],
-  "codex-cli": [],
-};
-
-/**
- * Why Claude Code and Codex CLI are not changed by this version, with the command of the client to run instead: for
- * adding, the one that gives the entry of this installation (`expected`), so the survey then names it as such.
- */
-const byOwnCommand = (client: "claude-code" | "codex-cli", expected: Program | undefined): string => {
-  const words = [
-    CLIENT_COMMANDS[client],
-    "mcp",
-    expected === undefined ? "remove" : "add",
-    ...SCOPE[client],
-    "reqseq",
-  ];
-  const program = expected === undefined ? [] : ["--", expected.command, ...expected.args];
-  const command = [...words, ...program].map(typed).join(" ");
-  return `ReqSeq does not ${expected === undefined ? "remove itself from" : "add itself to"} ${CLIENT_TITLES[client]} yet; run ${command} in a terminal instead`;
+  ...NEXT_AFTER_CHANGE,
 };
 
 /** The write commands of this process, one after the other. */
@@ -230,7 +211,7 @@ export const addToClients = (clients: readonly ClientName[], options: ClientOpti
           };
         }
         if (client !== "claude-desktop") {
-          return { client, done: false, reason: byOwnCommand(client, expected) };
+          return addByOwnCommand(client, place, system, expected);
         }
         const outcome = await changeDesktopFile(place, system, expected, options.desktop);
         if (!outcome.done) {
@@ -261,9 +242,9 @@ export const addToClients = (clients: readonly ClientName[], options: ClientOpti
   });
 
 /**
- * Records `declined` for `clients` first and refuses (`NotRecorded`) when it cannot (AK11, AK12), then
- * removes the entry `reqseq` from Claude Desktop's file. Claude Code and Codex CLI are refused before anything is
- * recorded for them.
+ * Records `declined` for `clients` first and refuses (`NotRecorded`) when it cannot (AK11, AK12), then removes the
+ * entry `reqseq` of each, whatever program it names: from Claude Desktop's file, and through the commands of Claude
+ * Code and Codex CLI.
  */
 export const removeFromClients = (
   clients: readonly ClientName[],
@@ -271,17 +252,18 @@ export const removeFromClients = (
 ): Promise<ClientDone[] | NotRecorded> =>
   inTurn(async () => {
     const { system } = options;
-    const own = clients.filter((client) => client === "claude-desktop");
-    const refused = await recordDecisions(own, "declined", options);
+    const refused = await recordDecisions(clients, "declined", options);
     if (refused !== undefined) {
       return { refused };
     }
     return Promise.all(
       clients.map(async (client): Promise<ClientDone> => {
-        if (client !== "claude-desktop") {
-          return { client, done: false, reason: byOwnCommand(client, undefined) };
-        }
         const place = await findClient(client, system);
+        if (client !== "claude-desktop") {
+          return place.found
+            ? removeByOwnCommand(client, place, system, expectedProgram(client, system))
+            : notFoundRemoved(client);
+        }
         if (!place.found) {
           return { client, done: true, changed: false };
         }

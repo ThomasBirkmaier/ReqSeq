@@ -1,6 +1,7 @@
 import { CommandError } from "@reqseq/core";
 import { describe, expect, it } from "vitest";
 import {
+  escapedText,
   outcomeExitCode,
   problemsEnd,
   renderError,
@@ -274,6 +275,30 @@ describe("renderError", () => {
     expect(
       renderError(new CommandError("element.not-found", "No element", { cause: { name: "Error" } }), false),
     ).toBe("error element.not-found: No element\n");
+  });
+});
+
+describe("the error output of a client's command", () => {
+  it("[SR-265/AK-p2yt] is printed whole below the error, with control characters escaped", () => {
+    const error = new CommandError("clients.not-done", "Not done for 1 client.", {
+      command: "tool.addToClients",
+      clients: [
+        { client: "claude-desktop", done: true },
+        {
+          client: "claude-code",
+          done: false,
+          errorOutput: "\u001b[31mred\u001b[0m\tok\r\nline\u202e\u0085\n",
+        },
+        "odd",
+      ],
+    });
+    expect(renderError(error, false)).toBe(
+      "error clients.not-done: Not done for 1 client.\nerror output of claude-code:\n\\x1b[31mred\\x1b[0m\tok\\x0d\nline\\u202e\\x85\n",
+    );
+    expect(escapedText("\u0000\u007f\u061c")).toBe("\\x00\\x7f\\u061c");
+    expect(renderError(new CommandError("clients.not-done", "x", { clients: "none" }), false)).toBe(
+      "error clients.not-done: x\n",
+    );
   });
 });
 

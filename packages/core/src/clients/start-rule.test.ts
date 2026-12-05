@@ -23,7 +23,7 @@ const TABLE: readonly (readonly [Decision | undefined, EntryKind, boolean, Start
   ["agreed", "other", false, "explain"],
   [undefined, "none", false, "explain"],
   [undefined, "other", false, "explain"],
-  // The entry of this installation with the command not found: `nothing` (assumption of #2831).
+  // The entry of this installation with the command not found: `nothing` goes before `explain` (AK4).
   ["agreed", "this-installation", false, "nothing"],
   [undefined, "this-installation", false, "nothing"],
 ];

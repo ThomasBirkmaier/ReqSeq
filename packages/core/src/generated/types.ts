@@ -2967,7 +2967,7 @@ export interface ToolClientsOutput {
 }
 
 /**
- * Input of `tool.addToClients` as `run` gets it: validated, properties with a `default` filled in. Adds the MCP server of this installation as the entry `reqseq` to the configuration of the named clients and remembers the decision. For Claude Desktop it writes its file, after a backup next to it.
+ * Input of `tool.addToClients` as `run` gets it: validated, properties with a `default` filled in. Adds the MCP server of this installation as the entry `reqseq` to the configuration of the named clients and remembers the decision. For Claude Desktop it writes its file, after a backup next to it; for Claude Code and Codex CLI it starts their own command.
  * Schema: `schemas/commands/tool.addToClients.json input`.
  */
 export interface ToolAddToClientsInput {
@@ -2976,7 +2976,7 @@ export interface ToolAddToClientsInput {
 }
 
 /**
- * Output of `tool.addToClients`. Adds the MCP server of this installation as the entry `reqseq` to the configuration of the named clients and remembers the decision. For Claude Desktop it writes its file, after a backup next to it.
+ * Output of `tool.addToClients`. Adds the MCP server of this installation as the entry `reqseq` to the configuration of the named clients and remembers the decision. For Claude Desktop it writes its file, after a backup next to it; for Claude Code and Codex CLI it starts their own command.
  * Schema: `schemas/commands/tool.addToClients.json output`.
  */
 export interface ToolAddToClientsOutput {
@@ -2987,13 +2987,13 @@ export interface ToolAddToClientsOutput {
     readonly client: "claude-desktop" | "claude-code" | "codex-cli";
     /** Whether the command did its work for the client. */
     readonly done: boolean;
-    /** Whether a file of the client was written. Only when done. */
+    /** Whether the configuration of the client was changed. Only when done. */
     readonly changed?: boolean;
-    /** What to do after the file of the client was changed: quit Claude Desktop and open it again. */
+    /** What to do after the configuration of the client was changed: quit Claude Desktop and open it again, or start a new Claude Code or Codex CLI session. */
     readonly next?: string;
     /** The absolute path of the backup written next to the file, `<file>.reqseq-backup`, with the bytes the file had before. */
     readonly backup?: OutputPath;
-    /** The entry `reqseq` that was there before and is no more, with its program and arguments. */
+    /** The entry `reqseq` of another program that was there before, with its program and arguments: removed when the client is done, and when not, the reason says whether it is still there. */
     readonly previous?: {
       /** Its program, its path or name. */
       readonly command?: string;
@@ -3002,13 +3002,15 @@ export interface ToolAddToClientsOutput {
     };
     /** Why the command did not do its work for the client. */
     readonly reason?: string;
+    /** The last characters, at most 2,000, of the error output of the command of Claude Code or Codex CLI that failed, as it wrote them; left out when it wrote none. Only when not done. */
+    readonly errorOutput?: string;
     /** Why the decision could not be recorded; the entry stays. */
     readonly warning?: string;
   }[];
 }
 
 /**
- * Input of `tool.removeFromClients` as `run` gets it: validated, properties with a `default` filled in. Remembers that the named clients declined the entry `reqseq`, then takes the entry, whatever program it names, out of the configuration of each; for Claude Desktop out of its file, after a backup next to it.
+ * Input of `tool.removeFromClients` as `run` gets it: validated, properties with a `default` filled in. Remembers that the named clients declined the entry `reqseq`, then takes the entry, whatever program it names, out of the configuration of each; for Claude Desktop out of its file, after a backup next to it, and for Claude Code and Codex CLI through their own command.
  * Schema: `schemas/commands/tool.removeFromClients.json input`.
  */
 export interface ToolRemoveFromClientsInput {
@@ -3017,7 +3019,7 @@ export interface ToolRemoveFromClientsInput {
 }
 
 /**
- * Output of `tool.removeFromClients`. Remembers that the named clients declined the entry `reqseq`, then takes the entry, whatever program it names, out of the configuration of each; for Claude Desktop out of its file, after a backup next to it.
+ * Output of `tool.removeFromClients`. Remembers that the named clients declined the entry `reqseq`, then takes the entry, whatever program it names, out of the configuration of each; for Claude Desktop out of its file, after a backup next to it, and for Claude Code and Codex CLI through their own command.
  * Schema: `schemas/commands/tool.removeFromClients.json output`.
  */
 export interface ToolRemoveFromClientsOutput {
@@ -3028,13 +3030,13 @@ export interface ToolRemoveFromClientsOutput {
     readonly client: "claude-desktop" | "claude-code" | "codex-cli";
     /** Whether the command did its work for the client. */
     readonly done: boolean;
-    /** Whether a file of the client was written. Only when done. */
+    /** Whether the configuration of the client was changed. Only when done. */
     readonly changed?: boolean;
-    /** What to do after the file of the client was changed: quit Claude Desktop and open it again. */
+    /** What to do after the configuration of the client was changed: quit Claude Desktop and open it again, or start a new Claude Code or Codex CLI session; for Claude Code also, whenever it is done, that the entries it keeps for single folders stay. */
     readonly next?: string;
     /** The absolute path of the backup written next to the file, `<file>.reqseq-backup`, with the bytes the file had before. */
     readonly backup?: OutputPath;
-    /** The entry `reqseq` that was there before and is no more, with its program and arguments. */
+    /** The entry `reqseq` that was there before, with its program and arguments: removed when the client is done, and still there when not. */
     readonly previous?: {
       /** Its program, its path or name. */
       readonly command?: string;
@@ -3043,6 +3045,8 @@ export interface ToolRemoveFromClientsOutput {
     };
     /** Why the command did not do its work for the client. */
     readonly reason?: string;
+    /** The last characters, at most 2,000, of the error output of the command of Claude Code or Codex CLI that failed, as it wrote them; left out when it wrote none. Only when not done. */
+    readonly errorOutput?: string;
     /** Why the decision could not be recorded; the entry stays. */
     readonly warning?: string;
   }[];

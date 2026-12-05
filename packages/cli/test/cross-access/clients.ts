@@ -1,11 +1,13 @@
-// The places of the client scenarios (SR-265, scenarios/tool/*Clients.ts): Claude Desktop's folder and the file of
-// decisions, both outside the copy, in the folders the test process names (the setup file and cross-access.test.ts
-// put them into temporary folders). Each scenario prepares them before every access, so every access starts from
-// the same state.
+// The places of the client scenarios (SR-265, scenarios/tool/*Clients.ts): Claude Desktop's folder, the folders and
+// files of Claude Code and Codex CLI, the fakes of their commands and the file of decisions, all outside the copy, in
+// the folders the test process names (the setup file and cross-access.test.ts put them into temporary folders).
+// Each scenario prepares them before every access, so every access starts from the same state.
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { CLIENT_ENTRIES_FILE, recentWorkspacesFolder } from "@reqseq/core";
+import type { FakeBehaviour } from "@reqseq/testkit";
+import { TEST_BIN, fakeClientCommand } from "@reqseq/testkit";
 
 /** Claude Desktop's folder on this computer, from the environment of the process. */
 export const desktopFolder = (): string => {
@@ -60,3 +62,58 @@ export const decisionsOf = async (): Promise<Record<string, string> | "none"> =>
   const { clients } = JSON.parse(text) as { clients: Record<string, { decision: string }> };
   return Object.fromEntries(Object.entries(clients).map(([client, { decision }]) => [client, decision]));
 };
+
+/** The home folder of the process, where Claude Code keeps its folder and file. */
+const home = (): string => String(process.env[process.platform === "win32" ? "USERPROFILE" : "HOME"]);
+
+export const claudeCodeFile = (): string => path.join(home(), ".claude.json");
+
+export const codexFile = (): string => path.join(String(process.env["CODEX_HOME"]), "config.toml");
+
+/** The folder of the fakes: the first of the search path, which the setup file puts below the temporary folder. */
+const testBin = async (): Promise<string> => {
+  const key = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+  const first = String(process.env[key]).split(path.delimiter)[0] ?? "";
+  if (path.basename(first) !== TEST_BIN) {
+    throw new Error(`${first} is not the folder of the fakes; run the test with its setup file`);
+  }
+  return temporary(first);
+};
+
+/**
+ * Claude Code and Codex CLI found, with `claude` and `codex` as fakes of `behaviour`, their files with `files` (none
+ * when undefined), no decisions and no Claude Desktop.
+ */
+export const commandClientsWith = async (
+  files: { readonly claudeCode?: string; readonly codex?: string },
+  behaviour: { readonly add?: FakeBehaviour; readonly remove?: FakeBehaviour } = {},
+): Promise<void> => {
+  // Every place is checked before anything is removed.
+  const places = await Promise.all(
+    [
+      path.join(home(), ".claude"),
+      claudeCodeFile(),
+      path.resolve(String(process.env["CODEX_HOME"])),
+      desktopFolder(),
+      await testBin(),
+    ].map(temporary),
+  );
+  for (const place of places) {
+    await fs.rm(place, { recursive: true, force: true });
+  }
+  await fs.rm(decisionsFile(), { force: true });
+  const [claude, , codex, , bin] = places as [string, string, string, string, string];
+  await fs.mkdir(claude, { recursive: true });
+  await fs.mkdir(codex, { recursive: true });
+  if (files.claudeCode !== undefined) {
+    await fs.writeFile(claudeCodeFile(), files.claudeCode);
+  }
+  if (files.codex !== undefined) {
+    await fs.writeFile(codexFile(), files.codex);
+  }
+  fakeClientCommand(bin, "claude", behaviour);
+  fakeClientCommand(bin, "codex", behaviour);
+};
+
+/** The text of a file, or "none". */
+export const textOf = async (file: string): Promise<string> => fs.readFile(file, "utf8").catch(() => "none");

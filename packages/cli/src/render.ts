@@ -263,10 +263,55 @@ const causeLine = (error: CommandError): string => {
   return `cause: ${parts.join(": ")}\n`;
 };
 
+/** The characters that turn the direction of text (Unicode bidirectional marks, embeddings and isolates). */
+const DIRECTION_MARKS: ReadonlySet<number> = new Set([
+  0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069,
+]);
+
+/**
+ * Foreign text for a terminal: every control character but a line break and a tab, and every character that turns
+ * the direction of text, written as an escape (`\x1b`, `\u202e`), so a client's error output can neither move the
+ * cursor nor change the colours or the order of what follows (SR-265 AK8).
+ */
+export const escapedText = (value: string): string => {
+  let out = "";
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    const control = (code < 0x20 && char !== "\n" && char !== "\t") || (code >= 0x7f && code <= 0x9f);
+    const direction = DIRECTION_MARKS.has(code);
+    out += control
+      ? `\\x${code.toString(16).padStart(2, "0")}`
+      : direction
+        ? `\\u${code.toString(16).padStart(4, "0")}`
+        : char;
+  }
+  return out;
+};
+
+/**
+ * The error output of each client's command that failed (`details.clients[].errorOutput` of `clients.not-done`,
+ * SR-265 AK8), below the error, whole and escaped (`escapedText`).
+ */
+const errorOutputLines = (error: CommandError): string => {
+  const clients = error.details?.["clients"];
+  if (!Array.isArray(clients)) {
+    return "";
+  }
+  return clients
+    .filter((client): client is Readonly<Record<string, unknown>> => isRecord(client))
+    .filter((client) => typeof client["errorOutput"] === "string")
+    .map((client) => {
+      const output = escapedText(String(client["errorOutput"])).replace(/\n$/, "");
+      return `error output of ${text(client["client"])}:\n${output}\n`;
+    })
+    .join("");
+};
+
 /**
  * An error for stderr: the error object as JSON with `--json`, else `error <code>: <message>`, where
  * `message` is the text for people (default the error's own; see `spelledMessage`), and for an `internal`
- * error the line with its cause; with a `site`, the next steps of `details.next` as calls (SR-226 AK1).
+ * error the line with its cause, then the error output of the clients' commands (`errorOutputLines`); with a
+ * `site`, the next steps of `details.next` as calls (SR-226 AK1).
  */
 export const renderError = (
   error: CommandError,
@@ -280,7 +325,7 @@ export const renderError = (
   // The next steps of the error (SR-226 AK1) as calls, after its line.
   const next = error.details?.["next"];
   const steps = site !== undefined && isNextSteps(next) ? nextLines(next, site) : [];
-  return `error ${error.code}: ${message}\n${causeLine(error)}${steps.map((line) => `${line}\n`).join("")}`;
+  return `error ${error.code}: ${message}\n${causeLine(error)}${errorOutputLines(error)}${steps.map((line) => `${line}\n`).join("")}`;
 };
 
 /** Exit code 1 when the output has an error finding or reports `ok: false` (ADR-0009), else 0. */

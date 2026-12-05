@@ -1,6 +1,6 @@
-// tool.removeFromClients (SR-265 AK7, AK11 for Claude Desktop, AK12, AK13): remembers `declined` first, refusing
-// when it cannot, then takes the entry `reqseq` out of Claude Desktop's file after a backup; Claude Code and Codex
-// CLI are refused with what to do instead until ReqSeq starts their commands (#2821). `clients/`.
+// tool.removeFromClients (SR-265 AK7, AK9, AK11 to AK13): remembers `declined` first, refusing when it cannot, then
+// removes the entry `reqseq` of each named client: from Claude Desktop's file after a backup, and through the own
+// commands of Claude Code and Codex CLI. `clients/`.
 import type { CommandOutput } from "../../catalog.js";
 import { defineCommand } from "../../catalog.js";
 import { removeFromClients } from "../../clients/clients.js";
