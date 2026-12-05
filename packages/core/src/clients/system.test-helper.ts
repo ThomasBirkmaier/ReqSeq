@@ -10,6 +10,12 @@ import { userPlacesIn } from "./places.js";
 import type { ClientFiles, ClientSystem, PathFacts } from "./system.js";
 import { COMMAND_TIMEOUT_MS, PROCESS_FILES, signalProcess, startProgram } from "./system.js";
 
+/**
+ * The variables of the process a test system keeps: the folder of Windows, and the temporary folder, so a started
+ * command sees the same temporary folder as the test (on macOS it is `TMPDIR`, below `/var/folders`).
+ */
+const KEPT_VARIABLES: ReadonlySet<string> = new Set(["SystemRoot", "TMPDIR", "TEMP", "TMP"]);
+
 export interface TestSystem {
   readonly root: string;
   readonly home: string;
@@ -31,12 +37,11 @@ export const testSystem = async (overrides: Partial<ClientSystem> = {}): Promise
   await writeFile(entry, "");
   const system: ClientSystem = {
     platform: process.platform,
-    // The user places below the home folder, so a started command sees them too; on Windows the folder of the
-    // system, where `cmd.exe` and `taskkill.exe` lie.
+    // The user places below the home folder, so a started command sees them too, and `KEPT_VARIABLES`.
     env: {
       ...userPlacesIn(home),
       PATH: path.join(root, "path-bin"),
-      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name === "SystemRoot")),
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => KEPT_VARIABLES.has(name))),
     },
     home,
     installation: { runtime, entry },
