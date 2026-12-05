@@ -1,9 +1,10 @@
 // Cross-access scenarios of trace.chain, in addition to the default one (cross-access.test.ts).
 import { expect } from "vitest";
+import type { Result } from "../../scenario.js";
 import { scenariosOf } from "../../scenario.js";
 import {
   CHAIN,
-  CRITERION_OUT_OF_VIEW_ONLY,
+  CRITERION_OUT_OF_VIEW_CORE,
   EVIDENCE,
   IDENTIFIERS,
   MISSING_TARGETS,
@@ -67,25 +68,24 @@ scenariosOf("trace.chain", [
       ]);
     },
   },
-  {
-    name: "no evidence gap at a requirement whose only record in the variant counts for no criterion there",
-    fixture: CRITERION_OUT_OF_VIEW_ONLY,
-    input: { ref: "SR-0000d3", direction: "down", view: "VAR-0000a1" },
+  ...[
+    { ref: "SR-0000d3", view: "VAR-0000a1", where: "in a variant" },
+    { ref: "SR-0000d1", view: undefined, where: "without a chosen variant (the core)" },
+  ].map(({ ref, view, where }) => ({
+    name: `no evidence gap ${where} at a requirement whose only record there counts for no criterion`,
+    fixture: CRITERION_OUT_OF_VIEW_CORE,
+    input: { ref, direction: "down", ...(view === undefined ? {} : { view }) },
     tag: "[SR-022/AK-hr58]",
-    expect: "output",
-    check: (results) => {
+    expect: "output" as const,
+    check: (results: Readonly<Record<string, Result>>) => {
       for (const [access, result] of Object.entries(results)) {
         const output = (result.outcome as { output: { nodes: { shortId: string }[]; gaps: unknown[] } })
           .output;
-        // Its one record in Coast names only kfiv, which does not hold there.
-        expect([access, output.nodes.map((n) => n.shortId), output.gaps]).toEqual([
-          access,
-          ["SR-0000d3"],
-          [],
-        ]);
+        // Its one record in the view names only a criterion that does not hold there.
+        expect([access, output.nodes.map((n) => n.shortId), output.gaps]).toEqual([access, [ref], []]);
       }
     },
-  },
+  })),
   {
     name: "the chain of a requirement with an executed and a skipped test case and an inspection (SR-033)",
     fixture: EVIDENCE,
