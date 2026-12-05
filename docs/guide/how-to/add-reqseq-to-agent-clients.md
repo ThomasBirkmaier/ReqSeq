@@ -3,9 +3,9 @@ title: Add ReqSeq to agent clients
 description: Let the desktop shell add the entry that starts ReqSeq's MCP server to the clients of AI agents on this computer, renew it, and remove it.
 ---
 
-ReqSeq adds itself to the configuration of Claude Desktop on this computer, so its AI agent works with ReqSeq without a setup by hand. A client counts as found when its folder exists. The entry, named `reqseq`, starts the MCP server of this ReqSeq without a workspace, and Claude Desktop works on the workspace you opened last. Before it changes Claude Desktop's file, ReqSeq writes a backup `claude_desktop_config.json.reqseq-backup` next to it. ReqSeq remembers your decision for each client in its cache folder.
+ReqSeq adds itself to the configuration of Claude Desktop, Claude Code and Codex CLI on this computer, so their AI agent works with ReqSeq without a setup by hand. A client counts as found when its folder exists. The entry, named `reqseq`, starts the MCP server of this ReqSeq without a fixed workspace: Claude Desktop works on the workspace you opened last, Claude Code and Codex CLI on the workspace they find from the folder they start in, upwards or one level below (`reqseq mcp --help`). ReqSeq changes Claude Desktop's file itself and writes a backup `claude_desktop_config.json.reqseq-backup` next to it first; for Claude Code and Codex CLI it runs their own `mcp add` and `mcp remove` commands. ReqSeq remembers your decision for each client in its cache folder.
 
-The page and the commands below also list Claude Code and Codex CLI; for them, this version names the command to run instead of adding the entry. For other clients, print the setup: [Connect an AI agent](/how-to/connect-an-ai-agent/).
+For other clients, print the setup: [Connect an AI agent](/how-to/connect-an-ai-agent/).
 
 ## Web UI
 

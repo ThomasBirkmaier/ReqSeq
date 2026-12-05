@@ -1344,7 +1344,7 @@ function agentsCard(
     h(
       "p",
       { class: "note" },
-      "ReqSeq adds its entry to the clients of AI agents on this computer itself: ",
+      "ReqSeq adds its entry to Claude Desktop, Claude Code and Codex CLI itself: ",
       clientsLink("Clients on this computer"),
       ".",
     ),
