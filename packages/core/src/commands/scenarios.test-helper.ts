@@ -5,26 +5,35 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, vi } from "vitest";
+import { userPlacesIn } from "../clients/places.js";
 
 /**
- * Puts the OS cache folder of this test file into a temporary folder (on every OS), so the scenarios
- * of workspace.markOpened and workspace.forget never touch the list of recent workspaces of the person
- * running the tests.
+ * Puts every user place of this test file (`USER_PLACE_VARIABLES`: home, OS configuration and cache folders, the
+ * folders of the agent clients) into a temporary folder on every OS, so the scenarios of workspace.markOpened,
+ * workspace.forget and the client commands never touch the list of recent workspaces or the configuration of a
+ * client of the person running the tests. Claude Desktop's folder exists there, so adding to it is done.
  */
 export const isolateOsCache = (): void => {
   let home = "";
+  const stub = (): void => {
+    for (const [name, value] of Object.entries(userPlacesIn(home))) {
+      vi.stubEnv(name, value);
+    }
+  };
   beforeAll(() => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), "reqseq-scenarios-home-"));
-    for (const name of ["HOME", "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA"]) {
-      vi.stubEnv(name, home);
+    const places = userPlacesIn(home);
+    for (const folder of [
+      path.join(home, "Library", "Application Support", "Claude"),
+      path.join(places.APPDATA, "Claude"),
+      path.join(places.XDG_CONFIG_HOME, "Claude"),
+    ]) {
+      fs.mkdirSync(folder, { recursive: true });
     }
+    stub();
   });
-  // The setting unstubEnvs undoes every stub before each test (#2707): each test sets the folder again.
-  beforeEach(() => {
-    for (const name of ["HOME", "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA"]) {
-      vi.stubEnv(name, home);
-    }
-  });
+  // The setting unstubEnvs undoes every stub before each test (#2707): each test sets the folders again.
+  beforeEach(stub);
   afterAll(() => {
     vi.unstubAllEnvs();
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 });
@@ -449,6 +458,10 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   ],
   "tool.guide": [{}, { names: "mcp" }, { extra: true }],
   "tool.info": [{}, { extra: true }],
+  "tool.clients": [{}, { extra: true }],
+  "tool.addToClients": [{ clients: ["claude-desktop"] }, { clients: ["codex-cli"] }, { clients: [] }],
+  "tool.removeFromClients": [{ clients: ["claude-desktop"] }, { clients: ["claude-code"] }],
+  "tool.declineClients": [{ clients: ["codex-cli"] }, { clients: ["cursor"] }],
   "workspace.recent": [{}, { extra: true }],
   "workspace.markOpened": [{}, { extra: true }],
   "workspace.forget": [{ missing: true }, { roots: [path.resolve("/no-workspace-here")] }, {}],

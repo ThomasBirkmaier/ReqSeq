@@ -24,8 +24,14 @@ export const BELOW_TIMEOUT_MS = EXISTS_TIMEOUT_MS;
 /** The practices workspace of a Git repository (D-079): never the workspace a search finds below its start. */
 export const PRACTICES_FOLDER = "reqseq-practices";
 
-/** The commands that run while a server has no workspace: they read none (`workspace.recent`, SR-131). */
-export const WORKSPACE_FREE_COMMANDS: readonly string[] = ["workspace.recent"];
+/** The commands that run while a server has no workspace: they read none (`workspace.recent`, SR-131; SR-265 AK14). */
+export const WORKSPACE_FREE_COMMANDS: readonly string[] = [
+  "workspace.recent",
+  "tool.clients",
+  "tool.addToClients",
+  "tool.removeFromClients",
+  "tool.declineClients",
+];
 
 /** What a search found: the root to open (a workspace, or the folder that counts as one), or why it took none. */
 export type WorkspaceChoice = { readonly root: string } | { readonly refusal: CommandError };

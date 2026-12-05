@@ -31,9 +31,11 @@ describe("catalogTools", () => {
     expect(list.$defs).toEqual(file["$defs"]);
   });
 
-  it("marks exactly the commands with deletes as destructive (SR-217 AK5)", () => {
+  it("marks exactly the commands with deletes, and those that change a client's configuration, as destructive (SR-217 AK5, ADR-0022)", () => {
     const tools = catalogTools(loadContracts()).tools;
     expect(tools.filter((t) => t.annotations.destructiveHint).map((t) => t.name)).toEqual([
+      "tool_addToClients",
+      "tool_removeFromClients",
       "filter_delete",
       "perspective_delete",
     ]);

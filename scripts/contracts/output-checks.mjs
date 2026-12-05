@@ -117,6 +117,8 @@ export const NOT_ELEMENT_COUNTS = new Map([
   ["evidence.enrichJunit unknown[].line", POSITION],
   ["reqif.export relations", "counts relations"],
   ["html.export removed", "counts files of the earlier export"],
+  ["tool.clients clients[].entry.line", POSITION],
+  ["tool.clients clients[].entry.column", POSITION],
 ]);
 
 /** The schema a field's `$ref`s end at. */

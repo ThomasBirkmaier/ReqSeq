@@ -53,6 +53,12 @@ export type FileKind = "element" | "yaml" | "xml" | "reqif" | "jsonl" | "copy" |
 
 export interface WriteOptions {
   readonly kind?: FileKind;
+  /**
+   * The permission bits the written file gets, created 0600 and changed to them before the rename: for a copy
+   * that takes the bits of another file (the backup of SR-265 AK6). Without it a new file gets the default
+   * (umask applies) and a replaced file keeps its own.
+   */
+  readonly mode?: number;
 }
 
 /**
@@ -300,6 +306,7 @@ const nameNew = async (
   temp: string,
   chunks: () => Iterable<string | Uint8Array>,
   written: Written,
+  mode: number | undefined,
 ): Promise<Written> => {
   try {
     await fs.link(temp, absolute);
@@ -311,7 +318,7 @@ const nameNew = async (
     }
   }
   try {
-    return await writeNew(absolute, file, chunks, undefined);
+    return await writeNew(absolute, file, chunks, mode);
   } catch (exclusiveError) {
     throw replaceErrorCode(exclusiveError, "EEXIST", changedOnDisk(file, "already exists"));
   }
@@ -322,6 +329,7 @@ const create = async (
   file: string,
   temp: string,
   chunks: () => Iterable<string | Uint8Array>,
+  mode: number | undefined,
 ): Promise<Written> => {
   try {
     await fs.lstat(absolute);
@@ -329,7 +337,7 @@ const create = async (
     if (errorCode(e) !== "ENOENT") {
       throw e;
     }
-    return nameNew(absolute, file, temp, chunks, await writeNew(temp, file, chunks, undefined));
+    return nameNew(absolute, file, temp, chunks, await writeNew(temp, file, chunks, mode), mode);
   }
   throw changedOnDisk(file, "already exists");
 };
@@ -343,7 +351,7 @@ const replace = async (
   options: WriteOptions,
 ): Promise<Written> => {
   const mode = await inspectTarget(absolute, file);
-  const written = await writeNew(temp, file, chunks, mode);
+  const written = await writeNew(temp, file, chunks, options.mode ?? mode);
   // The check runs again before every rename attempt, so a save made while a transient error is
   // retried is never overwritten.
   await retry(async () => {
@@ -381,7 +389,7 @@ export const writeFileAtomic = async (
     await refuseLinkedFolder(root, absolute, file);
     const written =
       expected === null
-        ? await create(absolute, file, temp, chunks)
+        ? await create(absolute, file, temp, chunks, options.mode)
         : await replace(absolute, file, temp, chunks, expected, options);
     await syncFolder(path.dirname(absolute));
     return makeSnapshot(file, written.size, written.mtimeMs, written.sha256);
@@ -665,7 +673,7 @@ export const createFilesAtomic = async <T extends NewFile>(
     }
     for (const s of staged) {
       current = s.file;
-      const w = await nameNew(s.absolute, s.file, s.temp, s.chunks, s.written);
+      const w = await nameNew(s.absolute, s.file, s.temp, s.chunks, s.written, undefined);
       named.push({ absolute: s.absolute, file: s.file, sha256: w.sha256 });
       done.push({ file: s.given, snapshot: makeSnapshot(s.file, w.size, w.mtimeMs, w.sha256) });
     }

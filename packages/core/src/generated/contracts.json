@@ -378,6 +378,63 @@
     },
     {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://reqseq.dev/schemas/client-entries.schema.json",
+      "title": "Client entries file",
+      "description": "`client-entries.json` in `<OS cache>/reqseq/`: the decision remembered for each client on the entry `reqseq` of ReqSeq's MCP server. `tool.addToClients` records `agreed` for a client it added the entry to, `tool.removeFromClients` and `tool.declineClients` record `declined`, and `tool.clients` reads it. It is private (mode 0600), at most 64 KiB, and lies outside every working tree. A file ReqSeq cannot read as its own is never overwritten; without the file no client has a decision.",
+      "type": "object",
+      "required": [
+        "format",
+        "clients"
+      ],
+      "properties": {
+        "format": {
+          "description": "Version of this file format.",
+          "const": 1
+        },
+        "clients": {
+          "type": "object",
+          "description": "The decision of each client that has one, by the name of the client.",
+          "properties": {
+            "claude-desktop": {
+              "$ref": "#/$defs/decision"
+            },
+            "claude-code": {
+              "$ref": "#/$defs/decision"
+            },
+            "codex-cli": {
+              "$ref": "#/$defs/decision"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "$defs": {
+        "decision": {
+          "description": "The decision on the entry of one client and when it was made.",
+          "type": "object",
+          "required": [
+            "decision",
+            "decided"
+          ],
+          "properties": {
+            "decision": {
+              "description": "`agreed`: the user had the entry added; `declined`: the user took it out or declined it.",
+              "enum": [
+                "agreed",
+                "declined"
+              ]
+            },
+            "decided": {
+              "$ref": "common.schema.json#/$defs/dateTime"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$id": "https://reqseq.dev/schemas/common.schema.json",
       "title": "Shared definitions",
       "description": "Building blocks used by all ReqSeq file formats and commands. See docs/adr/0004 and 0005.",
@@ -1074,6 +1131,7 @@
                 "agent.app-translocated",
                 "agent.path-unsupported",
                 "agent.cli-missing",
+                "clients.not-done",
                 "command.not-implemented",
                 "internal"
               ]
@@ -1083,7 +1141,7 @@
               "type": "string"
             },
             "details": {
-              "description": "Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there. For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version; when `workspace.pinVersion` refuses a line of the workspace file instead, `file` and `line`. For `tool.guide` with `write` when a place of the skill files was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`.",
+              "description": "Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there. For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version; when `workspace.pinVersion` refuses a line of the workspace file instead, `file` and `line`. For `tool.guide` with `write` when a place of the skill files was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `clients.not-done` (`tool.addToClients`, `tool.removeFromClients`): `command` and `clients`, each named client as the output lists it, with whether the command did its work for it. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`.",
               "type": "object"
             }
           },
@@ -4993,6 +5051,14 @@
               "pattern": "^[^\\n]+$",
               "description": "Why the command has its `whileReadOnly` value, in one line for the people who change it. Required with `whileReadOnly`."
             },
+            "userState": {
+              "const": true,
+              "description": "The command reads no file of the workspace and writes only files of the user outside every workspace (the configuration of a client, the decisions in the OS cache folder): it runs outside the write queue of the workspace (`runCommand`), which a write on the workspace holds, and the web UI runs it while a workspace is switched. `workspace.markOpened` and `workspace.forget` do not have it: they read the repositories of the workspace to keep their list out of them. Allowed only on `write-files` entries."
+            },
+            "changesClientConfiguration": {
+              "const": true,
+              "description": "The command adds, overwrites or takes out the entry `reqseq` in the configuration of another tool: it sets the MCP `destructiveHint`. Allowed only with `userState`."
+            },
             "deletes": {
               "const": "saved-file",
               "description": "The command deletes a file, the file of a perspective or saved filter, which is no element: only with a boolean `confirm` input whose default is false (`catalog-checks.mjs`). Allowed only on `write-files` entries of the groups `perspective` and `filter`. It allows delete words in the name and title and sets the MCP `destructiveHint`."
@@ -5250,6 +5316,32 @@
             }
           },
           "allOf": [
+            {
+              "if": {
+                "required": [
+                  "userState"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "effect": {
+                    "const": "write-files"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "changesClientConfiguration"
+                ]
+              },
+              "then": {
+                "required": [
+                  "userState"
+                ]
+              }
+            },
             {
               "if": {
                 "required": [
@@ -8335,6 +8427,880 @@
           {
             "path": "places[].previousVersion",
             "title": "Previous version"
+          }
+        ]
+      },
+      {
+        "name": "tool.clients",
+        "title": "Agent clients",
+        "summary": "Finds Claude Desktop, Claude Code and Codex CLI on this computer and says for each whether its configuration has the entry `reqseq` of this installation, the decision remembered for it, and what the desktop shell does with it at its start. Reads only.",
+        "details": "A client is found when its folder exists; a folder on another computer (`//` or `\\\\`) is not looked at, and one that does not answer within 1 s counts as missing. The entry is read from `mcpServers` of Claude Desktop's file, from `mcpServers` at the top of `.claude.json` in the home folder (Claude Code) and from the table `mcp_servers.reqseq` of `config.toml` (Codex CLI); the output names nothing of these files but the program and arguments of `reqseq`. For Claude Code and Codex CLI it also says where their command lies, searched in the folders of the search path, then `~/.local/bin`, for `claude` `~/.claude/local`, `~/.npm-global/bin`, `/opt/homebrew/bin` and `/usr/local/bin`, on Windows `%USERPROFILE%\\.local\\bin` and `%APPDATA%\\npm`, each with `.exe` before `.cmd`. It starts no program and creates or changes no file, and needs no workspace.",
+        "effect": "read",
+        "stage": 6,
+        "implements": [
+          "SR-265"
+        ],
+        "arguments": [],
+        "input": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "answer": {
+              "$ref": "../common.schema.json#/$defs/answer"
+            },
+            "clients": {
+              "title": "Clients",
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "client": {
+                    "title": "Client",
+                    "enum": [
+                      "claude-desktop",
+                      "claude-code",
+                      "codex-cli"
+                    ],
+                    "description": "The client: `claude-desktop` (Claude Desktop), `claude-code` (Claude Code) or `codex-cli` (Codex CLI)."
+                  },
+                  "found": {
+                    "title": "Found",
+                    "type": "boolean",
+                    "description": "Whether the folder of the client exists: for Claude Desktop the folder of its file, for Claude Code `.claude` in the home folder, for Codex CLI the folder `CODEX_HOME` names or else `.codex` in the home folder."
+                  },
+                  "reason": {
+                    "title": "Reason",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Why the client counts as not found: its folder does not exist, lies on another computer (it starts with `//` or `\\\\`), did not answer within 1 s, or `CODEX_HOME` names no absolute path."
+                  },
+                  "folder": {
+                    "$ref": "../common.schema.json#/$defs/outputPath",
+                    "title": "Folder",
+                    "description": "The absolute path of the folder looked at."
+                  },
+                  "file": {
+                    "$ref": "../common.schema.json#/$defs/outputPath",
+                    "title": "File",
+                    "description": "The absolute path of the file the entry is read from. Only for a client that is found."
+                  },
+                  "entry": {
+                    "title": "Entry",
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "title": "Kind",
+                        "enum": [
+                          "none",
+                          "this-installation",
+                          "program-missing",
+                          "other",
+                          "unreadable"
+                        ],
+                        "description": "`none`: no entry, also when the file is missing and, for Claude Desktop, when it is empty or only white space; `this-installation`: the program of this installation with exactly the arguments adding writes; `program-missing`: its program is an absolute path where no file lies within 1 s; `other`: any other entry, also one without a program; `unreadable`: the file cannot be read, is too large (1 MiB, Claude Code 64 MiB), is no JSON or TOML, or does not meet the conditions of adding (Claude Desktop)."
+                      },
+                      "command": {
+                        "title": "Program",
+                        "type": "string",
+                        "description": "The program of the entry, its path or name."
+                      },
+                      "args": {
+                        "title": "Arguments",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Its arguments, when the entry has them as texts."
+                      },
+                      "reason": {
+                        "title": "Reason",
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Why the file cannot be read; it quotes nothing of the file. Only for `unreadable`."
+                      },
+                      "line": {
+                        "title": "Line",
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "The line of the fault in the file, where it has one."
+                      },
+                      "column": {
+                        "title": "Column",
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "The column of the fault in its line, where it has one."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "kind"
+                    ],
+                    "description": "The entry `reqseq` in the file. Only for a client that is found."
+                  },
+                  "clientCommand": {
+                    "title": "Client command",
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "title": "Name",
+                        "enum": [
+                          "claude",
+                          "codex"
+                        ],
+                        "description": "`claude` or `codex`."
+                      },
+                      "found": {
+                        "title": "Found",
+                        "type": "boolean",
+                        "description": "Whether a file of that name, or a link to one, was found (on Windows with `.exe`, then `.cmd`)."
+                      },
+                      "path": {
+                        "$ref": "../common.schema.json#/$defs/outputPath",
+                        "title": "Path",
+                        "description": "The absolute path of the command found first."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "found"
+                    ],
+                    "description": "Whether the command `claude` or `codex` of the client was found and where, in the folders of the search path and the usual install folders. Only for Claude Code and Codex CLI when they are found."
+                  },
+                  "decision": {
+                    "title": "Decision",
+                    "enum": [
+                      "agreed",
+                      "declined",
+                      "none"
+                    ],
+                    "description": "The decision remembered for the client: `agreed` after adding, `declined` after removing or declining, `none` without one or when the file of decisions cannot be read."
+                  },
+                  "onStart": {
+                    "title": "On start",
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "title": "Action",
+                        "enum": [
+                          "renew",
+                          "nothing",
+                          "offer",
+                          "explain"
+                        ],
+                        "description": "`renew`: add the entry again, which the user agreed to; `nothing`; `offer`: offer to add it; `explain`: say why it cannot, with `reason`."
+                      },
+                      "reason": {
+                        "title": "Reason",
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The reason to show. Only with `explain`."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "action"
+                    ],
+                    "description": "What the web UI in the desktop shell does with the client when it starts."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "client",
+                  "found",
+                  "decision",
+                  "onStart"
+                ]
+              },
+              "description": "Claude Desktop, Claude Code and Codex CLI, in this order."
+            },
+            "decisionsUnreadable": {
+              "title": "Decisions unreadable",
+              "type": "string",
+              "minLength": 1,
+              "description": "Why the file of decisions `client-entries.json` cannot be read: then no client has a decision and the action of each is `nothing`."
+            },
+            "translocated": {
+              "title": "Moved app needed",
+              "type": "string",
+              "minLength": 1,
+              "description": "ReqSeq runs from a temporary place macOS gave it for this start: the action of each client is `nothing`, and this says what to do."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "answer",
+            "clients"
+          ]
+        },
+        "outputFields": [
+          {
+            "path": "answer",
+            "title": "Answer"
+          },
+          {
+            "path": "clients",
+            "title": "Clients"
+          },
+          {
+            "path": "clients[].client",
+            "title": "Client"
+          },
+          {
+            "path": "clients[].found",
+            "title": "Found"
+          },
+          {
+            "path": "clients[].reason",
+            "title": "Reason"
+          },
+          {
+            "path": "clients[].folder",
+            "title": "Folder",
+            "technical": true
+          },
+          {
+            "path": "clients[].file",
+            "title": "File",
+            "technical": true
+          },
+          {
+            "path": "clients[].entry",
+            "title": "Entry"
+          },
+          {
+            "path": "clients[].entry.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "clients[].entry.command",
+            "title": "Program"
+          },
+          {
+            "path": "clients[].entry.args",
+            "title": "Arguments"
+          },
+          {
+            "path": "clients[].entry.reason",
+            "title": "Reason"
+          },
+          {
+            "path": "clients[].entry.line",
+            "title": "Line"
+          },
+          {
+            "path": "clients[].entry.column",
+            "title": "Column"
+          },
+          {
+            "path": "clients[].clientCommand",
+            "title": "Client command"
+          },
+          {
+            "path": "clients[].clientCommand.name",
+            "title": "Name"
+          },
+          {
+            "path": "clients[].clientCommand.found",
+            "title": "Found"
+          },
+          {
+            "path": "clients[].clientCommand.path",
+            "title": "Path",
+            "technical": true
+          },
+          {
+            "path": "clients[].decision",
+            "title": "Decision"
+          },
+          {
+            "path": "clients[].onStart",
+            "title": "On start"
+          },
+          {
+            "path": "clients[].onStart.action",
+            "title": "Action"
+          },
+          {
+            "path": "clients[].onStart.reason",
+            "title": "Reason"
+          },
+          {
+            "path": "decisionsUnreadable",
+            "title": "Decisions unreadable"
+          },
+          {
+            "path": "translocated",
+            "title": "Moved app needed"
+          }
+        ]
+      },
+      {
+        "name": "tool.addToClients",
+        "title": "Add ReqSeq to clients",
+        "summary": "Adds the MCP server of this installation as the entry `reqseq` to the configuration of the named clients and remembers the decision. For Claude Desktop it writes its file, after a backup next to it.",
+        "details": "Claude Desktop's file is created when it is missing, empty or only white space. It is left as it is, with the reason, when it is a link or a folder, cannot be read, is larger than 1 MiB, starts with a byte order mark, is no JSON object, has a key twice at any depth, has a number that cannot be read without loss, or has `mcpServers` that is no object. Before a change its bytes go to `<file>.reqseq-backup` with the same permissions, over an earlier backup; then only `mcpServers.reqseq` changes, to the program of this installation with `mcp --recent`, and a file another process changed since it was read is not written. An entry that is already exactly this one is not written again. Claude Code and Codex CLI are not changed by this version: run the command Connect AI agent shows for them instead. A client that is not found gets no entry and no folder. On macOS, ReqSeq running from the temporary place of a downloaded app that was not moved adds nothing. A successful add remembers `agreed`; when that cannot be written the entry stays, with a warning. Needs no workspace. When it fails for one client, it still works for the others and fails as a whole (`clients.not-done`): the command line ends with an exit code other than 0, and the API and the MCP server give an error whose message names each client with its outcome and whose `details.clients` holds them as the output would.",
+        "effect": "write-files",
+        "whileReadOnly": "allow",
+        "whileReadOnlyReason": "It writes only files of the user outside every workspace, so a read-only workspace does not stop it.",
+        "userState": true,
+        "changesClientConfiguration": true,
+        "stage": 6,
+        "implements": [
+          "SR-265"
+        ],
+        "arguments": [
+          {
+            "field": "clients",
+            "complete": "choice"
+          }
+        ],
+        "input": {
+          "type": "object",
+          "properties": {
+            "clients": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "claude-desktop",
+                  "claude-code",
+                  "codex-cli"
+                ]
+              },
+              "description": "The clients to add the entry to, each once: `claude-desktop`, `claude-code`, `codex-cli`."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "clients"
+          ]
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "answer": {
+              "$ref": "../common.schema.json#/$defs/answer"
+            },
+            "clients": {
+              "title": "Clients",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "client": {
+                    "title": "Client",
+                    "enum": [
+                      "claude-desktop",
+                      "claude-code",
+                      "codex-cli"
+                    ],
+                    "description": "The client: `claude-desktop` (Claude Desktop), `claude-code` (Claude Code) or `codex-cli` (Codex CLI)."
+                  },
+                  "done": {
+                    "title": "Done",
+                    "type": "boolean",
+                    "description": "Whether the command did its work for the client."
+                  },
+                  "changed": {
+                    "title": "Changed",
+                    "type": "boolean",
+                    "description": "Whether a file of the client was written. Only when done."
+                  },
+                  "next": {
+                    "title": "Next",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "What to do after the file of the client was changed: quit Claude Desktop and open it again."
+                  },
+                  "backup": {
+                    "$ref": "../common.schema.json#/$defs/outputPath",
+                    "title": "Backup",
+                    "description": "The absolute path of the backup written next to the file, `<file>.reqseq-backup`, with the bytes the file had before."
+                  },
+                  "previous": {
+                    "title": "Previous entry",
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "title": "Program",
+                        "type": "string",
+                        "description": "Its program, its path or name."
+                      },
+                      "args": {
+                        "title": "Arguments",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Its arguments, when the entry has them as texts."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "The entry `reqseq` that was there before and is no more, with its program and arguments."
+                  },
+                  "reason": {
+                    "title": "Reason",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Why the command did not do its work for the client."
+                  },
+                  "warning": {
+                    "title": "Warning",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Why the decision could not be recorded; the entry stays."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "client",
+                  "done"
+                ]
+              },
+              "description": "Each named client with whether the entry was added."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "answer",
+            "clients"
+          ]
+        },
+        "outputFields": [
+          {
+            "path": "answer",
+            "title": "Answer"
+          },
+          {
+            "path": "clients",
+            "title": "Clients"
+          },
+          {
+            "path": "clients[].client",
+            "title": "Client"
+          },
+          {
+            "path": "clients[].done",
+            "title": "Done"
+          },
+          {
+            "path": "clients[].changed",
+            "title": "Changed"
+          },
+          {
+            "path": "clients[].next",
+            "title": "Next"
+          },
+          {
+            "path": "clients[].backup",
+            "title": "Backup",
+            "technical": true
+          },
+          {
+            "path": "clients[].previous",
+            "title": "Previous entry"
+          },
+          {
+            "path": "clients[].previous.command",
+            "title": "Program"
+          },
+          {
+            "path": "clients[].previous.args",
+            "title": "Arguments"
+          },
+          {
+            "path": "clients[].reason",
+            "title": "Reason"
+          },
+          {
+            "path": "clients[].warning",
+            "title": "Warning"
+          }
+        ]
+      },
+      {
+        "name": "tool.removeFromClients",
+        "title": "Remove ReqSeq from clients",
+        "summary": "Remembers that the named clients declined the entry `reqseq`, then takes the entry, whatever program it names, out of the configuration of each; for Claude Desktop out of its file, after a backup next to it.",
+        "details": "`declined` is remembered first; when that cannot be written, the command refuses and changes nothing. A client that is not found, a file without the entry or a missing file is left as it is without an error. Claude Desktop's file is changed under the same conditions as adding: a backup first, only `mcpServers.reqseq` goes, and a file another process changed since it was read is not written. Claude Code and Codex CLI are not changed by this version, and nothing is remembered for them: run `claude mcp remove reqseq` or `codex mcp remove reqseq` instead. Needs no workspace. When it fails for one client, it still works for the others and fails as a whole (`clients.not-done`): the command line ends with an exit code other than 0, and the API and the MCP server give an error whose message names each client with its outcome and whose `details.clients` holds them as the output would.",
+        "effect": "write-files",
+        "whileReadOnly": "allow",
+        "whileReadOnlyReason": "It writes only files of the user outside every workspace, so a read-only workspace does not stop it.",
+        "userState": true,
+        "changesClientConfiguration": true,
+        "stage": 6,
+        "implements": [
+          "SR-265"
+        ],
+        "arguments": [
+          {
+            "field": "clients",
+            "complete": "choice"
+          }
+        ],
+        "input": {
+          "type": "object",
+          "properties": {
+            "clients": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "claude-desktop",
+                  "claude-code",
+                  "codex-cli"
+                ]
+              },
+              "description": "The clients to take the entry out of, each once: `claude-desktop`, `claude-code`, `codex-cli`."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "clients"
+          ]
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "answer": {
+              "$ref": "../common.schema.json#/$defs/answer"
+            },
+            "clients": {
+              "title": "Clients",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "client": {
+                    "title": "Client",
+                    "enum": [
+                      "claude-desktop",
+                      "claude-code",
+                      "codex-cli"
+                    ],
+                    "description": "The client: `claude-desktop` (Claude Desktop), `claude-code` (Claude Code) or `codex-cli` (Codex CLI)."
+                  },
+                  "done": {
+                    "title": "Done",
+                    "type": "boolean",
+                    "description": "Whether the command did its work for the client."
+                  },
+                  "changed": {
+                    "title": "Changed",
+                    "type": "boolean",
+                    "description": "Whether a file of the client was written. Only when done."
+                  },
+                  "next": {
+                    "title": "Next",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "What to do after the file of the client was changed: quit Claude Desktop and open it again."
+                  },
+                  "backup": {
+                    "$ref": "../common.schema.json#/$defs/outputPath",
+                    "title": "Backup",
+                    "description": "The absolute path of the backup written next to the file, `<file>.reqseq-backup`, with the bytes the file had before."
+                  },
+                  "previous": {
+                    "title": "Previous entry",
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "title": "Program",
+                        "type": "string",
+                        "description": "Its program, its path or name."
+                      },
+                      "args": {
+                        "title": "Arguments",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Its arguments, when the entry has them as texts."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "The entry `reqseq` that was there before and is no more, with its program and arguments."
+                  },
+                  "reason": {
+                    "title": "Reason",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Why the command did not do its work for the client."
+                  },
+                  "warning": {
+                    "title": "Warning",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Why the decision could not be recorded; the entry stays."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "client",
+                  "done"
+                ]
+              },
+              "description": "Each named client with whether the entry was taken out."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "answer",
+            "clients"
+          ]
+        },
+        "outputFields": [
+          {
+            "path": "answer",
+            "title": "Answer"
+          },
+          {
+            "path": "clients",
+            "title": "Clients"
+          },
+          {
+            "path": "clients[].client",
+            "title": "Client"
+          },
+          {
+            "path": "clients[].done",
+            "title": "Done"
+          },
+          {
+            "path": "clients[].changed",
+            "title": "Changed"
+          },
+          {
+            "path": "clients[].next",
+            "title": "Next"
+          },
+          {
+            "path": "clients[].backup",
+            "title": "Backup",
+            "technical": true
+          },
+          {
+            "path": "clients[].previous",
+            "title": "Previous entry"
+          },
+          {
+            "path": "clients[].previous.command",
+            "title": "Program"
+          },
+          {
+            "path": "clients[].previous.args",
+            "title": "Arguments"
+          },
+          {
+            "path": "clients[].reason",
+            "title": "Reason"
+          },
+          {
+            "path": "clients[].warning",
+            "title": "Warning"
+          }
+        ]
+      },
+      {
+        "name": "tool.declineClients",
+        "title": "Decline clients",
+        "summary": "Remembers that the named clients declined the entry `reqseq`, so the desktop shell no longer offers or renews it; an entry there stays as it is.",
+        "details": "The decision goes into `client-entries.json` in the folder `reqseq` of the OS cache folder. When it cannot be written, because another process holds its lock, it cannot be read as ReqSeq's own, or it would lie inside a repository of the open workspace, the command refuses and changes nothing. Changes no file of a client and needs no workspace.",
+        "effect": "write-files",
+        "whileReadOnly": "allow",
+        "whileReadOnlyReason": "It writes only a file of the user outside every workspace, so a read-only workspace does not stop it.",
+        "userState": true,
+        "stage": 6,
+        "implements": [
+          "SR-265"
+        ],
+        "arguments": [
+          {
+            "field": "clients",
+            "complete": "choice"
+          }
+        ],
+        "input": {
+          "type": "object",
+          "properties": {
+            "clients": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "claude-desktop",
+                  "claude-code",
+                  "codex-cli"
+                ]
+              },
+              "description": "The clients that declined, each once: `claude-desktop`, `claude-code`, `codex-cli`."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "clients"
+          ]
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "answer": {
+              "$ref": "../common.schema.json#/$defs/answer"
+            },
+            "clients": {
+              "title": "Clients",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "client": {
+                    "title": "Client",
+                    "enum": [
+                      "claude-desktop",
+                      "claude-code",
+                      "codex-cli"
+                    ],
+                    "description": "The client: `claude-desktop` (Claude Desktop), `claude-code` (Claude Code) or `codex-cli` (Codex CLI)."
+                  },
+                  "done": {
+                    "title": "Done",
+                    "type": "boolean",
+                    "description": "Whether the command did its work for the client."
+                  },
+                  "changed": {
+                    "title": "Changed",
+                    "type": "boolean",
+                    "description": "Whether a file of the client was written. Only when done."
+                  },
+                  "next": {
+                    "title": "Next",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "What to do after the file of the client was changed: quit Claude Desktop and open it again."
+                  },
+                  "backup": {
+                    "$ref": "../common.schema.json#/$defs/outputPath",
+                    "title": "Backup",
+                    "description": "The absolute path of the backup written next to the file, `<file>.reqseq-backup`, with the bytes the file had before."
+                  },
+                  "previous": {
+                    "title": "Previous entry",
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "title": "Program",
+                        "type": "string",
+                        "description": "Its program, its path or name."
+                      },
+                      "args": {
+                        "title": "Arguments",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Its arguments, when the entry has them as texts."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "The entry `reqseq` that was there before and is no more, with its program and arguments."
+                  },
+                  "reason": {
+                    "title": "Reason",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Why the command did not do its work for the client."
+                  },
+                  "warning": {
+                    "title": "Warning",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Why the decision could not be recorded; the entry stays."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "client",
+                  "done"
+                ]
+              },
+              "description": "Each named client; the decision is remembered for all of them."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "answer",
+            "clients"
+          ]
+        },
+        "outputFields": [
+          {
+            "path": "answer",
+            "title": "Answer"
+          },
+          {
+            "path": "clients",
+            "title": "Clients"
+          },
+          {
+            "path": "clients[].client",
+            "title": "Client"
+          },
+          {
+            "path": "clients[].done",
+            "title": "Done"
+          },
+          {
+            "path": "clients[].changed",
+            "title": "Changed"
+          },
+          {
+            "path": "clients[].next",
+            "title": "Next"
+          },
+          {
+            "path": "clients[].backup",
+            "title": "Backup",
+            "technical": true
+          },
+          {
+            "path": "clients[].previous",
+            "title": "Previous entry"
+          },
+          {
+            "path": "clients[].previous.command",
+            "title": "Program"
+          },
+          {
+            "path": "clients[].previous.args",
+            "title": "Arguments"
+          },
+          {
+            "path": "clients[].reason",
+            "title": "Reason"
+          },
+          {
+            "path": "clients[].warning",
+            "title": "Warning"
           }
         ]
       },

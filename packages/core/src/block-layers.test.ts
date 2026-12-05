@@ -25,6 +25,7 @@ type Unit =
   | "model"
   | "metamodel"
   | "workspace"
+  | "clients"
   | "files"
   | "version"
   | "git"
@@ -49,7 +50,7 @@ type Shared =
 const LAYERS: readonly (readonly Unit[])[] = [
   ["files", "version", "git", "docs-site", "runtime state"],
   ["workspace"],
-  ["metamodel"],
+  ["metamodel", "clients"],
   ["model"],
   ["trace", "variants", "baselines"],
   ["evidence"],
@@ -85,12 +86,14 @@ const TABLE: Readonly<Record<Unit | Shared, Allowed>> = {
       "query",
       "evidence",
       "version",
+      "clients",
     ],
   },
   "runtime entry": { values: ["commands", "metamodel", "model", "query", "runtime state", "workspace"] },
   commands: {
     values: [
       "baselines",
+      "clients",
       "data",
       "evidence",
       "files",
@@ -164,6 +167,8 @@ const TABLE: Readonly<Record<Unit | Shared, Allowed>> = {
   baselines: { values: ["files", "metamodel", "model", "runtime state", "workspace"] },
   model: { values: ["files", "git", "metamodel", "runtime state", "version", "workspace"] },
   metamodel: { values: ["files", "runtime state", "workspace"] },
+  // clients: the files block writes Claude Desktop's file, the workspace block holds the cache helpers (ADR-0022).
+  clients: { values: ["files", "workspace"] },
   // git: whether Git tracks `.reqseq/local.yaml` before the layout uses it (SR-004 AK8, #1456).
   workspace: { values: ["files", "git", "runtime state"] },
   files: { values: [] },

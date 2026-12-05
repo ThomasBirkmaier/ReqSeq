@@ -3,26 +3,12 @@
 // runs the command with its real paths, whether the delivery's launcher exists, the home folder and the variables
 // that move configuration folders, and the folder of `.mcp.json` with the workspace relative to it (D-079). It only
 // reads.
-import { realpath, stat } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { SetupFacts } from "../../../agent-setup.js";
-import { deliveryLauncher } from "../../../agent-setup.js";
-import { currentInstallation } from "../../../installation.js";
+import { launcherExistsFor, thisInstallation } from "../../../clients/system.js";
 import { gitRootOf } from "../../../workspace/index.js";
-
-/** The real path of a file; undefined when there is none. */
-const realFile = async (file: string): Promise<string | undefined> => {
-  try {
-    const real = await realpath(file);
-    return (await stat(real)).isFile() ? real : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-const exists = async (file: string | undefined): Promise<boolean> =>
-  file !== undefined && (await realFile(file)) !== undefined;
 
 /**
  * The folder of `.mcp.json` (AK7): the Git root the workspace folder lies in, else that folder, as D-079 finds
@@ -43,18 +29,15 @@ export const setupFactsOf = async (
   root: string,
   nameOf: () => Promise<string>,
 ): Promise<SetupFacts | undefined> => {
-  const given = currentInstallation();
-  const entry = given === undefined ? undefined : await realFile(given.entry);
-  if (given === undefined || entry === undefined) {
+  const installation = await thisInstallation();
+  if (installation === undefined) {
     return undefined;
   }
-  // Real paths, so that a delivery reached through a link or another spelling of its folder is found.
-  const installation = { ...given, entry, runtime: (await realFile(given.runtime)) ?? given.runtime };
   const workspaceName = await nameOf();
   return {
     installation,
     platform: process.platform,
-    launcherExists: await exists(deliveryLauncher(installation, process.platform)),
+    launcherExists: await launcherExistsFor(installation, process.platform),
     home: os.homedir(),
     env: { APPDATA: process.env["APPDATA"], XDG_CONFIG_HOME: process.env["XDG_CONFIG_HOME"] },
     workspace: root,

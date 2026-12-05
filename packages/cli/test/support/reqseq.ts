@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { userPlacesIn } from "@reqseq/core";
 
 const cliDir = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -28,17 +29,25 @@ process.once("exit", () => {
   rmSync(cacheHome, { recursive: true, force: true });
 });
 
+/** A folder put first on the search path of every spawned CLI, for the commands a test gives it (SR-265 AK3). */
+export const testBin = path.join(cacheHome, "bin");
+
 /**
- * The environment of a spawned CLI: this process's, with home and OS cache folder (Linux, macOS,
- * Windows) in `home` (default `cacheHome`).
+ * The environment of a spawned CLI: this process's, with every user place (home, OS configuration and cache folders,
+ * the folders of the agent clients: `USER_PLACE_VARIABLES` of core) in `home` (default `cacheHome`), and `testBin`
+ * first on the search path, which is kept, not replaced.
  */
-export const cliEnv = (home: string = cacheHome): NodeJS.ProcessEnv => ({
-  ...process.env,
-  HOME: home,
-  USERPROFILE: home,
-  XDG_CACHE_HOME: home,
-  LOCALAPPDATA: home,
-});
+export const cliEnv = (home: string = cacheHome): NodeJS.ProcessEnv => {
+  const searchPath = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+  return {
+    ...process.env,
+    ...userPlacesIn(home),
+    // The cache folder of the OS stays `home` itself, where the e2e tests look for the cache.
+    XDG_CACHE_HOME: home,
+    LOCALAPPDATA: home,
+    [searchPath]: [testBin, process.env[searchPath] ?? ""].join(path.delimiter),
+  };
+};
 
 /** Throws when the binary is not built, naming the command that builds and runs the suite. */
 export function requireBuiltCli(suite: string): void {

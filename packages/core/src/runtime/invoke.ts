@@ -316,7 +316,8 @@ export function createCommandRuntime(options: CommandRuntimeOptions = {}): Comma
   // Write commands that are refused while the workspace is read-only (SR-011 AK3): the catalog
   // entry says so with `whileReadOnly` (ADR-0002 rule 5); read commands have no such field.
   const guarded = new Set<string>();
-  // Write commands, which the watcher of the workspace waits for (`Workspace.writesSettled`, #432).
+  // Write commands, which the watcher of the workspace waits for (`Workspace.writesSettled`, #432) and which run in
+  // its write queue; not those that write only files of the user outside every workspace (`userState`, ADR-0022).
   const writers = new Set<string>();
   // Commands whose output names next steps in `next` (SR-226).
   // The commands whose output has `next`, each with whether it may be left out.
@@ -356,7 +357,7 @@ export function createCommandRuntime(options: CommandRuntimeOptions = {}): Comma
       localPathFields(entry.input, `${SCHEMA_BASE}commands/${command.name}.input.json`, contracts.schemas),
     );
     calls.set(command.name, { command: command.name, effect: entry.effect, subject: accessSubject(entry) });
-    if (entry.effect === "write-files") {
+    if (entry.effect === "write-files" && entry.userState !== true) {
       writers.add(command.name);
     }
     if (entry.whileReadOnly === "refuse") {
