@@ -169,7 +169,7 @@ A refused request runs nothing and gets 403 (Host, Origin, fetch site) or 401 (t
 
 | What | Name |
 | --- | --- |
-| Artifacts | `ReqSeq-<version>-mac-arm64.zip`, `ReqSeq-<version>-win-x64.zip`, `ReqSeq-<version>-linux-x64.tar.gz` (one folder `ReqSeq-<version>-<system>/`), `reqseq-cli-<version>.tgz`, `ReqSeq-<version>.mcpb` (SR-269: the files of the CLI tarball with `manifest.json`, for Claude Desktop on macOS and Windows), `SHA256SUMS.txt` |
+| Artifacts | `ReqSeq-<version>-mac-arm64.zip`, `ReqSeq-<version>-win-x64.zip`, `ReqSeq-<version>-linux-x64.tar.gz` (one folder `ReqSeq-<version>-<system>/`), `reqseq-cli-<version>.tgz`, `ReqSeq-<version>-mac-arm64.mcpb` and `ReqSeq-<version>-win-x64.mcpb` (SR-269: for Claude Desktop, `manifest.json` of type `binary` with `runtime/`, `lib/`, the licence and the notices of the archive of the same system, the macOS one from the sealed archive), `SHA256SUMS.txt` |
 | Desktop shell (ADR-0021, #2379) | `ReqSeq.app` (macOS), `ReqSeq.exe` (Windows), `ReqSeq` with `reqseq-shell` (Linux); on macOS the rows below lie in `ReqSeq.app/Contents/Resources/` |
 | Launcher | `bin/reqseq` (macOS, Linux), `bin\reqseq.cmd` (Windows) |
 | Runtime | `runtime/` with Node's `node` or `node.exe`, without `npm`, `npx` and `corepack` |

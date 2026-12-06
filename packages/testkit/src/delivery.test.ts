@@ -34,7 +34,7 @@ const NAMES: DeliveryNames = {
   shellProgram: "tool-shell",
   packageScope: "@t/",
   cliTarball: "tool-cli-${version}.tgz",
-  mcpb: "${productName}-${version}.mcpb",
+  mcpb: "${productName}-${version}-${os}-${arch}.mcpb",
   artifact: "${productName}-${version}-${os}-${arch}.${ext}",
   folder: "${productName}-${version}-${os}-${arch}",
 };
@@ -97,7 +97,8 @@ describe("names", () => {
     expect(deliveryArtifactName(NAMES, "linux", "0.3.0")).toBe("Tool-0.3.0-linux-x64.tar.gz");
     expect(deliveryArtifactName(NAMES, "win", "0.3.0")).toBe("Tool-0.3.0-win-x64.zip");
     expect(cliTarballName(NAMES, "0.3.0")).toBe("tool-cli-0.3.0.tgz");
-    expect(mcpbName(NAMES, "0.3.0")).toBe("Tool-0.3.0.mcpb");
+    expect(mcpbName(NAMES, "mac", "0.3.0")).toBe("Tool-0.3.0-mac-arm64.mcpb");
+    expect(mcpbName(NAMES, "win", "0.3.0")).toBe("Tool-0.3.0-win-x64.mcpb");
   });
 
   it("names the one folder of each archive", () => {

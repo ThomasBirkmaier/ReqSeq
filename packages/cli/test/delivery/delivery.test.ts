@@ -29,6 +29,7 @@ import {
   developerIdProblems,
   inspectDelivery,
   installDelivery,
+  MCPB_SYSTEMS,
   mcpbName,
   offlineProblems,
   WINDOWS_TAR,
@@ -44,7 +45,6 @@ const rootPackage = JSON.parse(readFileSync(path.join(repo, "package.json"), "ut
   version: string;
   description: string;
   author: string;
-  engines: { node: string };
 };
 const { version } = rootPackage;
 const deliveryDir = process.env["REQSEQ_DELIVERY_DIR"] ?? path.join(repo, "delivery");
@@ -551,22 +551,26 @@ describe("the CLI tarball", () => {
   });
 });
 
-describe("the MCP bundle", () => {
-  const bundle = path.join(deliveryDir, mcpbName(names, version));
-  const built = existsSync(bundle);
-  const notBuilt = `not built: ${path.basename(bundle)}`;
-  let unpacked = "";
+describe("the MCP bundles", () => {
+  const bundleOf = (system: DeliverySystem): string =>
+    path.join(deliveryDir, mcpbName(names, system, version));
+  const built = MCPB_SYSTEMS.every((system) => existsSync(bundleOf(system)));
+  const notBuilt = `not built: ${MCPB_SYSTEMS.map((system) => path.basename(bundleOf(system))).join(", ")}`;
+  /** The folder of each unpacked bundle. */
+  const unpacked: Partial<Record<DeliverySystem, string>> = {};
+  const folderOf = (system: DeliverySystem): string => unpacked[system] ?? "";
 
   beforeAll(async () => {
     if (built) {
-      // Unpacked by the system's own tool (unzip, ditto, bsdtar), as for the archives.
-      unpacked = await tempFolder();
-      await installDelivery(bundle, unpacked);
+      for (const system of MCPB_SYSTEMS) {
+        // Unpacked by the system's own tool (unzip, ditto, bsdtar), as for the archives.
+        unpacked[system] = await installDelivery(bundleOf(system), await tempFolder());
+      }
     }
   });
 
-  /** The files below `folder`, as paths with `/`, sorted, each with the SHA-256 of its content. */
-  const filesOf = async (folder: string): Promise<[string, string][]> => {
+  /** The files below `folder`, as paths with `/` after `prefix`, sorted, each with the SHA-256 of its content. */
+  const filesOf = async (folder: string, prefix = ""): Promise<[string, string][]> => {
     const entries = await fs.readdir(folder, { recursive: true, withFileTypes: true });
     const files = await Promise.all(
       entries
@@ -576,84 +580,138 @@ describe("the MCP bundle", () => {
           const hash = createHash("sha256")
             .update(await fs.readFile(file))
             .digest("hex");
-          return [path.relative(folder, file).split(path.sep).join("/"), hash];
+          return [prefix + path.relative(folder, file).split(path.sep).join("/"), hash];
         }),
     );
     return files.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   };
 
-  it("[SR-269/AK-z45b] the release has one MCP bundle ReqSeq-<version>.mcpb, whose manifest.json is valid against the manifest schema 0.3 and starts the command line on Node with mcp --recent", async (ctx) => {
+  /** The manifest of the unpacked bundle of `system`. */
+  const manifestOf = async (system: DeliverySystem): Promise<unknown> =>
+    JSON.parse(await fs.readFile(path.join(folderOf(system), "manifest.json"), "utf8")) as unknown;
+
+  it("[SR-269/AK-z45b] the release has exactly two MCP bundles, ReqSeq-<version>-mac-arm64.mcpb and ReqSeq-<version>-win-x64.mcpb, whose manifest.json is valid against the manifest schema 0.3 and starts the bundle's own runtime with the command line and mcp --recent", async (ctx) => {
     if (!built) {
       ctx.skip(notBuilt);
     }
-    expect((await fs.readdir(deliveryDir)).filter((file) => file.endsWith(".mcpb"))).toEqual([
-      `ReqSeq-${version}.mcpb`,
+    expect((await fs.readdir(deliveryDir)).filter((file) => file.endsWith(".mcpb")).sort()).toEqual([
+      `ReqSeq-${version}-mac-arm64.mcpb`,
+      `ReqSeq-${version}-win-x64.mcpb`,
     ]);
-    const manifest = JSON.parse(await fs.readFile(path.join(unpacked, "manifest.json"), "utf8")) as unknown;
     const schema = JSON.parse(
       readFileSync(path.join(repo, "toolchain", "packaging", "mcpb", "manifest-v0.3.schema.json"), "utf8"),
     ) as object;
     const ajv = new Ajv({ allErrors: true, strict: false });
     addFormats.default(ajv);
     const validate = ajv.compile(schema);
-    expect(validate(manifest), JSON.stringify(validate.errors)).toBe(true);
-    // The start script of the command line: the bin of the CLI package in the bundle.
-    const cli = JSON.parse(await fs.readFile(path.join(unpacked, "package.json"), "utf8")) as {
-      bin: Record<string, string>;
-    };
-    expect(path.posix.normalize(cli.bin["reqseq"] ?? "")).toBe("dist/bin.js");
-    expect((await fs.stat(path.join(unpacked, "dist", "bin.js"))).isFile()).toBe(true);
-    expect(manifest).toEqual({
-      manifest_version: "0.3",
-      name: "reqseq",
-      display_name: "ReqSeq",
-      version,
-      description: rootPackage.description,
-      author: { name: rootPackage.author },
-      server: {
-        type: "node",
-        entry_point: "dist/bin.js",
-        mcp_config: { command: "node", args: ["${__dirname}/dist/bin.js", "mcp", "--recent"] },
-      },
-      compatibility: { platforms: ["darwin", "win32"], runtimes: { node: rootPackage.engines.node } },
-    });
-  });
-
-  it("[SR-269/AK-vqnr] the MCP bundle holds the files of the CLI tarball of the same version, its licence and notices included", async (ctx) => {
-    const tarball = path.join(deliveryDir, cliTarballName(names, version));
-    if (!built || !existsSync(tarball)) {
-      ctx.skip(built ? `not built: ${path.basename(tarball)}` : notBuilt);
+    for (const [system, platform, runtime] of [
+      ["mac", "darwin", "node"],
+      ["win", "win32", "node.exe"],
+    ] as const) {
+      const manifest = await manifestOf(system);
+      expect(validate(manifest), `${system}: ${JSON.stringify(validate.errors)}`).toBe(true);
+      // The start script of the command line: the bin of the CLI package in lib/ of the bundle.
+      const cli = JSON.parse(
+        await fs.readFile(path.join(folderOf(system), "lib", "package.json"), "utf8"),
+      ) as {
+        bin: Record<string, string>;
+      };
+      expect(path.posix.normalize(cli.bin["reqseq"] ?? "")).toBe("dist/bin.js");
+      expect((await fs.stat(path.join(folderOf(system), "lib", "dist", "bin.js"))).isFile()).toBe(true);
+      expect((await fs.stat(path.join(folderOf(system), "runtime", runtime))).isFile()).toBe(true);
+      expect(manifest, system).toEqual({
+        manifest_version: "0.3",
+        name: "reqseq",
+        display_name: "ReqSeq",
+        version,
+        description: rootPackage.description,
+        author: { name: rootPackage.author },
+        server: {
+          type: "binary",
+          entry_point: `runtime/${runtime}`,
+          mcp_config: {
+            command: "${__dirname}/runtime/node",
+            args: ["${__dirname}/lib/dist/bin.js", "mcp", "--recent"],
+          },
+        },
+        compatibility: { platforms: [platform] },
+      });
     }
-    const cli = await installDelivery(tarball, await tempFolder());
-    expect(path.basename(cli)).toBe("package");
-    const expected = await filesOf(cli);
-    const files = (await filesOf(unpacked)).filter(([file]) => file !== "manifest.json");
-    expect(files).toEqual(expected);
-    expect(files.map(([file]) => file)).toEqual(
-      expect.arrayContaining(["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt"]),
-    );
   });
 
-  it("[SR-269/AK-d01r] the start of the manifest runs the bundle on Node and answers initialize and tools/list as reqseq mcp of the delivery", async (ctx) => {
+  it("[SR-269/AK-vqnr] each MCP bundle holds exactly the runtime, lib/, licence and notices next to bin/ in the archive of its system and version, and its macOS runtime keeps the executable bit", async (ctx) => {
+    const archives = MCPB_SYSTEMS.map((system) =>
+      path.join(deliveryDir, deliveryArtifactName(names, system, version)),
+    );
+    const missing = archives.find((archive) => !existsSync(archive));
+    if (!built || missing !== undefined) {
+      ctx.skip(built ? `not built: ${path.basename(missing ?? "")}` : notBuilt);
+    }
+    for (const system of MCPB_SYSTEMS) {
+      const installed = await installDelivery(
+        path.join(deliveryDir, deliveryArtifactName(names, system, version)),
+        await tempFolder(),
+      );
+      expect(path.basename(installed)).toBe(deliveryFolderName(names, system, version));
+      const home = path.join(installed, deliveryLayout(names, system).root);
+      const expected = [
+        ...(await filesOf(path.join(home, "runtime"), "runtime/")),
+        ...(await filesOf(path.join(home, "lib"), "lib/")),
+        ...(await Promise.all(
+          ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt"].map(async (file): Promise<[string, string]> => [
+            file,
+            createHash("sha256")
+              .update(await fs.readFile(path.join(home, file)))
+              .digest("hex"),
+          ]),
+        )),
+      ].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      const files = (await filesOf(folderOf(system))).filter(([file]) => file !== "manifest.json");
+      expect(files, system).toEqual(expected);
+    }
+    // The unpacked file has the bit the zip entry carries; Windows keeps no executable bit.
+    if (process.platform !== "win32") {
+      expect((await fs.stat(path.join(folderOf("mac"), "runtime", "node"))).mode & 0o111).toBe(0o111);
+    }
+  });
+
+  it("[SR-269/AK-d01r] the start of the manifest runs the bundle of this system with its own runtime, without Node.js on the search path, and answers initialize and tools/list as reqseq mcp of the delivery", async (ctx) => {
     if (!built) {
       ctx.skip(notBuilt);
     }
-    const system = DELIVERY_SYSTEMS.find(
+    const system = MCPB_SYSTEMS.find(
       (s) => DELIVERY_TARGET[s].platform === process.platform && DELIVERY_TARGET[s].cpu === process.arch,
     );
     const artifact =
       system === undefined ? undefined : path.join(deliveryDir, deliveryArtifactName(names, system, version));
     if (system === undefined || artifact === undefined || !existsSync(artifact)) {
-      ctx.skip(`no delivery for ${process.platform} on ${process.arch} to compare with`);
-    }
-    // Linux checks the namespace with loopback only (SR-078); macOS and Windows have none and run it as it is.
-    if (process.platform === "linux") {
-      await assertOffline();
+      ctx.skip(
+        `no MCP bundle and delivery for ${process.platform} on ${process.arch} (macOS on arm64 and Windows only)`,
+      );
     }
     const ws = await createFixtureWorkspace({ fixture: "SR-004/one-repository", git: true });
     fixtures.push(ws);
     const home = ws.path("home");
-    const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_CACHE_HOME: home, LOCALAPPDATA: home };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: home,
+      USERPROFILE: home,
+      XDG_CACHE_HOME: home,
+      LOCALAPPDATA: home,
+    };
+    // The search path without every folder that holds a Node.js, so only the bundle's own runtime can start it.
+    const pathKey = Object.keys(env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
+    const withoutNode = {
+      ...env,
+      [pathKey]: (env[pathKey] ?? "")
+        .split(path.delimiter)
+        .filter((dir) => dir !== "" && !["node", "node.exe"].some((file) => existsSync(path.join(dir, file))))
+        .join(path.delimiter),
+    };
+    const cwd = await tempFolder();
+    expect(spawnSync("node", ["--version"], { cwd, env: withoutNode }).error).toMatchObject({
+      code: "ENOENT",
+    });
     /** initialize and tools/list of a started server: its server info and its tools. */
     const answers = async (child: ChildProcessWithoutNullStreams): Promise<unknown> => {
       children.push(child);
@@ -666,22 +724,24 @@ describe("the MCP bundle", () => {
       await client.close();
       return { server, tools };
     };
-    // The start of the manifest, with the bundle's folder for ${__dirname}, from a folder that is no workspace.
+    // The start of the manifest, with the bundle's folder for ${__dirname}, from a folder that is no workspace and
+    // with a home that has no list of recently opened workspaces.
+    const bundle = folderOf(system ?? "mac");
     const { mcp_config: start } = (
-      JSON.parse(await fs.readFile(path.join(unpacked, "manifest.json"), "utf8")) as {
+      JSON.parse(await fs.readFile(path.join(bundle, "manifest.json"), "utf8")) as {
         server: { mcp_config: { command: string; args: string[] } };
       }
     ).server;
     const fromBundle = await answers(
       spawn(
-        start.command,
-        start.args.map((arg) => arg.replaceAll("${__dirname}", unpacked)),
-        { cwd: await tempFolder(), stdio: "pipe", env },
+        start.command.replaceAll("${__dirname}", bundle),
+        start.args.map((arg) => arg.replaceAll("${__dirname}", bundle)),
+        { cwd, stdio: "pipe", env: withoutNode },
       ),
     );
     const installed = await installDelivery(artifact ?? "", await tempFolder());
     const fromDelivery = await answers(
-      launch(path.join(installed, deliveryLayout(names, system ?? "linux").launcher), ["mcp"], ws),
+      launch(path.join(installed, deliveryLayout(names, system ?? "mac").launcher), ["mcp"], ws),
     );
     expect(fromBundle).toEqual(fromDelivery);
     expect(fromBundle).toMatchObject({ server: { version } });

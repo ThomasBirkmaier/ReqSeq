@@ -21,7 +21,7 @@ export interface DeliveryNames {
   readonly packageScope: string;
   /** File name of the CLI tarball with `${version}`. */
   readonly cliTarball: string;
-  /** File name of the MCP bundle for Claude Desktop (SR-269) with `${productName}` and `${version}`. */
+  /** File name pattern of the MCP bundles for Claude Desktop (SR-269), with the placeholders of `artifact` but `${ext}`. */
   readonly mcpb: string;
   /** File name pattern of the artifacts with `${productName}`, `${version}`, `${os}`, `${arch}`, `${ext}`. */
   readonly artifact: string;
@@ -72,9 +72,12 @@ export function cliTarballName(names: DeliveryNames, version: string): string {
   return names.cliTarball.replaceAll("${version}", version);
 }
 
-/** The file name of the MCP bundle for Claude Desktop for `version` (SR-269). */
-export function mcpbName(names: DeliveryNames, version: string): string {
-  return names.mcpb.replaceAll("${productName}", names.productName).replaceAll("${version}", version);
+/** The systems with an MCP bundle for Claude Desktop (SR-269 AK1): macOS and Windows, not Linux. */
+export const MCPB_SYSTEMS: readonly DeliverySystem[] = ["mac", "win"];
+
+/** The file name of the MCP bundle for Claude Desktop of `system` for `version` (SR-269). */
+export function mcpbName(names: DeliveryNames, system: DeliverySystem, version: string): string {
+  return deliveryName(names.mcpb, names, system, version);
 }
 
 /** Where the parts lie, relative to the unpacked folder of the archive (ADR-0020, ADR-0021). */
