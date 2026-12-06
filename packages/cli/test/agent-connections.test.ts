@@ -149,6 +149,11 @@ const filesOf = async (top: string): Promise<Record<string, string>> => {
   ) as Record<string, string>;
 };
 
+// SR-228 AK1 promises a connection only to a look from 1 s after it began, and `vi.waitFor` gives up after
+// 1 s by default, so on a loaded Windows runner its last look came before the connection was recorded
+// (#2870). 10 s still ends a real hang.
+const SETTLE = { timeout: 10_000 } as const;
+
 const agentFiles = async (folder: string): Promise<string[]> =>
   (await fs.readdir(folder).catch(() => [])).filter((name) => /^agent-.*\.json$/.test(name));
 
@@ -161,7 +166,7 @@ describe("recording a connection (SR-228)", () => {
     try {
       await vi.waitFor(async () => {
         expect(await agentFiles(cache)).toHaveLength(1);
-      });
+      }, SETTLE);
       // Nothing but the connection is in the cache folder (no model cache either: no tool was called).
       expect(await fs.readdir(cache)).toEqual(await agentFiles(cache));
     } finally {
@@ -176,7 +181,7 @@ describe("recording a connection (SR-228)", () => {
     try {
       await vi.waitFor(async () => {
         expect(await agentFiles(cacheFolder(other.root))).toHaveLength(1);
-      });
+      }, SETTLE);
       await withApi(async (call) => {
         await call("element.list");
         const viaApi = (await call("workspace.agents")) as { connected: unknown[] };
@@ -208,19 +213,23 @@ describe("workspace.agents after a connection began or ended (SR-228 AK1, AK2)",
     const long = await mcpSession(name);
     // `connect` resolves once the answer to `initialize` has arrived.
     const answered = Date.now();
-    const unnamed = await mcpSession("\u200b\u0007");
     try {
-      await until(Date.now(), 1000);
-      const output = (await agentsViaCli()) as {
-        connected: { client: string | null; since: string }[];
-      };
-      expect(output.connected.map((c) => c.client)).toEqual([`${"a".repeat(38)}e\u0301${family}`, null]);
-      const since = Date.parse(output.connected[0]?.since ?? "");
-      // Whole milliseconds of the clock, so at most one before the first look at it.
-      expect(since).toBeGreaterThanOrEqual(before - 1);
-      expect(since).toBeLessThanOrEqual(answered + 1);
+      const unnamed = await mcpSession("\u200b\u0007");
+      try {
+        await until(Date.now(), 1000);
+        const output = (await agentsViaCli()) as {
+          connected: { client: string | null; since: string }[];
+        };
+        expect(output.connected.map((c) => c.client)).toEqual([`${"a".repeat(38)}e\u0301${family}`, null]);
+        const since = Date.parse(output.connected[0]?.since ?? "");
+        // Whole milliseconds of the clock, so at most one before the first look at it.
+        expect(since).toBeGreaterThanOrEqual(before - 1);
+        expect(since).toBeLessThanOrEqual(answered + 1);
+      } finally {
+        await unnamed.close();
+      }
     } finally {
-      await unnamed.close();
+      // Also when the second session fails to connect, so that no later test sees this one (#2870).
       await long.close();
     }
   });
@@ -293,10 +302,14 @@ describe("workspace.agents after a connection began or ended (SR-228 AK1, AK2)",
   it("[SR-228/AK-v1gc] 5 s after the last connection ended names no connection, but the client connected last and when", async () => {
     await fs.rm(cacheFolder(fixture.root), { recursive: true, force: true });
     const session = await mcpSession("leaving agent");
-    await vi.waitFor(async () => {
-      expect(await agentsViaCli()).toMatchObject({ connected: [{ client: "leaving agent" }] });
-    });
-    await session.close();
+    try {
+      await vi.waitFor(async () => {
+        expect(await agentsViaCli()).toMatchObject({ connected: [{ client: "leaving agent" }] });
+      }, SETTLE);
+    } finally {
+      // Also when the wait fails, so that no later test sees this connection (#2870).
+      await session.close();
+    }
     const ended = Date.now();
     await until(ended, 5000);
     const output = (await agentsViaCli()) as { connected: unknown[]; last: { client: string; at: string } };
@@ -338,10 +351,14 @@ describe("workspace.agents on every access (SR-228, SR-080 AK2)", () => {
     });
 
     const first = await mcpSession("first agent");
-    await vi.waitFor(async () => {
-      expect(await agentsViaCli()).toMatchObject({ connected: [{ client: "first agent" }] });
-    });
-    await first.close();
+    try {
+      await vi.waitFor(async () => {
+        expect(await agentsViaCli()).toMatchObject({ connected: [{ client: "first agent" }] });
+      }, SETTLE);
+    } finally {
+      // Also when the wait fails, so that no later test sees this connection (#2870).
+      await first.close();
+    }
 
     const second = await mcpSession("second agent");
     try {
@@ -349,7 +366,7 @@ describe("workspace.agents on every access (SR-228, SR-080 AK2)", () => {
         const output = (await agentsViaCli()) as { connected: unknown[] };
         expect(output.connected).toHaveLength(1);
         return output;
-      });
+      }, SETTLE);
       expect(viaCli).toEqual({
         answer: "1 agent connected to this copy; the connection that ended last was first agent.",
         recorded: true,
@@ -373,7 +390,7 @@ describe("workspace.agents on every access (SR-228, SR-080 AK2)", () => {
         const output = (await agentsViaCli()) as { answer: string; connected: unknown[] };
         expect(output.connected).toHaveLength(1);
         return output;
-      });
+      }, SETTLE);
       const viaApi = (await withApi((call) => call("workspace.agents"))) as { answer: string };
       const viaMcp = (await session.client.callTool({ name: "workspace_agents", arguments: {} }))
         .structuredContent as { answer: string };
