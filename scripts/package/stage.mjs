@@ -15,8 +15,9 @@
 //                                                 and the licences of what it ships, and put it with its
 //                                                 notices into $REQSEQ_DOCS_SITE (default build/docs-site/)
 //   node scripts/package/stage.mjs --pack        npm pack the staged CLI into delivery/ (the CLI tarball)
-//   node scripts/package/stage.mjs --mcpb        write the MCP bundle for Claude Desktop into delivery/ from the CLI
-//                                                 tarball of --pack (SR-269): its files and manifest.json
+//   node scripts/package/stage.mjs --mcpb        write the MCP bundles for Claude Desktop into delivery/ (SR-269), for
+//                                                 macOS and Windows each from the archive of the system in delivery/
+//                                                 (on macOS the sealed one): its runtime, lib/, licence and notices
 //   node scripts/package/stage.mjs --check-tag T exit 0 when tag T releases the root version, else 1
 //   node scripts/package/stage.mjs --release-body R F  print the GitHub release text of ref R (a release tag, or
 //                                                 a commit of the root version): the summary docs/releases/<version>.md,
@@ -54,7 +55,7 @@ import {
   whatsNewPage,
   writeBuildInfo,
 } from "./lib.mjs";
-import { bundleProblems, mcpbEntries, mcpbName, tarEntries, zipArchive, zipEntries } from "./mcpb.mjs";
+import { MCPB_SYSTEMS, bundleProblems, mcpbEntries, mcpbName, zipArchive, zipEntries } from "./mcpb.mjs";
 
 const root = path.resolve(import.meta.dirname, "..", "..");
 const packaging = path.join(root, "toolchain", "packaging");
@@ -354,27 +355,36 @@ async function pack() {
 }
 
 /**
- * `--mcpb`: the MCP bundle for Claude Desktop (SR-269) from the CLI tarball of `--pack`, its files at the bundle's
- * root, with the description, author and `engines.node` of the root package.json in its manifest. The written archive
- * is read back and must hold exactly those files (AK3).
+ * `--mcpb`: the MCP bundles for Claude Desktop (SR-269), one per system of `MCPB_SYSTEMS`, each from the archive of
+ * that system in `delivery/`, with the description and author of the root package.json in its manifest. Each written
+ * bundle is read back and must hold exactly those files with their modes (AK3).
  */
 async function mcpb() {
-  const tarball = path.join(delivery, names.cliTarball.replace("${version}", version));
-  const entries = mcpbEntries(tarEntries(await fs.readFile(tarball)), {
-    names,
-    version,
-    description: rootManifest.description,
-    author: rootManifest.author,
-    node: rootManifest.engines.node,
-  });
-  const target = path.join(delivery, mcpbName(names, version));
-  await fs.writeFile(target, zipArchive(entries));
-  const problems = bundleProblems(entries, zipEntries(await fs.readFile(target)));
-  if (problems.length > 0) {
-    await fs.rm(target);
-    throw new Error(`the MCP bundle differs from the CLI tarball:\n${problems.join("\n")}`);
+  for (const system of Object.keys(MCPB_SYSTEMS)) {
+    const archive = path.join(delivery, deliveryArtifactName(names, system, version));
+    const data = await fs.readFile(archive).catch((error) => {
+      throw new Error(`no archive ${archive} (stage the delivery first; on macOS the sealed archive)`, {
+        cause: error,
+      });
+    });
+    const entries = mcpbEntries(zipEntries(data), {
+      names,
+      system,
+      version,
+      description: rootManifest.description,
+      author: rootManifest.author,
+    });
+    const target = path.join(delivery, mcpbName(names, system, version));
+    await fs.writeFile(target, zipArchive(entries));
+    const problems = bundleProblems(entries, zipEntries(await fs.readFile(target)));
+    if (problems.length > 0) {
+      await fs.rm(target);
+      throw new Error(
+        `the MCP bundle ${path.basename(target)} differs from the archive:\n${problems.join("\n")}`,
+      );
+    }
+    console.log(target);
   }
-  console.log(target);
 }
 
 /** The release notes of `ref` (#346), from the git history; the repository must have its tags. */

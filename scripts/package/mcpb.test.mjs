@@ -1,66 +1,15 @@
 import { Buffer } from "node:buffer";
-import zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { bundleProblems, mcpbEntries, mcpbName, tarEntries, zipArchive, zipEntries } from "./mcpb.mjs";
+import { bundleProblems, mcpbEntries, mcpbName, zipArchive, zipEntries } from "./mcpb.mjs";
 
-const names = { productName: "ReqSeq", launcher: "reqseq", mcpb: "${productName}-${version}.mcpb" };
-const meta = { names, version: "1.0.0", description: "D", author: "A", node: ">=22.12" };
-
-/** One tar header block of `name` with `size`, `type` and `mode`, its checksum left out (the reader ignores it). */
-const header = (name, { size = 0, type = "0", mode = "0000644", prefix = "" } = {}) => {
-  const block = Buffer.alloc(512);
-  block.write(name, 0, 100, "utf8");
-  block.write(`${mode}\0`, 100, 8, "ascii");
-  block.write(`${size.toString(8).padStart(11, "0")}\0`, 124, 12, "ascii");
-  block.write(type, 156, 1, "ascii");
-  block.write("ustar\0", 257, 6, "ascii");
-  block.write(prefix, 345, 155, "utf8");
-  return block;
+const names = {
+  productName: "ReqSeq",
+  launcher: "reqseq",
+  shellProgram: "reqseq-shell",
+  mcpb: "${productName}-${version}-${os}-${arch}.mcpb",
+  folder: "${productName}-${version}-${os}-${arch}",
 };
-const padded = (data) => Buffer.concat([data, Buffer.alloc((512 - (data.length % 512)) % 512)]);
-const tgz = (...blocks) => zlib.gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
-const file = (name, text, options = {}) => [
-  header(name, { size: Buffer.byteLength(text), ...options }),
-  padded(Buffer.from(text)),
-];
-const pax = (record) => {
-  // The length counts its own digits.
-  let length = record.length + 2;
-  while (`${String(length)} ${record}\n`.length !== length) {
-    length += 1;
-  }
-  const text = Buffer.from(`${String(length)} ${record}\n`);
-  return [header("PaxHeader", { size: text.length, type: "x" }), padded(text)];
-};
-
-describe("tarEntries", () => {
-  it("reads files with their mode, a ustar prefix and a pax path, and leaves folders out", () => {
-    const entries = tarEntries(
-      tgz(
-        header("package/", { type: "5" }),
-        ...file("package/a.js", "a", { mode: "0000755" }),
-        ...file("b.js", "b", { prefix: "package/dist" }),
-        ...pax("mtime=1"),
-        ...pax("path=package/long/name.js"),
-        ...file("package/long/na", "c"),
-        header("PaxGlobal", { type: "g" }),
-      ),
-    );
-    expect(entries.map(({ path, mode, data }) => [path, mode, data.toString()])).toEqual([
-      ["package/a.js", 0o755, "a"],
-      ["package/dist/b.js", 0o644, "b"],
-      ["package/long/name.js", 0o644, "c"],
-    ]);
-  });
-
-  it("refuses a link and a pax header it cannot read", () => {
-    expect(() => tarEntries(tgz(header("package/l", { type: "2" })))).toThrow(/type 2, not a file/);
-    const broken = Buffer.from("x path=y\n");
-    expect(() => tarEntries(tgz(header("P", { size: broken.length, type: "x" }), padded(broken)))).toThrow(
-      /pax header/,
-    );
-  });
-});
+const meta = (system) => ({ names, system, version: "1.0.0", description: "D", author: "A" });
 
 describe("zipArchive and zipEntries", () => {
   it("give back each file with its mode, stored when deflating does not make it smaller", () => {
@@ -88,61 +37,105 @@ describe("zipArchive and zipEntries", () => {
     const broken = Buffer.from(archive);
     broken.writeUInt32LE(0, broken.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])));
     expect(() => zipEntries(broken)).toThrow(/broken central directory/);
+    // A link from a Unix archiver; the same bits from another system carry no file type.
+    const link = Buffer.from(archive);
+    link.writeUInt16LE(0o120777, link.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])) + 40);
+    expect(() => zipEntries(link)).toThrow(/a is a link or a special file/);
+    link.writeUInt8(0, link.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])) + 5);
+    expect(zipEntries(link)).toEqual([{ path: "a", mode: 0o777, data: Buffer.from("a") }]);
   });
 });
 
 describe("mcpbEntries", () => {
-  const pkg = (bin) => ({
-    path: "package/package.json",
-    mode: 0o644,
-    data: Buffer.from(JSON.stringify({ bin })),
-  });
-  const binJs = { path: "package/dist/bin.js", mode: 0o755, data: Buffer.from("x") };
+  const home = { mac: "ReqSeq-1.0.0-mac-arm64/ReqSeq.app/Contents/Resources", win: "ReqSeq-1.0.0-win-x64" };
+  const node = { mac: "node", win: "node.exe" };
+  const file = (name, text = name, mode = 0o644) => ({ path: name, mode, data: Buffer.from(text) });
+  /** The entries of a delivery archive of `system` with the start script `bin`. */
+  const archive = (system, bin = "./dist/bin.js") => [
+    file(`${home[system]}/`, ""),
+    file(`${home[system]}/bin/reqseq`, "launcher", 0o755),
+    file(`${home[system]}/runtime/${node[system]}`, "node", 0o700),
+    file(`${home[system]}/lib/package.json`, JSON.stringify({ bin: { reqseq: bin } })),
+    file(`${home[system]}/lib/dist/bin.js`, "x", 0),
+    file(`${home[system]}/LICENSE`),
+    file(`${home[system]}/NOTICE`),
+    file(`${home[system]}/THIRD_PARTY_NOTICES.txt`),
+    file(`${home[system]}/examples/junit/README.md`),
+    file(`${home[system]}/LICENSE.other`),
+  ];
 
-  it("puts the manifest first and the files at the root, the start script from the bin of the launcher", () => {
-    const entries = mcpbEntries([pkg({ reqseq: "./dist/bin.js" }), binJs], meta);
-    expect(entries.map((e) => e.path)).toEqual(["manifest.json", "package.json", "dist/bin.js"]);
-    expect(JSON.parse(entries[0].data.toString()).server.entry_point).toBe("dist/bin.js");
-    expect(mcpbName(names, "1.0.0")).toBe("ReqSeq-1.0.0.mcpb");
+  it("puts the manifest first and the runtime, lib/ and licence files next to bin/ at the root, the runtime executable", () => {
+    const entries = mcpbEntries(archive("mac"), meta("mac"));
+    expect(entries.map((e) => [e.path, e.mode])).toEqual([
+      ["manifest.json", 0o644],
+      ["runtime/node", 0o755],
+      ["lib/package.json", 0o644],
+      ["lib/dist/bin.js", 0o644],
+      ["LICENSE", 0o644],
+      ["NOTICE", 0o644],
+      ["THIRD_PARTY_NOTICES.txt", 0o644],
+    ]);
+    const manifest = JSON.parse(entries[0].data.toString());
+    expect(manifest.server).toEqual({
+      type: "binary",
+      entry_point: "runtime/node",
+      mcp_config: {
+        command: "${__dirname}/runtime/node",
+        args: ["${__dirname}/lib/dist/bin.js", "mcp", "--recent"],
+      },
+    });
+    expect(manifest.compatibility).toEqual({ platforms: ["darwin"] });
+    const win = JSON.parse(mcpbEntries(archive("win"), meta("win"))[0].data.toString());
+    expect(win.server.entry_point).toBe("runtime/node.exe");
+    expect(win.server.mcp_config.command).toBe("${__dirname}/runtime/node");
+    expect(win.compatibility).toEqual({ platforms: ["win32"] });
+    expect(mcpbName(names, "mac", "1.0.0")).toBe("ReqSeq-1.0.0-mac-arm64.mcpb");
+    expect(mcpbName(names, "win", "1.0.0")).toBe("ReqSeq-1.0.0-win-x64.mcpb");
   });
 
-  it("refuses files outside package/, a manifest.json of its own and a missing start script", () => {
-    expect(() => mcpbEntries([{ ...binJs, path: "other/x" }], meta)).toThrow(/outside package\/: other\/x/);
-    for (const unsafe of [
-      "package/",
-      "package//etc/x",
-      "package/a/../../x",
-      "package/C:/x",
-      "package/a\\b",
-    ]) {
-      expect(() =>
-        mcpbEntries([pkg({ reqseq: "dist/bin.js" }), binJs, { ...binJs, path: unsafe }], meta),
-      ).toThrow(/unsafe paths/);
+  it("refuses unsafe paths, a missing runtime or licence file and a missing start script", () => {
+    for (const unsafe of ["", "/etc/x", "a/../../x", "C:/x", "a\\b"]) {
+      expect(() => mcpbEntries([...archive("win"), file(unsafe)], meta("win"))).toThrow(/unsafe paths/);
     }
     expect(() =>
-      mcpbEntries([pkg({ reqseq: "dist/bin.js" }), binJs, { ...binJs, path: "package/manifest.json" }], meta),
-    ).toThrow(/holds a manifest.json/);
-    expect(() => mcpbEntries([pkg({ reqseq: "dist/none.js" }), binJs], meta)).toThrow(
-      /no start script dist\/none.js/,
+      mcpbEntries(
+        archive("win").filter((e) => !/node\.exe$|NOTICE$/.test(e.path)),
+        meta("win"),
+      ),
+    ).toThrow("archive: no runtime/node.exe, NOTICE in ReqSeq-1.0.0-win-x64/");
+    // The macOS layout is not the Windows one.
+    expect(() => mcpbEntries(archive("win"), meta("mac"))).toThrow(/no runtime\/node, LICENSE/);
+    expect(() => mcpbEntries(archive("mac", "dist/none.js"), meta("mac"))).toThrow(
+      /no start script lib\/dist\/none.js/,
     );
-    expect(() => mcpbEntries([pkg({}), binJs], meta)).toThrow(/no start script bin.reqseq/);
-    expect(() => mcpbEntries([binJs], meta)).toThrow(/no start script bin.reqseq/);
+    expect(() =>
+      mcpbEntries(
+        archive("mac").filter((e) => !e.path.endsWith("package.json")),
+        meta("mac"),
+      ),
+    ).toThrow(/no start script bin.reqseq of lib\/package.json/);
+    const noBin = archive("mac").map((e) =>
+      e.path.endsWith("package.json") ? { ...e, data: Buffer.from("{}") } : e,
+    );
+    expect(() => mcpbEntries(noBin, meta("mac"))).toThrow(/no start script bin.reqseq/);
   });
 });
 
 describe("bundleProblems", () => {
-  it("names each file missing, with other content or not in the CLI tarball", () => {
-    const a = { path: "a", data: Buffer.from("a") };
-    const b = { path: "b", data: Buffer.from("b") };
-    expect(bundleProblems([a, b], [a, b])).toEqual([]);
+  it("names each file missing, with other content or mode, or not in the archive", () => {
+    const a = { path: "a", mode: 0o644, data: Buffer.from("a") };
+    const b = { path: "b", mode: 0o644, data: Buffer.from("b") };
+    const c = { path: "c", mode: 0o755, data: Buffer.from("c") };
+    expect(bundleProblems([a, b, c], [a, b, c])).toEqual([]);
     expect(
       bundleProblems(
-        [a, b],
+        [a, b, c],
         [
-          { path: "b", data: Buffer.from("x") },
-          { path: "c", data: Buffer.from("c") },
+          { ...b, data: Buffer.from("x") },
+          { ...c, mode: 0o644 },
+          { path: "d", mode: 0o644, data: Buffer.from("d") },
         ],
       ),
-    ).toEqual(["a: missing", "b: other content", "c: not in the CLI tarball"]);
+    ).toEqual(["a: missing", "b: other content", "c: mode 644, not 755", "d: not in the archive"]);
   });
 });
