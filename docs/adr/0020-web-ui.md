@@ -66,7 +66,7 @@ The UI server opens the workspace in its own process, as `reqseq serve api` does
   4. It sends a `workspace` event.
 - **A refused mark (SR-247 AK12).** When `workspace.markOpened` refuses, the workspace stays open and the start goes on. The server writes the reason the command names to its standard error on each such opening. The page gets the same reason as `notMarked`: after a switch in the answer of `POST /ui/workspace`, after the start in the first `workspace` event of the first event stream, which only the first page loaded gets. A switch drops a reason of the start no stream has taken. The page shows it as given.
 - **A generation number per open workspace.** It goes to every page with the event and in the answer of `POST /ui/workspace`. Every command request carries it in `X-ReqSeq-Workspace`; one with another number gets `409` with `workspace.changed`. So a tab that has not seen a switch never writes into the other workspace.
-- **Creating** a workspace is `workspace.init` with the folder the person names. Its places above the folder (skill files at the Git root) follow `init`'s own rules for `ctx.localPaths`, with the `ui` exception above. Nothing else is created outside the repositories.
+- **Creating** a workspace is `workspace.init` with the folder the person names. Its places above the folder, the skill files and, on request, the folder `reqseq-practices` at the Git root (SR-270), follow `init`'s own rules for `ctx.localPaths`, with the `ui` exception above: the UI writes both there, API and MCP only inside the repositories of their workspace. `.mcp.json` takes the rule of the new workspace instead (`confinedTo`, SR-227 AK8). Nothing else is created outside the repositories.
 
 ### Requests
 

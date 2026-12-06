@@ -242,6 +242,34 @@ const toolInfo = async (launcher: string): Promise<Record<string, Record<string,
   return JSON.parse(stdout) as Record<string, Record<string, unknown>>;
 };
 
+/** The practices in the repository, which every delivery ships (SR-270): path in the folder → text. */
+const SHIPPED_PRACTICES = (
+  JSON.parse(
+    readFileSync(
+      path.join(repo, "packages", "core", "src", "commands", "workspace", "init", "practices-shipped.json"),
+      "utf8",
+    ),
+  ) as { files: Record<string, string> }
+).files;
+
+const sha256 = (bytes: Buffer | string): string => createHash("sha256").update(bytes).digest("hex");
+
+/**
+ * `workspace init --practices` of a delivery in a Git repository (SR-270 AK1): each shipped file, written into
+ * `reqseq-practices` at the Git root, has the SHA-256 of the repository's file, not of the delivery's own copy.
+ */
+const initPractices = async (launcher: string): Promise<void> => {
+  const ws = await createFixtureWorkspace({ files: { "README.md": "# Repository\n" }, git: true });
+  fixtures.push(ws);
+  const init = launch(launcher, ["workspace", "init", "spec", "Spec", "--no-skill", "--practices"], ws);
+  expect(await exited(init)).toBe(0);
+  const files = Object.entries(SHIPPED_PRACTICES);
+  expect(files).toHaveLength(27);
+  for (const [file, text] of files) {
+    expect(sha256(await fs.readFile(ws.path(`reqseq-practices/${file}`))), file).toBe(sha256(text));
+  }
+};
+
 /**
  * The setup "Connect AI agent" gives for an installed delivery or tarball (SR-227 AK3, AK5): its server, started as
  * a client starts it, answers `initialize`, and its `tool_info` names the workspace of the setup.
@@ -371,6 +399,14 @@ describe.each(DELIVERY_SYSTEMS)("the %s delivery", (system: DeliverySystem) => {
     await runCommandLineAndMcp(path.join(installed, layout.launcher), {
       NODE_OPTIONS: "--require ./no-such-module.cjs",
     });
+  });
+
+  it(`[SR-270/AK-vv1p] workspace init of the ${system} delivery writes the shipped practices byte for byte`, async (ctx) => {
+    if (!runnable) {
+      ctx.skip(notRunnable);
+    }
+    // The desktop shell and the MCP bundles run the lib/ of this archive (SR-269 AK-vqnr), so this covers them.
+    await initPractices(path.join(installed, layout.launcher));
   });
 
   it(`[SR-161/AK-x2b3] tool info of the ${system} delivery shows the version and the commit of this delivery`, async (ctx) => {
@@ -519,6 +555,18 @@ describe("the CLI tarball", () => {
     // The dependencies are inside the tarball.
     const prefix = await installTarball();
     await runCommandLineAndMcp(path.join(prefix, "bin", names.launcher));
+  });
+
+  it("[SR-270/AK-vv1p] workspace init of the CLI tarball writes the shipped practices byte for byte", async (ctx) => {
+    if (!existsSync(tarball)) {
+      ctx.skip(`not built: ${path.basename(tarball)}`);
+    }
+    if (process.platform !== "linux") {
+      ctx.skip(NO_NAMESPACE);
+    }
+    await assertOffline();
+    const prefix = await installTarball();
+    await initPractices(path.join(prefix, "bin", names.launcher));
   });
 
   it("[SR-227/AK-qxzf] the setup of the CLI tarball starts its MCP server on Node", async (ctx) => {

@@ -90,6 +90,8 @@
     "workspace.skill-not-written": "Skill file not written",
     "workspace.evidence-folder-not-created": "Evidence folder not created",
     "workspace.mcp-json-not-written": "Project MCP entry not written",
+    "workspace.practices-not-written": "Practices not written",
+    "workspace.practices-not-ignored": "Practices not left out",
     "workspace.skill-older-version": "Skill file of an older ReqSeq version",
     "workspace.skill-missing": "Skill file missing at a place",
     "workspace.pinned-version-mismatch": "Other ReqSeq version than pinned",

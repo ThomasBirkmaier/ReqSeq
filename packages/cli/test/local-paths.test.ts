@@ -437,6 +437,46 @@ describe("the skill files through API and MCP only inside the repositories (SR-2
     expect([plain.code, warned.code]).toEqual([EXIT.ok, EXIT.ok]);
   });
 
+  it("[SR-270/AK-tg2w] [SR-270/AK-cwqr] [SR-142/AK-dx5g] workspace init through the MCP server and the API writes no practices at a Git root outside the repositories; the command line writes them, with the same exit code as without", async () => {
+    for (const access of ["mcp", "api"] as const) {
+      const ws = await createFixtureWorkspace({ files: { "README.md": "# Repository\n" }, git: true });
+      fixtures.push(ws);
+      await fs.mkdir(ws.path("spec"));
+      const input = { path: ".", name: "Station", skill: false, practices: true };
+      let body: unknown;
+      if (access === "mcp") {
+        body = (await mcp(ws, "workspace.init", input, "spec")).body;
+      } else {
+        await withApi(ws, async (api) => void (body = (await api("workspace.init", input)).body), "spec");
+      }
+      expect(body).toMatchObject({
+        files: ["metamodel/standard-model.yaml", "reqseq-workspace.yaml", "evidence/.gitkeep", ".gitignore"],
+        problems: [
+          {
+            code: "workspace.practices-not-written",
+            severity: "warning",
+            message:
+              "The practices were not written: ../reqseq-practices: it lies outside the repositories of the workspace, and through the API and the MCP server ReqSeq writes only inside them",
+            file: "../reqseq-practices",
+          },
+        ],
+      });
+      await expect(fs.lstat(ws.path("reqseq-practices"))).rejects.toMatchObject({ code: "ENOENT" });
+      expect((await fs.readdir(ws.root)).filter((name) => name.startsWith("reqseq-practices"))).toEqual([]);
+    }
+    const ws = await createFixtureWorkspace({ files: { "README.md": "# Repository\n" }, git: true });
+    fixtures.push(ws);
+    const plain = await cli(ws, ["workspace", "init", "a", "A", "--no-skill"], ".");
+    // A workspace file in the Git root that does not leave the folder out is named, and not changed (AK6).
+    await fs.writeFile(ws.path("reqseq-workspace.yaml"), "reqseq-workspace: [\n");
+    const written = await cli(ws, ["workspace", "init", "b", "B", "--no-skill", "--practices"], ".");
+    expect(written.out).toContain("../reqseq-practices/reqseq-workspace.yaml");
+    expect(written.out).toContain("warning  workspace.practices-not-ignored");
+    const warned = await cli(ws, ["workspace", "init", "c", "C", "--no-skill", "--practices"], ".");
+    expect(warned.out).toContain("warning  workspace.practices-not-written");
+    expect([plain.code, written.code, warned.code]).toEqual([EXIT.ok, EXIT.ok, EXIT.ok]);
+  });
+
   it("[SR-230/AK-x4g5] the command line exits from workspace init with the same code when the evidence folder cannot be created", async () => {
     const ws = await createFixtureWorkspace({ files: { "README.md": "# Repository\n" } });
     fixtures.push(ws);

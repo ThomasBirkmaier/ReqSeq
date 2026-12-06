@@ -1,6 +1,8 @@
 * text=auto eol=lf
 schemas/generated/** linguist-generated=true -diff
 packages/core/src/generated/** linguist-generated=true -diff
+# The practices that workspace init writes on request, taken by scripts/practices/import.mjs (SR-270).
+packages/core/src/commands/workspace/init/practices-shipped.json linguist-generated=true -diff
 # The look of the docs and the licence notices of the HTML export, written by `pnpm docs:export-theme` and
 # `node scripts/licenses/html-export.mjs` (SR-231).
 packages/core/src/html-export/*.generated.ts linguist-generated=true -diff

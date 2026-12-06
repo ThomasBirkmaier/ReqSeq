@@ -9,7 +9,10 @@
 // `workspace.skill-not-written` with the place and the reason, and the workspace stays created. An error that is
 // no refusal (a bug) stops at its place and is one such problem without a place, with only its code. With `mcpJson`,
 // it then writes `.mcp.json` with the entry of `workspace.connectAgent` for Claude Code, only where nothing is
-// (SR-227 AK8, `writeMcpJson`): listed among the files, or one warning `workspace.mcp-json-not-written`.
+// (SR-227 AK8, `writeMcpJson`): listed among the files, or one warning `workspace.mcp-json-not-written`. With
+// `practices`, it writes the folder `reqseq-practices` at the Git root after the skill files (SR-270, `writePractices`):
+// each file listed, or one warning `workspace.practices-not-written`; the workspace file leaves the folder out where
+// `practicesIgnore` says, judged before it is written (AK3, AK5).
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { CommandOutput, LocalPaths } from "../../catalog.js";
@@ -30,6 +33,7 @@ import { counted, filesNote, problemsNote, sentence } from "../answer.js";
 import { afterInitSteps } from "../../next-steps.js";
 import { writeSkillFiles } from "../tool/guide/skill-file.js";
 import { writeMcpJson } from "./init/mcp-json.js";
+import { practicesIgnore, writePractices } from "./init/practices.js";
 
 /** The catalog commands of this version, which the skill file `managing-requirements` names. */
 const ENTRIES = (contractsBundle.catalog as CommandCatalog).commands;
@@ -84,10 +88,16 @@ const existingNote = (existing: CommandOutput<"workspace.init">["existingMetamod
  * The note that the new workspace file names no pinned ReqSeq version, as the ReqSeq version does not have the form
  * x.y.z (SR-255 AK1, `createWorkspace` writes it otherwise); "" when it does or nothing was created.
  */
-const unpinnedNote = (created: boolean): string =>
+const unpinnedNote = (created: boolean, practices: boolean): string =>
   !created || PINNED_VERSION_PATTERN.test(PRODUCT_VERSION)
     ? ""
-    : `wrote no pinned ReqSeq version, as the ReqSeq version ${PRODUCT_VERSION} does not have the form x.y.z`;
+    : `wrote no pinned ReqSeq version${practices ? " into either workspace file" : ""}, as the ReqSeq version ${PRODUCT_VERSION} does not have the form x.y.z`;
+
+/** The sentence after the practices were written (SR-270 AK1, SR-257 AK3); "" without them. */
+const practicesNote = (practices: CommandOutput<"workspace.init">["practices"]): string =>
+  practices === undefined
+    ? ""
+    : ` Taking the practices in ${practices.path} into the Git repository is a change of its own.`;
 
 /** The systems of an entry of `.mcp.json` by name, as `workspace.connectAgent` titles them (SR-227 AK7). */
 const SYSTEMS = { "macos-linux": "macOS and Linux", windows: "Windows" } as const;
@@ -105,11 +115,11 @@ export default defineCommand({
     sentence(
       output.files.length === 0 ? `Created no workspace ${input.name}` : `Created workspace ${input.name}`,
       existingNote(output.existingMetamodel),
-      unpinnedNote(output.files.length > 0),
+      unpinnedNote(output.files.length > 0, output.practices !== undefined),
       mcpJsonNote(output.mcpJson),
       filesNote(output.files),
       problemsNote(output.problems),
-    ),
+    ) + practicesNote(output.practices),
   run: async (ctx, input): Promise<CommandOutput<"workspace.init">> => {
     // `localPath`: the CLI passes it absolute, API and MCP relative to the workspace root.
     const root = path.resolve(ctx.workspace.root, input.path);
@@ -120,6 +130,7 @@ export default defineCommand({
       existingMetamodelFiles: metamodelFileCount,
       // Pinned as `reqseq-version` when it has the form x.y.z (SR-255 AK1).
       reqseqVersion: PRODUCT_VERSION,
+      ignore: await practicesIgnore(root, input.practices),
     });
     const own = (await realPath(root)) === (await realPath(ctx.workspace.root));
     if (own) {
@@ -131,9 +142,17 @@ export default defineCommand({
       const layout = await created.get(workspaceLayoutState);
       const metamodel = await created.get(metamodelState);
       const skill = input.skill ? await writeSkill(created, ctx.localPaths) : { files: [], problems: [] };
+      const practices = input.practices
+        ? await writePractices(ctx.localPaths, root, { reqseqVersion: PRODUCT_VERSION })
+        : { files: [], problems: [] };
       const mcpJson = input.mcpJson ? await writeMcpJson(ctx, created, layout.name) : undefined;
       return {
-        files: [...files, ...skill.files, ...(mcpJson?.file === undefined ? [] : [mcpJson.file])],
+        files: [
+          ...files,
+          ...skill.files,
+          ...practices.files,
+          ...(mcpJson?.file === undefined ? [] : [mcpJson.file]),
+        ],
         // An existing metamodel keeps its problems apart (SR-014 AK1).
         ...(existingMetamodelFiles === undefined
           ? {}
@@ -146,8 +165,10 @@ export default defineCommand({
           ...layout.problems,
           ...(existingMetamodelFiles === undefined ? metamodel.problems : []),
           ...skill.problems,
+          ...practices.problems,
           ...(mcpJson?.problems ?? []),
         ],
+        ...(practices.path === undefined ? {} : { practices: { path: practices.path } }),
         ...(mcpJson === undefined ? {} : { mcpJson: mcpJson.output }),
       };
     } finally {

@@ -14,7 +14,7 @@ import type { ExistenceChecker } from "./recent.js";
 import { EXISTS_TIMEOUT_MS, createExistenceChecker, readRecentWorkspaces } from "./recent.js";
 import { isNetworkPlace } from "./path-text.js";
 import { findWorkspaceRoot } from "./root.js";
-import { WORKSPACE_FILE } from "./workspace-file.js";
+import { PRACTICES_FOLDER, WORKSPACE_FILE } from "./workspace-file.js";
 
 /** With more folders than this directly below the search start, the search takes none of them (SR-266 AK1). */
 export const MAX_FOLDERS_BELOW = 200;
@@ -22,8 +22,7 @@ export const MAX_FOLDERS_BELOW = 200;
 /** How long the look one level below the search start may take (SR-266 AK1). */
 export const BELOW_TIMEOUT_MS = EXISTS_TIMEOUT_MS;
 
-/** The practices workspace of a Git repository (D-079): never the workspace a search finds below its start. */
-export const PRACTICES_FOLDER = "reqseq-practices";
+export { PRACTICES_FOLDER };
 
 /** The commands that run while a server has no workspace: they read none (`workspace.recent`, SR-131). */
 export const WORKSPACE_FREE_COMMANDS: readonly string[] = ["workspace.recent"];

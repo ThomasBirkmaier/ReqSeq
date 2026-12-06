@@ -628,6 +628,11 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
   );
   const running = info?.versions.cli;
   const skill = h("input", { type: "checkbox", id: "init-skill", checked: true });
+  const practices = h("input", {
+    type: "checkbox",
+    id: "init-practices",
+    "aria-describedby": "init-practices-help",
+  });
   const mcp = h("input", { type: "checkbox", id: "init-mcp", "aria-describedby": "init-mcp-help" });
   const createButton = button("Create and open");
   const createOut = h("div", { "aria-live": "polite" });
@@ -652,6 +657,7 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
             },
           }),
       skill: skill.checked,
+      practices: practices.checked,
       mcpJson: mcp.checked,
     });
     announce(output.answer);
@@ -699,6 +705,21 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
         { class: "fld check" },
         skill,
         h("label", { for: "init-skill" }, "Write the skill files for AI agents"),
+      ),
+      h(
+        "div",
+        { class: "fld check" },
+        practices,
+        h("label", { for: "init-practices" }, "Write the practices for requirements work"),
+      ),
+      h(
+        "p",
+        { class: "fhelp", id: "init-practices-help" },
+        "The folder ",
+        h("code", null, "reqseq-practices"),
+        " in the root of the Git repository of the folder: a second workspace with the rules for writing, tracing and changing requirements, which the skill ",
+        h("code", null, "following-practices"),
+        " tells agents to keep. They come with this ReqSeq version; nothing is downloaded. Without Git, or when something named reqseq-practices is there already, no folder is written.",
       ),
       h(
         "div",

@@ -31,6 +31,7 @@ async function initAsUi(input: {
   readonly metamodel?: { readonly repository?: string; readonly path?: string };
   readonly skill?: boolean;
   readonly mcpJson?: boolean;
+  readonly practices?: boolean;
 }): Promise<CommandTypes["workspace.init"]["output"]> {
   const workspace = new Workspace(input.path);
   try {
@@ -59,6 +60,7 @@ async function create(
     readonly metamodel?: string;
     readonly repository?: string;
     readonly mcpJson?: boolean;
+    readonly practices?: boolean;
   },
 ): Promise<void> {
   const card = page.getByRole("region", { name: "Create a workspace" });
@@ -73,6 +75,9 @@ async function create(
   await card.getByLabel("Write the skill files for AI agents").uncheck();
   if (fields.mcpJson === true) {
     await card.getByLabel("Write .mcp.json for Claude Code").check();
+  }
+  if (fields.practices === true) {
+    await card.getByLabel("Write the practices for requirements work").check();
   }
   await card.getByRole("button", { name: "Create and open" }).click();
 }
@@ -383,6 +388,53 @@ test("[SR-255/AK-g2kw] a workspace without a pinned ReqSeq version shows the inf
     await expect(card.locator("[data-pinned]")).toContainText("None");
     await expect(card.locator(".wpin .notice")).toHaveText(info?.message ?? "");
     await expect(card.getByRole("button", { name: /^Pin ReqSeq / })).toBeVisible();
+  } finally {
+    await server.close();
+    await folder.done();
+  }
+});
+
+test("[SR-270/AK-b4sq] [SR-270/AK-vv1p] the practices are offered unchecked, written at the Git root when checked, and every file is listed", async ({
+  page,
+}) => {
+  const folder = await scratch();
+  const server = await startUi();
+  try {
+    const twin = path.join(folder.dir, "twin");
+    await gitRoot(twin);
+    const expected = await initAsUi({
+      path: path.join(twin, "spec"),
+      name: "Spec",
+      skill: false,
+      practices: true,
+    });
+    expect(expected.practices?.path).toBe("../reqseq-practices");
+
+    const repo = path.join(folder.dir, "repo");
+    await gitRoot(repo);
+    await page.goto(server.url);
+    await drawn(page, "/w/open");
+    const card = page.getByRole("region", { name: "Create a workspace" });
+    const box = card.getByLabel("Write the practices for requirements work");
+    await expect(box).not.toBeChecked();
+    await expect(box).toHaveAccessibleDescription(
+      /Without Git, or when something named reqseq-practices is there already, no folder is written\./,
+    );
+    // Unchecked, nothing named reqseq-practices is written (AK3).
+    await create(page, { folder: path.join(repo, "plain"), name: "Plain" });
+    await expect(workspaceName(page)).toHaveText("Plain");
+    await expect(fs.lstat(path.join(repo, "reqseq-practices"))).rejects.toThrow();
+
+    await page.goto(server.url);
+    await drawn(page, "/w/open");
+    await create(page, { folder: path.join(repo, "spec"), name: "Spec", practices: true });
+    await expect(workspaceName(page)).toHaveText("Spec");
+    const out = page.getByRole("region", { name: "Create a workspace" }).getByRole("status");
+    await expect(out.locator("> p").first()).toHaveText(expected.answer);
+    await expect(out.getByRole("list", { name: "Files written" }).getByRole("listitem")).toHaveText(
+      expected.files,
+    );
+    expect(await fs.readdir(path.join(repo, "reqseq-practices"))).toContain("reqseq-workspace.yaml");
   } finally {
     await server.close();
     await folder.done();

@@ -50,6 +50,11 @@ export interface NewWorkspace {
    * AK1); otherwise no such line. Without it, none is written.
    */
   readonly reqseqVersion?: string | undefined;
+  /**
+   * The paths the workspace never reads as elements (`ignore`), such as `reqseq-practices/**` (SR-270 AK3, AK5);
+   * left out of the workspace file when empty or missing.
+   */
+  readonly ignore?: readonly string[] | undefined;
 }
 
 /** What `createWorkspace` wrote and found. */
@@ -98,9 +103,16 @@ const workspaceFileFor = (main: string, input: NewWorkspace): WorkspaceFile => {
     name: input.name,
     ...pinned,
     repositories,
+    ...(input.ignore === undefined || input.ignore.length === 0 ? {} : { ignore: [...input.ignore] }),
     metamodel,
     evidence: [{ repository: main, path: DEFAULT_EVIDENCE_FOLDER }],
   };
+  checkWorkspaceFile(file);
+  return file;
+};
+
+/** Refuses a workspace file that does not match workspace.schema.json (`input.invalid`). */
+const checkWorkspaceFile = (file: WorkspaceFile): void => {
   const validate = fileSchemaValidator("workspace.schema.json");
   if (!validate(file)) {
     const errors = schemaViolations(validate.errors);
@@ -110,7 +122,12 @@ const workspaceFileFor = (main: string, input: NewWorkspace): WorkspaceFile => {
       { file: WORKSPACE_FILE, errors },
     );
   }
-  return file;
+};
+
+/** The text of a workspace file, checked against workspace.schema.json, as `createWorkspace` writes it. */
+export const workspaceFileText = (file: WorkspaceFile): string => {
+  checkWorkspaceFile(file);
+  return stringify(file, { lineWidth: 0 });
 };
 
 const exists = async (file: string): Promise<boolean> =>
@@ -241,7 +258,7 @@ export const createWorkspace = async (root: string, input: NewWorkspace): Promis
     written.push(snapshot.path);
   }
   try {
-    const snapshot = await writeFileAtomic(root, WORKSPACE_FILE, stringify(file, { lineWidth: 0 }), null, {
+    const snapshot = await writeFileAtomic(root, WORKSPACE_FILE, workspaceFileText(file), null, {
       kind: "yaml",
     });
     written.push(snapshot.path);

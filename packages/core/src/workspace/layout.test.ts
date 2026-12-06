@@ -609,6 +609,35 @@ describe("loadWorkspaceLayout", () => {
     });
   });
 
+  it("[SR-226/AK-mjh8] names creating a workspace as the next step when only reqseq-practices one level below holds a workspace file", async () => {
+    const ws = await setup(undefined);
+    await fs.mkdir(ws.path("main/reqseq-practices"), { recursive: true });
+    await fs.writeFile(ws.path(`main/reqseq-practices/${WORKSPACE_FILE}`), "");
+    const error = await failure(loadWorkspaceLayout(ws.path("main")));
+    expect(error.toJSON()).toEqual({
+      code: "workspace.not-found",
+      message: `No ${WORKSPACE_FILE} in the workspace folder`,
+      details: {
+        file: WORKSPACE_FILE,
+        next: [{ command: "workspace.init", input: { path: path.resolve(ws.path("main")) }, open: ["name"] }],
+      },
+    });
+  });
+
+  it("[SR-226/AK-c8pp] names the workspaces one level below without reqseq-practices", async () => {
+    const ws = await setup(undefined);
+    for (const name of ["spec", "reqseq-practices"]) {
+      await fs.mkdir(ws.path(`main/${name}`), { recursive: true });
+      await fs.writeFile(ws.path(`main/${name}/${WORKSPACE_FILE}`), "");
+    }
+    const error = await failure(loadWorkspaceLayout(ws.path("main")));
+    expect(error.toJSON()).toEqual({
+      code: "workspace.not-found",
+      message: `No ${WORKSPACE_FILE} in the workspace folder; one level below lies spec/${WORKSPACE_FILE}: open that folder as the workspace`,
+      details: { file: WORKSPACE_FILE, below: ["spec"] },
+    });
+  });
+
   it("fails with workspace.not-found when the folder does not exist, naming init only where it can create the folder", async () => {
     const ws = await setup(undefined);
     const error = await failure(loadWorkspaceLayout(ws.path("nowhere")));

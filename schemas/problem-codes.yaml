@@ -359,6 +359,14 @@ problems:
     title: Project MCP entry not written
     cause: "`workspace.init` with `mcpJson` created the workspace but not the file `.mcp.json`: something is already at its path, there is no entry for this operating system (a character `cmd` reads in the workspace path on Windows, or the app running from a temporary place on macOS), through the API, the MCP server or the web UI it lies outside the repositories of the workspace, or the write failed. The message says where and why."
     remedy: Add an entry from the output's `mcpJson` to the file by hand, or connect Claude Code with `reqseq workspace connect-agent --client claude-code`.
+  workspace.practices-not-written:
+    title: Practices not written
+    cause: "`workspace.init` with `practices` created the workspace but not the folder `reqseq-practices` with the practices for requirements work: the folder of the workspace lies in no Git repository, it is itself the folder `reqseq-practices` at the Git root or lies in it, something named `reqseq-practices` is already in the root of the Git repository, through the API or the MCP server that place lies outside the repositories of the workspace, or the file system refused. Nothing at that place is replaced. The message says where and why, and names a folder ReqSeq left behind."
+    remedy: Remove a folder the message names as left behind, fix the cause, or keep the practices that are there; the folder is written only when a workspace is created.
+  workspace.practices-not-ignored:
+    title: Practices not left out
+    cause: "`workspace.init` wrote the folder `reqseq-practices` at the root of the Git repository, and the workspace file in that root does not leave the folder out, or cannot be read. That workspace would read the practices as its own elements. ReqSeq does not change that file."
+    remedy: 'Add the entry the message gives to that workspace file: `ignore: ["reqseq-practices/**"]`.'
   workspace.skill-older-version:
     title: Skill file of an older ReqSeq version
     cause: A skill file for AI agents at one of the places of the skill files (`.claude/skills/managing-requirements/SKILL.md`, `.agents/skills/managing-requirements/SKILL.md`, `.claude/skills/following-practices/SKILL.md` and `.agents/skills/following-practices/SKILL.md` in the root of the Git repository, or in the workspace folder without Git) was written by an older ReqSeq version, and its content differs from what this ReqSeq version writes at that place. Each such place is one problem. A file that differs only in its ReqSeq version, one written by a newer ReqSeq version, and one ReqSeq did not write are not reported. A full workspace check reports it; a check restricted to changed elements does not.

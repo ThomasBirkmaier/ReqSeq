@@ -164,5 +164,68 @@ scenariosOf("workspace.init", [
       }
     },
   },
+  {
+    name: "practices on request",
+    // The folder reqseq-practices at the Git root, every file listed, the same in every access (SR-270 AK1).
+    tag: "[SR-270/AK-vv1p] [SR-014/AK-yh7s]",
+    fixture: { files: { "new/.keep": "" }, git: true },
+    input: { path: "new", name: "New", skill: false, practices: true },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { outcome, changed }] of Object.entries(results)) {
+        const output =
+          "output" in outcome
+            ? (outcome.output as { files: string[]; practices?: { path: string } })
+            : { files: [] };
+        const listed = output.files.filter((file) => file.startsWith("../reqseq-practices/"));
+        const written = changed.filter((name) => name.includes("reqseq-practices/"));
+        if (
+          output.practices?.path !== "../reqseq-practices" ||
+          listed.length !== 30 ||
+          written.length !== 30 ||
+          !listed.includes("../reqseq-practices/reqseq-workspace.yaml")
+        ) {
+          throw new Error(`${access}: the practices were not written: ${output.files.join(", ")}`);
+        }
+      }
+    },
+  },
+  {
+    name: "no practices without the option",
+    // Nothing named reqseq-practices, and nothing left out in the workspace file (SR-270 AK3).
+    tag: "[SR-270/AK-b4sq]",
+    fixture: { files: { ".keep": "" }, git: true },
+    input: { path: ".", name: "New", skill: false },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { changed, files }] of Object.entries(results)) {
+        const workspaceFile = Object.entries(files).find(([name]) => name.endsWith("reqseq-workspace.yaml"));
+        if (
+          changed.some((name) => name.includes("reqseq-practices")) ||
+          (workspaceFile?.[1] ?? "").includes("ignore")
+        ) {
+          throw new Error(`${access}: reqseq-practices written or left out without the option`);
+        }
+      }
+    },
+  },
+  {
+    name: "practices without Git",
+    // No folder, the same warning naming the workspace folder, and the workspace created (SR-270 AK4).
+    tag: "[SR-270/AK-tg2w]",
+    fixture: { files: { "new/.keep": "" } },
+    input: { path: "new", name: "New", skill: false, practices: true },
+    expect: "output",
+    check: (results) => {
+      for (const [access, { outcome, changed }] of Object.entries(results)) {
+        const output =
+          "output" in outcome ? (outcome.output as { problems?: { code: string; file?: string }[] }) : {};
+        const warning = (output.problems ?? []).find((p) => p.code === "workspace.practices-not-written");
+        if (warning?.file !== "." || changed.some((name) => name.includes("reqseq-practices"))) {
+          throw new Error(`${access}: no warning that the practices were not written`);
+        }
+      }
+    },
+  },
   { name: "existing workspace", input: { path: ".", name: "Again" }, expect: "error" },
 ]);

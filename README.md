@@ -49,7 +49,7 @@ reqseq workspace check
 
 ## Practices for your agent
 
-`workspace init` also writes a second skill file, `following-practices`. When your repository has a folder `reqseq-practices/` with a workspace of rules for your agents' work, the skill has your agent read the rules for what it is about to do before it changes the repository, with your project's own rules first. The [practices shelf](https://thomasbirkmaier.github.io/ReqSeq-practices/) offers such rules in packages by topic and tool, such as neutral text, secrets or code quality: pick them there and download them as the folder `reqseq-practices/`.
+`workspace init` also writes a second skill file, `following-practices`. When your repository has a folder `reqseq-practices/` with a workspace of rules for your agents' work, the skill has your agent read the rules for what it is about to do before it changes the repository, with your project's own rules first. The [practices shelf](https://thomasbirkmaier.github.io/ReqSeq-practices/) offers such rules in packages by topic and tool, such as neutral text, secrets or code quality: pick them there and download them as the folder `reqseq-practices/`. `workspace init --practices` writes the practices for requirements work that come with ReqSeq into that folder at the root of your Git repository, without downloading anything.
 
 ## The web UI
 

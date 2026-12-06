@@ -544,6 +544,8 @@
         "workspace.skill-not-written",
         "workspace.evidence-folder-not-created",
         "workspace.mcp-json-not-written",
+        "workspace.practices-not-written",
+        "workspace.practices-not-ignored",
         "workspace.skill-older-version",
         "workspace.skill-missing",
         "workspace.pinned-version-mismatch",

@@ -19,6 +19,10 @@ const RULES = [
     fix: "run `node scripts/licenses/html-export.mjs`",
   },
   {
+    pattern: /^packages\/core\/src\/commands\/workspace\/init\/practices-shipped\.json$/,
+    fix: "run `node scripts/practices/import.mjs <shelf checkout> <tag>`",
+  },
+  {
     pattern: /^spec\/(?!metamodel\/|reqseq-workspace\.yaml$|README\.md$)/,
     fix: "use the ReqSeq CLI or MCP with `--workspace spec` (see the spec-change skill)",
   },
