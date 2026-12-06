@@ -3,6 +3,7 @@
 import { explain } from "./api.js";
 import type { Child } from "./dom.js";
 import { announce, h, icon } from "./dom.js";
+import { preference, setPreference } from "./preferences.js";
 import { hasVariants, setView, store, variantName } from "./store.js";
 import { namesOf, typesWith } from "./meaning.js";
 
@@ -68,47 +69,128 @@ const viewPicker = (): Child => {
     setView(select.value);
     window.dispatchEvent(new Event(VIEW_CHANGED));
   });
-  return [
+  // The help shows as a label under the picker while the pointer is on it or it has focus.
+  return h(
+    "div",
+    { class: "viewbox" },
     h("label", { class: "viewpick" }, h("span", null, "View"), select),
     h(
       "p",
       { class: "viewhelp", id: "view-help" },
       `Core is what all ${namesOf(store.mm, typesWith(store.mm, "variant"), "variants")} share.`,
     ),
-  ];
+  );
+};
+
+/** The titles of the folded rail sections, one per line; a preference, so a fold lasts across pages. */
+const FOLDED = "rail.folded";
+
+const foldedSections = (): Set<string> =>
+  new Set(
+    preference(FOLDED, "")
+      .split("\n")
+      .filter((t) => t !== ""),
+  );
+
+/**
+ * One rail section: its heading folds and unfolds its links. Folded, it keeps the link of the page shown, so the
+ * rail still says where the person is.
+ */
+const railSection = (section: RailSection, at: number, current: string, folded: boolean): Child => {
+  const links = section.links();
+  if (links.length === 0) {
+    return null;
+  }
+  const id = `rs-${String(at)}`;
+  return h(
+    "div",
+    { class: "rsec" },
+    h(
+      "h2",
+      { class: "rs", id },
+      h(
+        "button",
+        {
+          type: "button",
+          "aria-expanded": String(!folded),
+          "aria-controls": `${id}-g`,
+          "data-fold": section.title,
+        },
+        section.title,
+      ),
+    ),
+    h(
+      "div",
+      { role: "group", id: `${id}-g`, class: folded ? "folded" : null, "aria-labelledby": id },
+      links.map((link) => railLink(link, current)),
+    ),
+  );
+};
+
+/** Shows each section of `rail` folded as `folded` says, and names what the toggle does next. */
+const showFolds = (rail: HTMLElement, folded: ReadonlySet<string>): void => {
+  let anyFolded = false;
+  for (const button of rail.querySelectorAll<HTMLButtonElement>("button[data-fold]")) {
+    const fold = folded.has(button.getAttribute("data-fold") ?? "");
+    anyFolded ||= fold;
+    button.setAttribute("aria-expanded", String(!fold));
+    document.getElementById(button.getAttribute("aria-controls") ?? "")?.classList.toggle("folded", fold);
+  }
+  const all = rail.querySelector<HTMLButtonElement>("button[data-fold-all]");
+  all?.setAttribute("aria-label", anyFolded ? "Expand all" : "Collapse all");
+  all?.setAttribute("data-mode", anyFolded ? "open" : "fold");
 };
 
 /** The rail; `current` is the key of the page shown. */
 export function rail(current: string): HTMLElement {
-  return h(
+  const folded = foldedSections();
+  const titles = sections.filter((section) => section.links().length > 0).map((section) => section.title);
+  const nav = h(
     "nav",
     { class: "rail", "aria-label": "Workspace" },
     h("button", { class: "btn sm menu-close", type: "button", "data-menu-close": true }, "Close menu"),
-    h("div", { class: "ws" }, icon.logo(), h("span", { class: "wsn" }, store.workspaceName)),
+    h(
+      "div",
+      { class: "ws" },
+      icon.logo(),
+      h("span", { class: "wsn" }, store.workspaceName),
+      h("button", { type: "button", class: "rail-all", "data-fold-all": true }, icon.fold()),
+    ),
     viewPicker(),
     h(
       "div",
       { class: "rail-scroll" },
-      sections.map((section, at) => {
-        const links = section.links();
-        if (links.length === 0) {
-          return null;
-        }
-        const id = `rs-${String(at)}`;
-        return [
-          h("h2", { class: "rs", id }, section.title),
-          h(
-            "div",
-            { role: "group", "aria-labelledby": id },
-            links.map((link) => railLink(link, current)),
-          ),
-        ];
-      }),
+      sections.map((section, at) => railSection(section, at, current, folded.has(section.title))),
       store.view === "core"
         ? null
         : h("p", { class: "viewnote" }, `Verification shown for ${variantName(store.view)}.`),
     ),
   );
+  nav.addEventListener("click", (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>(
+      "button[data-fold], button[data-fold-all]",
+    );
+    if (button === null) {
+      return;
+    }
+    const now = foldedSections();
+    const title = button.getAttribute("data-fold");
+    if (title !== null) {
+      if (now.has(title)) {
+        now.delete(title);
+      } else {
+        now.add(title);
+      }
+    } else if (button.getAttribute("data-mode") === "fold") {
+      titles.forEach((title) => now.add(title));
+    } else {
+      now.clear();
+    }
+    setPreference(FOLDED, [...now].join("\n"));
+    showFolds(nav, now);
+  });
+  showFolds(nav, folded);
+  return nav;
 }
 
 /** The phone bar: which workspace is open, and the menu. */

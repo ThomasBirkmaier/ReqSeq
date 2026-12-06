@@ -811,12 +811,21 @@ function facetPanel(route: Route, state: ListState, facets: readonly Facet[]): H
         { class: "ff" },
         h("legend", { id }, facet.name),
         head.map(option),
-        rest.length === 0
-          ? null
-          : h("details", null, h("summary", null, `${String(rest.length)} more`), rest.map(option)),
+        rest.length === 0 ? null : moreOptions(rest.length, rest.map(option)),
       );
     }),
   );
+}
+
+/** The options past the head, behind "N more"; once open, "Show fewer" at their end folds them again. */
+function moreOptions(count: number, options: readonly HTMLElement[]): HTMLElement {
+  const fewer = h("button", { type: "button", class: "fewer" }, "Show fewer");
+  const details = h("details", null, h("summary", null, `${String(count)} more`), options, fewer);
+  fewer.addEventListener("click", () => {
+    details.open = false;
+    details.querySelector("summary")?.focus();
+  });
+  return details;
 }
 
 // ---------- Saving, renaming, deleting ----------
@@ -1157,10 +1166,15 @@ function listSection(route: Route, base: Base, state: ListState, data: Saved, re
     h(
       "div",
       { class: "lh" },
-      h("h1", { id: "list-h" }, base.title),
+      // The count stands after the name of the list, on its line.
+      h(
+        "div",
+        { class: "lt" },
+        h("h1", { id: "list-h" }, base.title),
+        h("p", { class: "count", "data-count": rows.total }, countText(base, state, rows)),
+      ),
       base.note === undefined || base.note === "" ? null : h("p", null, base.note),
       base.kind === "search" ? searchForm(route, state) : null,
-      h("p", { class: "count", "data-count": rows.total }, countText(base, state, rows)),
       toolbar(route, base, state, data.facets),
       chips(route, state, facets),
       actions(route, base, state, data),

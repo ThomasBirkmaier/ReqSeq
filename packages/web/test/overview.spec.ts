@@ -123,3 +123,36 @@ test("where the panel is hidden, the list header still counts the verified requi
   await mini.getByRole("link", { name: `since ${baseline.name}.` }).click();
   await expect(page.getByRole("heading", { level: 1, name: `Changes since ${baseline.name}` })).toBeVisible();
 });
+
+test("the rail folds a section on its heading and all sections with one toggle, and keeps the page shown", async ({
+  page,
+  open,
+}) => {
+  await open();
+  const rail = page.getByRole("navigation", { name: "Workspace" });
+  const lists = rail.getByRole("button", { name: "Lists", exact: true });
+  const inbox = rail.getByRole("button", { name: "Inbox", exact: true });
+  await expect(lists).toHaveAttribute("aria-expanded", "true");
+  await lists.click();
+  await expect(lists).toHaveAttribute("aria-expanded", "false");
+  await expect(rail.getByRole("link", { name: /^All elements/ })).toBeHidden();
+  await lists.click();
+  await expect(rail.getByRole("link", { name: /^All elements/ })).toBeVisible();
+
+  // One toggle folds all; the folded Inbox keeps the link of the page shown.
+  await rail.getByRole("button", { name: "Collapse all" }).click();
+  await expect(inbox).toHaveAttribute("aria-expanded", "false");
+  await expect(lists).toHaveAttribute("aria-expanded", "false");
+  await expect(rail.locator('[aria-current="page"]')).toBeVisible();
+  await expect(rail.getByRole("link", { name: /^All elements/ })).toBeHidden();
+
+  // The folds last across a reload; the toggle then unfolds all.
+  await page.reload();
+  await expect(rail.getByRole("button", { name: "Inbox", exact: true })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await rail.getByRole("button", { name: "Expand all" }).click();
+  await expect(rail.getByRole("link", { name: /^All elements/ })).toBeVisible();
+  await expect(rail.getByRole("button", { name: "Collapse all" })).toBeVisible();
+});

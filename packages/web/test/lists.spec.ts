@@ -439,3 +439,20 @@ test("a phone shows the facets above the list without a side scroll", async ({ p
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(390);
 });
+
+test("the options past the head of a facet open behind more and fold again with Show fewer", async ({
+  page,
+  open,
+}) => {
+  await open("/l/all");
+  await settle(page);
+  const more = page.locator(".ff details").first();
+  test.skip((await more.count()) === 0, "No facet has more options than its head");
+  const summary = more.locator("summary");
+  await summary.click();
+  const fewer = more.getByRole("button", { name: "Show fewer" });
+  await expect(summary).toBeHidden();
+  await fewer.click();
+  await expect(more).not.toHaveAttribute("open");
+  await expect(summary).toBeFocused();
+});
