@@ -24,7 +24,7 @@ A path with `&`, `^`, `%`, `<`, `>`, `|` or `!` cannot pass VS Code's command on
 
 ## Claude Desktop bundle
 
-On macOS and Windows, download `ReqSeq-<version>.mcpb` of your installed version from its release and open it in Claude Desktop; first remove an entry `reqseq` you added to its configuration by hand. The server takes the workspace last opened in the web UI and keeps it until Claude Desktop restarts the server; without one, open or create a workspace first. After an update, install the new version's bundle.
+On Windows, and on a Mac with Apple silicon only, download `ReqSeq-<version>-win-x64.mcpb` or `ReqSeq-<version>-mac-arm64.mcpb` of your installed version and open it in Claude Desktop; no Node.js needed. First remove an entry `reqseq` added to its configuration by hand. The server takes the workspace last recorded as opened, usually by the web UI, and keeps it until Claude Desktop restarts the server; without one, open or create one first. After an update, install the new version's bundle.
 
 ## An entry for .mcp.json
 
