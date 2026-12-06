@@ -1,0 +1,4 @@
+# Read by the Vulnerabilities check of OpenSSF Scorecard (ADR-0021, Crates and licences: Audit).
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+reason = "chrono is unmaintained (informational, no fixed version). It is in Cargo.lock only because serde_with, behind tauri-utils, names it in weak features (chrono_0_4?/std); no feature turns it on, so it is never built (cargo tree -i chrono --all-features shows nothing)."
