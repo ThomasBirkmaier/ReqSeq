@@ -10,4 +10,4 @@ metamodel:
 # Test results of the nightly CI run on main, enriched with `reqseq evidence enrich-junit` (#946).
 evidence:
   - { repository: spec, path: evidence }
-reqseq-version: 0.18.0
+reqseq-version: 0.19.0
