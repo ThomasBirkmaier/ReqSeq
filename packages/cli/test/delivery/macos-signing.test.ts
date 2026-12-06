@@ -139,6 +139,17 @@ it("[SR-146/AK-fmtr] the launcher of the downloaded macOS delivery gives its ver
   if (!runnable) {
     ctx.skip(notRunnable);
   }
+  // Control first: Gatekeeper must assess Node as this test starts it, or the pass below would show nothing. A
+  // marked copy whose Node is signed ad hoc is refused when it is assessed; if it runs, the assessment did not happen
+  // (a start exempted by its parent, say), and the test fails instead of passing without it.
+  const control = await unpack(true);
+  const node = path.join(control, layout.runtime);
+  const mark = run("xattr", ["-p", QUARANTINE, node]).stdout.trim();
+  const adhoc = run("codesign", ["--force", "--sign", "-", node]);
+  expect(adhoc.status, adhoc.stderr).toBe(0);
+  expect(run("xattr", ["-w", QUARANTINE, mark, node]).status).toBe(0);
+  const refused = await launch(control, ["--version"]);
+  expect(refused.status, "a marked Node signed ad hoc ran: Gatekeeper did not assess it").not.toBe(0);
   // A copy of its own: the desktop shell of this copy is never started.
   const installed = await unpack(true);
   const launcher = await launch(installed, ["--version"]);

@@ -207,7 +207,7 @@ Plus the **release tests** on the unpacked artifacts in the release workflow (AD
   - **The shell** gets the hardened runtime without entitlements: WKWebView compiles JavaScript in WebKit's own processes.
   - **Secrets.** The certificate and the key for the notary service are secrets of the GitHub environment `release`, which only `main` and `v*` tags may use, and `seal` is its only job. They reach only the steps that need them, the certificate a keychain of the run, which the last step deletes. A run without them, or one where signing, notarization or stapling fails, ends in `seal`: the tests and the publishing do not run, so no unsigned macOS archive is published.
   - **Tests.** The delivery tests of SR-146 run on macOS 26 against this archive before anything is published: the Gatekeeper assessment of the app with the download mark set (AK1), each Mach-O file's signature, the notarization and the stapled ticket (AK2), and the launcher with the mark set and the app never started (AK3; without network A11).
-  - The probe build of the e2e tests stays ad hoc signed, and the CLI tarball is not signed.
+  - The e2e build of the shell (Cargo) keeps the ad hoc signature of the linker, and the CLI tarball is not signed.
 - **Windows.** `ReqSeq.exe` is not signed. The install guide names the warning that Windows shows for it (#2379).
 
 ### Host code and the catalog (changes ADR-0002)

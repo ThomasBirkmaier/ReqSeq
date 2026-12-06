@@ -240,10 +240,11 @@ jobs:
         with:
           name: unsealed-mac
           path: unsealed
-      # A tag signs only a commit that is on `main` (as `release` publishes only such a tag), so no tag on another
-      # branch gets the Developer ID. A manual run may use the environment only from the branches it allows.
+      # A run on a tag, pushed or started by hand, signs only a commit on `main`, as `release` publishes only such a
+      # tag. This keeps a stray tag from being signed; it is no security boundary, since the workflow comes from the
+      # tag's commit: a ruleset limits who creates `v*` tags, and the environment's rules limit the branches.
       - name: Check that a tag is on main
-        if: github.event_name == 'push'
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -299,10 +300,25 @@ jobs:
           done < <(security list-keychains -d user)
           printf '%s\n' "${keychains[@]}" > "$RUNNER_TEMP/keychains.txt"
           security list-keychains -d user -s "$keychain" "${keychains[@]}"
-          # Exactly one valid identity; none when the runner image lacks Apple's intermediate certificate for the
-          # Developer ID (then the .p12 must hold the chain).
+          # Apple's intermediate certificates of the Developer ID (G2, and the earlier one), which the runner image may
+          # lack, from https://www.apple.com/certificateauthority/; each is taken only when macOS verifies it against
+          # its own trusted roots, and its SHA-256 is printed.
+          for ca in DeveloperIDG2CA DeveloperIDCA; do
+            curl -fsS --retry 3 --max-time 60 -o "$RUNNER_TEMP/$ca.cer" "https://www.apple.com/certificateauthority/$ca.cer"
+            shasum -a 256 "$RUNNER_TEMP/$ca.cer"
+            security verify-cert -c "$RUNNER_TEMP/$ca.cer" -p basic
+            security import "$RUNNER_TEMP/$ca.cer" -k "$keychain"
+          done
+          # Exactly one valid identity. Otherwise the identities with the reason they are not valid, and the subject
+          # and issuer of each certificate in the keychain (public data).
           identities="$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: / { print $2 }')"
           if [ "$(printf '%s' "$identities" | grep -c .)" != 1 ]; then
+            security find-identity -p codesigning "$keychain" || true
+            security find-certificate -a -p "$keychain" \
+              | awk -v dir="$RUNNER_TEMP" '/BEGIN CERTIFICATE/ { n++ } n { print > (dir "/cert-" n ".pem") }'
+            for cert in "$RUNNER_TEMP"/cert-*.pem; do
+              if [ -f "$cert" ]; then openssl x509 -in "$cert" -noout -subject -issuer || true; fi
+            done
             echo "::error::the certificate must hold exactly one valid Developer ID Application identity"
             exit 1
           fi
@@ -372,14 +388,19 @@ jobs:
           printf '%s\n' "$API_KEY" > "$key"
           auth=(--key "$key" --key-id "$API_KEY_ID" --issuer "$API_ISSUER")
           ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/notarize.zip"
-          # A submission that got no id (the service did not answer) is tried again, up to three times.
+          # The upload is tried up to three times until it gives an id; then one wait of at most 40 minutes for that
+          # id, within the job's 60.
           id=""
           for try in 1 2 3; do
-            result="$(xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" "${auth[@]}" --wait --timeout 45m --output-format json)" || true
+            result="$(xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" "${auth[@]}" --output-format json)" || true
             id="$(jq -r '.id // empty' <<< "$result" 2> /dev/null)" || id=""
             if [ -n "$id" ] || [ "$try" = 3 ]; then break; fi
             sleep 30
           done
+          result=""
+          if [ -n "$id" ]; then
+            result="$(xcrun notarytool wait "$id" "${auth[@]}" --timeout 40m --output-format json)" || true
+          fi
           state="$(jq -r '.status // empty' <<< "$result" 2> /dev/null)" || state=""
           echo "notarization ${id:-without id}: ${state:-no result}"
           if [ "$state" != Accepted ]; then

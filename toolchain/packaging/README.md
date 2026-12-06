@@ -36,7 +36,7 @@ in its home (`packages/shell/shell/src/start.rs`). The release job `shell` build
 (`cargo build --release`, no Tauri CLI) and writes the notices of its crates (`scripts/licenses/crates.mjs --notices`);
 the release job `seal` signs `ReqSeq.app` and every Mach-O file in it with the Developer ID and the hardened runtime,
 has Apple notarize it and staples the ticket (SR-146; ADR-0021, Signing). It needs the secrets of the GitHub environment
-`release`, so a delivery built by hand is not signed. Nothing on Windows or Linux is signed by us.
+`release`, so a release built by hand is not signed. Nothing on Windows or Linux is signed by us.
 
 ## Build a delivery by hand
 
