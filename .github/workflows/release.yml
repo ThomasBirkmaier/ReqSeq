@@ -240,6 +240,23 @@ jobs:
         with:
           name: unsealed-mac
           path: unsealed
+      # A tag signs only a commit that is on `main` (as `release` publishes only such a tag), so no tag on another
+      # branch gets the Developer ID. A manual run may use the environment only from the branches it allows.
+      - name: Check that a tag is on main
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status="$(curl -fsS --retry 3 --max-time 60 -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" | jq -r .status)"
+          case "$status" in
+            behind | identical) echo "$GITHUB_REF_NAME is on main" ;;
+            *)
+              echo "::error::$GITHUB_REF_NAME is not on main ($status): nothing is signed"
+              exit 1
+              ;;
+          esac
       - name: Check the signing secrets
         env:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
@@ -306,10 +323,21 @@ jobs:
             --errors --warnings --notices
           test -s icon/Assets.car
           cp icon/Assets.car "$app/Contents/Resources/"
-          sign() { codesign --sign "$IDENTITY" --keychain "$KEYCHAIN" --force --options runtime --timestamp "$@"; }
+          # Three tries, as Apple's timestamp service can fail to answer for a moment.
+          sign() {
+            local try
+            for try in 1 2 3; do
+              if codesign --sign "$IDENTITY" --keychain "$KEYCHAIN" --force --options runtime --timestamp "$@"; then
+                return 0
+              fi
+              if [ "$try" != 3 ]; then sleep 20; fi
+            done
+            return 1
+          }
           main="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
           node="$app/Contents/Resources/runtime/node"
-          test -f "$main" && test -f "$node"
+          test -f "$main"
+          test -f "$node"
           # Mach-O files by `file`, thin or universal; the test of SR-146 AK2 lists them by their magic bytes
           # (testkit `machOFiles`) and fails on any it finds unsigned.
           while IFS= read -r -d '' file; do
@@ -344,8 +372,14 @@ jobs:
           printf '%s\n' "$API_KEY" > "$key"
           auth=(--key "$key" --key-id "$API_KEY_ID" --issuer "$API_ISSUER")
           ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/notarize.zip"
-          result="$(xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" "${auth[@]}" --wait --timeout 45m --output-format json)" || true
-          id="$(jq -r '.id // empty' <<< "$result" 2> /dev/null)" || id=""
+          # A submission that got no id (the service did not answer) is tried again, up to three times.
+          id=""
+          for try in 1 2 3; do
+            result="$(xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" "${auth[@]}" --wait --timeout 45m --output-format json)" || true
+            id="$(jq -r '.id // empty' <<< "$result" 2> /dev/null)" || id=""
+            if [ -n "$id" ] || [ "$try" = 3 ]; then break; fi
+            sleep 30
+          done
           state="$(jq -r '.status // empty' <<< "$result" 2> /dev/null)" || state=""
           echo "notarization ${id:-without id}: ${state:-no result}"
           if [ "$state" != Accepted ]; then
@@ -518,7 +552,7 @@ jobs:
             echo
             echo "<!-- files -->"
             echo
-            echo "The macOS archive is signed and notarized by Apple; the Windows archive is not signed yet: see [the first start]($INSTALL#first-start)."
+            echo "The macOS archive is signed with a Developer ID and notarized by Apple; the Windows archive is not signed yet: see [the first start]($INSTALL#first-start)."
           } > delivery.md
           node scripts/package/stage.mjs --release-body "$ref" delivery.md > release-body.md
           cat release-body.md >> "$GITHUB_STEP_SUMMARY"

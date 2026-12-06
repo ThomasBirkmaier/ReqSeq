@@ -427,13 +427,18 @@ export async function machOFiles(root: string): Promise<string[]> {
  * runtime.
  */
 export function developerIdProblems(details: string): string[] {
+  const lines = details.split(/\r?\n/);
+  // The flags of the code directory by name, as in `flags=0x10000(runtime)`; read without a regular expression.
+  const flags = lines
+    .filter((line) => line.startsWith("CodeDirectory "))
+    .flatMap((line) => line.split(" "))
+    .filter((field) => field.startsWith("flags=") && field.endsWith(")"))
+    .flatMap((field) => field.slice(field.indexOf("(") + 1, -1).split(","));
   return [
-    ...(/^Authority=Developer ID Application: /m.test(details)
+    ...(lines.some((line) => line.startsWith("Authority=Developer ID Application: "))
       ? []
       : ["not signed with a Developer ID Application certificate"]),
-    ...(/^Timestamp=/m.test(details) ? [] : ["no secure timestamp"]),
-    ...(/^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*\bruntime\b[^)]*\)/m.test(details)
-      ? []
-      : ["no hardened runtime"]),
+    ...(lines.some((line) => line.startsWith("Timestamp=")) ? [] : ["no secure timestamp"]),
+    ...(flags.includes("runtime") ? [] : ["no hardened runtime"]),
   ];
 }

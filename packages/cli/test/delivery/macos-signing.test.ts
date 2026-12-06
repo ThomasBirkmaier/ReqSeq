@@ -50,9 +50,21 @@ afterAll(async () => {
 const run = (
   command: string,
   args: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
 ): { status: number | null; stdout: string; stderr: string } => {
-  const { status, stdout, stderr } = spawnSync(command, args, { encoding: "utf8" });
+  const { status, stdout, stderr } = spawnSync(command, args, { encoding: "utf8", env });
   return { status, stdout, stderr };
+};
+
+/** The launcher of `installed` with `args`, its home and cache folder in a temporary folder (as in delivery.test.ts). */
+const launch = async (installed: string, args: readonly string[]): Promise<ReturnType<typeof run>> => {
+  const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "signing-home-")));
+  temps.push(home);
+  return run(path.join(installed, layout.launcher), args, {
+    ...process.env,
+    HOME: home,
+    XDG_CACHE_HOME: home,
+  });
 };
 
 /**
@@ -129,7 +141,7 @@ it("[SR-146/AK-fmtr] the launcher of the downloaded macOS delivery gives its ver
   }
   // A copy of its own: the desktop shell of this copy is never started.
   const installed = await unpack(true);
-  const launcher = run(path.join(installed, layout.launcher), ["--version"]);
+  const launcher = await launch(installed, ["--version"]);
   expect(launcher.stderr).toBe("");
   expect(launcher.status).toBe(0);
   expect(launcher.stdout.trim()).toBe(version);
@@ -146,13 +158,7 @@ it("the re-signed Node of the macOS delivery loads a workspace large enough for 
     generateLargeWorkspace({ version: () => "n1:0000000000000000", elements: 1_200, relations: 2_400 }),
   );
   try {
-    const list = run(path.join(installed, layout.launcher), [
-      "element",
-      "list",
-      "--workspace",
-      ws.path("system"),
-      "--json",
-    ]);
+    const list = await launch(installed, ["element", "list", "--workspace", ws.path("system"), "--json"]);
     expect(list.stderr).toBe("");
     expect(list.status).toBe(0);
     expect((JSON.parse(list.stdout) as { answer: string }).answer).toMatch(/ of 1200 elements\.$/);

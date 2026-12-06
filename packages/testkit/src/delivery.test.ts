@@ -394,5 +394,13 @@ describe("macOS signatures", () => {
       "no secure timestamp",
       "no hardened runtime",
     ]);
+    // The runtime flag among others, CRLF lines, a flags field without names, and a long line read in linear time.
+    const lines = (flags: string): string =>
+      `CodeDirectory v=20500 ${flags} hashes=1+7\r\nAuthority=Developer ID Application: X (T)\r\nTimestamp=now`;
+    expect(developerIdProblems(lines("flags=0x10002(adhoc,runtime)"))).toEqual([]);
+    expect(developerIdProblems(lines("flags=0x0"))).toEqual(["no hardened runtime"]);
+    expect(developerIdProblems(lines(`flags=0x0(${"runtimex,".repeat(50_000)})`))).toEqual([
+      "no hardened runtime",
+    ]);
   });
 });
