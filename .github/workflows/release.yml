@@ -301,11 +301,13 @@ jobs:
           printf '%s\n' "${keychains[@]}" > "$RUNNER_TEMP/keychains.txt"
           security list-keychains -d user -s "$keychain" "${keychains[@]}"
           # Apple's intermediate certificates of the Developer ID (G2, and the earlier one), which the runner image may
-          # lack, from https://www.apple.com/certificateauthority/; each is taken only when macOS verifies it against
-          # its own trusted roots, and its SHA-256 is printed.
-          for ca in DeveloperIDG2CA DeveloperIDCA; do
+          # lack. Source: https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer and .../DeveloperIDCA.cer,
+          # pinned by their SHA-256 and taken only when macOS also verifies them against its own trusted roots.
+          for pin in "DeveloperIDG2CA f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a" \
+            "DeveloperIDCA 7afc9d01a62f03a2de9637936d4afe68090d2de18d03f29c88cfb0b1ba63587f"; do
+            ca="${pin%% *}"
             curl -fsS --retry 3 --max-time 60 -o "$RUNNER_TEMP/$ca.cer" "https://www.apple.com/certificateauthority/$ca.cer"
-            shasum -a 256 "$RUNNER_TEMP/$ca.cer"
+            echo "${pin##* }  $RUNNER_TEMP/$ca.cer" | shasum -a 256 -c -
             security verify-cert -c "$RUNNER_TEMP/$ca.cer" -p basic
             security import "$RUNNER_TEMP/$ca.cer" -k "$keychain"
           done
