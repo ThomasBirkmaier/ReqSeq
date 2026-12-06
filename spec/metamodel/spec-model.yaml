@@ -12,7 +12,7 @@
 #   replace the former property topic; the property issue is gone, since issues are tasks that can
 #   implement several SRs;
 # - limit derives-from min 1 from system requirement to need (#838).
-# - validation-criteria on needs as in the standard model (D-071), for the benchmark of N-055.
+# - validation-criteria on needs as in the standard model (D-071).
 # - decisions can be obsolete: withdrawn without successor, e.g. the development-process decisions
 #   (decisions record only what holds for the system ReqSeq).
 # rationale, explanation and acceptance-criteria carry markdown: true as in the standard model (SR-127, ThomasBirkmaier/ReqSeq-archive#444).
