@@ -299,6 +299,10 @@ main:focus {
 .ws svg {
   flex: none;
 }
+.wsn {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 /* The toggle beside the workspace name folds all sections while all are open, else unfolds all. Its chevrons
    point apart to unfold and toward each other to fold; its name shows as a label on hover and focus. */
 .rail-all {
@@ -362,8 +366,21 @@ main:focus {
 .rail-all:hover::after,
 .rail-all:focus-visible::after,
 .viewbox:hover .viewhelp,
-.viewbox:focus-within .viewhelp {
+.viewbox:has(:focus-visible) .viewhelp {
   opacity: 1;
+}
+/* Without hover (touch) the help stays a line under the picker. */
+@media (hover: none) {
+  .viewhelp {
+    position: static;
+    margin: -8px 4px 12px 10px;
+    padding: 0;
+    background: none;
+    color: var(--dim);
+    font-size: 11.5px;
+    font-weight: 400;
+    opacity: 1;
+  }
 }
 /* A section heading stays at the top of the rail while its links scroll under it; the next section pushes it
    away. */

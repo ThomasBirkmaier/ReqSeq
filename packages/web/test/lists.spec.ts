@@ -449,7 +449,10 @@ test("the options past the head of a facet open behind more and fold again with 
   const more = page.locator(".ff details").first();
   test.skip((await more.count()) === 0, "No facet has more options than its head");
   const summary = more.locator("summary");
-  await summary.click();
+  // Opened by keyboard, the focus moves from the hidden summary to the first option it showed.
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await expect(more.locator("input").first()).toBeFocused();
   const fewer = more.getByRole("button", { name: "Show fewer" });
   await expect(summary).toBeHidden();
   await fewer.click();

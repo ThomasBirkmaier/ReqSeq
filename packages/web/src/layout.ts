@@ -134,7 +134,9 @@ const showFolds = (rail: HTMLElement, folded: ReadonlySet<string>): void => {
     const fold = folded.has(button.getAttribute("data-fold") ?? "");
     anyFolded ||= fold;
     button.setAttribute("aria-expanded", String(!fold));
-    document.getElementById(button.getAttribute("aria-controls") ?? "")?.classList.toggle("folded", fold);
+    rail
+      .querySelector(`#${CSS.escape(button.getAttribute("aria-controls") ?? "")}`)
+      ?.classList.toggle("folded", fold);
   }
   const all = rail.querySelector<HTMLButtonElement>("button[data-fold-all]");
   all?.setAttribute("aria-label", anyFolded ? "Expand all" : "Collapse all");

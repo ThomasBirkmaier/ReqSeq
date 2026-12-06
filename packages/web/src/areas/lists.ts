@@ -821,6 +821,13 @@ function facetPanel(route: Route, state: ListState, facets: readonly Facet[]): H
 function moreOptions(count: number, options: readonly HTMLElement[]): HTMLElement {
   const fewer = h("button", { type: "button", class: "fewer" }, "Show fewer");
   const details = h("details", null, h("summary", null, `${String(count)} more`), options, fewer);
+  // The open summary hides; the focus it held moves to the first option it showed.
+  details.addEventListener("toggle", () => {
+    const active = document.activeElement;
+    if (details.open && (active === document.body || active === details.querySelector("summary"))) {
+      details.querySelector<HTMLElement>("input")?.focus();
+    }
+  });
   fewer.addEventListener("click", () => {
     details.open = false;
     details.querySelector("summary")?.focus();
