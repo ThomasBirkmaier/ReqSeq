@@ -1,9 +1,9 @@
 reqseq-baseline: 1
 name: v0.18.0
-date: 2026-12-06T00:01:10Z
+date: 2026-12-06T09:08:11Z
 selection: {}
 repositories:
-  - { name: spec, commit: 78bc5bf2a785468cfab1794ab63268998dbb7553 }
+  - { name: spec, commit: 65cc583940ff9bdc2df5e6552d2c31ada45a511a }
 elements:
   - { id: 00948f9c-6582-4484-8113-1f60f96fb7d8, version: n2:70d254de3c20e742 }
   - { id: 00fc58cb-89f7-41b5-9b40-3b70e1221004, version: n2:c8e5b21343acd649 }
@@ -101,7 +101,7 @@ elements:
   - { id: 50824eaa-f59b-4bfc-b99e-bbb156836ef0, version: n2:2d2e77458dc1d654 }
   - { id: 50b5de45-fe86-4668-86fc-70093ecee7fe, version: n2:cbead3cded3e6152 }
   - { id: 50cc0c7e-73a4-48ce-95de-f7f285cd9f2d, version: n2:0562ec760007e3d2 }
-  - { id: 512a059c-b5da-40a9-a7ae-2772608cb0fc, version: n2:20be439817248d47 }
+  - { id: 512a059c-b5da-40a9-a7ae-2772608cb0fc, version: n2:11188431f36eba5a }
   - { id: 51a0e8a9-c0d2-4741-9f03-112d273de1e5, version: n2:9007a1be651ae7a6 }
   - { id: 546c26ea-a25f-4ccf-a9c7-ce63607961b3, version: n2:dd8ebe8868421160 }
   - { id: 5496fb70-2008-4e3a-861f-f7eac225c6f3, version: n2:6d1aa319a9b6b284 }
@@ -536,6 +536,7 @@ elements:
   - { id: d948c03a-cf67-4d86-ad76-9a34b8f133b3, version: n2:51a6bd0ffd412dba }
   - { id: d9b4636d-bef7-4439-acdf-19da97733692, version: n2:0444d3f2ab60cf00 }
   - { id: d9fb8236-8d0d-4885-8e2f-9f72ee7897c1, version: n2:36843bbd8baa441d }
+  - { id: da4260c5-3a8d-4efc-a222-5b76e945d012, version: n2:66f354d09bc48181 }
   - { id: da7c347e-2b28-4036-9d64-0cdcd0445751, version: n2:4cfed2babc45e7f3 }
   - { id: dc1e4965-0c68-474e-9ab6-2233c6ec2ad3, version: n2:fe91fa92628091b5 }
   - { id: dc3d7c24-1fc5-4753-8e23-b1de43f046e9, version: n2:fff0e67c6b3fc09d }
