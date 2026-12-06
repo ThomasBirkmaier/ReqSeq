@@ -26,6 +26,7 @@ import {
   deliveryArtifactName,
   deliveryFolderName,
   deliveryLayout,
+  developerIdProblems,
   inspectDelivery,
   installDelivery,
   MCPB_SYSTEMS,
@@ -298,20 +299,20 @@ describe.each(DELIVERY_SYSTEMS)("the %s delivery", (system: DeliverySystem) => {
     const findings = await inspectDelivery(installed, names, system, REQUIRED_NOTICES);
     expect(findings, findings.join("\n")).toEqual([]);
     if (system === "mac" && process.platform === "darwin") {
-      // The Node binary keeps the signature of the Node project (ADR-0020).
+      // Node is signed again with the bundle (ADR-0021, Signing).
       const verify = spawnSync("codesign", ["--verify", "--strict", path.join(installed, layout.runtime)], {
         encoding: "utf8",
       });
       expect(verify.stderr).toBe("");
       expect(verify.status).toBe(0);
-      // The downloaded bundle carries a valid ad hoc seal (ADR-0021, Signing; A10).
+      // The downloaded bundle carries a valid Developer ID seal (ADR-0021, Signing; SR-146 has its own tests).
       const app = path.join(installed, "ReqSeq.app");
       const seal = spawnSync("codesign", ["--verify", "--deep", "--strict", "--verbose=2", app], {
         encoding: "utf8",
       });
       expect(seal.status, seal.stderr).toBe(0);
-      const details = spawnSync("codesign", ["-dv", app], { encoding: "utf8" });
-      expect(details.stderr).toMatch(/^Signature=adhoc$/m);
+      const details = spawnSync("codesign", ["-dv", "--verbose=2", app], { encoding: "utf8" });
+      expect(developerIdProblems(details.stderr)).toEqual([]);
     }
   });
 

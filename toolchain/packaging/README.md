@@ -23,7 +23,7 @@ the folder itself on Windows and Linux, `ReqSeq.app/Contents/Resources/` on macO
 | `ReqSeq.exe` | Windows: the shell `reqseq-shell.exe` |
 | `ReqSeq`, `reqseq-shell` | Linux: the launcher that checks for the web engine (SR-252 AK8), and the shell |
 | `bin/reqseq`, `bin\reqseq.cmd` | in the home: the launcher of the command line |
-| `runtime/node`, `runtime\node.exe` | in the home: Node of `node.json`, with the signature of the Node project |
+| `runtime/node`, `runtime\node.exe` | in the home: Node of `node.json`; on macOS signed again with `node.entitlements` (ADR-0021, Signing), elsewhere with the signature of the Node project |
 | `lib/` | in the home: the CLI package with its flat production `node_modules`: command line, MCP server and UI server |
 | `lib/web/` | in the home: the pages of the web UI (`packages/web/dist`) |
 | `lib/docs/` | in the home: the documentation site of this version (SR-141) |
@@ -34,8 +34,9 @@ the folder itself on Windows and Linux, `ReqSeq.app/Contents/Resources/` on macO
 Every path is relative, so the folder, or `ReqSeq.app`, can be moved as a whole. The shell finds `runtime/` and `lib/`
 in its home (`packages/shell/shell/src/start.rs`). The release job `shell` builds it on each system with Cargo
 (`cargo build --release`, no Tauri CLI) and writes the notices of its crates (`scripts/licenses/crates.mjs --notices`);
-the release job `seal` signs `ReqSeq.app` ad hoc (ADR-0021, Signing). Nothing else is signed by us, and there is no
-Developer ID signature or notarization (SR-146).
+the release job `seal` signs `ReqSeq.app` and every Mach-O file in it with the Developer ID and the hardened runtime,
+has Apple notarize it and staples the ticket (SR-146; ADR-0021, Signing). It needs the secrets of the GitHub environment
+`release`, so a release built by hand is not signed. Nothing on Windows or Linux is signed by us.
 
 ## Build a delivery by hand
 

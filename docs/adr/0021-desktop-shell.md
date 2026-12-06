@@ -1,6 +1,6 @@
 # ADR-0021: Desktop shell: Tauri host, test seam and lean CI
 
-Status: Accepted · Based on: D-084, D-083, D-019, D-029, D-036 · SRs: SR-078, SR-247, SR-248, SR-249, SR-252, SR-253 · Changes: ADR-0002, ADR-0011, ADR-0015, ADR-0016, ADR-0020
+Status: Accepted · Based on: D-084, D-083, D-019, D-029, D-036 · SRs: SR-078, SR-146, SR-247, SR-248, SR-249, SR-252, SR-253 · Changes: ADR-0002, ADR-0011, ADR-0015, ADR-0016, ADR-0020
 
 ## Context
 
@@ -12,7 +12,7 @@ D-084 adds a desktop shell, built with Tauri on the web engine of the operating 
 
 The web UI, its server and its rules stay as ADR-0020 settles them. SR-247 does not change.
 
-Facts about Tauri 2 and the three engines that cannot be checked without them are marked **(A*n*)**. Each is listed under Assumptions with its fallback. #2377 checks them, and #2379 checks those of the release.
+Facts about Tauri 2 and the three engines that cannot be checked without them are marked **(A*n*)**. Each is listed under Assumptions with its fallback. #2377 checks them, and #2379 those of the release; A11 is checked as its row says.
 
 ## Decision
 
@@ -182,7 +182,7 @@ Plus the **release tests** on the unpacked artifacts in the release workflow (AD
 - **What runs.**
   - Windows, macOS and Linux: `cargo fmt --check`, clippy, the unit tests, the e2e build and a **start check**: the shell starts, its page loads, the window closes, and the address stops answering within 5 s.
   - Linux only: the crate licences and the coverage.
-- **The release workflow** builds the release shell on `macos-26`, `windows-2025` and `ubuntu-24.04`, signs it on macOS, and runs the release tests and the e2e suite on all three.
+- **The release workflow** builds the release shell on `macos-26`, `windows-2025` and `ubuntu-24.04`, signs and notarizes it on macOS, and runs the release tests and the e2e suite on all three.
 
 ### Quality gates (changes ADR-0016)
 
@@ -202,7 +202,12 @@ Plus the **release tests** on the unpacked artifacts in the release workflow (AD
 
 ### Signing
 
-- **macOS.** After assembly, the release job `seal` on macOS signs `ReqSeq.app` ad hoc (`codesign --sign -`): first the shell's executables, then the bundle, so the seal covers `Info.plist` and the resources. Node keeps its own signature. `ditto` packs the archive again and keeps the seal, and the macOS release test checks it with `codesign --verify --deep --strict`. Removing quarantine stays a step of the install guide (ADR-0020) (A10).
+- **macOS (SR-146).** After assembly, the release job `seal` on macOS signs `ReqSeq.app` with the Developer ID, the hardened runtime and a secure timestamp, inside out: every Mach-O file in it but the main executable, then the bundle, so the seal covers `Info.plist` and the resources. Apple notarizes the app, and the ticket is stapled to it, so macOS finds it without network. `ditto` packs the archive again and keeps both.
+  - **Node is signed again** with the bundle, with only `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory` (`toolchain/packaging/node.entitlements`), because V8 compiles at run time. The Node project's own signature carries `get-task-allow`, which the notary service refuses, and `disable-library-validation` with `allow-dyld-environment-variables`, which would let any user of the app load a foreign library into Node. The archive of Node is checked against its SHA-256 before its signature is replaced (ADR-0020).
+  - **The shell** gets the hardened runtime without entitlements: WKWebView compiles JavaScript in WebKit's own processes.
+  - **Secrets.** The certificate and the key for the notary service are secrets of the GitHub environment `release`, which only `main` and `v*` tags may use, and `seal` is its only job. They reach only the steps that need them, the certificate a keychain of the run, which the last step deletes. A run without them, or one where signing, notarization or stapling fails, ends in `seal`: the tests and the publishing do not run, so no unsigned macOS archive is published.
+  - **Tests.** The delivery tests of SR-146 run on macOS 26 against this archive before anything is published: the Gatekeeper assessment of the app with the download mark set (AK1), each Mach-O file's signature, the notarization and the stapled ticket (AK2), and the launcher with the mark set and the app never started (AK3; without network A11, shown on a Mac).
+  - The e2e build of the shell (Cargo) keeps the ad hoc signature of the linker, and the CLI tarball is not signed.
 - **Windows.** `ReqSeq.exe` is not signed. The install guide names the warning that Windows shows for it (#2379).
 
 ### Host code and the catalog (changes ADR-0002)
@@ -211,7 +216,7 @@ The shell's Rust code is host code. Its four functions are not catalog functions
 
 ## Assumptions
 
-Each assumption is checked in #2377, except A10, which #2379 checks. If one fails, the fallback applies, or a new decision is made in that issue.
+Each assumption is checked in #2377, except A10, which #2379 checked, and A11, which a run on a Mac without network checked. If one fails, the fallback applies, or a new decision is made in that issue.
 
 | | Assumption | Fallback |
 | --- | --- | --- |
@@ -224,7 +229,8 @@ Each assumption is checked in #2377, except A10, which #2379 checks. If one fail
 | A7 | The engine switches above exist, and with them no connection to another machine is recorded. | Further switches, or a `bug` issue against the engine setup. |
 | A8 | The recording tools run on the hosted runners: `strace` (on Linux with `CAP_SYS_PTRACE`, through `unshare -r`), `eslogger` with sudo, `logman`, firewall logging, pf. On Windows the audit of process creation, `logman`, the firewall audit and the DNS client log run on `windows-2025`; on macOS `eslogger` with a selection of programs, `tcpdump -k` on `pktap` and a pf anchor run on `macos-26` (#2465). | The e2e build's host records what the shell starts; the engine's processes are then not covered on that operating system, and the gap becomes a `question` issue. |
 | A9 | `cargo llvm-cov` and `llvm-tools` can be installed with network and cached. | The coverage step stays in the pull request checks and installs them each run; any other change goes into the ADR-0016 `task` issue. |
-| A10 | An ad hoc signed `ReqSeq.app` with its quarantine removed starts on macOS 26 on Apple Silicon. | Decide in #2379. |
+| A10 | An ad hoc signed `ReqSeq.app` with its quarantine removed starts on macOS 26 on Apple Silicon. Replaced by the notarized app, which starts with the mark set (SR-146). | Decide in #2379. |
+| A11 | Without network, macOS runs the launcher of the downloaded, notarized and stapled app, with Node signed as above, before the app was first started (SR-146 AK3). The release tests show it with network only, and on the hosted runner a marked file is not refused when a process starts it (an ad hoc signed Node ran), so they check Gatekeeper's verdict on the app, the requirement `notarized` of Node (both met by the release, neither by a copy with Node signed ad hoc) and the start. **Holds:** on a Mac with the network off, the launcher of the first signed archive (#2861), downloaded with Safari and unpacked in Finder, with the download mark on the launcher and on Node, printed its version and exited with 0, the app never started. | If a later macOS refuses it, a `question` issue on SR-146 AK3. |
 
 ## Consequences
 
