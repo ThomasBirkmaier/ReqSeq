@@ -4,7 +4,10 @@
 // the target. The rename never replaces anything:
 // - Linux and macOS: an exclusive `mkdir` of the target claims the name (it fails on a folder, file or link there), and
 //   the rename replaces only that own empty claim, which a rename onto a folder that is not empty refuses.
-// - Windows: the rename alone, which refuses an existing target.
+// - Windows: a look at the target, then the rename. The rename refuses a folder that is not empty, a file and a link
+//   to a folder, but newer Windows versions rename onto an empty folder or a dangling link, so the look refuses
+//   anything there first; something another process makes between the look and the rename can still be replaced
+//   when it is an empty folder or a link (never a file or a folder with content, nor what a link points to).
 // Before the rename, the staging folder must still be the folder its `mkdir` made (same device and inode), so a link
 // swapped in for it is never renamed into place or removed. `discard` removes the own claim (only while it is empty)
 // and the own staging folder, and gives back what of them is left; a claim another process filled is not named.
@@ -74,6 +77,13 @@ export const openStagedFolder = async (
       if (platform !== "win32") {
         await fs.mkdir(target);
         claimed = true;
+      } else if (
+        await fs.lstat(target).then(
+          () => true,
+          () => false,
+        )
+      ) {
+        throw Object.assign(new Error(`EEXIST: ${name} is there`), { code: "EEXIST" });
       }
       await retry(() => fs.rename(stagingPath, target), TRANSIENT_CODES);
       published = true;

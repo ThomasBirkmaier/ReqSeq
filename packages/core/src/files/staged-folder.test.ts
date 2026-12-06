@@ -28,8 +28,8 @@ afterEach(() => {
 });
 
 describe("openStagedFolder", () => {
-  // The way of Linux and macOS (an exclusive claim, then the rename onto it) cannot rename onto a folder on Windows,
-  // and the way of Windows (the rename alone) would replace an empty folder elsewhere: each runs where it works.
+  // The way of Linux and macOS (an exclusive claim, then the rename onto it) cannot rename onto a folder on older
+  // Windows versions, so it does not run there; the way of Windows runs everywhere.
   for (const platform of ["linux", "win32"] as const) {
     it.skipIf(platform === "linux" && process.platform === "win32")(
       `writes its files beside the target, then renames them into place (${platform})`,
@@ -64,6 +64,19 @@ describe("openStagedFolder", () => {
     expect(await staged.discard()).toEqual([]);
     expect(await entries(ws.root)).toEqual(["out"]);
     expect(await fs.readFile(ws.path("out"), "utf8")).toBe("mine");
+  });
+
+  it("refuses a target that is there on Windows before the rename, and removes its staging folder", async () => {
+    const ws = await folder();
+    await fs.mkdir(ws.path("empty"));
+    await fs.symlink(ws.path("gone"), ws.path("broken"), "junction");
+    for (const name of ["empty", "broken"]) {
+      const staged = await openStagedFolder(ws.root, name, "win32");
+      await staged.write("x.txt", "x", "copy");
+      await expect(staged.publish()).rejects.toMatchObject({ code: "EEXIST" });
+      expect(await staged.discard()).toEqual([]);
+    }
+    expect(await entries(ws.root)).toEqual(["broken", "empty/"]);
   });
 
   it("removes its own empty claim when the rename fails, and names what it cannot remove", async () => {
@@ -136,9 +149,9 @@ describe("openStagedFolder", () => {
     await expect(openStagedFolder(ws.path("missing"), "out")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  // The rename of Windows refuses every kind of target; this is the evidence on the system itself (SR-270 AK4).
+  // The way of Windows refuses every kind of target; this is the evidence on the system itself (SR-270 AK4).
   it.runIf(process.platform === "win32")(
-    "renames on Windows onto no folder, empty or not, file or link that is there",
+    "publishes on Windows onto no folder, empty or not, file or link that is there",
     async () => {
       const ws = await folder();
       await fs.mkdir(ws.path("empty"));
