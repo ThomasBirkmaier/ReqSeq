@@ -15,6 +15,9 @@ describe("protect-files hook", () => {
       /docs:export-theme/,
     );
     expect(protectedReason("packages/core/src/html-export/notices.generated.ts")).toMatch(/html-export\.mjs/);
+    expect(protectedReason("packages/core/src/commands/workspace/init/practices-shipped.json")).toMatch(
+      /practices\/import\.mjs/,
+    );
     expect(protectedReason("spec/system-requirement/SR-036.md")).toMatch(/ReqSeq CLI/);
     expect(protectedReason("reqseq-practices/code-quality/topic-rule/TR-0cb65741469d.md")).toMatch(/shelf/);
     expect(protectedReason("reqseq-practices/metamodel/practices.yaml")).toMatch(/shelf/);

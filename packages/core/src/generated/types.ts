@@ -496,6 +496,8 @@ export type ProblemCode =
   | "workspace.skill-not-written"
   | "workspace.evidence-folder-not-created"
   | "workspace.mcp-json-not-written"
+  | "workspace.practices-not-written"
+  | "workspace.practices-not-ignored"
   | "workspace.skill-older-version"
   | "workspace.skill-missing"
   | "workspace.pinned-version-mismatch"
@@ -2391,6 +2393,8 @@ export interface WorkspaceInitInput {
   readonly skill: boolean;
   /** Write the file `.mcp.json` with the entry that starts the MCP server of the workspace in Claude Code, when none is there. */
   readonly mcpJson: boolean;
+  /** Write the practices for requirements work that come with this ReqSeq version as a second workspace in the folder `reqseq-practices` in the root of the Git repository of the folder, when nothing of that name is there. */
+  readonly practices: boolean;
 }
 
 /**
@@ -2428,6 +2432,11 @@ export interface WorkspaceInitOutput {
     readonly windowsMissing?: string;
     /** That no folder of the PATH of this process holds `reqseq` (on Windows `reqseq.cmd`), so the server of the written file does not start for this PATH, with the command that connects Claude Code on this machine. Only after a write. */
     readonly pathNote?: string;
+  };
+  /** The folder `reqseq-practices` with the practices for requirements work (SR-270 AK1); only when it was written. */
+  readonly practices?: {
+    /** The folder, relative to the workspace root; `../reqseq-practices` when the root of its Git repository lies above the workspace folder. */
+    readonly path: OutputPath;
   };
   readonly problems?: readonly Problem[];
 }

@@ -1005,6 +1005,8 @@
             "workspace.skill-not-written",
             "workspace.evidence-folder-not-created",
             "workspace.mcp-json-not-written",
+            "workspace.practices-not-written",
+            "workspace.practices-not-ignored",
             "workspace.skill-older-version",
             "workspace.skill-missing",
             "workspace.pinned-version-mismatch",
@@ -4929,6 +4931,11 @@
             "type": "boolean",
             "default": false,
             "description": "Write the file `.mcp.json` with the entry that starts the MCP server of the workspace in Claude Code, when none is there."
+          },
+          "practices": {
+            "type": "boolean",
+            "default": false,
+            "description": "Write the practices for requirements work that come with this ReqSeq version as a second workspace in the folder `reqseq-practices` in the root of the Git repository of the folder, when nothing of that name is there."
           }
         },
         "additionalProperties": false,
@@ -5058,6 +5065,22 @@
             "required": [
               "path",
               "entries"
+            ]
+          },
+          "practices": {
+            "title": "Practices",
+            "description": "The folder `reqseq-practices` with the practices for requirements work; only when it was written.",
+            "type": "object",
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/common/$defs/outputPath",
+                "title": "Folder",
+                "description": "The folder, relative to the workspace root; `../reqseq-practices` when the root of its Git repository lies above the workspace folder."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path"
             ]
           },
           "problems": {

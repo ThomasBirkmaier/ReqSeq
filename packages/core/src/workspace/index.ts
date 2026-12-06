@@ -19,10 +19,14 @@ export {
 } from "./cache.js";
 export type { CacheEnvironment } from "./cache.js";
 export {
+  DEFAULT_EVIDENCE_FOLDER,
   DEFAULT_METAMODEL_FOLDER,
+  EVIDENCE_KEEP_FILE,
   FALLBACK_REPOSITORY_NAME,
+  GITIGNORE_LINES,
   createWorkspace,
   repositoryNameFor,
+  workspaceFileText,
 } from "./init.js";
 export type { CreatedWorkspace, NewWorkspace } from "./init.js";
 export { findWorkspaceRoot } from "./root.js";
@@ -63,6 +67,7 @@ export { isWritableFolder } from "./writable.js";
 export { PIN_VERSION_STEP, pinnedVersionFinding } from "./pinned-version.js";
 export type { PinnedVersionFinding } from "./pinned-version.js";
 export { gitRootOf } from "./git-root.js";
+export { PRACTICES_FOLDER } from "./workspace-file.js";
 export type { GitPlace } from "./git-folder.js";
 export { GIT_PLACE, gitPlaceOf, refuseGit, refuseGitAt, refuseGitPlace } from "./git-folder.js";
 export { shownPath } from "./shown-path.js";

@@ -1,5 +1,6 @@
 // The `files` block (ADR-0007): reading and writing element and YAML files, scanning XML files
-// (ADR-0012), and JSON text larger than one string (`jsonChunks`, #277). The only module that writes
+// (ADR-0012), JSON text larger than one string (`jsonChunks`, #277), and new folders written as a whole
+// (`openStagedFolder`, SR-270). The only module that writes
 // to disk. Core blocks import it relatively; it is not part of the package's public API, except
 // `isTempFile` and the JSON text functions the adapters stream with (`src/index.ts`).
 export { lastBlockScalar } from "./block-scalar.js";
@@ -9,6 +10,8 @@ export { openExportFolder, STAGING_FOLDER } from "./export-folder.js";
 export type { ExportFolder, IgnoredEntry, MarkerSpec } from "./export-folder.js";
 export { createFolder, createFolders, removeEmptyFolders } from "./folder.js";
 export { imageExtension } from "./image-type.js";
+export { openStagedFolder } from "./staged-folder.js";
+export type { StagedFolder } from "./staged-folder.js";
 export { linksStayInside } from "./links.js";
 export { errorCode, isTakenForGit, resolveInRoot, systemForm } from "./paths.js";
 export { TRANSIENT_CODES } from "./retry.js";

@@ -21,7 +21,7 @@ The CLI, API and MCP run the same commands with the same result, and the web UI 
 
 ## Practices for your agent
 
-The skill file `following-practices` from `workspace init` has your agent keep the rules in `reqseq-practices/` when it changes the repository, your project's rules first. The [practices shelf](https://thomasbirkmaier.github.io/ReqSeq-practices/) offers such rules to download.
+The skill file `following-practices` from `workspace init` has your agent keep the rules in `reqseq-practices/` when it changes the repository. `--practices` writes those ReqSeq ships for requirements; the [practices shelf](https://thomasbirkmaier.github.io/ReqSeq-practices/) offers more.
 
 ## What it does
 

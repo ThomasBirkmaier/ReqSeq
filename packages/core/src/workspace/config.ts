@@ -11,7 +11,7 @@ import { contractsBundle, fileSchemaErrors, fileSchemaValidator } from "../runti
 import { fileMessage, inputViolations } from "../runtime/input-errors.js";
 import { createWorkspaceStep } from "../next-steps.js";
 import { PRODUCT_VERSION, isPinnableVersion, releasePage } from "../product.js";
-import { WORKSPACE_FILE } from "./workspace-file.js";
+import { PRACTICES_FOLDER, WORKSPACE_FILE } from "./workspace-file.js";
 
 export { WORKSPACE_FILE };
 
@@ -45,11 +45,13 @@ const BELOW_SHOWN = 3;
  * The folders directly below `root` that hold a workspace file, sorted, for the message of
  * `workspace.not-found` (#640): a call from the repository root of a workspace in `spec/` then names
  * it. Only read when there is no workspace file; a folder that cannot be read gives none, and a link
- * to a folder is not followed.
+ * to a folder is not followed. The practices workspace `reqseq-practices` is never one of them (SR-226 AK1, AK6).
  */
 const workspacesBelow = async (root: string): Promise<readonly string[]> => {
   const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
-  const folders = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  const folders = entries
+    .filter((entry) => entry.isDirectory() && entry.name !== PRACTICES_FOLDER)
+    .map((entry) => entry.name);
   const found = await Promise.all(
     folders.map(async (name) => ((await exists(path.join(root, name, WORKSPACE_FILE))) ? name : undefined)),
   );

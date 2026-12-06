@@ -417,6 +417,8 @@ describe("no delete of an element (SR-099, D-045)", () => {
       "files/folder.ts",
       "files/lock.ts",
       "files/private.ts",
+      // `discard`: only its own staging folder and its own empty claim of a new folder (SR-270 AK4).
+      "files/staged-folder.ts",
       "files/write.ts",
     ]);
     // The one delete of a file the user wrote, the file of a perspective or saved filter (SR-217 AK5).
