@@ -15,7 +15,7 @@ Each GitHub release has these files:
 | Linux x64, Ubuntu 24.04 | `ReqSeq-<version>-linux-x64.tar.gz` |
 | Windows 11 x64 | `ReqSeq-<version>-win-x64.zip` |
 | Pipelines with Node 22 | `reqseq-cli-<version>.tgz`, the command line and the MCP server only |
-| Claude Desktop (macOS, Windows) | `ReqSeq-<version>.mcpb`, the MCP server bundle |
+| Claude Desktop (macOS, Windows) | `ReqSeq-<version>-mac-arm64.mcpb`, `ReqSeq-<version>-win-x64.mcpb`: MCP server bundles |
 
 Each archive holds one folder, `ReqSeq-<version>-<system>/`, with the [desktop shell](/concepts/the-desktop-shell/), the command line `reqseq` with the MCP server and the web UI, the Node they run on, this documentation, an example of connecting a test tool (`examples/junit/`) and the licences (`LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.txt`):
 

@@ -2,7 +2,8 @@ name: Release
 
 # ADR-0020 (#2308): builds the portable delivery without Electron, one archive per system with the desktop shell
 # (ADR-0021, #2379), the launcher, the pinned Node, the command line with the MCP server and the UI server, the pages
-# of the web UI and the documentation, the CLI tarball and the MCP bundle for Claude Desktop (SR-269); installs (unpacks) and tests it on each system (ADR-0011), and publishes it as a GitHub release.
+# of the web UI and the documentation, the CLI tarball and the MCP bundles for Claude Desktop (SR-269); installs
+# (unpacks) and tests it on each system (ADR-0011), and publishes it as a GitHub release.
 # Only on a stage tag (`v*`) or by hand, never on pull requests or pushes (the delivery must not slow down PR CI). The
 # tag releases only when it is `v<version>` of the root package.json (`v<major>.<minor>` for a patch of 0) and on
 # `main`. Each system is tested on GitHub's runner of SR-249's reference system (macOS 26, Ubuntu 24.04, Windows), so
@@ -195,9 +196,6 @@ jobs:
           key: ${{ steps.node-cache.outputs.cache-primary-key }}
       - name: Pack the command line (CLI tarball)
         run: node scripts/package/stage.mjs --pack
-      # The files of the CLI tarball with manifest.json, which Claude Desktop installs (SR-269).
-      - name: Write the MCP bundle for Claude Desktop
-        run: node scripts/package/stage.mjs --mcpb
       # The macOS archive goes to the job `seal` first; `delivery` and `delivery-mac` together are the delivery.
       - name: Upload the delivery
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -207,7 +205,6 @@ jobs:
             delivery/*.zip
             delivery/*.tar.gz
             delivery/*.tgz
-            delivery/*.mcpb
             !delivery/*-mac-*.zip
           if-no-files-found: error
           retention-days: 1
@@ -263,12 +260,43 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The delivery is all three archives with the sealed macOS one, so every test job waits for `seal`.
+  # The MCP bundles for Claude Desktop on macOS and Windows (SR-269): the runtime, lib/, licence and notices of the
+  # archive of each system with manifest.json. Built after `seal`, so the macOS bundle has the runtime of the sealed
+  # archive that is published. stage.mjs needs no installed packages here.
+  mcpb:
+    name: mcpb
+    needs: [build, seal]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: delivery*
+          merge-multiple: true
+          path: delivery
+      - name: Write the MCP bundles for Claude Desktop
+        run: node scripts/package/stage.mjs --mcpb
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: delivery-mcpb
+          path: delivery/*.mcpb
+          if-no-files-found: error
+          retention-days: 1
+
+  # The delivery is all three archives with the sealed macOS one and the MCP bundles, so every test job waits for
+  # `mcpb`.
   # The delivery tests on each reference system: the archive of the system is unpacked and run, `reqseq ui` loaded in
   # Chromium, Firefox and WebKit (SR-249 AK1); the inspection of all archives runs on every system.
   test:
     name: test (${{ matrix.os }})
-    needs: seal
+    needs: mcpb
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -344,7 +372,7 @@ jobs:
   # summary of the version in docs/releases/ must be there, or the run fails.
   release:
     name: release
-    needs: [build, seal, test]
+    needs: [build, seal, mcpb, test]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     timeout-minutes: 20
     permissions:

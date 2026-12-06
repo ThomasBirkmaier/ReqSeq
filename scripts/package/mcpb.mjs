@@ -1,24 +1,36 @@
-// The MCP bundle for Claude Desktop (SR-269, #2848): `<product>-<version>.mcpb`, a zip archive with the files of the
-// CLI tarball at its root and `manifest.json` (MCP bundle manifest 0.3, toolchain/packaging/mcpb/). Pure functions,
-// tested in mcpb.test.mjs; `stage.mjs --mcpb` runs them on the CLI tarball. The archives are read and written here,
-// with node:zlib only, so that the same code runs on every system and in the unit tests.
+// The MCP bundles for Claude Desktop (SR-269, #2859): `<product>-<version>-<os>-<arch>.mcpb` for macOS and Windows,
+// each a zip archive with `manifest.json` (MCP bundle manifest 0.3, toolchain/packaging/mcpb/) and, from the delivery
+// archive of the same system, the files next to `bin/`: the Node runtime, the command line, the licence and the
+// notices. Pure functions, tested in mcpb.test.mjs; `stage.mjs --mcpb` runs them on the archives. The archives are
+// read and written here, with node:zlib only, so that the same code runs on every system and in the unit tests.
 import { Buffer } from "node:buffer";
 import path from "node:path";
 import zlib from "node:zlib";
+import { DELIVERY_SYSTEMS, deliveryFolderName, shellLayout } from "./lib.mjs";
 
-/** The systems Claude Desktop installs MCP bundles on (SR-269 AK1). */
-export const MCPB_PLATFORMS = ["darwin", "win32"];
+/** The delivery systems with a bundle and the platform Claude Desktop names each by (SR-269 AK1; no Linux). */
+export const MCPB_SYSTEMS = { mac: "darwin", win: "win32" };
 
-/** The file name of the bundle, from the pattern `mcpb` of names.json. */
-export const mcpbName = (names, version) =>
-  names.mcpb.replaceAll("${productName}", names.productName).replaceAll("${version}", version);
+/** The folders and files of the archive's folder of `bin/` that the bundle holds (SR-269 AK3). */
+export const MCPB_FOLDERS = ["runtime", "lib"];
+export const MCPB_FILES = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt"];
+
+/** The file name of the bundle of `system`, from the pattern `mcpb` of names.json. */
+export const mcpbName = (names, system, version) =>
+  names.mcpb
+    .replaceAll("${productName}", names.productName)
+    .replaceAll("${version}", version)
+    .replaceAll("${os}", system)
+    .replaceAll("${arch}", DELIVERY_SYSTEMS[system].arch);
 
 /**
- * The manifest of the bundle (SR-269 AK1): Node starts `entry`, the start script of the command line inside the
- * bundle, with `mcp --recent`, so the server takes the workspace last opened (SR-266 AK2); no `env`,
+ * The manifest of the bundle of `system` (SR-269 AK1), type `binary`: the bundle's own Node, `runtime/node`, starts
+ * `entry`, the start script of the command line inside the bundle, with `mcp --recent`, so the server takes the
+ * workspace last opened (SR-266 AK2). The command has no `.exe` on Windows either: Claude Desktop appends it to the
+ * command of a `binary` bundle there, and Windows finds `node.exe` without it. No `compatibility.runtimes`, `env`,
  * `platform_overrides` or `user_config`.
  */
-export function mcpbManifest({ names, version, description, author, node, entry }) {
+export function mcpbManifest({ names, system, version, description, author, entry }) {
   return {
     manifest_version: "0.3",
     name: names.launcher,
@@ -27,82 +39,15 @@ export function mcpbManifest({ names, version, description, author, node, entry 
     description,
     author: { name: author },
     server: {
-      type: "node",
-      entry_point: entry,
-      mcp_config: { command: "node", args: [`\${__dirname}/${entry}`, "mcp", "--recent"] },
+      type: "binary",
+      entry_point: `runtime/${DELIVERY_SYSTEMS[system].node}`,
+      mcp_config: {
+        command: "${__dirname}/runtime/node",
+        args: [`\${__dirname}/${entry}`, "mcp", "--recent"],
+      },
     },
-    compatibility: { platforms: MCPB_PLATFORMS, runtimes: { node } },
+    compatibility: { platforms: [MCPB_SYSTEMS[system]] },
   };
-}
-
-/** The text of a NUL-terminated field of a tar header. */
-const tarField = (header, start, length) => {
-  const raw = header.subarray(start, start + length);
-  const end = raw.indexOf(0);
-  return raw.subarray(0, end === -1 ? length : end).toString("utf8");
-};
-
-/** The `path` record of a pax extended header (`<length> path=<value>\n`), if it has one. */
-function paxPath(data) {
-  let position = 0;
-  while (position < data.length) {
-    const space = data.indexOf(0x20, position);
-    const length = Number(data.subarray(position, space).toString("ascii"));
-    if (space === -1 || !Number.isInteger(length) || length <= 0) {
-      throw new Error("tar: a pax header that cannot be read");
-    }
-    const record = data.subarray(space + 1, position + length - 1).toString("utf8");
-    const equals = record.indexOf("=");
-    if (record.slice(0, equals) === "path") {
-      return record.slice(equals + 1);
-    }
-    position += length;
-  }
-  return undefined;
-}
-
-/**
- * The files of a gzipped tar archive, as npm pack writes it: `{ path, mode, data }` each, in archive order. Folders
- * are left out; any other entry (a link, a device) throws, because the bundle holds plain files only.
- */
-export function tarEntries(archive) {
-  const tar = zlib.gunzipSync(archive);
-  const entries = [];
-  let offset = 0;
-  let longPath;
-  while (offset + 512 <= tar.length) {
-    const header = tar.subarray(offset, offset + 512);
-    if (header.every((byte) => byte === 0)) {
-      break;
-    }
-    const size = Number.parseInt(tarField(header, 124, 12).trim() || "0", 8);
-    const type = tarField(header, 156, 1) || "0";
-    const data = tar.subarray(offset + 512, offset + 512 + size);
-    offset += 512 + Math.ceil(size / 512) * 512;
-    if (type === "x") {
-      longPath = paxPath(data) ?? longPath;
-      continue;
-    }
-    if (type === "g") {
-      continue;
-    }
-    const name = tarField(header, 0, 100);
-    const prefix = tarField(header, 257, 5) === "ustar" ? tarField(header, 345, 155) : "";
-    const file = longPath ?? (prefix === "" ? name : `${prefix}/${name}`);
-    longPath = undefined;
-    if (type === "5") {
-      continue;
-    }
-    if (type !== "0") {
-      throw new Error(`tar: ${file} is an entry of type ${type}, not a file`);
-    }
-    entries.push({
-      path: file,
-      mode: Number.parseInt(tarField(header, 100, 8).trim() || "0", 8) & 0o777,
-      data: Buffer.from(data),
-    });
-  }
-  return entries;
 }
 
 /** The fixed time of every zip entry, 1980-01-01 00:00 in MS-DOS form: the same files give the same archive. */
@@ -171,7 +116,10 @@ export function zipArchive(entries) {
   return Buffer.concat([...parts, directory, end]);
 }
 
-/** The files of a zip archive without zip64: `{ path, mode, data }` each, checked against their CRC-32. */
+/**
+ * The entries of a zip archive without zip64: `{ path, mode, data }` each, checked against their CRC-32; a folder's
+ * path ends with `/`. Throws on an entry that a Unix archiver marks as a link or another special file.
+ */
 export function zipEntries(archive) {
   const end = archive.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (end === -1) {
@@ -190,10 +138,15 @@ export function zipEntries(archive) {
     const nameLength = archive.readUInt16LE(position + 28);
     const extraLength = archive.readUInt16LE(position + 30);
     const commentLength = archive.readUInt16LE(position + 32);
-    const mode = (archive.readUInt32LE(position + 38) >>> 16) & 0o777;
+    const unix = archive.readUInt8(position + 5) === 3;
+    const attributes = archive.readUInt32LE(position + 38) >>> 16;
+    const mode = attributes & 0o777;
     const local = archive.readUInt32LE(position + 42);
     const name = archive.subarray(position + 46, position + 46 + nameLength).toString("utf8");
     position += 46 + nameLength + extraLength + commentLength;
+    if (unix && ![0, 0o040000, 0o100000].includes(attributes & 0o170000)) {
+      throw new Error(`zip: ${name} is a link or a special file, not a file or folder`);
+    }
     const start = local + 30 + archive.readUInt16LE(local + 26) + archive.readUInt16LE(local + 28);
     const body = archive.subarray(start, start + size);
     if (method !== 0 && method !== 8) {
@@ -208,45 +161,50 @@ export function zipEntries(archive) {
   return entries;
 }
 
-/** The folder npm pack puts every file of a package under. */
-const PACKAGE = "package/";
+/** A path that would land outside the bundle's folder, or none at all, when Claude Desktop unpacks it. */
+const unsafePath = (file) =>
+  file === "" ||
+  file.startsWith("/") ||
+  /^[A-Za-z]:/.test(file) ||
+  file.includes("\\") ||
+  file.split("/").includes("..");
 
 /**
- * The entries of the bundle (SR-269 AK1, AK3): `manifest.json` (`mcpbManifest`) and every file of the CLI tarball
- * (`tarEntries`), moved from `package/` to the root. The start script is the `bin` of the launcher's name in the
- * tarball's package.json. Throws when a file lies outside `package/`, a path is empty, absolute or holds `\` or a
- * `..` segment, the tarball has a `manifest.json` of its own,
- * or the start script is missing.
+ * The entries of the bundle of `system` (SR-269 AK1, AK3) from the entries of the delivery archive of that system
+ * (`zipEntries`): `manifest.json` (`mcpbManifest`) and the files of `MCPB_FOLDERS` and `MCPB_FILES` in the archive's
+ * folder of `bin/` (`shellLayout`; `<product>.app/Contents/Resources` on macOS), at the bundle's root with their
+ * content and mode (644 where the archive gives none); the runtime with mode 755, so that Claude Desktop can start it on macOS. The start script is
+ * `lib/` and the `bin` of the launcher's name in `lib/package.json`. Throws when a path is unsafe, the runtime, a
+ * licence file or the start script is missing.
  */
-export function mcpbEntries(tarball, { names, version, description, author, node }) {
-  const outside = tarball.filter((entry) => !entry.path.startsWith(PACKAGE));
-  if (outside.length > 0) {
-    throw new Error(`CLI tarball: files outside ${PACKAGE}: ${outside.map((e) => e.path).join(", ")}`);
-  }
-  const files = tarball.map((entry) => ({ ...entry, path: entry.path.slice(PACKAGE.length) }));
-  // A path that would land outside the bundle's folder, or none at all, when Claude Desktop unpacks it.
-  const unsafe = files.filter(
-    ({ path: file }) =>
-      file === "" ||
-      file.startsWith("/") ||
-      /^[A-Za-z]:/.test(file) ||
-      file.includes("\\") ||
-      file.split("/").includes(".."),
-  );
+export function mcpbEntries(archive, { names, system, version, description, author }) {
+  const unsafe = archive.filter(({ path: file }) => unsafePath(file));
   if (unsafe.length > 0) {
-    throw new Error(`CLI tarball: unsafe paths: ${unsafe.map((e) => JSON.stringify(e.path)).join(", ")}`);
+    throw new Error(`archive: unsafe paths: ${unsafe.map((e) => JSON.stringify(e.path)).join(", ")}`);
   }
+  const home = [deliveryFolderName(names, system, version), ...shellLayout(names, system).root.split(/[\\/]/)]
+    .filter((part) => part !== "")
+    .join("/");
+  const runtime = `runtime/${DELIVERY_SYSTEMS[system].node}`;
+  const files = archive
+    .filter((entry) => entry.path.startsWith(`${home}/`) && !entry.path.endsWith("/"))
+    .map((entry) => ({ ...entry, path: entry.path.slice(home.length + 1) }))
+    .filter(({ path: file }) => MCPB_FILES.includes(file) || MCPB_FOLDERS.includes(file.split("/")[0] ?? ""))
+    .map((entry) => ({ ...entry, mode: entry.path === runtime ? 0o755 : entry.mode || 0o644 }));
   const byPath = new Map(files.map((file) => [file.path, file]));
-  if (byPath.has("manifest.json")) {
-    throw new Error("CLI tarball: it holds a manifest.json, which is the bundle's own");
+  const missing = [runtime, ...MCPB_FILES].filter((file) => !byPath.has(file));
+  if (missing.length > 0) {
+    throw new Error(`archive: no ${missing.join(", ")} in ${home}/`);
   }
-  const pkg = byPath.get("package.json");
+  const pkg = byPath.get("lib/package.json");
   const bin = pkg === undefined ? undefined : JSON.parse(pkg.data.toString("utf8")).bin?.[names.launcher];
-  const entry = bin === undefined ? undefined : path.posix.normalize(bin);
+  const entry = bin === undefined ? undefined : path.posix.join("lib", bin);
   if (entry === undefined || !byPath.has(entry)) {
-    throw new Error(`CLI tarball: no start script ${String(entry ?? `bin.${names.launcher}`)}`);
+    throw new Error(
+      `archive: no start script ${String(entry ?? `bin.${names.launcher} of lib/package.json`)}`,
+    );
   }
-  const manifest = mcpbManifest({ names, version, description, author, node, entry });
+  const manifest = mcpbManifest({ names, system, version, description, author, entry });
   return [
     { path: "manifest.json", mode: 0o644, data: Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`) },
     ...files,
@@ -255,20 +213,22 @@ export function mcpbEntries(tarball, { names, version, description, author, node
 
 /**
  * Where the files of a written bundle (`bundle`, `zipEntries`) differ from what it should hold (`expected`,
- * `mcpbEntries`): a file missing, one too many or one with other content. Empty: they are the same.
+ * `mcpbEntries`): a file missing, one too many, or one with other content or another mode. Empty: they are the same.
  */
 export function bundleProblems(expected, bundle) {
-  const written = new Map(bundle.map((entry) => [entry.path, entry.data]));
+  const written = new Map(bundle.map((entry) => [entry.path, entry]));
   const problems = [];
-  for (const { path: file, data } of expected) {
+  for (const { path: file, mode, data } of expected) {
     const found = written.get(file);
     if (found === undefined) {
       problems.push(`${file}: missing`);
-    } else if (!found.equals(data)) {
+    } else if (!found.data.equals(data)) {
       problems.push(`${file}: other content`);
+    } else if (found.mode !== mode) {
+      problems.push(`${file}: mode ${found.mode.toString(8)}, not ${mode.toString(8)}`);
     }
     written.delete(file);
   }
-  problems.push(...[...written.keys()].map((file) => `${file}: not in the CLI tarball`));
+  problems.push(...[...written.keys()].map((file) => `${file}: not in the archive`));
   return problems;
 }
