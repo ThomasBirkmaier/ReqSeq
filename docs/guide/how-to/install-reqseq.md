@@ -31,14 +31,14 @@ ReqSeq reads Git through `git` on the path, which the release does not hold: ins
 
 ## Unpack
 
-On macOS, move `ReqSeq.app` to `/Applications`. On Windows and Linux, rename the folder and move it to a place whose path stays across versions, as `C:\Tools\ReqSeq` or `~/ReqSeq` below.
+On macOS, move `ReqSeq.app` to `/Applications` (needed to set up AI agents). On Windows and Linux, rename the folder and move it to a place whose path stays across versions, as `C:\Tools\ReqSeq` or `~/ReqSeq` below.
 
 ## First start
 
-The release is not signed with a developer certificate. Once after unpacking:
+Only the macOS release is signed. Once after unpacking:
 
-- macOS: remove the download mark, `xattr -dr com.apple.quarantine /Applications/ReqSeq.app`.
-- Windows: unblock the zip before unpacking it, `Unblock-File .\ReqSeq-<version>-win-x64.zip`. Otherwise Windows warns that `ReqSeq.exe` is an unrecognized app; **More info**, then **Run anyway** starts it.
+- macOS: nothing to do, except offline for the command line before the app's first start: `xattr -dr com.apple.quarantine /Applications/ReqSeq.app`.
+- Windows: unblock the zip before unpacking it, `Unblock-File .\ReqSeq-<version>-win-x64.zip`. Otherwise, in the warning about `ReqSeq.exe`, **More info**, then **Run anyway** starts it.
 - Linux: nothing to do.
 
 ## CLI
@@ -73,6 +73,6 @@ An agent's client starts the MCP server with `reqseq mcp` and the workspace. `re
 
 ## Update or remove
 
-A new ReqSeq version is a new download: swap its folder, on macOS `ReqSeq.app`, for the old one. The recent workspaces and elements, the path line and the MCP configuration stay. On Windows, an MCP configuration written by a version with the Electron desktop app starts that app: run `reqseq workspace connect-agent` again for each agent. Repeat the first start on macOS and Windows.
+A new ReqSeq version is a new download: swap its folder, on macOS `ReqSeq.app`, for the old one. The recent workspaces and elements, the path line and the MCP configuration stay. On Windows, an MCP configuration written by a version with the Electron desktop app starts that app: run `reqseq workspace connect-agent` again for each agent.
 
 To remove ReqSeq, delete its folder and the folder `reqseq` in your system's cache folder (`~/Library/Caches`, `~/.cache`, `%LOCALAPPDATA%`). Versions with the Electron desktop app also left `~/Library/Application Support/ReqSeq`, `~/.config/ReqSeq` or `%APPDATA%\ReqSeq`.

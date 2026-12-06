@@ -381,3 +381,59 @@ export function offlineProblems(interfaces: readonly string[], probe: string): s
     ...(probe === "ENETUNREACH" ? [] : [`a connect to a public address gave ${probe}, expected ENETUNREACH`]),
   ];
 }
+
+/**
+ * Whether `head`, the first 8 bytes of a file, starts a Mach-O file, the program format of macOS (SR-146 AK2): a
+ * 32- or 64-bit image in either byte order, or a universal (fat) file. A Java class file shares the fat magic; its
+ * next four bytes hold its version (major 45 or more), a fat file's the number of its images.
+ */
+export function isMachO(head: Uint8Array): boolean {
+  if (head.length < 8) {
+    return false;
+  }
+  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  const magic = view.getUint32(0, false);
+  if ([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe].includes(magic)) {
+    return true;
+  }
+  return (magic === 0xcafebabe || magic === 0xcafebabf) && view.getUint32(4, false) < 45;
+}
+
+/** The Mach-O files below `root` (SR-146 AK2), relative to it and sorted; symbolic links are not followed. */
+export async function machOFiles(root: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const entry of await fs.readdir(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) {
+      continue;
+    }
+    const file = path.join(entry.parentPath, entry.name);
+    const handle = await fs.open(file, "r");
+    try {
+      const head = new Uint8Array(8);
+      const { bytesRead } = await handle.read(head, 0, 8, 0);
+      if (isMachO(head.subarray(0, bytesRead))) {
+        found.push(path.relative(root, file));
+      }
+    } finally {
+      await handle.close();
+    }
+  }
+  return found.sort();
+}
+
+/**
+ * What the output of `codesign -dv --verbose=2` (its standard error) lacks for a signature that the notary service
+ * accepts (SR-146 AK2; empty: none): a Developer ID Application certificate, a secure timestamp and the hardened
+ * runtime.
+ */
+export function developerIdProblems(details: string): string[] {
+  return [
+    ...(/^Authority=Developer ID Application: /m.test(details)
+      ? []
+      : ["not signed with a Developer ID Application certificate"]),
+    ...(/^Timestamp=/m.test(details) ? [] : ["no secure timestamp"]),
+    ...(/^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*\bruntime\b[^)]*\)/m.test(details)
+      ? []
+      : ["no hardened runtime"]),
+  ];
+}

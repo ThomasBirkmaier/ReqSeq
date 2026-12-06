@@ -14,11 +14,14 @@ import {
   deliveryArtifactName,
   deliveryFolderName,
   deliveryLayout,
+  developerIdProblems,
   inspectDelivery,
   installDelivery,
   mcpbName,
   isBuildLeftover,
   isElectronPart,
+  isMachO,
+  machOFiles,
   offlineProblems,
   plistString,
   unpackCommand,
@@ -334,6 +337,62 @@ describe("offline", () => {
     expect(offlineProblems(["lo", "eth0", "wlan0"], "connected")).toEqual([
       "network interfaces besides loopback: eth0, wlan0",
       "a connect to a public address gave connected, expected ENETUNREACH",
+    ]);
+  });
+});
+
+describe("macOS signatures", () => {
+  const bytes = (...words: number[]): Uint8Array => {
+    const head = new Uint8Array(4 * words.length);
+    const view = new DataView(head.buffer);
+    words.forEach((word, at) => {
+      view.setUint32(4 * at, word, false);
+    });
+    return head;
+  };
+
+  it("recognises Mach-O images in both byte orders and fat files, not Java classes or short files", () => {
+    for (const magic of [0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe]) {
+      expect(isMachO(bytes(magic, 0)), magic.toString(16)).toBe(true);
+    }
+    expect(isMachO(bytes(0xcafebabe, 2))).toBe(true);
+    expect(isMachO(bytes(0xcafebabf, 1))).toBe(true);
+    // A Java class: minor 0, major 65.
+    expect(isMachO(bytes(0xcafebabe, 65))).toBe(false);
+    expect(isMachO(bytes(0x7f454c46, 0))).toBe(false);
+    expect(isMachO(bytes(0xfeedfacf))).toBe(false);
+  });
+
+  it("lists the Mach-O files below a folder, sorted, without folders and links", async () => {
+    const root = await tempFolder();
+    await fs.mkdir(path.join(root, "b", "c"), { recursive: true });
+    await fs.writeFile(path.join(root, "b", "c", "node"), bytes(0xcffaedfe, 0));
+    await fs.writeFile(path.join(root, "a"), bytes(0xcafebabe, 2));
+    await fs.writeFile(path.join(root, "script"), "#!/bin/sh\necho\n");
+    await fs.writeFile(path.join(root, "empty"), "");
+    if (process.platform !== "win32") {
+      await fs.symlink(path.join(root, "a"), path.join(root, "link"));
+    }
+    expect(await machOFiles(root)).toEqual(["a", path.join("b", "c", "node")]);
+  });
+
+  it("names what a codesign description lacks for a Developer ID signature with timestamp and hardened runtime", () => {
+    const good = [
+      "Executable=/x/ReqSeq.app/Contents/MacOS/ReqSeq",
+      "CodeDirectory v=20500 size=100 flags=0x10000(runtime) hashes=1+7 location=embedded",
+      "Authority=Developer ID Application: Example (TEAM123456)",
+      "Authority=Developer ID Certification Authority",
+      "Timestamp=6 Dec 2026 at 10:00:00",
+    ].join("\n");
+    expect(developerIdProblems(good)).toEqual([]);
+    expect(
+      developerIdProblems(
+        "CodeDirectory v=20400 size=100 flags=0x20002(adhoc,linker-signed) hashes=1+0 location=embedded\nSignature=adhoc",
+      ),
+    ).toEqual([
+      "not signed with a Developer ID Application certificate",
+      "no secure timestamp",
+      "no hardened runtime",
     ]);
   });
 });

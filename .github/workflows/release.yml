@@ -219,26 +219,80 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # ADR-0021, Signing: `ReqSeq.app` sealed ad hoc on macOS, the shell's executable first, then the bundle, so the seal
-  # covers Info.plist and the resources; Node in Resources keeps its own signature. This is no Developer ID signature
-  # and no notarization (SR-146). The archive is packed again with ditto, which keeps the seal.
+  # ADR-0021, Signing (SR-146): `ReqSeq.app` signed with the Developer ID, the hardened runtime and a secure timestamp,
+  # inside out: every Mach-O file in it but the main executable (Node with toolchain/packaging/node.entitlements), then
+  # the bundle, so the seal covers Info.plist and the resources. Apple notarizes it, the ticket is stapled to the app,
+  # and ditto packs the archive again, which keeps both. The secrets are in the environment `release`, which only
+  # `main` and `v*` tags may use: a run without them, or one where signing, notarization or stapling fails, fails here,
+  # so `test` and `release` do not run and no unsigned archive is published.
   seal:
     name: seal (macos-26)
     needs: build
-    timeout-minutes: 15
+    timeout-minutes: 60
     runs-on: macos-26
+    environment: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: toolchain/packaging/icon
+          sparse-checkout: toolchain/packaging
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unsealed-mac
           path: unsealed
+      - name: Check the signing secrets
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          missing=""
+          for name in MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::signing secrets missing in the environment release:$missing; nothing is signed or published"
+            exit 1
+          fi
+      # A keychain of this run only, with a random password; the last step deletes it.
+      - name: Signing keychain
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 32)"
+          echo "::add-mask::$password"
+          security create-keychain -p "$password" "$keychain"
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          # The search list of the user, kept for the last step, with this keychain in front.
+          keychains=()
+          while IFS= read -r line; do
+            line="${line#"${line%%[![:space:]]*}"}"
+            keychains+=("${line//\"/}")
+          done < <(security list-keychains -d user)
+          printf '%s\n' "${keychains[@]}" > "$RUNNER_TEMP/keychains.txt"
+          security list-keychains -d user -s "$keychain" "${keychains[@]}"
+          # Exactly one valid identity; none when the runner image lacks Apple's intermediate certificate for the
+          # Developer ID (then the .p12 must hold the chain).
+          identities="$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: / { print $2 }')"
+          if [ "$(printf '%s' "$identities" | grep -c .)" != 1 ]; then
+            echo "::error::the certificate must hold exactly one valid Developer ID Application identity"
+            exit 1
+          fi
+          echo "IDENTITY=$identities" >> "$GITHUB_ENV"
       # The icon of macOS 26 with its light and dark appearance: Xcode's actool compiles the Icon Composer file into
       # Assets.car, which Info.plist names by CFBundleIconName (AppIcon); icon.icns stays for CFBundleIconFile.
-      - name: Seal ReqSeq.app ad hoc
+      - name: Sign ReqSeq.app
         run: |
           archive="$(ls unsealed/*-mac-*.zip)"
           name="$(basename "$archive")"
@@ -252,16 +306,81 @@ jobs:
             --errors --warnings --notices
           test -s icon/Assets.car
           cp icon/Assets.car "$app/Contents/Resources/"
-          codesign --sign - --force "$app/Contents/MacOS/"*
-          codesign --sign - --force "$app"
+          sign() { codesign --sign "$IDENTITY" --keychain "$KEYCHAIN" --force --options runtime --timestamp "$@"; }
+          main="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          node="$app/Contents/Resources/runtime/node"
+          test -f "$main" && test -f "$node"
+          # Mach-O files by `file`, thin or universal; the test of SR-146 AK2 lists them by their magic bytes
+          # (testkit `machOFiles`) and fails on any it finds unsigned.
+          while IFS= read -r -d '' file; do
+            if [ "$file" = "$main" ]; then continue; fi
+            case "$(file -b --mime-type "$file")" in
+              application/x-mach-binary*)
+                if [ "$file" = "$node" ]; then
+                  sign --entitlements toolchain/packaging/node.entitlements "$file"
+                else
+                  sign "$file"
+                fi
+                echo "signed ${file#"$folder/"}"
+                ;;
+            esac
+          done < <(find "$app/Contents" -type f -print0)
+          sign "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
-          ditto -c -k --norsrc --keepParent "$folder" "sealed/$name"
+          {
+            echo "ARCHIVE_NAME=$name"
+            echo "FOLDER=$folder"
+            echo "APP=$app"
+          } >> "$GITHUB_ENV"
+      # Any result but Accepted prints Apple's log and fails the job.
+      - name: Notarize and staple
+        env:
+          API_KEY: ${{ secrets.APPLE_API_KEY_P8 }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/notary.p8"
+          printf '%s\n' "$API_KEY" > "$key"
+          auth=(--key "$key" --key-id "$API_KEY_ID" --issuer "$API_ISSUER")
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/notarize.zip"
+          result="$(xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" "${auth[@]}" --wait --timeout 45m --output-format json)" || true
+          id="$(jq -r '.id // empty' <<< "$result" 2> /dev/null)" || id=""
+          state="$(jq -r '.status // empty' <<< "$result" 2> /dev/null)" || state=""
+          echo "notarization ${id:-without id}: ${state:-no result}"
+          if [ "$state" != Accepted ]; then
+            if [ -n "$id" ]; then xcrun notarytool log "$id" "${auth[@]}" || true; fi
+            echo "::error::notarization ended with ${state:-no result}; nothing is published"
+            exit 1
+          fi
+          # Right after Accepted, the ticket can still be unknown to stapler (error 65): up to five tries.
+          for try in 1 2 3 4 5; do
+            if xcrun stapler staple "$APP"; then break; fi
+            if [ "$try" = 5 ]; then
+              echo "::error::stapling failed; nothing is published"
+              exit 1
+            fi
+            sleep 30
+          done
+          xcrun stapler validate "$APP"
+          ditto -c -k --norsrc --keepParent "$FOLDER" "sealed/$ARCHIVE_NAME"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: delivery-mac
           path: sealed/*.zip
           if-no-files-found: error
           retention-days: 1
+      - name: Remove the signing keychain and keys
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/keychains.txt" ]; then
+            keychains=()
+            while IFS= read -r line; do keychains+=("$line"); done < "$RUNNER_TEMP/keychains.txt"
+            security list-keychains -d user -s "${keychains[@]}" || true
+          fi
+          if [ -n "${KEYCHAIN:-}" ]; then security delete-keychain "$KEYCHAIN" || true; fi
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/notarize.zip" \
+            "$RUNNER_TEMP/keychains.txt"
 
   # The delivery is all three archives with the sealed macOS one, so every test job waits for `seal`.
   # The delivery tests on each reference system: the archive of the system is unpacked and run, `reqseq ui` loaded in
@@ -324,6 +443,10 @@ jobs:
           pattern: delivery*
           merge-multiple: true
           path: delivery
+      # The hosted runner may have Gatekeeper's assessments off; the tests of SR-146 AK1 and AK3 need them on.
+      - name: Gatekeeper on (macOS)
+        if: runner.os == 'macOS'
+        run: sudo spctl --global-enable && spctl --status
       - name: Delivery tests
         env:
           # Linux: the runner is thrown away, so the last test may remove the web engine (SR-252 AK8).
@@ -395,7 +518,7 @@ jobs:
             echo
             echo "<!-- files -->"
             echo
-            echo "The archives are not signed by a vendor certificate: see [the first start]($INSTALL#first-start)."
+            echo "The macOS archive is signed and notarized by Apple; the Windows archive is not signed yet: see [the first start]($INSTALL#first-start)."
           } > delivery.md
           node scripts/package/stage.mjs --release-body "$ref" delivery.md > release-body.md
           cat release-body.md >> "$GITHUB_STEP_SUMMARY"
