@@ -1,274 +1,278 @@
-<testsuites id="" name="" tests="267" failures="0" skipped="7" errors="0" time="487.12566100000004">
-<testsuite name="build.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="1" failures="0" skipped="0" time="0.013" errors="0">
-<testcase name="the built pages have no inline script or style and inline no asset" classname="build.spec.ts" time="0.013">
+<testsuites id="" name="" tests="273" failures="0" skipped="9" errors="0" time="412.90917199999996">
+<testsuite name="build.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="1" failures="0" skipped="0" time="0.01" errors="0">
+<testcase name="the built pages have no inline script or style and inline no asset" classname="build.spec.ts" time="0.01">
 </testcase>
 </testsuite>
-<testsuite name="changes.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="7" failures="0" skipped="0" time="34.306" errors="0">
-<testcase name="the list names every element that changed since the newest baseline" classname="changes.spec.ts" time="7.742">
+<testsuite name="changes.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="7" failures="0" skipped="0" time="28.551" errors="0">
+<testcase name="the list names every element that changed since the newest baseline" classname="changes.spec.ts" time="5.593">
 </testcase>
-<testcase name="another baseline can be chosen" classname="changes.spec.ts" time="3.601">
+<testcase name="another baseline can be chosen" classname="changes.spec.ts" time="3.34">
 </testcase>
-<testcase name="the difference of a changed element shows the old and the new wording word by word" classname="changes.spec.ts" time="3.311">
+<testcase name="the difference of a changed element shows the old and the new wording word by word" classname="changes.spec.ts" time="2.925">
 </testcase>
-<testcase name="Approve is offered only where a type has one status to approve" classname="changes.spec.ts" time="7.26">
+<testcase name="Approve is offered only where a type has one status to approve" classname="changes.spec.ts" time="6.143">
 </testcase>
-<testcase name="the check before a baseline shows what ReqSeq checks before a baseline" classname="changes.spec.ts" time="2.331">
+<testcase name="the check before a baseline shows what ReqSeq checks before a baseline" classname="changes.spec.ts" time="1.85">
 </testcase>
-<testcase name="the review pages have no WCAG 2.1 AA violations (light)" classname="changes.spec.ts" time="5.104">
+<testcase name="the review pages have no WCAG 2.1 AA violations (light)" classname="changes.spec.ts" time="4.25">
 </testcase>
-<testcase name="the review pages have no WCAG 2.1 AA violations (dark)" classname="changes.spec.ts" time="4.957">
-</testcase>
-</testsuite>
-<testsuite name="decisions.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="8" failures="0" skipped="0" time="71.187" errors="0">
-<testcase name="a new baseline is created after a confirmation and becomes the newest" classname="decisions.spec.ts" time="5.564">
-</testcase>
-<testcase name="Approve sets the status only after the confirmation names the element and the status" classname="decisions.spec.ts" time="12.62">
-</testcase>
-<testcase name="Set status changes several chosen elements to the status chosen in the confirmation" classname="decisions.spec.ts" time="9.255">
-</testcase>
-<testcase name="Supersede gives the element its superseded status and points its successor to it" classname="decisions.spec.ts" time="10.16">
-</testcase>
-<testcase name="Approve again records the current version of an element changed since its status was set" classname="decisions.spec.ts" time="12.942">
-</testcase>
-<testcase name="a property of several elements changes only after ReqSeq&apos;s preview is confirmed" classname="decisions.spec.ts" time="10.501">
-</testcase>
-<testcase name="a baseline is refused in plain words while element files are not committed" classname="decisions.spec.ts" time="6.378">
-</testcase>
-<testcase name="Set status leaves superseded elements out and names them" classname="decisions.spec.ts" time="3.767">
+<testcase name="the review pages have no WCAG 2.1 AA violations (dark)" classname="changes.spec.ts" time="4.45">
 </testcase>
 </testsuite>
-<testsuite name="edit.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="13" failures="0" skipped="0" time="75.183" errors="0">
-<testcase name="a new requirement gets a value in every property its type has, its relations and the next identifier" classname="edit.spec.ts" time="8.322">
+<testsuite name="decisions.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="8" failures="0" skipped="0" time="58.323" errors="0">
+<testcase name="a new baseline is created after a confirmation and becomes the newest" classname="decisions.spec.ts" time="4.647">
 </testcase>
-<testcase name="an element created in the form is known to the other pages at once" classname="edit.spec.ts" time="3.937">
+<testcase name="Approve sets the status only after the confirmation names the element and the status" classname="decisions.spec.ts" time="10.271">
 </testcase>
-<testcase name="editing saves only what changed, on the file it was opened on, and never the status" classname="edit.spec.ts" time="5.328">
+<testcase name="Set status changes several chosen elements to the status chosen in the confirmation" classname="decisions.spec.ts" time="7.654">
 </testcase>
-<testcase name="editing sends only a changed choice and a swapped relation, and keeps line breaks of a plain text" classname="edit.spec.ts" time="6.203">
+<testcase name="Supersede gives the element its superseded status and points its successor to it" classname="decisions.spec.ts" time="8.55">
 </testcase>
-<testcase name="an open search keeps its hits when the workspace changes while it is open" classname="edit.spec.ts" time="12.512">
+<testcase name="Approve again records the current version of an element changed since its status was set" classname="decisions.spec.ts" time="10.631">
 </testcase>
-<testcase name="an empty relation search lists the possible targets on focus, and typing narrows them" classname="edit.spec.ts" time="11.139">
+<testcase name="a property of several elements changes only after ReqSeq&apos;s preview is confirmed" classname="decisions.spec.ts" time="8.59">
 </testcase>
-<testcase name="the relation search of a new element lists the possible targets on focus" classname="edit.spec.ts" time="1.504">
+<testcase name="a baseline is refused in plain words while element files are not committed" classname="decisions.spec.ts" time="4.933">
 </testcase>
-<testcase name="typed text stays when the workspace changes, and a change of the same file elsewhere stops the save" classname="edit.spec.ts" time="8.5">
-</testcase>
-<testcase name="leaving a form with typed text asks first" classname="edit.spec.ts" time="2.522">
-</testcase>
-<testcase name="typing [[ in a text links an element, and an added image goes into the text and the workspace" classname="edit.spec.ts" time="4.982">
-</testcase>
-<testcase name="an added image shows in the preview and on the element page" classname="edit.spec.ts" time="2.917">
-</testcase>
-<testcase name="criteria without a key get their keys from the form" classname="edit.spec.ts" time="5.167">
-</testcase>
-<testcase name="the heading of the relations sits inside their box, and a text drawn small keeps one line" classname="edit.spec.ts" time="2.15">
+<testcase name="Set status leaves superseded elements out and names them" classname="decisions.spec.ts" time="3.047">
 </testcase>
 </testsuite>
-<testsuite name="element.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="8" failures="0" skipped="0" time="78.759" errors="0">
-<testcase name="a requirement shows its trace, text and criteria" classname="element.spec.ts" time="6.945">
+<testsuite name="edit.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="13" failures="0" skipped="0" time="64.857" errors="0">
+<testcase name="a new requirement gets a value in every property its type has, its relations and the next identifier" classname="edit.spec.ts" time="7.189">
 </testcase>
-<testcase name="following a relation opens the related element, which lists the first one as pointing to it" classname="element.spec.ts" time="2.48">
+<testcase name="an element created in the form is known to the other pages at once" classname="edit.spec.ts" time="3.285">
 </testcase>
-<testcase name="what points to the element stands in the groups ReqSeq gives, each by identifier" classname="element.spec.ts" time="40.287">
+<testcase name="editing saves only what changed, on the file it was opened on, and never the status" classname="edit.spec.ts" time="4.497">
 </testcase>
-<testcase name="an unknown element says so in plain words" classname="element.spec.ts" time="0.563">
+<testcase name="editing sends only a changed choice and a swapped relation, and keeps line breaks of a plain text" classname="edit.spec.ts" time="5.273">
 </testcase>
-<testcase name="element text is Markdown: a reference to another element opens it, and no markup of the text runs" classname="element.spec.ts" time="8.102">
+<testcase name="an open search keeps its hits when the workspace changes while it is open" classname="edit.spec.ts" time="10.953">
 </testcase>
-<testcase name="each acceptance criterion shows its own verification status" classname="element.spec.ts" time="5.458">
+<testcase name="an empty relation search lists the possible targets on focus, and typing narrows them" classname="edit.spec.ts" time="9.96">
 </testcase>
-<testcase name="each acceptance criterion copies with its reference, and all of them at once" classname="element.spec.ts" time="3.153">
+<testcase name="the relation search of a new element lists the possible targets on focus" classname="edit.spec.ts" time="1.295">
 </testcase>
-<testcase name="the problems of an element stand on its page, several of one kind in one row that opens and stays open" classname="element.spec.ts" time="11.771">
+<testcase name="typed text stays when the workspace changes, and a change of the same file elsewhere stops the save" classname="edit.spec.ts" time="7.472">
 </testcase>
-</testsuite>
-<testsuite name="evidence.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="3" failures="0" skipped="0" time="11.814" errors="0">
-<testcase name="the evidence page shows each criterion with its test cases as ReqSeq lays them out" classname="evidence.spec.ts" time="4.545">
+<testcase name="leaving a form with typed text asks first" classname="edit.spec.ts" time="2.094">
 </testcase>
-<testcase name="a check recorded on the page is written by ReqSeq and shown" classname="evidence.spec.ts" time="4.661">
+<testcase name="typing [[ in a text links an element, and an added image goes into the text and the workspace" classname="edit.spec.ts" time="4.231">
 </testcase>
-<testcase name="ReqSeq&apos;s refusal of a record is shown on the form" classname="evidence.spec.ts" time="2.608">
+<testcase name="an added image shows in the preview and on the element page" classname="edit.spec.ts" time="2.634">
 </testcase>
-</testsuite>
-<testsuite name="lists.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="14" failures="0" skipped="0" time="47.938" errors="0">
-<testcase name="every list opens without errors" classname="lists.spec.ts" time="3.344">
+<testcase name="criteria without a key get their keys from the form" classname="edit.spec.ts" time="3.97">
 </testcase>
-<testcase name="a type lists its elements, and a facet narrows them by ReqSeq&apos;s counts" classname="lists.spec.ts" time="2.651">
-</testcase>
-<testcase name="a pick of No value lists the elements of a type that has the property, and shows by name" classname="lists.spec.ts" time="2.23">
-</testcase>
-<testcase name="a list sorts and groups as element.list does" classname="lists.spec.ts" time="3.07">
-</testcase>
-<testcase name="[SR-149/AK-yrzz] grouped by a property, the elements whose type does not have it stand in a last group of their own" classname="lists.spec.ts" time="1.989"><properties><property name="reqseq:element" value="00fc58cb-89f7-41b5-9b40-3b70e1221004"/><property name="reqseq:version" value="n2:c8e5b21343acd649"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="00fc58cb-89f7-41b5-9b40-3b70e1221004:yrzz"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="a list is saved as a filter, renamed and deleted" classname="lists.spec.ts" time="3.43">
-</testcase>
-<testcase name="a perspective keeps the grouping, and its changes are saved into it" classname="lists.spec.ts" time="4.069">
-</testcase>
-<testcase name="a perspective lists in its own sort, over the sort of its filter" classname="lists.spec.ts" time="2.289">
-</testcase>
-<testcase name="an unknown list goes to all elements" classname="lists.spec.ts" time="0.941">
-</testcase>
-<testcase name="the search finds elements by their words, and a row leads back to the search" classname="lists.spec.ts" time="3.201">
-</testcase>
-<testcase name="the finder opens a list or an element from any page" classname="lists.spec.ts" time="2.99">
-</testcase>
-<testcase name="the lists have no WCAG 2.1 AA violations (light)" classname="lists.spec.ts" time="8.399">
-</testcase>
-<testcase name="the lists have no WCAG 2.1 AA violations (dark)" classname="lists.spec.ts" time="8.331">
-</testcase>
-<testcase name="a phone shows the facets above the list without a side scroll" classname="lists.spec.ts" time="1.004">
+<testcase name="the heading of the relations sits inside their box, and a text drawn small keeps one line" classname="edit.spec.ts" time="2.004">
 </testcase>
 </testsuite>
-<testsuite name="mermaid-render.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="2" failures="0" skipped="0" time="2.322" errors="0">
-<testcase name="Mermaid draws the graph text of core (SR-151 AK3) › [SR-151/AK-n1xs] draws the graph of 50 nodes and 100 edges with special characters in its titles, with every node, edge and title" classname="mermaid-render.spec.ts" time="1.455"><properties><property name="reqseq:element" value="1a264d57-242c-4b87-af6f-b795f254513b"/><property name="reqseq:version" value="n2:8ac424c1db0fb142"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="1a264d57-242c-4b87-af6f-b795f254513b:n1xs"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="element.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="8" failures="0" skipped="0" time="63.415" errors="0">
+<testcase name="a requirement shows its trace, text and criteria" classname="element.spec.ts" time="5.446">
 </testcase>
-<testcase name="Mermaid draws the graph text of core (SR-151 AK3) › [SR-151/AK-n1xs] draws the metamodel graph of the standard model, with every type, edge and label" classname="mermaid-render.spec.ts" time="0.867"><properties><property name="reqseq:element" value="1a264d57-242c-4b87-af6f-b795f254513b"/><property name="reqseq:version" value="n2:8ac424c1db0fb142"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="1a264d57-242c-4b87-af6f-b795f254513b:n1xs"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testcase name="following a relation opens the related element, which lists the first one as pointing to it" classname="element.spec.ts" time="2.193">
 </testcase>
-</testsuite>
-<testsuite name="not-marked.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="1" failures="0" skipped="0" time="2.382" errors="0">
-<testcase name="the page shows why the workspace was not marked as opened, at start and after a switch" classname="not-marked.spec.ts" time="2.382">
+<testcase name="what points to the element stands in the groups ReqSeq gives, each by identifier" classname="element.spec.ts" time="31.882">
 </testcase>
-</testsuite>
-<testsuite name="overview.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="5" failures="0" skipped="0" time="11.33" errors="0">
-<testcase name="the overview shows the open work as ReqSeq counts it" classname="overview.spec.ts" time="3.378">
+<testcase name="an unknown element says so in plain words" classname="element.spec.ts" time="0.465">
 </testcase>
-<testcase name="a queue lists its elements, and a row opens the element with the way back" classname="overview.spec.ts" time="1.882">
+<testcase name="element text is Markdown: a reference to another element opens it, and no markup of the text runs" classname="element.spec.ts" time="5.757">
 </testcase>
-<testcase name="the overview links each group to its whole queue" classname="overview.spec.ts" time="0.657">
+<testcase name="each acceptance criterion shows its own verification status" classname="element.spec.ts" time="4.221">
 </testcase>
-<testcase name="the overview counts the changes since the newest baseline and opens their list" classname="overview.spec.ts" time="2.356">
+<testcase name="each acceptance criterion copies with its reference, and all of them at once" classname="element.spec.ts" time="2.903">
 </testcase>
-<testcase name="where the panel is hidden, the list header still counts the verified requirements and the changes" classname="overview.spec.ts" time="3.057">
+<testcase name="the problems of an element stand on its page, several of one kind in one row that opens and stays open" classname="element.spec.ts" time="10.548">
 </testcase>
 </testsuite>
-<testsuite name="review.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="6" failures="0" skipped="0" time="16.697" errors="0">
-<testcase name="a page that finishes after the person moved on does not draw over the new one" classname="review.spec.ts" time="2.704">
+<testsuite name="evidence.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="3" failures="0" skipped="0" time="9.626" errors="0">
+<testcase name="the evidence page shows each criterion with its test cases as ReqSeq lays them out" classname="evidence.spec.ts" time="3.689">
 </testcase>
-<testcase name="a change while the stream was lost shows once it is back" classname="review.spec.ts" time="6.262">
+<testcase name="a check recorded on the page is written by ReqSeq and shown" classname="evidence.spec.ts" time="3.727">
 </testcase>
-<testcase name="a refused token logs out only its own tab (opened first)" classname="review.spec.ts" time="1.933">
-</testcase>
-<testcase name="a refused token logs out only its own tab (opened second)" classname="review.spec.ts" time="1.775">
-</testcase>
-<testcase name="a command refused for a switched workspace waits for the workspace event" classname="review.spec.ts" time="2.801">
-</testcase>
-<testcase name="what points to an element is filtered by the server, without package members, in the view" classname="review.spec.ts" time="1.222">
+<testcase name="ReqSeq&apos;s refusal of a record is shown on the form" classname="evidence.spec.ts" time="2.21">
 </testcase>
 </testsuite>
-<testsuite name="routes.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="5" failures="0" skipped="0" time="20.694" errors="0">
-<testcase name="every page opens without errors" classname="routes.spec.ts" time="3.897">
+<testsuite name="lists.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="15" failures="0" skipped="0" time="42.615" errors="0">
+<testcase name="every list opens without errors" classname="lists.spec.ts" time="2.674">
 </testcase>
-<testcase name="the pages have no WCAG 2.1 AA violations (light)" classname="routes.spec.ts" time="7.116">
+<testcase name="a type lists its elements, and a facet narrows them by ReqSeq&apos;s counts" classname="lists.spec.ts" time="2.33">
 </testcase>
-<testcase name="the pages have no WCAG 2.1 AA violations (dark)" classname="routes.spec.ts" time="7.108">
+<testcase name="a pick of No value lists the elements of a type that has the property, and shows by name" classname="lists.spec.ts" time="1.595">
 </testcase>
-<testcase name="a phone shows the menu instead of the rail" classname="routes.spec.ts" time="0.616">
+<testcase name="a list sorts and groups as element.list does" classname="lists.spec.ts" time="2.688">
 </testcase>
-<testcase name="the frame pages fit the window, so the window itself does not scroll" classname="routes.spec.ts" time="1.957">
+<testcase name="[SR-149/AK-yrzz] grouped by a property, the elements whose type does not have it stand in a last group of their own" classname="lists.spec.ts" time="1.56"><properties><property name="reqseq:element" value="00fc58cb-89f7-41b5-9b40-3b70e1221004"/><property name="reqseq:version" value="n2:c8e5b21343acd649"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="00fc58cb-89f7-41b5-9b40-3b70e1221004:yrzz"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
-</testsuite>
-<testsuite name="shell.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="6" failures="0" skipped="0" time="10.793" errors="0">
-<testcase name="the page takes the token from the address and keeps it out of every request line" classname="shell.spec.ts" time="0.579">
+<testcase name="a list is saved as a filter, renamed and deleted" classname="lists.spec.ts" time="2.772">
 </testcase>
-<testcase name="without a token the page says what to open and calls nothing" classname="shell.spec.ts" time="0.182">
+<testcase name="a perspective keeps the grouping, and its changes are saved into it" classname="lists.spec.ts" time="3.509">
 </testcase>
-<testcase name="a refused token gets the same message" classname="shell.spec.ts" time="0.206">
+<testcase name="a perspective lists in its own sort, over the sort of its filter" classname="lists.spec.ts" time="2.667">
 </testcase>
-<testcase name="the tabs of a browser share one event stream" classname="shell.spec.ts" time="1.063">
+<testcase name="an unknown list goes to all elements" classname="lists.spec.ts" time="1.094">
 </testcase>
-<testcase name="a change outside the page shows without a reload" classname="shell.spec.ts" time="6.399">
+<testcase name="the search finds elements by their words, and a row leads back to the search" classname="lists.spec.ts" time="3.421">
 </testcase>
-<testcase name="in the desktop shell on macOS a hairline in the colour of the line beside the rail runs under the title bar, and nowhere else" classname="shell.spec.ts" time="2.364">
+<testcase name="the finder opens a list or an element from any page" classname="lists.spec.ts" time="2.48">
 </testcase>
-</testsuite>
-<testsuite name="status.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="2" failures="0" skipped="0" time="2.931" errors="0">
-<testcase name="a draft from the overview is approved on its page before the first baseline" classname="status.spec.ts" time="1.78">
+<testcase name="the lists have no WCAG 2.1 AA violations (light)" classname="lists.spec.ts" time="7.159">
 </testcase>
-<testcase name="Set status on the element page sets the status chosen in the confirmation" classname="status.spec.ts" time="1.151">
+<testcase name="the lists have no WCAG 2.1 AA violations (dark)" classname="lists.spec.ts" time="7.04">
 </testcase>
-</testsuite>
-<testsuite name="trace.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="6" failures="0" skipped="0" time="52.503" errors="0">
-<testcase name="the trace graph shows the nodes ReqSeq gives, and a node centres the graph on it" classname="trace.spec.ts" time="4.603">
+<testcase name="a phone shows the facets above the list without a side scroll" classname="lists.spec.ts" time="0.679">
 </testcase>
-<testcase name="the copy button puts the graph as set on the clipboard, as the Mermaid text ReqSeq gives" classname="trace.spec.ts" time="5.634">
-</testcase>
-<testcase name="the impact page lists what a change can affect, nearest first" classname="trace.spec.ts" time="2.378">
-</testcase>
-<testcase name="the trace matrix has a row per element and a column per relation, as ReqSeq gives them" classname="trace.spec.ts" time="4.622">
-</testcase>
-<testcase name="a variant shows what it adds, replaces and excludes, and a core requirement can be excluded and included again" classname="trace.spec.ts" time="5.352">
-</testcase>
-<testcase name="the pages of the trace open without errors and have no WCAG 2.1 AA violations" classname="trace.spec.ts" time="29.914">
+<testcase name="the options past the head of a facet open behind more and fold again with Show fewer" classname="lists.spec.ts" time="0.947">
 </testcase>
 </testsuite>
-<testsuite name="validity.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="3" failures="0" skipped="0" time="29.294" errors="0">
-<testcase name="each criterion shows its validity, and one that does not hold in the view is greyed without a status" classname="validity.spec.ts" time="13.49">
+<testsuite name="mermaid-render.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="2" failures="0" skipped="0" time="1.852" errors="0">
+<testcase name="Mermaid draws the graph text of core (SR-151 AK3) › [SR-151/AK-n1xs] draws the graph of 50 nodes and 100 edges with special characters in its titles, with every node, edge and title" classname="mermaid-render.spec.ts" time="1.231"><properties><property name="reqseq:element" value="1a264d57-242c-4b87-af6f-b795f254513b"/><property name="reqseq:version" value="n2:8ac424c1db0fb142"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="1a264d57-242c-4b87-af6f-b795f254513b:n1xs"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
-<testcase name="the form sets only in or not in for one criterion, and every view of the requirement removes it" classname="validity.spec.ts" time="5.108">
-</testcase>
-<testcase name="a validity the form leaves alone keeps its outdated entry when another criterion changes" classname="validity.spec.ts" time="10.696">
+<testcase name="Mermaid draws the graph text of core (SR-151 AK3) › [SR-151/AK-n1xs] draws the metamodel graph of the standard model, with every type, edge and label" classname="mermaid-render.spec.ts" time="0.621"><properties><property name="reqseq:element" value="1a264d57-242c-4b87-af6f-b795f254513b"/><property name="reqseq:version" value="n2:8ac424c1db0fb142"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="1a264d57-242c-4b87-af6f-b795f254513b:n1xs"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="workspace-setup.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="7" failures="0" skipped="0" time="6.647" errors="0">
-<testcase name="[SR-014/AK-yh7s] [SR-226/AK-sz63] a new workspace takes the metamodel in the folder named, opens, and shows what was written and the next steps" classname="workspace-setup.spec.ts" time="0.832"><properties><property name="reqseq:element" value="6adc6ba7-f2b0-4877-9f7d-6faf9ee0a0ac"/><property name="reqseq:element" value="bcf88b88-5b60-4d0c-ba56-236e6d453819"/><property name="reqseq:version" value="n2:fd9a07f78607ffff"/><property name="reqseq:version" value="n2:8f7450aa2d7c5672"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6ba7-f2b0-4877-9f7d-6faf9ee0a0ac:yh7s"/><property name="reqseq:criterion" value="bcf88b88-5b60-4d0c-ba56-236e6d453819:sz63"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="[SR-014/AK-yh7s] a metamodel in a repository of its own is named in the new workspace, and nothing is written there" classname="workspace-setup.spec.ts" time="0.698"><properties><property name="reqseq:element" value="6adc6ba7-f2b0-4877-9f7d-6faf9ee0a0ac"/><property name="reqseq:version" value="n2:fd9a07f78607ffff"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6ba7-f2b0-4877-9f7d-6faf9ee0a0ac:yh7s"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="[SR-227/AK-c8jg] .mcp.json in a subfolder of a Git repository is not written, and the page says why and shows the entries" classname="workspace-setup.spec.ts" time="1.512"><properties><property name="reqseq:element" value="38daaae7-f37d-4325-abb3-354301bbeef6"/><property name="reqseq:version" value="n2:be509927068bb199"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="38daaae7-f37d-4325-abb3-354301bbeef6:c8jg"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="[SR-227/AK-c8jg] .mcp.json is written in a folder without Git, and the page names the operating systems, the other entries and the PATH" classname="workspace-setup.spec.ts" time="0.769"><properties><property name="reqseq:element" value="38daaae7-f37d-4325-abb3-354301bbeef6"/><property name="reqseq:version" value="n2:be509927068bb199"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="38daaae7-f37d-4325-abb3-354301bbeef6:c8jg"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="[SR-255/AK-dt1j] [SR-255/AK-k0qq] [SR-161/AK-hbxy] Settings show the pinned ReqSeq version and pin the running one after a confirmation" classname="workspace-setup.spec.ts" time="1.573"><properties><property name="reqseq:element" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785"/><property name="reqseq:element" value="e06e9c35-5a53-43f7-b1e3-68855837b786"/><property name="reqseq:version" value="n2:1ec0a8b463dd0992"/><property name="reqseq:version" value="n2:8a4f181f070e2d99"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785:dt1j"/><property name="reqseq:criterion" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785:k0qq"/><property name="reqseq:criterion" value="e06e9c35-5a53-43f7-b1e3-68855837b786:hbxy"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="[SR-255/AK-dt1j] a pinned ReqSeq version newer than the running one is a warning without the button to pin" classname="workspace-setup.spec.ts" time="0.682"><properties><property name="reqseq:element" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785"/><property name="reqseq:version" value="n2:1ec0a8b463dd0992"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785:dt1j"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="[SR-255/AK-g2kw] a workspace without a pinned ReqSeq version shows the info in Problems, with the step to pin it" classname="workspace-setup.spec.ts" time="0.581"><properties><property name="reqseq:element" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785"/><property name="reqseq:version" value="n2:1ec0a8b463dd0992"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785:g2kw"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="not-marked.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="1" failures="0" skipped="0" time="1.374" errors="0">
+<testcase name="the page shows why the workspace was not marked as opened, at start and after a switch" classname="not-marked.spec.ts" time="1.374">
 </testcase>
 </testsuite>
-<testsuite name="workspace.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="spec" tests="19" failures="0" skipped="0" time="34.764" errors="0">
-<testcase name="without a workspace only the page to open one is shown, and opening one shows its overview" classname="workspace.spec.ts" time="1.24">
+<testsuite name="overview.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="6" failures="0" skipped="0" time="10.32" errors="0">
+<testcase name="the overview shows the open work as ReqSeq counts it" classname="overview.spec.ts" time="2.708">
 </testcase>
-<testcase name="[SR-256/AK-mh43] [SR-256/AK-t34c] recent workspaces are removed one by one or all not found, without the open one" classname="workspace.spec.ts" time="2.128"><properties><property name="reqseq:element" value="833adf93-a41c-4fc5-b668-e51e39799a6a"/><property name="reqseq:version" value="n2:813c129143ec5455"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="833adf93-a41c-4fc5-b668-e51e39799a6a:mh43"/><property name="reqseq:criterion" value="833adf93-a41c-4fc5-b668-e51e39799a6a:t34c"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testcase name="a queue lists its elements, and a row opens the element with the way back" classname="overview.spec.ts" time="1.621">
 </testcase>
-<testcase name="a folder without a workspace is refused in plain words" classname="workspace.spec.ts" time="0.399">
+<testcase name="the overview links each group to its whole queue" classname="overview.spec.ts" time="0.515">
 </testcase>
-<testcase name="a new workspace is created in the folder named and opened" classname="workspace.spec.ts" time="0.536">
+<testcase name="the overview counts the changes since the newest baseline and opens their list" classname="overview.spec.ts" time="1.887">
 </testcase>
-<testcase name="a workspace whose metamodel repository is missing opens read only and its pages show why (#2667)" classname="workspace.spec.ts" time="1.043">
+<testcase name="where the panel is hidden, the list header still counts the verified requirements and the changes" classname="overview.spec.ts" time="2.49">
 </testcase>
-<testcase name="without a relation kind of the meaning derivation the queue of needs not yet covered says why (#2667)" classname="workspace.spec.ts" time="0.431">
-</testcase>
-<testcase name="the folder field completes the folders of the typed path" classname="workspace.spec.ts" time="0.795">
-</testcase>
-<testcase name="the problems page lists what the check of the workspace finds" classname="workspace.spec.ts" time="2.384">
-</testcase>
-<testcase name="each export writes into the folder named and shows the path written" classname="workspace.spec.ts" time="4.737">
-</testcase>
-<testcase name="an export into missing folders of the repository creates them" classname="workspace.spec.ts" time="2.942">
-</testcase>
-<testcase name="a ReqIF file is checked first and then imported with the delivery named" classname="workspace.spec.ts" time="3.211">
-</testcase>
-<testcase name="the mapping of a file of another tool is chosen on the page, saved, and the file imported with it" classname="workspace.spec.ts" time="2.58">
-</testcase>
-<testcase name="a mapping that leaves out everything not named is saved from the page with the parts chosen" classname="workspace.spec.ts" time="1.501">
-</testcase>
-<testcase name="a saved mapping that ReqSeq refuses keeps its choices on the page to change the refused one" classname="workspace.spec.ts" time="0.692">
-</testcase>
-<testcase name="a mapping file this page did not build is not changed here" classname="workspace.spec.ts" time="0.489">
-</testcase>
-<testcase name="the settings show the workspace, its metamodel, the agent setup and the version" classname="workspace.spec.ts" time="1.53">
-</testcase>
-<testcase name="the pages of the area have no WCAG 2.1 AA violations (light)" classname="workspace.spec.ts" time="3.734">
-</testcase>
-<testcase name="the pages of the area have no WCAG 2.1 AA violations (dark)" classname="workspace.spec.ts" time="3.841">
-</testcase>
-<testcase name="on a phone the pages of the area fit the width" classname="workspace.spec.ts" time="0.551">
+<testcase name="the rail folds a section on its heading and all sections with one toggle, and keeps the page shown" classname="overview.spec.ts" time="1.099">
 </testcase>
 </testsuite>
-<testsuite name="guide-animation.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="guide" tests="2" failures="0" skipped="1" time="0.111" errors="0">
-<testcase name="the README shows the committed animation, and it takes at most 30 s once through" classname="guide-animation.spec.ts" time="0.007">
+<testsuite name="review.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="6" failures="0" skipped="0" time="14.883" errors="0">
+<testcase name="a page that finishes after the person moved on does not draw over the new one" classname="review.spec.ts" time="2.63">
+</testcase>
+<testcase name="a change while the stream was lost shows once it is back" classname="review.spec.ts" time="5.108">
+</testcase>
+<testcase name="a refused token logs out only its own tab (opened first)" classname="review.spec.ts" time="1.852">
+</testcase>
+<testcase name="a refused token logs out only its own tab (opened second)" classname="review.spec.ts" time="1.56">
+</testcase>
+<testcase name="a command refused for a switched workspace waits for the workspace event" classname="review.spec.ts" time="2.703">
+</testcase>
+<testcase name="what points to an element is filtered by the server, without package members, in the view" classname="review.spec.ts" time="1.03">
+</testcase>
+</testsuite>
+<testsuite name="routes.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="5" failures="0" skipped="0" time="17.344" errors="0">
+<testcase name="every page opens without errors" classname="routes.spec.ts" time="3.239">
+</testcase>
+<testcase name="the pages have no WCAG 2.1 AA violations (light)" classname="routes.spec.ts" time="5.997">
+</testcase>
+<testcase name="the pages have no WCAG 2.1 AA violations (dark)" classname="routes.spec.ts" time="6.052">
+</testcase>
+<testcase name="a phone shows the menu instead of the rail" classname="routes.spec.ts" time="0.483">
+</testcase>
+<testcase name="the frame pages fit the window, so the window itself does not scroll" classname="routes.spec.ts" time="1.573">
+</testcase>
+</testsuite>
+<testsuite name="shell.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="6" failures="0" skipped="0" time="9.318" errors="0">
+<testcase name="the page takes the token from the address and keeps it out of every request line" classname="shell.spec.ts" time="0.41">
+</testcase>
+<testcase name="without a token the page says what to open and calls nothing" classname="shell.spec.ts" time="0.157">
+</testcase>
+<testcase name="a refused token gets the same message" classname="shell.spec.ts" time="0.165">
+</testcase>
+<testcase name="the tabs of a browser share one event stream" classname="shell.spec.ts" time="0.87">
+</testcase>
+<testcase name="a change outside the page shows without a reload" classname="shell.spec.ts" time="5.437">
+</testcase>
+<testcase name="in the desktop shell on macOS a hairline in the colour of the line beside the rail runs under the title bar, and nowhere else" classname="shell.spec.ts" time="2.279">
+</testcase>
+</testsuite>
+<testsuite name="status.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="2" failures="0" skipped="0" time="2.689" errors="0">
+<testcase name="a draft from the overview is approved on its page before the first baseline" classname="status.spec.ts" time="1.748">
+</testcase>
+<testcase name="Set status on the element page sets the status chosen in the confirmation" classname="status.spec.ts" time="0.941">
+</testcase>
+</testsuite>
+<testsuite name="trace.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="6" failures="0" skipped="0" time="44.135" errors="0">
+<testcase name="the trace graph shows the nodes ReqSeq gives, and a node centres the graph on it" classname="trace.spec.ts" time="3.944">
+</testcase>
+<testcase name="the copy button puts the graph as set on the clipboard, as the Mermaid text ReqSeq gives" classname="trace.spec.ts" time="4.693">
+</testcase>
+<testcase name="the impact page lists what a change can affect, nearest first" classname="trace.spec.ts" time="2.226">
+</testcase>
+<testcase name="the trace matrix has a row per element and a column per relation, as ReqSeq gives them" classname="trace.spec.ts" time="3.859">
+</testcase>
+<testcase name="a variant shows what it adds, replaces and excludes, and a core requirement can be excluded and included again" classname="trace.spec.ts" time="3.834">
+</testcase>
+<testcase name="the pages of the trace open without errors and have no WCAG 2.1 AA violations" classname="trace.spec.ts" time="25.579">
+</testcase>
+</testsuite>
+<testsuite name="validity.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="3" failures="0" skipped="0" time="23.751" errors="0">
+<testcase name="each criterion shows its validity, and one that does not hold in the view is greyed without a status" classname="validity.spec.ts" time="10.685">
+</testcase>
+<testcase name="the form sets only in or not in for one criterion, and every view of the requirement removes it" classname="validity.spec.ts" time="4.341">
+</testcase>
+<testcase name="a validity the form leaves alone keeps its outdated entry when another criterion changes" classname="validity.spec.ts" time="8.725">
+</testcase>
+</testsuite>
+<testsuite name="workspace-setup.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="7" failures="0" skipped="0" time="5.14" errors="0">
+<testcase name="[SR-014/AK-yh7s] [SR-226/AK-sz63] a new workspace takes the metamodel in the folder named, opens, and shows what was written and the next steps" classname="workspace-setup.spec.ts" time="0.553"><properties><property name="reqseq:element" value="6adc6ba7-f2b0-4877-9f7d-6faf9ee0a0ac"/><property name="reqseq:element" value="bcf88b88-5b60-4d0c-ba56-236e6d453819"/><property name="reqseq:version" value="n2:fd9a07f78607ffff"/><property name="reqseq:version" value="n2:8f7450aa2d7c5672"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6ba7-f2b0-4877-9f7d-6faf9ee0a0ac:yh7s"/><property name="reqseq:criterion" value="bcf88b88-5b60-4d0c-ba56-236e6d453819:sz63"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="[SR-014/AK-yh7s] a metamodel in a repository of its own is named in the new workspace, and nothing is written there" classname="workspace-setup.spec.ts" time="0.636"><properties><property name="reqseq:element" value="6adc6ba7-f2b0-4877-9f7d-6faf9ee0a0ac"/><property name="reqseq:version" value="n2:fd9a07f78607ffff"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6ba7-f2b0-4877-9f7d-6faf9ee0a0ac:yh7s"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="[SR-227/AK-c8jg] .mcp.json in a subfolder of a Git repository is not written, and the page says why and shows the entries" classname="workspace-setup.spec.ts" time="1.146"><properties><property name="reqseq:element" value="38daaae7-f37d-4325-abb3-354301bbeef6"/><property name="reqseq:version" value="n2:be509927068bb199"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="38daaae7-f37d-4325-abb3-354301bbeef6:c8jg"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="[SR-227/AK-c8jg] .mcp.json is written in a folder without Git, and the page names the operating systems, the other entries and the PATH" classname="workspace-setup.spec.ts" time="0.614"><properties><property name="reqseq:element" value="38daaae7-f37d-4325-abb3-354301bbeef6"/><property name="reqseq:version" value="n2:be509927068bb199"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="38daaae7-f37d-4325-abb3-354301bbeef6:c8jg"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="[SR-255/AK-dt1j] [SR-255/AK-k0qq] [SR-161/AK-hbxy] Settings show the pinned ReqSeq version and pin the running one after a confirmation" classname="workspace-setup.spec.ts" time="1.391"><properties><property name="reqseq:element" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785"/><property name="reqseq:element" value="e06e9c35-5a53-43f7-b1e3-68855837b786"/><property name="reqseq:version" value="n2:1ec0a8b463dd0992"/><property name="reqseq:version" value="n2:8a4f181f070e2d99"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785:dt1j"/><property name="reqseq:criterion" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785:k0qq"/><property name="reqseq:criterion" value="e06e9c35-5a53-43f7-b1e3-68855837b786:hbxy"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="[SR-255/AK-dt1j] a pinned ReqSeq version newer than the running one is a warning without the button to pin" classname="workspace-setup.spec.ts" time="0.392"><properties><property name="reqseq:element" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785"/><property name="reqseq:version" value="n2:1ec0a8b463dd0992"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785:dt1j"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="[SR-255/AK-g2kw] a workspace without a pinned ReqSeq version shows the info in Problems, with the step to pin it" classname="workspace-setup.spec.ts" time="0.408"><properties><property name="reqseq:element" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785"/><property name="reqseq:version" value="n2:1ec0a8b463dd0992"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="2c15aa3a-6211-42ed-9e7d-91ae1c64d785:g2kw"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+</testsuite>
+<testsuite name="workspace.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="spec" tests="19" failures="0" skipped="0" time="30.768" errors="0">
+<testcase name="without a workspace only the page to open one is shown, and opening one shows its overview" classname="workspace.spec.ts" time="0.83">
+</testcase>
+<testcase name="[SR-256/AK-mh43] [SR-256/AK-t34c] recent workspaces are removed one by one or all not found, without the open one" classname="workspace.spec.ts" time="1.61"><properties><property name="reqseq:element" value="833adf93-a41c-4fc5-b668-e51e39799a6a"/><property name="reqseq:version" value="n2:813c129143ec5455"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="833adf93-a41c-4fc5-b668-e51e39799a6a:mh43"/><property name="reqseq:criterion" value="833adf93-a41c-4fc5-b668-e51e39799a6a:t34c"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="a folder without a workspace is refused in plain words" classname="workspace.spec.ts" time="0.374">
+</testcase>
+<testcase name="a new workspace is created in the folder named and opened" classname="workspace.spec.ts" time="0.477">
+</testcase>
+<testcase name="a workspace whose metamodel repository is missing opens read only and its pages show why (#2667)" classname="workspace.spec.ts" time="0.958">
+</testcase>
+<testcase name="without a relation kind of the meaning derivation the queue of needs not yet covered says why (#2667)" classname="workspace.spec.ts" time="0.296">
+</testcase>
+<testcase name="the folder field completes the folders of the typed path" classname="workspace.spec.ts" time="0.629">
+</testcase>
+<testcase name="the problems page lists what the check of the workspace finds" classname="workspace.spec.ts" time="1.797">
+</testcase>
+<testcase name="each export writes into the folder named and shows the path written" classname="workspace.spec.ts" time="4.447">
+</testcase>
+<testcase name="an export into missing folders of the repository creates them" classname="workspace.spec.ts" time="2.982">
+</testcase>
+<testcase name="a ReqIF file is checked first and then imported with the delivery named" classname="workspace.spec.ts" time="2.501">
+</testcase>
+<testcase name="the mapping of a file of another tool is chosen on the page, saved, and the file imported with it" classname="workspace.spec.ts" time="2.252">
+</testcase>
+<testcase name="a mapping that leaves out everything not named is saved from the page with the parts chosen" classname="workspace.spec.ts" time="1.417">
+</testcase>
+<testcase name="a saved mapping that ReqSeq refuses keeps its choices on the page to change the refused one" classname="workspace.spec.ts" time="0.679">
+</testcase>
+<testcase name="a mapping file this page did not build is not changed here" classname="workspace.spec.ts" time="0.39">
+</testcase>
+<testcase name="the settings show the workspace, its metamodel, the agent setup and the version" classname="workspace.spec.ts" time="1.404">
+</testcase>
+<testcase name="the pages of the area have no WCAG 2.1 AA violations (light)" classname="workspace.spec.ts" time="3.578">
+</testcase>
+<testcase name="the pages of the area have no WCAG 2.1 AA violations (dark)" classname="workspace.spec.ts" time="3.627">
+</testcase>
+<testcase name="on a phone the pages of the area fit the width" classname="workspace.spec.ts" time="0.52">
+</testcase>
+</testsuite>
+<testsuite name="guide-animation.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="guide" tests="2" failures="0" skipped="1" time="0.079" errors="0">
+<testcase name="the README shows the committed animation, and it takes at most 30 s once through" classname="guide-animation.spec.ts" time="0.008">
 </testcase>
 <testcase name="the README animation: the web UI on spec/, a list narrowed, sorted and grouped, ending in a trace graph" classname="guide-animation.spec.ts">
 <properties>
@@ -279,16 +283,16 @@
 </skipped>
 </testcase>
 </testsuite>
-<testsuite name="guide-images.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="guide" tests="3" failures="0" skipped="0" time="3.709" errors="0">
-<testcase name="screenshots of Get started and of writing a text, on the workspace the steps of Get started create" classname="guide-images.spec.ts" time="2.766">
+<testsuite name="guide-images.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="guide" tests="3" failures="0" skipped="0" time="3.251" errors="0">
+<testcase name="screenshots of Get started and of writing a text, on the workspace the steps of Get started create" classname="guide-images.spec.ts" time="2.394">
 </testcase>
-<testcase name="screenshot of the trace matrix" classname="guide-images.spec.ts" time="0.444">
+<testcase name="screenshot of the trace matrix" classname="guide-images.spec.ts" time="0.335">
 </testcase>
-<testcase name="screenshots of the verification: the evidence of a failed requirement and the trace graph of a need" classname="guide-images.spec.ts" time="0.499">
+<testcase name="screenshots of the verification: the evidence of a failed requirement and the trace graph of a need" classname="guide-images.spec.ts" time="0.522">
 </testcase>
 </testsuite>
-<testsuite name="changes.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="orbit" tests="7" failures="0" skipped="1" time="10.686" errors="0">
-<testcase name="the list names every element that changed since the newest baseline" classname="changes.spec.ts" time="0.861">
+<testsuite name="changes.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="orbit" tests="7" failures="0" skipped="1" time="8.637" errors="0">
+<testcase name="the list names every element that changed since the newest baseline" classname="changes.spec.ts" time="0.681">
 </testcase>
 <testcase name="another baseline can be chosen" classname="changes.spec.ts">
 <properties>
@@ -298,141 +302,151 @@
 <skipped>
 </skipped>
 </testcase>
-<testcase name="the difference of a changed element shows the old and the new wording word by word" classname="changes.spec.ts" time="1.872">
+<testcase name="the difference of a changed element shows the old and the new wording word by word" classname="changes.spec.ts" time="1.14">
 </testcase>
-<testcase name="Approve is offered only where a type has one status to approve" classname="changes.spec.ts" time="1.21">
+<testcase name="Approve is offered only where a type has one status to approve" classname="changes.spec.ts" time="0.897">
 </testcase>
-<testcase name="the check before a baseline shows what ReqSeq checks before a baseline" classname="changes.spec.ts" time="0.518">
+<testcase name="the check before a baseline shows what ReqSeq checks before a baseline" classname="changes.spec.ts" time="0.482">
 </testcase>
-<testcase name="the review pages have no WCAG 2.1 AA violations (light)" classname="changes.spec.ts" time="3.203">
+<testcase name="the review pages have no WCAG 2.1 AA violations (light)" classname="changes.spec.ts" time="2.829">
 </testcase>
-<testcase name="the review pages have no WCAG 2.1 AA violations (dark)" classname="changes.spec.ts" time="2.955">
-</testcase>
-</testsuite>
-<testsuite name="edit.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="orbit" tests="13" failures="0" skipped="0" time="22.055" errors="0">
-<testcase name="a new requirement gets a value in every property its type has, its relations and the next identifier" classname="edit.spec.ts" time="2.761">
-</testcase>
-<testcase name="an element created in the form is known to the other pages at once" classname="edit.spec.ts" time="0.784">
-</testcase>
-<testcase name="editing saves only what changed, on the file it was opened on, and never the status" classname="edit.spec.ts" time="1.119">
-</testcase>
-<testcase name="editing sends only a changed choice and a swapped relation, and keeps line breaks of a plain text" classname="edit.spec.ts" time="1.143">
-</testcase>
-<testcase name="an open search keeps its hits when the workspace changes while it is open" classname="edit.spec.ts" time="6.54">
-</testcase>
-<testcase name="an empty relation search lists the possible targets on focus, and typing narrows them" classname="edit.spec.ts" time="3.407">
-</testcase>
-<testcase name="the relation search of a new element lists the possible targets on focus" classname="edit.spec.ts" time="0.558">
-</testcase>
-<testcase name="typed text stays when the workspace changes, and a change of the same file elsewhere stops the save" classname="edit.spec.ts" time="1.63">
-</testcase>
-<testcase name="leaving a form with typed text asks first" classname="edit.spec.ts" time="0.678">
-</testcase>
-<testcase name="typing [[ in a text links an element, and an added image goes into the text and the workspace" classname="edit.spec.ts" time="1.243">
-</testcase>
-<testcase name="an added image shows in the preview and on the element page" classname="edit.spec.ts" time="0.903">
-</testcase>
-<testcase name="criteria without a key get their keys from the form" classname="edit.spec.ts" time="0.743">
-</testcase>
-<testcase name="the heading of the relations sits inside their box, and a text drawn small keeps one line" classname="edit.spec.ts" time="0.546">
+<testcase name="the review pages have no WCAG 2.1 AA violations (dark)" classname="changes.spec.ts" time="2.56">
 </testcase>
 </testsuite>
-<testsuite name="element.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="orbit" tests="8" failures="0" skipped="0" time="7.633" errors="0">
-<testcase name="a requirement shows its trace, text and criteria" classname="element.spec.ts" time="0.53">
+<testsuite name="edit.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="orbit" tests="13" failures="0" skipped="0" time="21.271" errors="0">
+<testcase name="a new requirement gets a value in every property its type has, its relations and the next identifier" classname="edit.spec.ts" time="2.399">
 </testcase>
-<testcase name="following a relation opens the related element, which lists the first one as pointing to it" classname="element.spec.ts" time="0.917">
+<testcase name="an element created in the form is known to the other pages at once" classname="edit.spec.ts" time="0.69">
 </testcase>
-<testcase name="what points to the element stands in the groups ReqSeq gives, each by identifier" classname="element.spec.ts" time="0.817">
+<testcase name="editing saves only what changed, on the file it was opened on, and never the status" classname="edit.spec.ts" time="1.131">
 </testcase>
-<testcase name="an unknown element says so in plain words" classname="element.spec.ts" time="0.373">
+<testcase name="editing sends only a changed choice and a swapped relation, and keeps line breaks of a plain text" classname="edit.spec.ts" time="0.988">
 </testcase>
-<testcase name="element text is Markdown: a reference to another element opens it, and no markup of the text runs" classname="element.spec.ts" time="1.225">
+<testcase name="an open search keeps its hits when the workspace changes while it is open" classname="edit.spec.ts" time="6.331">
 </testcase>
-<testcase name="each acceptance criterion shows its own verification status" classname="element.spec.ts" time="0.482">
+<testcase name="an empty relation search lists the possible targets on focus, and typing narrows them" classname="edit.spec.ts" time="3.255">
 </testcase>
-<testcase name="each acceptance criterion copies with its reference, and all of them at once" classname="element.spec.ts" time="0.756">
+<testcase name="the relation search of a new element lists the possible targets on focus" classname="edit.spec.ts" time="0.526">
 </testcase>
-<testcase name="the problems of an element stand on its page, several of one kind in one row that opens and stays open" classname="element.spec.ts" time="2.533">
+<testcase name="typed text stays when the workspace changes, and a change of the same file elsewhere stops the save" classname="edit.spec.ts" time="2.144">
 </testcase>
-</testsuite>
-<testsuite name="evidence.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="orbit" tests="3" failures="0" skipped="0" time="1.596" errors="0">
-<testcase name="the evidence page shows each criterion with its test cases as ReqSeq lays them out" classname="evidence.spec.ts" time="0.54">
+<testcase name="leaving a form with typed text asks first" classname="edit.spec.ts" time="0.743">
 </testcase>
-<testcase name="a check recorded on the page is written by ReqSeq and shown" classname="evidence.spec.ts" time="0.575">
+<testcase name="typing [[ in a text links an element, and an added image goes into the text and the workspace" classname="edit.spec.ts" time="1.095">
 </testcase>
-<testcase name="ReqSeq&apos;s refusal of a record is shown on the form" classname="evidence.spec.ts" time="0.481">
+<testcase name="an added image shows in the preview and on the element page" classname="edit.spec.ts" time="0.836">
 </testcase>
-</testsuite>
-<testsuite name="lists.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="orbit" tests="14" failures="0" skipped="0" time="16.429" errors="0">
-<testcase name="every list opens without errors" classname="lists.spec.ts" time="1.687">
+<testcase name="criteria without a key get their keys from the form" classname="edit.spec.ts" time="0.691">
 </testcase>
-<testcase name="a type lists its elements, and a facet narrows them by ReqSeq&apos;s counts" classname="lists.spec.ts" time="0.685">
-</testcase>
-<testcase name="a pick of No value lists the elements of a type that has the property, and shows by name" classname="lists.spec.ts" time="0.614">
-</testcase>
-<testcase name="a list sorts and groups as element.list does" classname="lists.spec.ts" time="0.613">
-</testcase>
-<testcase name="[SR-149/AK-yrzz] grouped by a property, the elements whose type does not have it stand in a last group of their own" classname="lists.spec.ts" time="0.425"><properties><property name="reqseq:element" value="00fc58cb-89f7-41b5-9b40-3b70e1221004"/><property name="reqseq:version" value="n2:c8e5b21343acd649"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="00fc58cb-89f7-41b5-9b40-3b70e1221004:yrzz"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="a list is saved as a filter, renamed and deleted" classname="lists.spec.ts" time="1.123">
-</testcase>
-<testcase name="a perspective keeps the grouping, and its changes are saved into it" classname="lists.spec.ts" time="1.1">
-</testcase>
-<testcase name="a perspective lists in its own sort, over the sort of its filter" classname="lists.spec.ts" time="0.538">
-</testcase>
-<testcase name="an unknown list goes to all elements" classname="lists.spec.ts" time="0.366">
-</testcase>
-<testcase name="the search finds elements by their words, and a row leads back to the search" classname="lists.spec.ts" time="1.18">
-</testcase>
-<testcase name="the finder opens a list or an element from any page" classname="lists.spec.ts" time="0.921">
-</testcase>
-<testcase name="the lists have no WCAG 2.1 AA violations (light)" classname="lists.spec.ts" time="3.319">
-</testcase>
-<testcase name="the lists have no WCAG 2.1 AA violations (dark)" classname="lists.spec.ts" time="3.412">
-</testcase>
-<testcase name="a phone shows the facets above the list without a side scroll" classname="lists.spec.ts" time="0.446">
+<testcase name="the heading of the relations sits inside their box, and a text drawn small keeps one line" classname="edit.spec.ts" time="0.442">
 </testcase>
 </testsuite>
-<testsuite name="overview.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="orbit" tests="5" failures="0" skipped="0" time="2.732" errors="0">
-<testcase name="the overview shows the open work as ReqSeq counts it" classname="overview.spec.ts" time="0.528">
+<testsuite name="element.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="orbit" tests="8" failures="0" skipped="0" time="6.834" errors="0">
+<testcase name="a requirement shows its trace, text and criteria" classname="element.spec.ts" time="0.441">
 </testcase>
-<testcase name="a queue lists its elements, and a row opens the element with the way back" classname="overview.spec.ts" time="0.932">
+<testcase name="following a relation opens the related element, which lists the first one as pointing to it" classname="element.spec.ts" time="0.899">
 </testcase>
-<testcase name="the overview links each group to its whole queue" classname="overview.spec.ts" time="0.325">
+<testcase name="what points to the element stands in the groups ReqSeq gives, each by identifier" classname="element.spec.ts" time="0.714">
 </testcase>
-<testcase name="the overview counts the changes since the newest baseline and opens their list" classname="overview.spec.ts" time="0.431">
+<testcase name="an unknown element says so in plain words" classname="element.spec.ts" time="0.412">
 </testcase>
-<testcase name="where the panel is hidden, the list header still counts the verified requirements and the changes" classname="overview.spec.ts" time="0.516">
+<testcase name="element text is Markdown: a reference to another element opens it, and no markup of the text runs" classname="element.spec.ts" time="0.916">
 </testcase>
-</testsuite>
-<testsuite name="routes.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="orbit" tests="5" failures="0" skipped="0" time="13.548" errors="0">
-<testcase name="every page opens without errors" classname="routes.spec.ts" time="1.665">
+<testcase name="each acceptance criterion shows its own verification status" classname="element.spec.ts" time="0.459">
 </testcase>
-<testcase name="the pages have no WCAG 2.1 AA violations (light)" classname="routes.spec.ts" time="5.597">
+<testcase name="each acceptance criterion copies with its reference, and all of them at once" classname="element.spec.ts" time="0.61">
 </testcase>
-<testcase name="the pages have no WCAG 2.1 AA violations (dark)" classname="routes.spec.ts" time="5.187">
-</testcase>
-<testcase name="a phone shows the menu instead of the rail" classname="routes.spec.ts" time="0.435">
-</testcase>
-<testcase name="the frame pages fit the window, so the window itself does not scroll" classname="routes.spec.ts" time="0.664">
+<testcase name="the problems of an element stand on its page, several of one kind in one row that opens and stays open" classname="element.spec.ts" time="2.383">
 </testcase>
 </testsuite>
-<testsuite name="trace.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="orbit" tests="6" failures="0" skipped="0" time="12.85" errors="0">
-<testcase name="the trace graph shows the nodes ReqSeq gives, and a node centres the graph on it" classname="trace.spec.ts" time="0.709">
+<testsuite name="evidence.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="orbit" tests="3" failures="0" skipped="0" time="2.304" errors="0">
+<testcase name="the evidence page shows each criterion with its test cases as ReqSeq lays them out" classname="evidence.spec.ts" time="0.714">
 </testcase>
-<testcase name="the copy button puts the graph as set on the clipboard, as the Mermaid text ReqSeq gives" classname="trace.spec.ts" time="0.794">
+<testcase name="a check recorded on the page is written by ReqSeq and shown" classname="evidence.spec.ts" time="1.102">
 </testcase>
-<testcase name="the impact page lists what a change can affect, nearest first" classname="trace.spec.ts" time="0.44">
-</testcase>
-<testcase name="the trace matrix has a row per element and a column per relation, as ReqSeq gives them" classname="trace.spec.ts" time="0.644">
-</testcase>
-<testcase name="a variant shows what it adds, replaces and excludes, and a core requirement can be excluded and included again" classname="trace.spec.ts" time="0.872">
-</testcase>
-<testcase name="the pages of the trace open without errors and have no WCAG 2.1 AA violations" classname="trace.spec.ts" time="9.391">
+<testcase name="ReqSeq&apos;s refusal of a record is shown on the form" classname="evidence.spec.ts" time="0.488">
 </testcase>
 </testsuite>
-<testsuite name="changes.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="no-identifier" tests="7" failures="0" skipped="3" time="3.815" errors="0">
-<testcase name="the list names every element that changed since the newest baseline" classname="changes.spec.ts" time="0.426">
+<testsuite name="lists.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="orbit" tests="15" failures="0" skipped="1" time="14.509" errors="0">
+<testcase name="every list opens without errors" classname="lists.spec.ts" time="1.026">
+</testcase>
+<testcase name="a type lists its elements, and a facet narrows them by ReqSeq&apos;s counts" classname="lists.spec.ts" time="0.677">
+</testcase>
+<testcase name="a pick of No value lists the elements of a type that has the property, and shows by name" classname="lists.spec.ts" time="0.532">
+</testcase>
+<testcase name="a list sorts and groups as element.list does" classname="lists.spec.ts" time="0.568">
+</testcase>
+<testcase name="[SR-149/AK-yrzz] grouped by a property, the elements whose type does not have it stand in a last group of their own" classname="lists.spec.ts" time="0.441"><properties><property name="reqseq:element" value="00fc58cb-89f7-41b5-9b40-3b70e1221004"/><property name="reqseq:version" value="n2:c8e5b21343acd649"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="00fc58cb-89f7-41b5-9b40-3b70e1221004:yrzz"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="a list is saved as a filter, renamed and deleted" classname="lists.spec.ts" time="1.087">
+</testcase>
+<testcase name="a perspective keeps the grouping, and its changes are saved into it" classname="lists.spec.ts" time="1.064">
+</testcase>
+<testcase name="a perspective lists in its own sort, over the sort of its filter" classname="lists.spec.ts" time="0.468">
+</testcase>
+<testcase name="an unknown list goes to all elements" classname="lists.spec.ts" time="0.33">
+</testcase>
+<testcase name="the search finds elements by their words, and a row leads back to the search" classname="lists.spec.ts" time="1.092">
+</testcase>
+<testcase name="the finder opens a list or an element from any page" classname="lists.spec.ts" time="0.79">
+</testcase>
+<testcase name="the lists have no WCAG 2.1 AA violations (light)" classname="lists.spec.ts" time="2.904">
+</testcase>
+<testcase name="the lists have no WCAG 2.1 AA violations (dark)" classname="lists.spec.ts" time="2.835">
+</testcase>
+<testcase name="a phone shows the facets above the list without a side scroll" classname="lists.spec.ts" time="0.348">
+</testcase>
+<testcase name="the options past the head of a facet open behind more and fold again with Show fewer" classname="lists.spec.ts">
+<properties>
+<property name="skip" value="No facet has more options than its head">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+</testsuite>
+<testsuite name="overview.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="orbit" tests="6" failures="0" skipped="0" time="3.892" errors="0">
+<testcase name="the overview shows the open work as ReqSeq counts it" classname="overview.spec.ts" time="0.538">
+</testcase>
+<testcase name="a queue lists its elements, and a row opens the element with the way back" classname="overview.spec.ts" time="0.972">
+</testcase>
+<testcase name="the overview links each group to its whole queue" classname="overview.spec.ts" time="0.414">
+</testcase>
+<testcase name="the overview counts the changes since the newest baseline and opens their list" classname="overview.spec.ts" time="0.608">
+</testcase>
+<testcase name="where the panel is hidden, the list header still counts the verified requirements and the changes" classname="overview.spec.ts" time="0.553">
+</testcase>
+<testcase name="the rail folds a section on its heading and all sections with one toggle, and keeps the page shown" classname="overview.spec.ts" time="0.807">
+</testcase>
+</testsuite>
+<testsuite name="routes.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="orbit" tests="5" failures="0" skipped="0" time="11.657" errors="0">
+<testcase name="every page opens without errors" classname="routes.spec.ts" time="1.456">
+</testcase>
+<testcase name="the pages have no WCAG 2.1 AA violations (light)" classname="routes.spec.ts" time="4.588">
+</testcase>
+<testcase name="the pages have no WCAG 2.1 AA violations (dark)" classname="routes.spec.ts" time="4.579">
+</testcase>
+<testcase name="a phone shows the menu instead of the rail" classname="routes.spec.ts" time="0.396">
+</testcase>
+<testcase name="the frame pages fit the window, so the window itself does not scroll" classname="routes.spec.ts" time="0.638">
+</testcase>
+</testsuite>
+<testsuite name="trace.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="orbit" tests="6" failures="0" skipped="0" time="11.736" errors="0">
+<testcase name="the trace graph shows the nodes ReqSeq gives, and a node centres the graph on it" classname="trace.spec.ts" time="0.603">
+</testcase>
+<testcase name="the copy button puts the graph as set on the clipboard, as the Mermaid text ReqSeq gives" classname="trace.spec.ts" time="0.721">
+</testcase>
+<testcase name="the impact page lists what a change can affect, nearest first" classname="trace.spec.ts" time="0.324">
+</testcase>
+<testcase name="the trace matrix has a row per element and a column per relation, as ReqSeq gives them" classname="trace.spec.ts" time="0.522">
+</testcase>
+<testcase name="a variant shows what it adds, replaces and excludes, and a core requirement can be excluded and included again" classname="trace.spec.ts" time="0.752">
+</testcase>
+<testcase name="the pages of the trace open without errors and have no WCAG 2.1 AA violations" classname="trace.spec.ts" time="8.814">
+</testcase>
+</testsuite>
+<testsuite name="changes.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="no-identifier" tests="7" failures="0" skipped="3" time="3.395" errors="0">
+<testcase name="the list names every element that changed since the newest baseline" classname="changes.spec.ts" time="0.359">
 </testcase>
 <testcase name="another baseline can be chosen" classname="changes.spec.ts">
 <properties>
@@ -458,15 +472,15 @@
 <skipped>
 </skipped>
 </testcase>
-<testcase name="the check before a baseline shows what ReqSeq checks before a baseline" classname="changes.spec.ts" time="0.322">
+<testcase name="the check before a baseline shows what ReqSeq checks before a baseline" classname="changes.spec.ts" time="0.27">
 </testcase>
-<testcase name="the review pages have no WCAG 2.1 AA violations (light)" classname="changes.spec.ts" time="1.526">
+<testcase name="the review pages have no WCAG 2.1 AA violations (light)" classname="changes.spec.ts" time="1.416">
 </testcase>
-<testcase name="the review pages have no WCAG 2.1 AA violations (dark)" classname="changes.spec.ts" time="1.382">
+<testcase name="the review pages have no WCAG 2.1 AA violations (dark)" classname="changes.spec.ts" time="1.212">
 </testcase>
 </testsuite>
-<testsuite name="edit.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="no-identifier" tests="13" failures="0" skipped="1" time="20.082" errors="0">
-<testcase name="a new requirement gets a value in every property its type has, its relations and the next identifier" classname="edit.spec.ts" time="2.053">
+<testsuite name="edit.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="no-identifier" tests="13" failures="0" skipped="1" time="18.918" errors="0">
+<testcase name="a new requirement gets a value in every property its type has, its relations and the next identifier" classname="edit.spec.ts" time="1.896">
 </testcase>
 <testcase name="an element created in the form is known to the other pages at once" classname="edit.spec.ts">
 <properties>
@@ -476,117 +490,127 @@
 <skipped>
 </skipped>
 </testcase>
-<testcase name="editing saves only what changed, on the file it was opened on, and never the status" classname="edit.spec.ts" time="1.074">
+<testcase name="editing saves only what changed, on the file it was opened on, and never the status" classname="edit.spec.ts" time="0.937">
 </testcase>
-<testcase name="editing sends only a changed choice and a swapped relation, and keeps line breaks of a plain text" classname="edit.spec.ts" time="1.105">
+<testcase name="editing sends only a changed choice and a swapped relation, and keeps line breaks of a plain text" classname="edit.spec.ts" time="0.983">
 </testcase>
-<testcase name="an open search keeps its hits when the workspace changes while it is open" classname="edit.spec.ts" time="6.207">
+<testcase name="an open search keeps its hits when the workspace changes while it is open" classname="edit.spec.ts" time="6.173">
 </testcase>
-<testcase name="an empty relation search lists the possible targets on focus, and typing narrows them" classname="edit.spec.ts" time="3.32">
+<testcase name="an empty relation search lists the possible targets on focus, and typing narrows them" classname="edit.spec.ts" time="3.287">
 </testcase>
-<testcase name="the relation search of a new element lists the possible targets on focus" classname="edit.spec.ts" time="0.567">
+<testcase name="the relation search of a new element lists the possible targets on focus" classname="edit.spec.ts" time="0.421">
 </testcase>
-<testcase name="typed text stays when the workspace changes, and a change of the same file elsewhere stops the save" classname="edit.spec.ts" time="2.19">
+<testcase name="typed text stays when the workspace changes, and a change of the same file elsewhere stops the save" classname="edit.spec.ts" time="2.126">
 </testcase>
-<testcase name="leaving a form with typed text asks first" classname="edit.spec.ts" time="0.642">
+<testcase name="leaving a form with typed text asks first" classname="edit.spec.ts" time="0.698">
 </testcase>
-<testcase name="typing [[ in a text links an element, and an added image goes into the text and the workspace" classname="edit.spec.ts" time="1.039">
+<testcase name="typing [[ in a text links an element, and an added image goes into the text and the workspace" classname="edit.spec.ts" time="0.814">
 </testcase>
-<testcase name="an added image shows in the preview and on the element page" classname="edit.spec.ts" time="0.801">
+<testcase name="an added image shows in the preview and on the element page" classname="edit.spec.ts" time="0.608">
 </testcase>
-<testcase name="criteria without a key get their keys from the form" classname="edit.spec.ts" time="0.58">
+<testcase name="criteria without a key get their keys from the form" classname="edit.spec.ts" time="0.491">
 </testcase>
-<testcase name="the heading of the relations sits inside their box, and a text drawn small keeps one line" classname="edit.spec.ts" time="0.387">
-</testcase>
-</testsuite>
-<testsuite name="element.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="no-identifier" tests="8" failures="0" skipped="0" time="6.439" errors="0">
-<testcase name="a requirement shows its trace, text and criteria" classname="element.spec.ts" time="0.442">
-</testcase>
-<testcase name="following a relation opens the related element, which lists the first one as pointing to it" classname="element.spec.ts" time="0.765">
-</testcase>
-<testcase name="what points to the element stands in the groups ReqSeq gives, each by identifier" classname="element.spec.ts" time="0.496">
-</testcase>
-<testcase name="an unknown element says so in plain words" classname="element.spec.ts" time="0.33">
-</testcase>
-<testcase name="element text is Markdown: a reference to another element opens it, and no markup of the text runs" classname="element.spec.ts" time="1.091">
-</testcase>
-<testcase name="each acceptance criterion shows its own verification status" classname="element.spec.ts" time="0.451">
-</testcase>
-<testcase name="each acceptance criterion copies with its reference, and all of them at once" classname="element.spec.ts" time="0.517">
-</testcase>
-<testcase name="the problems of an element stand on its page, several of one kind in one row that opens and stays open" classname="element.spec.ts" time="2.347">
+<testcase name="the heading of the relations sits inside their box, and a text drawn small keeps one line" classname="edit.spec.ts" time="0.382">
 </testcase>
 </testsuite>
-<testsuite name="evidence.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="no-identifier" tests="3" failures="0" skipped="0" time="1.65" errors="0">
-<testcase name="the evidence page shows each criterion with its test cases as ReqSeq lays them out" classname="evidence.spec.ts" time="0.588">
+<testsuite name="element.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="no-identifier" tests="8" failures="0" skipped="0" time="5.198" errors="0">
+<testcase name="a requirement shows its trace, text and criteria" classname="element.spec.ts" time="0.407">
 </testcase>
-<testcase name="a check recorded on the page is written by ReqSeq and shown" classname="evidence.spec.ts" time="0.592">
+<testcase name="following a relation opens the related element, which lists the first one as pointing to it" classname="element.spec.ts" time="0.338">
 </testcase>
-<testcase name="ReqSeq&apos;s refusal of a record is shown on the form" classname="evidence.spec.ts" time="0.47">
+<testcase name="what points to the element stands in the groups ReqSeq gives, each by identifier" classname="element.spec.ts" time="0.353">
 </testcase>
-</testsuite>
-<testsuite name="lists.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="no-identifier" tests="14" failures="0" skipped="0" time="14.152" errors="0">
-<testcase name="every list opens without errors" classname="lists.spec.ts" time="0.82">
+<testcase name="an unknown element says so in plain words" classname="element.spec.ts" time="0.3">
 </testcase>
-<testcase name="a type lists its elements, and a facet narrows them by ReqSeq&apos;s counts" classname="lists.spec.ts" time="0.574">
+<testcase name="element text is Markdown: a reference to another element opens it, and no markup of the text runs" classname="element.spec.ts" time="0.826">
 </testcase>
-<testcase name="a pick of No value lists the elements of a type that has the property, and shows by name" classname="lists.spec.ts" time="0.588">
+<testcase name="each acceptance criterion shows its own verification status" classname="element.spec.ts" time="0.273">
 </testcase>
-<testcase name="a list sorts and groups as element.list does" classname="lists.spec.ts" time="0.54">
+<testcase name="each acceptance criterion copies with its reference, and all of them at once" classname="element.spec.ts" time="0.495">
 </testcase>
-<testcase name="[SR-149/AK-yrzz] grouped by a property, the elements whose type does not have it stand in a last group of their own" classname="lists.spec.ts" time="0.35"><properties><property name="reqseq:element" value="00fc58cb-89f7-41b5-9b40-3b70e1221004"/><property name="reqseq:version" value="n2:c8e5b21343acd649"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="00fc58cb-89f7-41b5-9b40-3b70e1221004:yrzz"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="a list is saved as a filter, renamed and deleted" classname="lists.spec.ts" time="1.068">
-</testcase>
-<testcase name="a perspective keeps the grouping, and its changes are saved into it" classname="lists.spec.ts" time="1.242">
-</testcase>
-<testcase name="a perspective lists in its own sort, over the sort of its filter" classname="lists.spec.ts" time="0.479">
-</testcase>
-<testcase name="an unknown list goes to all elements" classname="lists.spec.ts" time="0.376">
-</testcase>
-<testcase name="the search finds elements by their words, and a row leads back to the search" classname="lists.spec.ts" time="1.096">
-</testcase>
-<testcase name="the finder opens a list or an element from any page" classname="lists.spec.ts" time="0.843">
-</testcase>
-<testcase name="the lists have no WCAG 2.1 AA violations (light)" classname="lists.spec.ts" time="2.939">
-</testcase>
-<testcase name="the lists have no WCAG 2.1 AA violations (dark)" classname="lists.spec.ts" time="2.918">
-</testcase>
-<testcase name="a phone shows the facets above the list without a side scroll" classname="lists.spec.ts" time="0.319">
+<testcase name="the problems of an element stand on its page, several of one kind in one row that opens and stays open" classname="element.spec.ts" time="2.206">
 </testcase>
 </testsuite>
-<testsuite name="overview.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="no-identifier" tests="5" failures="0" skipped="0" time="3.054" errors="0">
-<testcase name="the overview shows the open work as ReqSeq counts it" classname="overview.spec.ts" time="0.61">
+<testsuite name="evidence.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="no-identifier" tests="3" failures="0" skipped="0" time="1.276" errors="0">
+<testcase name="the evidence page shows each criterion with its test cases as ReqSeq lays them out" classname="evidence.spec.ts" time="0.386">
 </testcase>
-<testcase name="a queue lists its elements, and a row opens the element with the way back" classname="overview.spec.ts" time="1.165">
+<testcase name="a check recorded on the page is written by ReqSeq and shown" classname="evidence.spec.ts" time="0.486">
 </testcase>
-<testcase name="the overview links each group to its whole queue" classname="overview.spec.ts" time="0.491">
-</testcase>
-<testcase name="the overview counts the changes since the newest baseline and opens their list" classname="overview.spec.ts" time="0.381">
-</testcase>
-<testcase name="where the panel is hidden, the list header still counts the verified requirements and the changes" classname="overview.spec.ts" time="0.407">
+<testcase name="ReqSeq&apos;s refusal of a record is shown on the form" classname="evidence.spec.ts" time="0.404">
 </testcase>
 </testsuite>
-<testsuite name="routes.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="no-identifier" tests="5" failures="0" skipped="0" time="10.049" errors="0">
-<testcase name="every page opens without errors" classname="routes.spec.ts" time="1.251">
+<testsuite name="lists.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="no-identifier" tests="15" failures="0" skipped="1" time="13.307" errors="0">
+<testcase name="every list opens without errors" classname="lists.spec.ts" time="0.658">
 </testcase>
-<testcase name="the pages have no WCAG 2.1 AA violations (light)" classname="routes.spec.ts" time="3.868">
+<testcase name="a type lists its elements, and a facet narrows them by ReqSeq&apos;s counts" classname="lists.spec.ts" time="0.564">
 </testcase>
-<testcase name="the pages have no WCAG 2.1 AA violations (dark)" classname="routes.spec.ts" time="3.931">
+<testcase name="a pick of No value lists the elements of a type that has the property, and shows by name" classname="lists.spec.ts" time="0.555">
 </testcase>
-<testcase name="a phone shows the menu instead of the rail" classname="routes.spec.ts" time="0.369">
+<testcase name="a list sorts and groups as element.list does" classname="lists.spec.ts" time="0.517">
 </testcase>
-<testcase name="the frame pages fit the window, so the window itself does not scroll" classname="routes.spec.ts" time="0.63">
+<testcase name="[SR-149/AK-yrzz] grouped by a property, the elements whose type does not have it stand in a last group of their own" classname="lists.spec.ts" time="0.356"><properties><property name="reqseq:element" value="00fc58cb-89f7-41b5-9b40-3b70e1221004"/><property name="reqseq:version" value="n2:c8e5b21343acd649"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="00fc58cb-89f7-41b5-9b40-3b70e1221004:yrzz"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="a list is saved as a filter, renamed and deleted" classname="lists.spec.ts" time="0.989">
+</testcase>
+<testcase name="a perspective keeps the grouping, and its changes are saved into it" classname="lists.spec.ts" time="0.929">
+</testcase>
+<testcase name="a perspective lists in its own sort, over the sort of its filter" classname="lists.spec.ts" time="0.456">
+</testcase>
+<testcase name="an unknown list goes to all elements" classname="lists.spec.ts" time="0.323">
+</testcase>
+<testcase name="the search finds elements by their words, and a row leads back to the search" classname="lists.spec.ts" time="1.197">
+</testcase>
+<testcase name="the finder opens a list or an element from any page" classname="lists.spec.ts" time="0.827">
+</testcase>
+<testcase name="the lists have no WCAG 2.1 AA violations (light)" classname="lists.spec.ts" time="2.759">
+</testcase>
+<testcase name="the lists have no WCAG 2.1 AA violations (dark)" classname="lists.spec.ts" time="2.66">
+</testcase>
+<testcase name="a phone shows the facets above the list without a side scroll" classname="lists.spec.ts" time="0.249">
+</testcase>
+<testcase name="the options past the head of a facet open behind more and fold again with Show fewer" classname="lists.spec.ts">
+<properties>
+<property name="skip" value="No facet has more options than its head">
+</property>
+</properties>
+<skipped>
+</skipped>
 </testcase>
 </testsuite>
-<testsuite name="trace.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="no-identifier" tests="6" failures="0" skipped="1" time="10.317" errors="0">
-<testcase name="the trace graph shows the nodes ReqSeq gives, and a node centres the graph on it" classname="trace.spec.ts" time="0.594">
+<testsuite name="overview.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="no-identifier" tests="6" failures="0" skipped="0" time="3.376" errors="0">
+<testcase name="the overview shows the open work as ReqSeq counts it" classname="overview.spec.ts" time="0.632">
 </testcase>
-<testcase name="the copy button puts the graph as set on the clipboard, as the Mermaid text ReqSeq gives" classname="trace.spec.ts" time="0.84">
+<testcase name="a queue lists its elements, and a row opens the element with the way back" classname="overview.spec.ts" time="1.065">
 </testcase>
-<testcase name="the impact page lists what a change can affect, nearest first" classname="trace.spec.ts" time="0.367">
+<testcase name="the overview links each group to its whole queue" classname="overview.spec.ts" time="0.347">
 </testcase>
-<testcase name="the trace matrix has a row per element and a column per relation, as ReqSeq gives them" classname="trace.spec.ts" time="0.428">
+<testcase name="the overview counts the changes since the newest baseline and opens their list" classname="overview.spec.ts" time="0.333">
+</testcase>
+<testcase name="where the panel is hidden, the list header still counts the verified requirements and the changes" classname="overview.spec.ts" time="0.349">
+</testcase>
+<testcase name="the rail folds a section on its heading and all sections with one toggle, and keeps the page shown" classname="overview.spec.ts" time="0.65">
+</testcase>
+</testsuite>
+<testsuite name="routes.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="no-identifier" tests="5" failures="0" skipped="0" time="8.883" errors="0">
+<testcase name="every page opens without errors" classname="routes.spec.ts" time="0.903">
+</testcase>
+<testcase name="the pages have no WCAG 2.1 AA violations (light)" classname="routes.spec.ts" time="3.502">
+</testcase>
+<testcase name="the pages have no WCAG 2.1 AA violations (dark)" classname="routes.spec.ts" time="3.674">
+</testcase>
+<testcase name="a phone shows the menu instead of the rail" classname="routes.spec.ts" time="0.303">
+</testcase>
+<testcase name="the frame pages fit the window, so the window itself does not scroll" classname="routes.spec.ts" time="0.501">
+</testcase>
+</testsuite>
+<testsuite name="trace.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="no-identifier" tests="6" failures="0" skipped="1" time="9.607" errors="0">
+<testcase name="the trace graph shows the nodes ReqSeq gives, and a node centres the graph on it" classname="trace.spec.ts" time="0.554">
+</testcase>
+<testcase name="the copy button puts the graph as set on the clipboard, as the Mermaid text ReqSeq gives" classname="trace.spec.ts" time="0.724">
+</testcase>
+<testcase name="the impact page lists what a change can affect, nearest first" classname="trace.spec.ts" time="0.381">
+</testcase>
+<testcase name="the trace matrix has a row per element and a column per relation, as ReqSeq gives them" classname="trace.spec.ts" time="0.417">
 </testcase>
 <testcase name="a variant shows what it adds, replaces and excludes, and a core requirement can be excluded and included again" classname="trace.spec.ts">
 <properties>
@@ -596,91 +620,91 @@
 <skipped>
 </skipped>
 </testcase>
-<testcase name="the pages of the trace open without errors and have no WCAG 2.1 AA violations" classname="trace.spec.ts" time="8.022">
+<testcase name="the pages of the trace open without errors and have no WCAG 2.1 AA violations" classname="trace.spec.ts" time="7.475">
 </testcase>
 </testsuite>
-<testsuite name="contract-commands.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-chromium" tests="1" failures="0" skipped="0" time="0.622" errors="0">
-<testcase name="[SR-248/AK-r5tz] the pages show the values and the order of the commands&apos; outputs, not of the files" classname="contract-commands.spec.ts" time="0.622"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:r5tz"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-commands.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-chromium" tests="1" failures="0" skipped="0" time="0.528" errors="0">
+<testcase name="[SR-248/AK-r5tz] the pages show the values and the order of the commands&apos; outputs, not of the files" classname="contract-commands.spec.ts" time="0.528"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:r5tz"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-content.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-chromium" tests="2" failures="0" skipped="0" time="4.717" errors="0">
-<testcase name="[SR-248/AK-zh0f] hostile element content is shown as text: nothing runs, nothing loads from elsewhere" classname="contract-content.spec.ts" time="1.54"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:zh0f"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-content.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-chromium" tests="2" failures="0" skipped="0" time="4.098" errors="0">
+<testcase name="[SR-248/AK-zh0f] hostile element content is shown as text: nothing runs, nothing loads from elsewhere" classname="contract-content.spec.ts" time="1.487"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:zh0f"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
-<testcase name="[SR-078/AK-wx9y] the server and its pages make no connection to another machine, also for an element that names one" classname="contract-content.spec.ts" time="3.177"><properties><property name="reqseq:element" value="6adc6d93-4684-4379-941d-21bd583ceb09"/><property name="reqseq:version" value="n2:bbef4dd74b316b9b"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6d93-4684-4379-941d-21bd583ceb09:wx9y"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-</testsuite>
-<testsuite name="contract-paths.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-chromium" tests="2" failures="0" skipped="0" time="1.75" errors="0">
-<testcase name="[SR-248/AK-nyy5] a local path outside the repositories is refused as over the API, except to open or create a workspace" classname="contract-paths.spec.ts" time="1.042"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:nyy5"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="[SR-248/AK-nyy5] a path outside the repositories that names an entry of the recent workspaces is taken off the list" classname="contract-paths.spec.ts" time="0.708"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:nyy5"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testcase name="[SR-078/AK-wx9y] the server and its pages make no connection to another machine, also for an element that names one" classname="contract-content.spec.ts" time="2.611"><properties><property name="reqseq:element" value="6adc6d93-4684-4379-941d-21bd583ceb09"/><property name="reqseq:version" value="n2:bbef4dd74b316b9b"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6d93-4684-4379-941d-21bd583ceb09:wx9y"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-processes.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-chromium" tests="1" failures="0" skipped="0" time="6.491" errors="0">
-<testcase name="[SR-248/AK-spzg] programs and workspace files only in a command, the open of the workspace or the watcher" classname="contract-processes.spec.ts" time="6.491"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:spzg"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-paths.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-chromium" tests="2" failures="0" skipped="0" time="1.088" errors="0">
+<testcase name="[SR-248/AK-nyy5] a local path outside the repositories is refused as over the API, except to open or create a workspace" classname="contract-paths.spec.ts" time="0.634"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:nyy5"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="[SR-248/AK-nyy5] a path outside the repositories that names an entry of the recent workspaces is taken off the list" classname="contract-paths.spec.ts" time="0.454"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:nyy5"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-queries.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-chromium" tests="1" failures="0" skipped="0" time="33.064" errors="0">
-<testcase name="[SR-080/AK-hn1m] every value the web UI shows is the output of a command the CLI and the MCP server give alike" classname="contract-queries.spec.ts" time="33.064"><properties><property name="reqseq:element" value="6adc6d95-a7d2-45da-bc70-c756ee97912a"/><property name="reqseq:version" value="n2:4af220019a676a3c"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6d95-a7d2-45da-bc70-c756ee97912a:hn1m"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-processes.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-chromium" tests="1" failures="0" skipped="0" time="5.402" errors="0">
+<testcase name="[SR-248/AK-spzg] programs and workspace files only in a command, the open of the workspace or the watcher" classname="contract-processes.spec.ts" time="5.402"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:spzg"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-status.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-chromium" tests="1" failures="0" skipped="0" time="6.101" errors="0">
-<testcase name="[SR-248/AK-xgr3] a status is set only by a confirmation that names the element and the status" classname="contract-status.spec.ts" time="6.101"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:xgr3"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-queries.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-chromium" tests="1" failures="0" skipped="0" time="26.808" errors="0">
+<testcase name="[SR-080/AK-hn1m] every value the web UI shows is the output of a command the CLI and the MCP server give alike" classname="contract-queries.spec.ts" time="26.808"><properties><property name="reqseq:element" value="6adc6d95-a7d2-45da-bc70-c756ee97912a"/><property name="reqseq:version" value="n2:4af220019a676a3c"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6d95-a7d2-45da-bc70-c756ee97912a:hn1m"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-commands.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-firefox" tests="1" failures="0" skipped="0" time="3.938" errors="0">
-<testcase name="[SR-248/AK-r5tz] the pages show the values and the order of the commands&apos; outputs, not of the files" classname="contract-commands.spec.ts" time="3.938"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:r5tz"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-status.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-chromium" tests="1" failures="0" skipped="0" time="5.132" errors="0">
+<testcase name="[SR-248/AK-xgr3] a status is set only by a confirmation that names the element and the status" classname="contract-status.spec.ts" time="5.132"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:xgr3"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-content.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-firefox" tests="2" failures="0" skipped="0" time="7.241" errors="0">
-<testcase name="[SR-248/AK-zh0f] hostile element content is shown as text: nothing runs, nothing loads from elsewhere" classname="contract-content.spec.ts" time="3.274"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:zh0f"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="[SR-078/AK-wx9y] the server and its pages make no connection to another machine, also for an element that names one" classname="contract-content.spec.ts" time="3.967"><properties><property name="reqseq:element" value="6adc6d93-4684-4379-941d-21bd583ceb09"/><property name="reqseq:version" value="n2:bbef4dd74b316b9b"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6d93-4684-4379-941d-21bd583ceb09:wx9y"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-commands.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-firefox" tests="1" failures="0" skipped="0" time="3.653" errors="0">
+<testcase name="[SR-248/AK-r5tz] the pages show the values and the order of the commands&apos; outputs, not of the files" classname="contract-commands.spec.ts" time="3.653"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:r5tz"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-paths.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-firefox" tests="2" failures="0" skipped="0" time="3.086" errors="0">
-<testcase name="[SR-248/AK-nyy5] a local path outside the repositories is refused as over the API, except to open or create a workspace" classname="contract-paths.spec.ts" time="2.123"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:nyy5"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-content.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-firefox" tests="2" failures="0" skipped="0" time="6.935" errors="0">
+<testcase name="[SR-248/AK-zh0f] hostile element content is shown as text: nothing runs, nothing loads from elsewhere" classname="contract-content.spec.ts" time="3.419"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:zh0f"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
-<testcase name="[SR-248/AK-nyy5] a path outside the repositories that names an entry of the recent workspaces is taken off the list" classname="contract-paths.spec.ts" time="0.963"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:nyy5"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-</testsuite>
-<testsuite name="contract-processes.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-firefox" tests="1" failures="0" skipped="0" time="7.6" errors="0">
-<testcase name="[SR-248/AK-spzg] programs and workspace files only in a command, the open of the workspace or the watcher" classname="contract-processes.spec.ts" time="7.6"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:spzg"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testcase name="[SR-078/AK-wx9y] the server and its pages make no connection to another machine, also for an element that names one" classname="contract-content.spec.ts" time="3.516"><properties><property name="reqseq:element" value="6adc6d93-4684-4379-941d-21bd583ceb09"/><property name="reqseq:version" value="n2:bbef4dd74b316b9b"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6d93-4684-4379-941d-21bd583ceb09:wx9y"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-queries.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-firefox" tests="1" failures="0" skipped="0" time="35.464" errors="0">
-<testcase name="[SR-080/AK-hn1m] every value the web UI shows is the output of a command the CLI and the MCP server give alike" classname="contract-queries.spec.ts" time="35.464"><properties><property name="reqseq:element" value="6adc6d95-a7d2-45da-bc70-c756ee97912a"/><property name="reqseq:version" value="n2:4af220019a676a3c"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6d95-a7d2-45da-bc70-c756ee97912a:hn1m"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-paths.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-firefox" tests="2" failures="0" skipped="0" time="2.428" errors="0">
+<testcase name="[SR-248/AK-nyy5] a local path outside the repositories is refused as over the API, except to open or create a workspace" classname="contract-paths.spec.ts" time="1.606"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:nyy5"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="[SR-248/AK-nyy5] a path outside the repositories that names an entry of the recent workspaces is taken off the list" classname="contract-paths.spec.ts" time="0.822"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:nyy5"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-status.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-firefox" tests="1" failures="0" skipped="0" time="8.74" errors="0">
-<testcase name="[SR-248/AK-xgr3] a status is set only by a confirmation that names the element and the status" classname="contract-status.spec.ts" time="8.74"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:xgr3"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-processes.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-firefox" tests="1" failures="0" skipped="0" time="5.973" errors="0">
+<testcase name="[SR-248/AK-spzg] programs and workspace files only in a command, the open of the workspace or the watcher" classname="contract-processes.spec.ts" time="5.973"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:spzg"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-commands.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-webkit" tests="1" failures="0" skipped="0" time="4.558" errors="0">
-<testcase name="[SR-248/AK-r5tz] the pages show the values and the order of the commands&apos; outputs, not of the files" classname="contract-commands.spec.ts" time="4.558"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:r5tz"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-queries.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-firefox" tests="1" failures="0" skipped="0" time="26.504" errors="0">
+<testcase name="[SR-080/AK-hn1m] every value the web UI shows is the output of a command the CLI and the MCP server give alike" classname="contract-queries.spec.ts" time="26.504"><properties><property name="reqseq:element" value="6adc6d95-a7d2-45da-bc70-c756ee97912a"/><property name="reqseq:version" value="n2:4af220019a676a3c"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6d95-a7d2-45da-bc70-c756ee97912a:hn1m"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-content.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-webkit" tests="2" failures="0" skipped="0" time="8.096" errors="0">
-<testcase name="[SR-248/AK-zh0f] hostile element content is shown as text: nothing runs, nothing loads from elsewhere" classname="contract-content.spec.ts" time="3.059"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:zh0f"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="[SR-078/AK-wx9y] the server and its pages make no connection to another machine, also for an element that names one" classname="contract-content.spec.ts" time="5.037"><properties><property name="reqseq:element" value="6adc6d93-4684-4379-941d-21bd583ceb09"/><property name="reqseq:version" value="n2:bbef4dd74b316b9b"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6d93-4684-4379-941d-21bd583ceb09:wx9y"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-status.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-firefox" tests="1" failures="0" skipped="0" time="7.879" errors="0">
+<testcase name="[SR-248/AK-xgr3] a status is set only by a confirmation that names the element and the status" classname="contract-status.spec.ts" time="7.879"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:xgr3"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-paths.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-webkit" tests="2" failures="0" skipped="0" time="3.031" errors="0">
-<testcase name="[SR-248/AK-nyy5] a local path outside the repositories is refused as over the API, except to open or create a workspace" classname="contract-paths.spec.ts" time="1.894"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:nyy5"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
-</testcase>
-<testcase name="[SR-248/AK-nyy5] a path outside the repositories that names an entry of the recent workspaces is taken off the list" classname="contract-paths.spec.ts" time="1.137"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:nyy5"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-commands.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-webkit" tests="1" failures="0" skipped="0" time="8.955" errors="0">
+<testcase name="[SR-248/AK-r5tz] the pages show the values and the order of the commands&apos; outputs, not of the files" classname="contract-commands.spec.ts" time="8.955"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:r5tz"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-processes.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-webkit" tests="1" failures="0" skipped="0" time="6.159" errors="0">
-<testcase name="[SR-248/AK-spzg] programs and workspace files only in a command, the open of the workspace or the watcher" classname="contract-processes.spec.ts" time="6.159"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:spzg"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-content.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-webkit" tests="2" failures="0" skipped="0" time="6.74" errors="0">
+<testcase name="[SR-248/AK-zh0f] hostile element content is shown as text: nothing runs, nothing loads from elsewhere" classname="contract-content.spec.ts" time="2.971"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:zh0f"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="[SR-078/AK-wx9y] the server and its pages make no connection to another machine, also for an element that names one" classname="contract-content.spec.ts" time="3.769"><properties><property name="reqseq:element" value="6adc6d93-4684-4379-941d-21bd583ceb09"/><property name="reqseq:version" value="n2:bbef4dd74b316b9b"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6d93-4684-4379-941d-21bd583ceb09:wx9y"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-queries.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-webkit" tests="1" failures="0" skipped="0" time="31.619" errors="0">
-<testcase name="[SR-080/AK-hn1m] every value the web UI shows is the output of a command the CLI and the MCP server give alike" classname="contract-queries.spec.ts" time="31.619"><properties><property name="reqseq:element" value="6adc6d95-a7d2-45da-bc70-c756ee97912a"/><property name="reqseq:version" value="n2:4af220019a676a3c"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6d95-a7d2-45da-bc70-c756ee97912a:hn1m"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-paths.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-webkit" tests="2" failures="0" skipped="0" time="2.93" errors="0">
+<testcase name="[SR-248/AK-nyy5] a local path outside the repositories is refused as over the API, except to open or create a workspace" classname="contract-paths.spec.ts" time="2.112"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:nyy5"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+<testcase name="[SR-248/AK-nyy5] a path outside the repositories that names an entry of the recent workspaces is taken off the list" classname="contract-paths.spec.ts" time="0.818"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:nyy5"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
-<testsuite name="contract-status.spec.ts" timestamp="2026-12-05T23:29:40.285Z" hostname="contract-webkit" tests="1" failures="0" skipped="0" time="8.837" errors="0">
-<testcase name="[SR-248/AK-xgr3] a status is set only by a confirmation that names the element and the status" classname="contract-status.spec.ts" time="8.837"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:xgr3"/><property name="reqseq:item" value="main@615cd5e3d82bc80481199cbce02cecf936a15e22 (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-05T23:27:43Z"/></properties>
+<testsuite name="contract-processes.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-webkit" tests="1" failures="0" skipped="0" time="6.318" errors="0">
+<testcase name="[SR-248/AK-spzg] programs and workspace files only in a command, the open of the workspace or the watcher" classname="contract-processes.spec.ts" time="6.318"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:spzg"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+</testsuite>
+<testsuite name="contract-queries.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-webkit" tests="1" failures="0" skipped="0" time="26.334" errors="0">
+<testcase name="[SR-080/AK-hn1m] every value the web UI shows is the output of a command the CLI and the MCP server give alike" classname="contract-queries.spec.ts" time="26.334"><properties><property name="reqseq:element" value="6adc6d95-a7d2-45da-bc70-c756ee97912a"/><property name="reqseq:version" value="n2:4af220019a676a3c"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="6adc6d95-a7d2-45da-bc70-c756ee97912a:hn1m"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
+</testcase>
+</testsuite>
+<testsuite name="contract-status.spec.ts" timestamp="2026-12-06T09:09:30.106Z" hostname="contract-webkit" tests="1" failures="0" skipped="0" time="8.143" errors="0">
+<testcase name="[SR-248/AK-xgr3] a status is set only by a confirmation that names the element and the status" classname="contract-status.spec.ts" time="8.143"><properties><property name="reqseq:element" value="cd3df710-44f4-429c-b238-eed1b58f6212"/><property name="reqseq:version" value="n2:7c8a8481116f48fd"/><property name="reqseq:variant" value="core"/><property name="reqseq:variant" value="9a7c2fca-3edf-43ab-8b68-7771b9666d08"/><property name="reqseq:criterion" value="cd3df710-44f4-429c-b238-eed1b58f6212:xgr3"/><property name="reqseq:item" value="main@65cc583940ff9bdc2df5e6552d2c31ada45a511a (ubuntu-24.04)"/><property name="reqseq:date" value="2026-12-06T09:07:31Z"/></properties>
 </testcase>
 </testsuite>
 </testsuites>
