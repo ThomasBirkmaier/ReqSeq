@@ -34,6 +34,7 @@ based-on:
 derives-from:
   - { id: 39e94ec5-33f0-4745-aff7-37c82bc6cd0e, version: n2:aeeed6f1f4b3a5f4, title: Elemente ohne das Tool im Browser lesen }
   - { id: 6adc50a4-1b5c-4e15-b1ce-ab8ea74f70b0, version: n2:d42b2987bad28fad, title: Lesbar ohne das Tool }
+  - { id: da4260c5-3a8d-4efc-a222-5b76e945d012, version: n2:66f354d09bc48181, title: "Text mit Formatierung, Bildern, Formeln und Diagrammen" }
 ---
 
 Das [Tool](reqseq:6ad4f973-fdb9-461f-8dc4-b73619ba1dac?version=n2:2427cdd2079ee312) muss einen [Arbeitsbereich](reqseq:6adc68be-cdfe-4197-a3a9-4c86ffa232a7?version=n2:1fbe0ef1dbe8ddc1) als [HTML-Export](reqseq:7f240c30-80c6-476d-bc9c-0215a0fef867?version=n2:7e08d73bbf3cc65a) in einen Ordner schreiben, dessen Seiten ohne Netz und unter jedem Unterpfad eines Webservers lesbar sind und deren Links auf ein Element dauerhaft gelten.
