@@ -213,19 +213,23 @@ describe("workspace.agents after a connection began or ended (SR-228 AK1, AK2)",
     const long = await mcpSession(name);
     // `connect` resolves once the answer to `initialize` has arrived.
     const answered = Date.now();
-    const unnamed = await mcpSession("\u200b\u0007");
     try {
-      await until(Date.now(), 1000);
-      const output = (await agentsViaCli()) as {
-        connected: { client: string | null; since: string }[];
-      };
-      expect(output.connected.map((c) => c.client)).toEqual([`${"a".repeat(38)}e\u0301${family}`, null]);
-      const since = Date.parse(output.connected[0]?.since ?? "");
-      // Whole milliseconds of the clock, so at most one before the first look at it.
-      expect(since).toBeGreaterThanOrEqual(before - 1);
-      expect(since).toBeLessThanOrEqual(answered + 1);
+      const unnamed = await mcpSession("\u200b\u0007");
+      try {
+        await until(Date.now(), 1000);
+        const output = (await agentsViaCli()) as {
+          connected: { client: string | null; since: string }[];
+        };
+        expect(output.connected.map((c) => c.client)).toEqual([`${"a".repeat(38)}e\u0301${family}`, null]);
+        const since = Date.parse(output.connected[0]?.since ?? "");
+        // Whole milliseconds of the clock, so at most one before the first look at it.
+        expect(since).toBeGreaterThanOrEqual(before - 1);
+        expect(since).toBeLessThanOrEqual(answered + 1);
+      } finally {
+        await unnamed.close();
+      }
     } finally {
-      await unnamed.close();
+      // Also when the second session fails to connect, so that no later test sees this one (#2870).
       await long.close();
     }
   });
