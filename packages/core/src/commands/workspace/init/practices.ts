@@ -242,16 +242,12 @@ export const writePractices = async (
     return notWritten(folder, taken);
   }
   let staging: StagedFolder | undefined;
+  let written: readonly string[];
   try {
     await refuseGitAt(gitRoot, PRACTICES_FOLDER);
     staging = await openStagedFolder(gitRoot, PRACTICES_FOLDER, options.platform);
-    const written = await writeAll(staging, options.reqseqVersion);
+    written = await writeAll(staging, options.reqseqVersion);
     await staging.publish();
-    return {
-      files: written.map((file) => `${folder}/${file}`),
-      path: folder,
-      problems: await rootWorkspaceFile(real, gitRoot, folder),
-    };
   } catch (error) {
     const left = (await staging?.discard()) ?? [];
     // Something that appeared at the place meanwhile is named as such, not by the error of the rename.
@@ -262,4 +258,10 @@ export const writePractices = async (
         : `; ReqSeq left ${left.map((name) => shown(real, path.join(gitRoot, name))).join(" and ")} behind: remove it, as a workspace there may read it as elements`;
     return notWritten(folder, `${reason}${behind}`);
   }
+  // The folder is written: the check of the workspace file above is no part of the write (AK6).
+  return {
+    files: written.map((file) => `${folder}/${file}`),
+    path: folder,
+    problems: await rootWorkspaceFile(real, gitRoot, folder),
+  };
 };

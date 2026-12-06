@@ -5,14 +5,21 @@
 // - Linux and macOS: an exclusive `mkdir` of the target claims the name (it fails on a folder, file or link there), and
 //   the rename replaces only that own empty claim, which a rename onto a folder that is not empty refuses.
 // - Windows: the rename alone, which refuses an existing target.
-// `discard` removes the own claim (only while it is empty) and the own staging folder, and gives back what is left.
+// Before the rename, the staging folder must still be the folder its `mkdir` made (same device and inode), so a link
+// swapped in for it is never renamed into place or removed. `discard` removes the own claim (only while it is empty)
+// and the own staging folder, and gives back what of them is left; a claim another process filled is not named.
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { CommandError } from "../catalog.js";
 import { createFolder } from "./folder.js";
+import { errorCode } from "./paths.js";
 import { retry, TRANSIENT_CODES } from "./retry.js";
 import type { FileContent, FileKind } from "./write.js";
 import { writeFileAtomic } from "./write.js";
+
+/** What `rmdir` of the claim says when another process put something into it or in its place. */
+const OTHERS: readonly (string | undefined)[] = ["ENOTEMPTY", "ENOTDIR", "EEXIST"];
 
 /** A staging folder for a new folder `name` in `parent`. */
 export interface StagedFolder {
@@ -39,6 +46,13 @@ export const openStagedFolder = async (
   const stagingPath = path.join(parent, staging);
   const target = path.join(parent, name);
   await fs.mkdir(stagingPath);
+  // The folder this call made: a folder, link or file swapped in for it later is not renamed or removed.
+  const made = await fs.lstat(stagingPath, { bigint: true });
+  const unchanged = async (): Promise<boolean> =>
+    fs.lstat(stagingPath, { bigint: true }).then(
+      (now) => now.isDirectory() && now.dev === made.dev && now.ino === made.ino,
+      () => false,
+    );
   let claimed = false;
   let published = false;
   return {
@@ -51,6 +65,12 @@ export const openStagedFolder = async (
       return (await writeFileAtomic(stagingPath, relativePath, content, null, { kind })).path;
     },
     publish: async () => {
+      if (!(await unchanged())) {
+        throw new CommandError(
+          "file.changed-on-disk",
+          `Not written: ${staging} was replaced by another process while ReqSeq wrote into it`,
+        );
+      }
       if (platform !== "win32") {
         await fs.mkdir(target);
         claimed = true;
@@ -63,14 +83,13 @@ export const openStagedFolder = async (
         return [];
       }
       const left: string[] = [];
-      if (
-        claimed &&
-        !(await fs.rmdir(target).then(
-          () => true,
-          () => false,
-        ))
-      ) {
+      // A claim that another process filled or replaced is not ReqSeq's to name (ENOTEMPTY, ENOTDIR).
+      const kept = claimed ? await fs.rmdir(target).then(() => undefined, errorCode) : undefined;
+      if (kept !== undefined && !OTHERS.includes(kept)) {
         left.push(name);
+      }
+      if (!(await unchanged())) {
+        return left;
       }
       const removed = await retry(
         () => fs.rm(stagingPath, { recursive: true, force: true }),

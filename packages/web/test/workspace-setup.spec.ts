@@ -425,7 +425,7 @@ test("[SR-270/AK-b4sq] [SR-270/AK-vv1p] the practices are offered unchecked, wri
     await expect(workspaceName(page)).toHaveText("Plain");
     await expect(fs.lstat(path.join(repo, "reqseq-practices"))).rejects.toThrow();
 
-    await page.goto(server.url);
+    // The page stays on the workspaces page, in the frame of the new workspace, with the form for the next one.
     await drawn(page, "/w/open");
     await create(page, { folder: path.join(repo, "spec"), name: "Spec", practices: true });
     await expect(workspaceName(page)).toHaveText("Spec");

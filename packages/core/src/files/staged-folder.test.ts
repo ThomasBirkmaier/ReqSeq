@@ -85,6 +85,44 @@ describe("openStagedFolder", () => {
     vi.restoreAllMocks();
   });
 
+  it("names no claim that another process filled, and gives back the place as taken", async () => {
+    const ws = await folder();
+    const rename = vi.spyOn(fs, "rename").mockImplementation(async () => {
+      await fs.writeFile(ws.path("out/theirs.txt"), "theirs");
+      throw Object.assign(new Error("boom"), { code: "ENOTEMPTY" });
+    });
+    const staged = await openStagedFolder(ws.root, "out", "linux");
+    await staged.write("x.txt", "x", "copy");
+    await expect(staged.publish()).rejects.toMatchObject({ code: "ENOTEMPTY" });
+    rename.mockRestore();
+    expect(await staged.discard()).toEqual([]);
+    expect(await entries(ws.root)).toEqual(["out/", "out/theirs.txt"]);
+  });
+
+  it("renames and removes no staging folder another process swapped for its own", async () => {
+    const ws = await folder();
+    await fs.mkdir(ws.path("elsewhere"));
+    await fs.writeFile(ws.path("elsewhere/keep.txt"), "keep");
+    for (const platform of ["linux", "win32"] as const) {
+      const staged = await openStagedFolder(ws.root, `out-${platform}`, platform);
+      await staged.write("x.txt", "x", "copy");
+      await fs.rename(ws.path(staged.staging), ws.path(`moved-${platform}`));
+      await fs.symlink(ws.path("elsewhere"), ws.path(staged.staging), "junction");
+      await expect(staged.publish()).rejects.toMatchObject({
+        code: "file.changed-on-disk",
+        message: `Not written: ${staged.staging} was replaced by another process while ReqSeq wrote into it`,
+      });
+      expect(await staged.discard()).toEqual([]);
+      await expect(fs.lstat(ws.path(`out-${platform}`))).rejects.toMatchObject({ code: "ENOENT" });
+    }
+    expect(await fs.readdir(ws.path("elsewhere"))).toEqual(["keep.txt"]);
+    // A staging folder that is gone counts as changed too.
+    const gone = await openStagedFolder(ws.root, "gone", "linux");
+    await fs.rename(ws.path(gone.staging), ws.path("moved-gone"));
+    await expect(gone.publish()).rejects.toMatchObject({ code: "file.changed-on-disk" });
+    expect(await gone.discard()).toEqual([]);
+  });
+
   it("leaves nothing behind when it fails before the claim", async () => {
     const ws = await folder();
     const staged = await openStagedFolder(ws.root, "out", "win32");

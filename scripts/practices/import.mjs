@@ -18,7 +18,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 /** Where the shipped practices lie in core. */
 export const SHIPPED_FILE = "packages/core/src/commands/workspace/init/practices-shipped.json";
 
-/** The packages of the shelf that are shipped, in the order of SR-270 AK1. */
+/** The packages of the shelf that are shipped (SR-270 AK1); core takes them from the paths of the file. */
 export const SHIPPED_PACKAGES = [
   "moments",
   "requirement-writing",
@@ -28,9 +28,12 @@ export const SHIPPED_PACKAGES = [
   "reqseq-requirements-traceability",
 ];
 
+/** A metamodel file, or an element file `packages/<name>/<type folder>/<ID>.md` (SR-270 AK1: exactly these). */
+const SHIPPED_PATH = /^(?:metamodel\/[^/]+\.yaml|packages\/[a-z0-9-]+\/[a-z0-9-]+\/[A-Z]+-[0-9a-f]{12}\.md)$/;
+
 /**
  * The content of the shipped file from the blobs of the tag (`path` → bytes): every path under `metamodel/` and
- * `packages/<name>/` of the shipped packages, each as UTF-8 text that gives back its exact bytes and has no CR.
+ * `packages/<name>/` of the shipped packages, each a metamodel or element file of UTF-8 text that gives back its exact bytes and has no CR.
  * Throws naming each path that is refused, and when a package or the metamodel has no file.
  */
 export const shippedData = (blobs, tag, commit) => {
@@ -38,7 +41,9 @@ export const shippedData = (blobs, tag, commit) => {
   const files = {};
   for (const [file, bytes] of [...blobs].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     const text = Buffer.from(bytes).toString("utf8");
-    if (!Buffer.from(text, "utf8").equals(Buffer.from(bytes))) {
+    if (!SHIPPED_PATH.test(file)) {
+      problems.push(`${file} is neither a metamodel file nor an element file`);
+    } else if (!Buffer.from(text, "utf8").equals(Buffer.from(bytes))) {
       problems.push(`${file} is no UTF-8 text`);
     } else if (text.includes("\r")) {
       problems.push(`${file} holds a carriage return`);
