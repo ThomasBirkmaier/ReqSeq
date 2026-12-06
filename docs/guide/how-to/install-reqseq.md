@@ -37,7 +37,7 @@ On macOS, move `ReqSeq.app` to `/Applications` (needed to connect AI agents). On
 
 Only the macOS release is signed. Once after unpacking:
 
-- macOS: nothing to do; if macOS refuses the command line offline before the app's first start: `xattr -dr com.apple.quarantine /Applications/ReqSeq.app`.
+- macOS: nothing to do.
 - Windows: unblock the zip first, `Unblock-File .\ReqSeq-<version>-win-x64.zip`. Otherwise, **More info**, then **Run anyway** in Windows' warning starts `ReqSeq.exe`.
 - Linux: nothing to do.
 
