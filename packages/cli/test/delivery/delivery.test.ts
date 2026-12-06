@@ -30,6 +30,7 @@ import {
   installDelivery,
   mcpbName,
   offlineProblems,
+  WINDOWS_TAR,
 } from "@reqseq/testkit";
 import { Client } from "@modelcontextprotocol/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -499,7 +500,9 @@ describe("the CLI tarball", () => {
     if (!existsSync(tarball)) {
       ctx.skip(`not built: ${path.basename(tarball)}`);
     }
-    const { stdout } = await promisify(execFile)("tar", ["-tzf", tarball]);
+    // Git Bash's GNU tar, which may come first on the PATH on Windows, reads `D:` as a host (#2855).
+    const tar = process.platform === "win32" ? WINDOWS_TAR : "tar";
+    const { stdout } = await promisify(execFile)(tar, ["-tzf", tarball]);
     const entries = stdout.split(/\r?\n/);
     expect(entries).toContain("package/LICENSE");
     expect(entries).toContain("package/NOTICE");
