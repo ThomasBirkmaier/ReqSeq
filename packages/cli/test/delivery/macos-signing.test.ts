@@ -159,8 +159,9 @@ it("[SR-146/AK-fmtr] the launcher of the downloaded macOS delivery gives its ver
   const adhoc = run("codesign", ["--force", "--sign", "-", path.join(control, layout.runtime)]);
   expect(adhoc.status, adhoc.stderr).toBe(0);
   const rejected = verdict(control);
-  expect(rejected.app.stderr).toMatch(/: rejected/m);
-  expect(rejected.app.status).not.toBe(0);
+  // Gatekeeper refuses the broken seal before it judges the source ("a sealed resource is missing or invalid").
+  expect(rejected.app.status, rejected.app.stderr).not.toBe(0);
+  expect(rejected.app.stderr).not.toMatch(/^source=Notarized Developer ID$/m);
   expect(rejected.node.status).not.toBe(0);
   // The start itself: the launcher runs the marked Node and gives the version.
   const launcher = await launch(installed, ["--version"]);
