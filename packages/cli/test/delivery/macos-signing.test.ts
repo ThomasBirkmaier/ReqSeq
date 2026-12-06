@@ -141,22 +141,27 @@ it("[SR-146/AK-fmtr] the launcher of the downloaded macOS delivery gives its ver
   }
   // A copy of its own: the desktop shell of this copy is never started.
   const installed = await unpack(true);
-  // Gatekeeper's verdict on the marked Node the launcher starts: accepted as notarized, while the same file signed
-  // ad hoc is rejected, so the verdict tells the two apart. Whether macOS also refuses such a file when a process
-  // starts it does not show on the runner (a test process starting the ad hoc copy ran it); a Mac checks it (ADR-0021
-  // A11).
-  const assess = (file: string): ReturnType<typeof run> =>
-    run("spctl", ["--assess", "--type", "execute", "-vv", file]);
-  const shipped = assess(path.join(installed, layout.runtime));
-  expect(shipped.stderr).toMatch(/^source=Notarized Developer ID$/m);
-  expect(shipped.status, shipped.stderr).toBe(0);
+  // Gatekeeper's verdict on the marked copy: `spctl` assesses only app bundles, so it judges `ReqSeq.app`, whose seal
+  // covers Node; Node itself must meet the requirement `notarized`. A copy whose Node is signed ad hoc fails both, so
+  // the checks tell the two apart. Whether macOS also refuses such a file when a process starts it does not show on
+  // the runner (a test process starting an ad hoc copy ran it); a Mac checks it (ADR-0021 A11).
+  const verdict = (
+    root: string,
+  ): { readonly app: ReturnType<typeof run>; readonly node: ReturnType<typeof run> } => ({
+    app: run("spctl", ["--assess", "--type", "execute", "-vv", path.join(root, layout.shell)]),
+    node: run("codesign", ["--verify", "--strict", "-vv", "-R=notarized", path.join(root, layout.runtime)]),
+  });
+  const shipped = verdict(installed);
+  expect(shipped.app.stderr).toMatch(/^source=Notarized Developer ID$/m);
+  expect(shipped.app.status, shipped.app.stderr).toBe(0);
+  expect(shipped.node.status, shipped.node.stderr).toBe(0);
   const control = await unpack(true);
-  const node = path.join(control, layout.runtime);
-  const adhoc = run("codesign", ["--force", "--sign", "-", node]);
+  const adhoc = run("codesign", ["--force", "--sign", "-", path.join(control, layout.runtime)]);
   expect(adhoc.status, adhoc.stderr).toBe(0);
-  const rejected = assess(node);
-  expect(rejected.stderr).toMatch(/: rejected$/m);
-  expect(rejected.status).not.toBe(0);
+  const rejected = verdict(control);
+  expect(rejected.app.stderr).toMatch(/: rejected/m);
+  expect(rejected.app.status).not.toBe(0);
+  expect(rejected.node.status).not.toBe(0);
   // The start itself: the launcher runs the marked Node and gives the version.
   const launcher = await launch(installed, ["--version"]);
   expect(launcher.stderr).toBe("");
