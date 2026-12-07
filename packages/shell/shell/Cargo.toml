@@ -31,7 +31,7 @@ tauri-build = { version = "=2.7.4", default-features = false }
 tauri = { version = "=2.12.4", default-features = false, features = ["wry", "common-controls-v6", "dynamic-acl", "x11", "custom-protocol"] }
 tauri-plugin-dialog = "=2.8.3"
 url = "=2.5.9"
-serde_json = { version = "=1.0.154", optional = true }
+serde_json = { version = "=1.0.157", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.190"
