@@ -62,8 +62,8 @@ The answer is the output, as with `--json`, with status 200, also when it report
 { "mcpServers": { "reqseq": { "command": "/path/to/reqseq", "args": ["mcp", "--workspace", "/path/to/workspace"] } } }
 ```
 
-Give absolute paths, since a client often lacks your shell's path: [Connect an AI agent](/how-to/connect-an-ai-agent/). Each command is a tool, named with `_` for the dot (`element_create`, `evidence_enrichJunit`), whose arguments are the input. The result is the output; an error is a tool error with the same error object.
+Give absolute paths ([Connect an AI agent](/how-to/connect-an-ai-agent/)). Each command is a tool, named with `_` for the dot (`element_create`, `evidence_enrichJunit`), whose arguments are the input. The result is the output; an error is a tool error with the same object. With `--recent`, the tool `workspace_switch`, which is no command, takes another [recently opened workspace](/how-to/open-a-workspace/) (SR-271).
 
 ## Paths through the API and MCP
 
-Through the API and MCP, a file path, such as that of a ReqIF or JUnit file, must lie inside a repository of the workspace, also after `..` or a symbolic link, so that hidden instructions cannot lead an agent elsewhere. A relative path counts from the workspace folder; `~` and a path outside give `input.invalid`, so copy such a file into the repository. The command line takes any path, relative to the current folder.
+Through the API and MCP, a file path, such as a ReqIF or JUnit file, must lie inside a repository of the workspace, also after `..` or a symbolic link, so that hidden instructions cannot lead an agent elsewhere. A relative path counts from the workspace folder; `~` and a path outside give `input.invalid`, so copy such a file into the repository. The command line takes any path, relative to the current folder.

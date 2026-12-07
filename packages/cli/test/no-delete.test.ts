@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { startApiServer } from "@reqseq/api";
-import { Workspace, createCommandRuntime } from "@reqseq/core";
+import { WORKSPACE_SWITCH_TOOL, Workspace, createCommandRuntime } from "@reqseq/core";
 import { LineTransport, serveMcp, toolName } from "@reqseq/mcp";
 import type { FixtureWorkspace } from "@reqseq/testkit";
 import { createFixtureWorkspace } from "@reqseq/testkit";
@@ -215,9 +215,11 @@ describe("the MCP server offers no delete (SR-099)", () => {
       await client.connect(new LineTransport(toClient, { write: (t) => toServer.write(t) }));
       const { tools } = await client.listTools();
       // Only implemented commands are listed (ThomasBirkmaier/ReqSeq-archive#303); the catalog itself has no delete either (tests above).
-      expect(tools.map((t) => t.name)).toEqual(
-        catalogNames.filter((name) => runtime.commands.has(name)).map(toolName),
-      );
+      // Besides them only `workspace_switch` (SR-271), which deletes nothing.
+      expect(tools.map((t) => t.name)).toEqual([
+        ...catalogNames.filter((name) => runtime.commands.has(name)).map(toolName),
+        WORKSPACE_SWITCH_TOOL.name,
+      ]);
       expect(
         tools.map((t) => t.name).filter((name) => DELETE_LIKE.test(name.slice(name.indexOf("_") + 1))),
       ).toEqual(ALLOWED.map(toolName));

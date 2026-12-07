@@ -14,9 +14,10 @@ import { CommandError } from "../catalog.js";
 import type { WorkspaceState } from "../runtime/workspace.js";
 import { Workspace } from "../runtime/workspace.js";
 import type { CacheEnvironment } from "./cache.js";
-import type { ExistenceChecker } from "./recent.js";
-import { EXISTS_TIMEOUT_MS, createExistenceChecker, readRecentWorkspaces } from "./recent.js";
-import { isNetworkPlace } from "./path-text.js";
+import { readWorkspaceFile } from "./config.js";
+import type { ExistenceChecker, RecentWorkspace } from "./recent.js";
+import { EXISTS_TIMEOUT_MS, createExistenceChecker, namedBy, readRecentWorkspaces } from "./recent.js";
+import { MAX_PATH_LENGTH, isNetworkPlace, isPathText } from "./path-text.js";
 import { workspaceLayoutState } from "./layout.js";
 import { findWorkspaceRoot } from "./root.js";
 import { PRACTICES_FOLDER, WORKSPACE_FILE } from "./workspace-file.js";
@@ -286,8 +287,44 @@ export async function recentWorkspace(options: RecentOptions = {}): Promise<Work
   };
 }
 
+/**
+ * How the server was started (SR-271 AK5, SR-161 AK5): with `--workspace`, `--search`, `--search-from-env` or
+ * `--recent`, or with none of them (`folder`: found from the working folder, as every command finds it).
+ */
+export type ServerStart = "workspace" | "search" | "search-from-env" | "recent" | "folder";
+
+/** The reason of a refusal of `workspace_switch` on a server with another start option (SR-271 AK5). */
+const STARTED: Readonly<Record<Exclude<ServerStart, "recent">, string>> = {
+  workspace: "started with --workspace",
+  search: "started with --search",
+  "search-from-env": "started with --search-from-env",
+  folder: "started without --workspace, --search, --search-from-env or --recent",
+};
+
+/** Opens the workspace a switch takes: watched, loading in the background (SR-271 AK1). */
+export type OpenWorkspace = (root: string) => Promise<Workspace>;
+
+/** The name in the workspace file of `root`; rejects as `readWorkspaceFile` does. */
+export type ReadWorkspaceName = (root: string) => Promise<string>;
+
+const workspaceName: ReadWorkspaceName = async (root) => (await readWorkspaceFile(root)).data.name;
+
+/** What every source may have besides its workspace. */
+export interface SourceStartOptions {
+  /** Default `folder`. */
+  readonly start?: ServerStart;
+  /** How a switch opens the workspace it takes; without it, a `--recent` source does not switch either. */
+  readonly open?: OpenWorkspace;
+  /** Reads the name of a workspace; default from its workspace file (tests pass their own). */
+  readonly readName?: ReadWorkspaceName;
+  /** Where the list of recently opened workspaces lies; default this process's (tests pass their own). */
+  readonly environment?: CacheEnvironment;
+  /** The check of the chosen entry; default the bounded one of `recentWorkspace`. */
+  readonly check?: ExistenceChecker;
+}
+
 /** A source without a workspace yet. */
-export interface WorkspaceSourceOptions {
+export interface WorkspaceSourceOptions extends SourceStartOptions {
   /** Why there is none: the error of every command that needs one, until one is taken. */
   readonly refusal: CommandError;
   /** Where the commands that need none run (`WORKSPACE_FREE_COMMANDS`), and the MCP instructions are made. */
@@ -297,9 +334,113 @@ export interface WorkspaceSourceOptions {
 }
 
 /**
+ * The MCP tool that switches the workspace of a `--recent` server (SR-271): no command of the catalog, so the
+ * command line, the API and the web UI do not know it (SR-271 AK9, SR-080 AK1). Every MCP server lists it.
+ */
+export const WORKSPACE_SWITCH_TOOL = {
+  name: "workspace_switch",
+  title: "Switch the workspace",
+  description:
+    "Makes this MCP server work in another workspace of the list of recently opened workspaces (`workspace_recent`) without a restart: the first entry, or the one `path` names. Only a server started with --recent switches; the list stays as it is. Call it only to carry out a person's explicit decision, then read the agent guide again (`tool_guide`).",
+  inputSchema: {
+    type: "object",
+    properties: {
+      path: {
+        type: "string",
+        maxLength: 4096,
+        description:
+          "The absolute path of an entry as `workspace_recent` gives it, or the path with links resolved that the list holds for it, with or without one separator at the end. Left out: the first entry.",
+      },
+    },
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+} as const;
+
+/** A workspace as the answer of a switch names it: its root and, when its workspace file gave one, its name. */
+export interface NamedWorkspace {
+  readonly path: string;
+  readonly name?: string;
+}
+
+/** The output of `workspace_switch` (SR-271 AK1, AK4). */
+export interface SwitchOutput {
+  readonly answer: string;
+  /** False when the server already ran on the chosen workspace (AK4). */
+  readonly switched: boolean;
+  /** The workspace the server runs on now. */
+  readonly workspace: NamedWorkspace;
+  /** With `switched`: the workspace before, or null when none was open. */
+  readonly previous?: NamedWorkspace | null;
+}
+
+const shown = ({ path: root, name }: NamedWorkspace): string =>
+  name === undefined ? root : `${root} (${name})`;
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * The path the input names, or undefined for none. Refuses an input of another shape, and a path that is not
+ * absolute, longer than MAX_PATH_LENGTH or holds NUL (SR-271 AK3), by its text alone.
+ */
+const switchPath = (input: unknown): string | undefined => {
+  const given = isRecord(input) ? input["path"] : undefined;
+  if (
+    !isRecord(input) ||
+    Object.keys(input).some((key) => key !== "path") ||
+    !["string", "undefined"].includes(typeof given)
+  ) {
+    throw new CommandError(
+      "input.invalid",
+      `The input of ${WORKSPACE_SWITCH_TOOL.name} is { "path"?: "<absolute path>" }`,
+      { field: "path", reason: "shape" },
+    );
+  }
+  if (typeof given === "string" && !(isPathText(given) && path.isAbsolute(given))) {
+    // Named in the message where it is path text; a path with NUL or over the bound only in details (SR-271 AK3).
+    const what = isPathText(given)
+      ? `${given} is not absolute`
+      : `the path is longer than ${String(MAX_PATH_LENGTH)} characters or holds NUL`;
+    throw new CommandError(
+      "input.invalid",
+      `Not switched: ${what}; name an entry as workspace_recent gives it`,
+      { field: "path", reason: "not-absolute", path: given },
+    );
+  }
+  return given as string | undefined;
+};
+
+/** The refusal of a switch to `root`: the reason of `cause`, with the root. */
+const notSwitched = (root: string, cause: unknown): CommandError => {
+  const error =
+    cause instanceof CommandError
+      ? cause
+      : new CommandError("workspace.not-found", `${WORKSPACE_FILE} cannot be read`, { file: WORKSPACE_FILE });
+  return new CommandError(error.code, `Not switched to ${root}: ${error.message}`, error.details);
+};
+
+/**
+ * The next step when the list holds no entry to take (SR-271 AK3, SR-226): the web UI records the folder it opens
+ * as opened (SR-250), and only an entry of the list can be taken.
+ */
+const OPEN_ONCE =
+  "open the folder once in the ReqSeq web UI, which records it as opened, then call workspace_switch again";
+
+/** The refusal of a list without an entry to take, with the path given, if any (SR-271 AK3). */
+const noEntry = (given: string | undefined): CommandError => {
+  const why = `the list of recently opened workspaces has no entry or cannot be read; ${OPEN_ONCE}`;
+  return given === undefined
+    ? new CommandError("workspace.not-found", `Not switched: ${why}`)
+    : new CommandError("workspace.not-found", `Not switched: ${given}: ${why}`, { path: given });
+};
+
+/**
  * The workspace of a server for as long as it runs: fixed (`WorkspaceSource.of`), or none yet, with the refusal
  * of each command that needs one. With `again` it looks once more at each such command, one look at a time,
- * and keeps the first workspace it takes (SR-266 AK2); `onTaken` hears of it. `close` closes what it holds.
+ * and keeps the workspace it takes (SR-266 AK2); `onTaken` hears of it. A source of a `--recent` server with
+ * `open` switches on `switchTo` (SR-271). Calls run through `run`: a switch waits for the calls that run, and a
+ * call that comes during a switch waits for it. `close` closes what it holds.
  */
 export class WorkspaceSource {
   /** The workspace, or the refusal while there is none. */
@@ -309,16 +450,37 @@ export class WorkspaceSource {
   /** Where a command of WORKSPACE_OPTIONAL_COMMANDS runs while there is none. */
   readonly #refused: RefusedWorkspace;
   readonly #again: (() => Promise<Workspace | CommandError>) | undefined;
+  readonly #open: OpenWorkspace | undefined;
+  readonly #readName: ReadWorkspaceName;
+  readonly #environment: CacheEnvironment | undefined;
+  /** How the server was started (SR-271 AK5). */
+  readonly start: ServerStart;
   #looking: Promise<void> | undefined;
+  /** The switch that runs or ran last: calls wait for it, and a switch for the one before. */
+  #switching: Promise<unknown> = Promise.resolve();
+  /** The calls that run, which a switch lets end first (SR-271 AK6). */
+  readonly #running = new Set<Promise<unknown>>();
+  /** The closes of the workspaces a switch left that run; each leaves the set when it settled. */
+  readonly #closing = new Set<Promise<void>>();
+  /** Whether a switch left the placeholder (the workspace of `of`), so `close` does not close it again. */
+  #placeholderLeft = false;
+  /** The key of the entry the last switch took. */
+  #key: string | undefined;
+  readonly #check: ExistenceChecker;
   #closed = false;
   readonly #listeners: ((workspace: Workspace) => void)[] = [];
 
   /** A source of `workspace`; closing the source closes it. */
-  static of(workspace: Workspace): WorkspaceSource {
-    return new WorkspaceSource({ workspace });
+  static of(workspace: Workspace, options: SourceStartOptions = {}): WorkspaceSource {
+    return new WorkspaceSource({ ...options, workspace });
   }
 
-  constructor(options: WorkspaceSourceOptions | { readonly workspace: Workspace }) {
+  constructor(options: WorkspaceSourceOptions | (SourceStartOptions & { readonly workspace: Workspace })) {
+    this.start = options.start ?? "folder";
+    this.#open = options.open;
+    this.#readName = options.readName ?? workspaceName;
+    this.#environment = options.environment;
+    this.#check = options.check ?? firstCheck;
     if ("workspace" in options) {
       this.#state = { workspace: options.workspace };
       this.#placeholder = options.workspace;
@@ -346,7 +508,7 @@ export class WorkspaceSource {
     return this.workspace ?? this.#placeholder;
   }
 
-  /** Calls `listener` with the workspace once `again` took one. */
+  /** Calls `listener` with the workspace once `again` or a switch took one. */
   onTaken(listener: (workspace: Workspace) => void): void {
     this.#listeners.push(listener);
   }
@@ -374,6 +536,170 @@ export class WorkspaceSource {
     throw state.refusal;
   }
 
+  /**
+   * Runs `call` on the workspace of `command` (`forCommand`, also its look), after the switches that run or are
+   * queued; a switch that starts meanwhile waits until the call settles (SR-271 AK6).
+   */
+  async run<T>(command: string, call: (workspace: Workspace) => Promise<T>): Promise<T> {
+    // Until no switch is queued behind the one waited for; then registered at once, before a look can start.
+    let switching: Promise<unknown>;
+    do {
+      switching = this.#switching;
+      await switching.catch(() => undefined);
+    } while (switching !== this.#switching);
+    const running = this.forCommand(command).then(call);
+    this.#running.add(running);
+    try {
+      return await running;
+    } finally {
+      this.#running.delete(running);
+    }
+  }
+
+  /**
+   * `workspace_switch` (SR-271): takes the first entry of the list of recently opened workspaces, or the one
+   * `input.path` names (`namedBy`, by its text alone), when its folder holds a workspace file that can be read
+   * within EXISTS_TIMEOUT_MS. Refuses a wrong input before it reads the list, and every call on a server not
+   * started with `--recent`, whatever its input. One switch at a time, after the calls that run; it closes the old workspace and
+   * never changes the list. Rejects with the refusal and keeps what it had.
+   */
+  async switchTo(input: unknown): Promise<SwitchOutput> {
+    const open = this.#open;
+    if (this.start !== "recent" || open === undefined) {
+      const why = this.start === "recent" ? "started without a way to open a workspace" : STARTED[this.start];
+      throw new CommandError(
+        "workspace.fixed",
+        `Not switched: this MCP server was ${why}; only a server started with --recent switches its workspace`,
+        { start: this.start },
+      );
+    }
+    const given = switchPath(input);
+    const switching = this.#switching.catch(() => undefined).then(() => this.#switch(given, open));
+    this.#switching = switching;
+    return switching;
+  }
+
+  /** The entry a switch takes, with the name in its workspace file; rejects with the refusal. */
+  async #choose(given: string | undefined): Promise<{
+    readonly entry: RecentWorkspace;
+    readonly name: string;
+    readonly entries: readonly RecentWorkspace[];
+  }> {
+    const entries = await readRecentWorkspaces(this.#environment);
+    if (entries.length === 0) {
+      throw noEntry(given);
+    }
+    const [entry, ...more] =
+      given === undefined ? entries : namedBy(given, entries, this.#environment?.platform);
+    if (entry === undefined) {
+      throw new CommandError(
+        "workspace.not-found",
+        `Not switched: ${String(given)} names no entry of the list of recently opened workspaces; name one as workspace_recent gives it, or ${OPEN_ONCE}`,
+        { path: String(given) },
+      );
+    }
+    if (given !== undefined && more.length > 0) {
+      throw new CommandError(
+        "ref.ambiguous",
+        `Not switched: ${given} names several entries of the list of recently opened workspaces; name one exactly as workspace_recent gives it`,
+        { path: given },
+      );
+    }
+    // The bounded check first, so a folder that does not answer holds no more threads than the list's (SR-271 AK3).
+    const [answer] = await this.#check([entry.root]);
+    // Wrapped, so a workspace named "timeout" is no timeout.
+    let read: { readonly name: string } | "timeout" = "timeout";
+    try {
+      if (answer !== "timeout") {
+        read = await within(
+          this.#readName(entry.root).then((name) => ({ name })),
+          EXISTS_TIMEOUT_MS,
+        );
+      }
+    } catch (error) {
+      throw notSwitched(entry.root, error);
+    }
+    if (read === "timeout") {
+      throw new CommandError(
+        "workspace.not-found",
+        `Not switched to ${entry.root}: it did not answer within ${String(EXISTS_TIMEOUT_MS / 1000)} s`,
+        { file: WORKSPACE_FILE },
+      );
+    }
+    return { entry, name: read.name, entries };
+  }
+
+  /**
+   * The name of the workspace at `root`, or undefined when its folder does not answer the bounded check or its
+   * workspace file cannot be read within EXISTS_TIMEOUT_MS.
+   */
+  async #nameOf(root: string): Promise<string | undefined> {
+    const [answer] = await this.#check([root]);
+    if (answer === "timeout") {
+      return undefined;
+    }
+    const read = await within(
+      this.#readName(root).then(
+        (name) => ({ name }),
+        () => ({ name: undefined }),
+      ),
+      EXISTS_TIMEOUT_MS,
+    );
+    return read === "timeout" ? undefined : read.name;
+  }
+
+  /** One switch, after the one before and after the calls that run (SR-271 AK6). */
+  async #switch(given: string | undefined, open: OpenWorkspace): Promise<SwitchOutput> {
+    await Promise.allSettled(this.#running);
+    const { entry, name, entries } = await this.#choose(given);
+    const old = this.workspace;
+    const target: NamedWorkspace = { path: entry.root, name };
+    // The key of the entry it took last, else of the entry its root is; never a look at the old root's folder.
+    const oldKey = this.#key ?? entries.find(({ root }) => root === old?.root)?.key;
+    if (old !== undefined && (old.root === entry.root || oldKey === entry.key)) {
+      return { answer: `The server already runs on ${shown(target)}.`, switched: false, workspace: target };
+    }
+    const oldName = old === undefined ? undefined : await this.#nameOf(old.root);
+    const previous: NamedWorkspace | null =
+      old === undefined ? null : { path: old.root, ...(oldName === undefined ? {} : { name: oldName }) };
+    const taken = await open(entry.root);
+    if (this.#closed) {
+      // Taken while the server stops: nobody serves it any more.
+      await taken.close();
+      throw new CommandError("internal", "Not switched: the server is stopping", { aborted: true });
+    }
+    this.#state = { workspace: taken };
+    this.#key = entry.key;
+    this.#tell(taken);
+    // Not awaited: its close waits for its load. A failed close is no failed switch; `close` waits for it.
+    if (old !== undefined) {
+      this.#placeholderLeft ||= old === this.#placeholder;
+      const closing: Promise<void> = old
+        .close()
+        .catch(() => undefined)
+        .then(() => {
+          this.#closing.delete(closing);
+        });
+      this.#closing.add(closing);
+    }
+    return {
+      answer: `Switched from ${previous === null ? "no workspace" : shown(previous)} to ${shown(target)}. Read the agent guide again with tool_guide.`,
+      switched: true,
+      workspace: target,
+      previous,
+    };
+  }
+
+  #tell(workspace: Workspace): void {
+    for (const listener of this.#listeners) {
+      try {
+        listener(workspace);
+      } catch {
+        // A listener never fails the call that took the workspace.
+      }
+    }
+  }
+
   /** One look of `again` at a time; a call during a look waits for that one. */
   async #look(): Promise<void> {
     const again = this.#again;
@@ -394,13 +720,7 @@ export class WorkspaceSource {
           return;
         }
         this.#state = { workspace: found };
-        for (const listener of this.#listeners) {
-          try {
-            listener(found);
-          } catch {
-            // A listener never fails the command that took the workspace.
-          }
-        }
+        this.#tell(found);
       } finally {
         this.#looking = undefined;
       }
@@ -409,14 +729,16 @@ export class WorkspaceSource {
   }
 
   /**
-   * Closes the workspace, the placeholder and the refused workspace, after a running look, and takes no workspace after it; rejects
-   * with the first failure after both were closed.
+   * Closes the workspace, the placeholder and the refused workspace, after a running look and switch, and takes
+   * no workspace after them; rejects with the first failure after all were closed.
    */
   async close(): Promise<void> {
     this.#closed = true;
     await this.#looking?.catch(() => undefined);
+    await this.#switching.catch(() => undefined);
+    await Promise.all(this.#closing);
     const closing = [...new Set([this.workspace, this.#placeholder, this.#refused])]
-      .filter((w) => w !== undefined)
+      .filter((w): w is Workspace => w !== undefined && !(w === this.#placeholder && this.#placeholderLeft))
       .map((w) => w.close());
     const settled = await Promise.allSettled(closing);
     const failed = settled.find((result) => result.status === "rejected");

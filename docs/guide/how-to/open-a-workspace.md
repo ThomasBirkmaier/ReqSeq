@@ -66,7 +66,7 @@ POST /v1/commands/workspace.init
 
 ## MCP
 
-An MCP client starts `reqseq mcp` with `--workspace` and the absolute path of the workspace in its configuration, as [Connect an AI agent](/how-to/connect-an-ai-agent/) shows. Instead, `--search`, `--search-from-env <name>` or `--recent` let it find the workspace itself (SR-266; `reqseq mcp --help` says how). No tool switches the workspace.
+An MCP client starts `reqseq mcp` with `--workspace` and the absolute path of the workspace in its configuration, as [Connect an AI agent](/how-to/connect-an-ai-agent/) shows. Instead, `--search`, `--search-from-env <name>` or `--recent` let it find the workspace itself (SR-266; `reqseq mcp --help` says how). With `--recent`, `workspace_switch` takes another entry without a restart (SR-271).
 
 ```json
 { "name": "workspace_recent", "arguments": {} }

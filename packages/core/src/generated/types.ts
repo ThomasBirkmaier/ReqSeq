@@ -519,7 +519,7 @@ export type ProblemCode =
   | "html.cleanup-failed";
 
 /**
- * Error of a command call. Same codes over CLI (stderr, exit code), API (HTTP body) and MCP (tool error). `command.not-implemented`: the command is in the catalog, but this ReqSeq version does not implement it yet (a later stage).
+ * Error of a command call. Same codes over CLI (stderr, exit code), API (HTTP body) and MCP (tool error). `command.not-implemented`: the command is in the catalog, but this ReqSeq version does not implement it yet (a later stage). `workspace.fixed`: the MCP tool `workspace_switch` was called on a server not started with `--recent` (SR-271 AK5).
  * Schema: `schemas/common.schema.json#/$defs/error`.
  */
 export interface CommandErrorObject {
@@ -529,6 +529,7 @@ export interface CommandErrorObject {
     | "ref.unknown"
     | "ref.ambiguous"
     | "workspace.not-found"
+    | "workspace.fixed"
     | "workspace.read-only"
     | "element.read-only"
     | "element.not-found"
@@ -555,7 +556,7 @@ export interface CommandErrorObject {
     | "internal";
   /** What went wrong, for people. */
   readonly message: string;
-  /** Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there (SR-226 AK1). For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version (SR-255 AK5); when `workspace.pinVersion` refuses a line of the workspace file instead, `file` and `line` (SR-255 AK4). For `tool.guide` with `write` when a place of the skill files was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`. */
+  /** Facts about the error that a client can read without parsing `message`; they depend on the code. For `workspace.not-found`: `file`, the missing workspace file; `below`, the folders one level below that hold one; else `next`, the next step (`#/$defs/nextStep`) that creates a workspace in the folder, when `workspace.init` can create it there (SR-226 AK1). For `workspace.fixed`: `start`, how the server was started (`workspace`, `search`, `search-from-env`, `folder` for none of these options). For `file.faulty` of the workspace file: `file`, `problems`, and `pinnedVersion` when the file is valid YAML with keys and values at the top level and `reqseq-version` once, with an `x.y.z` value other than the running ReqSeq version (SR-255 AK5); when `workspace.pinVersion` refuses a line of the workspace file instead, `file` and `line` (SR-255 AK4). For `tool.guide` with `write` when a place of the skill files was not written, whatever the code: `command` and `places`, each place in order as the output lists it, a place not written with `error` (`code`, `message`, `details`) instead of `action`. For `internal` they may be `command`, the command called; `aborted: true` when its caller aborted the call; `errors` when the output of the command does not match its schema; and `cause` when an unexpected error caused it (one that is not reported as an error of ReqSeq), with its `name`, its `code` when it has one, and the first line of its `message`, at most 160 characters, absolute paths shown as `<workspace>/…` or `<path>`. */
   readonly details?: Readonly<Record<string, unknown>>;
 }
 

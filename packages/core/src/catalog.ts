@@ -228,6 +228,7 @@ export const COMMAND_ERROR_CLASSES: Readonly<Record<CommandErrorCode, CommandErr
   "ref.unknown": "not-found",
   "ref.ambiguous": "input",
   "workspace.not-found": "not-found",
+  "workspace.fixed": "conflict",
   "workspace.read-only": "conflict",
   "element.read-only": "conflict",
   "element.not-found": "not-found",

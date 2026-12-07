@@ -453,11 +453,14 @@ errors:
     cause: No element matches the given ID, short ID or identifier.
     remedy: Check the reference; a short ID may be outdated, and the message suggests the element meant when it can.
   ref.ambiguous:
-    cause: The reference matches several elements, for example a short ID or an identifier that several elements have, or copies of a file that share a UUID.
-    remedy: Give the full UUID of the element meant, or for copies of a file its repository or file, as the candidates in the error's details show.
+    cause: The reference matches several elements, for example a short ID or an identifier that several elements have, or copies of a file that share a UUID; or the path given to the MCP tool `workspace_switch` names several entries of the list of recently opened workspaces.
+    remedy: Give the full UUID of the element meant, or for copies of a file its repository or file, as the candidates in the error's details show; for `workspace_switch`, the path of one entry exactly as `workspace.recent` gives it.
   workspace.not-found:
-    cause: The folder has no `reqseq-workspace.yaml`, and no folder above it has one.
-    remedy: Run the command inside a workspace, give `--workspace` (the message names a workspace one level below), or create one with `workspace.init`.
+    cause: The folder has no `reqseq-workspace.yaml`, and no folder above it has one. For the MCP tool `workspace_switch`, the list of recently opened workspaces has no entry, none that the path names, or the chosen entry's `reqseq-workspace.yaml` is missing or did not answer within 1 s.
+    remedy: Run the command inside a workspace, give `--workspace` (the message names a workspace one level below), or create one with `workspace.init`. For `workspace_switch`, open the folder once in the web UI, which records it as opened, then call it again.
+  workspace.fixed:
+    cause: The tool `workspace_switch` was called on an MCP server that was not started with `--recent`, so it keeps its workspace.
+    remedy: Start the MCP server with `--recent` to switch between recently opened workspaces, or restart it with the workspace you want.
   workspace.read-only:
     cause: The workspace is read-only because its metamodel is missing or faulty, so the command changes no file.
     remedy: Fix the metamodel files and open the workspace again.

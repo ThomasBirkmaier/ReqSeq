@@ -14,7 +14,7 @@ An agent's client starts the MCP server (`reqseq mcp`) for a workspace. **Connec
 | Cursor | `cursor` | a JSON block and its file |
 | Other | `other` | a JSON block in the common `mcpServers` form |
 
-Run Claude Code's command where you start it. For every client but Claude Desktop, the output also names `tool guide --skill --write` with the same absolute paths: it writes the skill files `managing-requirements` and `following-practices`, and overwrites one that ReqSeq did not write, or that changed since, only with `--replace`. On Windows each command is for PowerShell. Add a JSON block under `mcpServers` of the file, keeping the other entries, and restart the client.
+Run Claude Code's command where you start it. For every client but Claude Desktop, the output also names `tool guide --skill --write`: it writes the skill files `managing-requirements` and `following-practices`, and overwrites one that ReqSeq did not write, or that changed since, only with `--replace`. On Windows each command is for PowerShell. Add a JSON block under `mcpServers` of the file, keeping the other entries, and restart the client.
 
 The setup holds until ReqSeq moves; then print it again. The server is named `reqseq`, so a second workspace in the same client needs another name.
 
@@ -24,17 +24,17 @@ A path with `&`, `^`, `%`, `<`, `>`, `|` or `!` cannot pass VS Code's command on
 
 ## Claude Desktop bundle
 
-On Windows, and on a Mac with Apple silicon only, download `ReqSeq-<version>-win-x64.mcpb` or `ReqSeq-<version>-mac-arm64.mcpb` of your installed version and open it in Claude Desktop; no Node.js needed. First remove an entry `reqseq` added to its configuration by hand. The server takes the workspace last recorded as opened, usually by the web UI, and keeps it until Claude Desktop restarts the server; without one, open or create one first. After an update, install the new version's bundle.
+On Windows, and on a Mac with Apple silicon only, download `ReqSeq-<version>-win-x64.mcpb` or `ReqSeq-<version>-mac-arm64.mcpb` of your installed version and open it in Claude Desktop; no Node.js needed. First remove an entry `reqseq` added to its configuration by hand. The server takes the workspace last recorded as opened, usually by the web UI, and keeps it until the agent switches to another recent one at your request or Claude Desktop restarts it, which takes the last one again; without one, open or create one first. After an update, install the new version's bundle.
 
 ## An entry for .mcp.json
 
-For Claude Code, the output also gives an entry for `.mcp.json`, for a Git repository checked out where `reqseq` is on the PATH, such as in a cloud container. The file belongs in the folder the output names, the Git root of the workspace folder or, without Git, the workspace folder. The entry starts `reqseq mcp --workspace` with the workspace path relative to it, for macOS and Linux and for Windows (`cmd /c reqseq`), the latter not when that path holds a space or one of `&^%<>|!"(),;=\`.
+For Claude Code, the output also gives an entry for `.mcp.json`, for a Git repository checked out where `reqseq` is on the PATH. The file belongs in the folder the output names, the Git root of the workspace folder or, without Git, the workspace folder. The entry starts `reqseq mcp --workspace` with the workspace path relative to it, for macOS and Linux and for Windows (`cmd /c reqseq`), the latter not when that path holds a space or one of `&^%<>|!"(),;=\`.
 
 It assumes Claude Code starts in that folder and finds `reqseq` on the PATH; otherwise use the command. It replaces a server named `reqseq` in the file and keeps the others; a second workspace in the same Git repository needs another name.
 
 ## Web UI
 
-Open **Settings** in the rail. Under **AI agents**, choose the program and click **Show setup**: the page shows what to do, the configuration file if any, the command or JSON block, which **Copy** puts on the clipboard, and how to go on. For Claude Code it also shows the `.mcp.json` entries.
+Open **Settings** in the rail. Under **AI agents**, choose the program and click **Show setup**: the page shows the steps, the configuration file if any, and the command or JSON block with **Copy**. For Claude Code it also shows the `.mcp.json` entries.
 
 The card also says whether an agent is connected through the MCP server, and since when.
 
