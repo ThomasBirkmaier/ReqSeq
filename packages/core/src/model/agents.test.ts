@@ -292,13 +292,18 @@ describe("recordAgentConnection", () => {
     expect(spies.map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
-  it("[SR-271/AK-vk8h] begins the connection at the time it is given, the time the workspace was taken", async () => {
+  it("[SR-271/AK-vk8h] begins and ends the connection at the times it is given, the instant of a switch", async () => {
     const workspace = open((await fixture()).root, await tempFolder());
+    const cache = workspace.cacheFolder ?? "";
     const since = new Date(Date.UTC(2026, 11, 7, 20, 30));
     const recording = recordAgentConnection(workspace, "agent", { since });
-    await until(async () => (await agentFiles(workspace.cacheFolder ?? "")).length === 1);
-    expect((await readConnectionFile(workspace.cacheFolder ?? "")).since).toBe(since.toISOString());
-    await recording.end();
+    await until(async () => (await agentFiles(cache)).length === 1);
+    expect((await readConnectionFile(cache)).since).toBe(since.toISOString());
+    const at = new Date(Date.UTC(2026, 11, 7, 21));
+    await recording.end(at);
+    // A later end keeps the first time.
+    await recording.end(new Date(Date.UTC(2026, 11, 7, 22)));
+    expect((await readConnectionFile(cache)).ended).toBe(at.toISOString());
   });
 
   it("[SR-228/AK-wkj0] records nothing without a usable cache folder", async () => {

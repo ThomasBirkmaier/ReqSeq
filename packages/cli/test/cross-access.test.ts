@@ -418,7 +418,8 @@ const withoutOpened = (access: string, outcome: Outcome, start: number, end: num
 
 /**
  * `outcome` of tool.info without the origin of its workspace (SR-161 AK4), after checking that the MCP server
- * names exactly one, here a workspace it was given as from the working folder, and every other access none (AK5).
+ * names exactly one and every other access none (AK5). `viaMcp` gives the server a bare workspace, which its
+ * `sourceOf` counts as found from the working folder (the default start of `WorkspaceSource`): `working-folder`.
  */
 const withoutOrigin = (access: string, outcome: Outcome): Outcome => {
   if (!("output" in outcome)) {

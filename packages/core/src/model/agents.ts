@@ -218,10 +218,11 @@ export const connectedAgents = async (workspace: Workspace): Promise<AgentConnec
 /** A recorded connection (`recordAgentConnection`). */
 export interface AgentRecording {
   /**
-   * Ends the connection: stops the beat and writes `ended`. Idempotent; never rejects. Closing the
-   * workspace ends it too.
+   * Ends the connection: stops the beat and writes `ended`, the time `at` (default: the time of the call). The
+   * MCP server passes the instant of a switch, which is also the begin of the new connection (SR-271 AK7).
+   * Idempotent: a later call keeps the first time. Never rejects. Closing the workspace ends it too.
    */
-  end(): Promise<void>;
+  end(at?: Date): Promise<void>;
 }
 
 export interface AgentRecordingOptions {
@@ -363,12 +364,12 @@ class Recording implements AgentRecording {
     }
   }
 
-  end(): Promise<void> {
-    this.#ended ??= this.#end();
+  end(at?: Date): Promise<void> {
+    this.#ended ??= this.#end((at ?? new Date()).toISOString());
     return this.#ended;
   }
 
-  async #end(): Promise<void> {
+  async #end(ended: string): Promise<void> {
     const started = await this.#started;
     if (started === undefined) {
       return;
@@ -377,11 +378,7 @@ class Recording implements AgentRecording {
     await started.stop();
     await started.pruned;
     try {
-      await writeCacheFile(
-        started.folder,
-        started.name,
-        fileText({ ...started.file, ended: new Date().toISOString() }),
-      );
+      await writeCacheFile(started.folder, started.name, fileText({ ...started.file, ended }));
     } catch {
       // The cache folder cannot be written: the connection stops counting after AGENT_LIVE_MS.
     }
