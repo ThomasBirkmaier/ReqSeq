@@ -312,6 +312,43 @@ describe("WorkspaceSource", () => {
     expect([guide.closed, placeholder.closed]).toEqual([true, true]);
   });
 
+  it("[SR-229/AK-hyqj] gives the guide the step of each refusal: the web UI after --recent, none after a search", async () => {
+    const start = await folder("repo");
+    await folder("repo/a", true);
+    await folder("repo/b", true);
+    const hanging = { readdir: () => new Promise<readonly Dirent[]>(() => undefined), stat: fs.stat };
+    const many = await folder("many");
+    await Promise.all(
+      Array.from({ length: MAX_FOLDERS_BELOW + 1 }, (_, i) => fs.mkdir(path.join(many, `f${String(i)}`))),
+    );
+    const gone = await folder("gone", true);
+    const searches = [
+      refusal(await searchWorkspace(start)),
+      refusal(await searchWorkspace(many)),
+      refusal(await searchWorkspace(start, { fileSystem: hanging, timeoutMs: 20 })),
+    ];
+    const empty = refusal(await recentWorkspace({ environment }));
+    await rememberWorkspace(gone, { environment });
+    await fs.rm(path.join(gone, WORKSPACE_FILE));
+    const recents = [
+      empty,
+      refusal(await recentWorkspace({ environment })),
+      refusal(await recentWorkspace({ environment, check: () => Promise.resolve(["timeout"]) })),
+    ];
+    const stepOf = async (error: CommandError): Promise<unknown> => {
+      const source = new WorkspaceSource({ refusal: error, placeholder: new Workspace(top) });
+      const facts = await readGuideFacts(await source.forCommand("tool.guide"));
+      await source.close();
+      return facts;
+    };
+    for (const error of searches) {
+      expect(await stepOf(error)).toEqual({ reason: error.message, noWorkspace: true, step: "none" });
+    }
+    for (const error of recents) {
+      expect(await stepOf(error)).toEqual({ reason: error.message, noWorkspace: true, step: "web-ui" });
+    }
+  });
+
   it("[SR-266/AK-f5jx] looks again at each command that needs one, once at a time, and keeps what it takes", async () => {
     const placeholder = new Workspace(top);
     const found = new Workspace(path.join(top, "found"));

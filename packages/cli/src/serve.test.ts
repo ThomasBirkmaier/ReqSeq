@@ -558,7 +558,7 @@ describe("reqseq mcp without a fixed workspace (SR-266)", () => {
     expect(await session.close()).toBe(EXIT.ok);
   });
 
-  it("[SR-229/AK-hyqj] --recent without a workspace gives the guide with its reason and looks again", async () => {
+  it("[SR-229/AK-hyqj] --recent without a workspace gives the guide with its reason and the web UI as the next step, and looks again", async () => {
     // The working folder holds a workspace, which --recent does not take (SR-266 AK2).
     const top = await outside({ here: true });
     const session = await connect(["--recent"], path.join(top, "here"), getCommandRuntime());
@@ -570,9 +570,9 @@ describe("reqseq mcp without a fixed workspace (SR-266)", () => {
     const values = "come from the files of this workspace";
     const without = await guide();
     expect(without).toContain(
-      "Reason: No workspace is open: the list of recently opened workspaces has no entry or cannot be read",
+      "Reason: No workspace is open: the list of recently opened workspaces has no entry or cannot be read; open or create a workspace in the web UI, then call again.\nNext step: open or create a workspace in the web UI.\n",
     );
-    expect(without).toContain("workspace_init");
+    expect(without).not.toContain("workspace_init");
     expect(without).not.toContain(values);
     const write = await session.client.callTool({
       name: "tool_guide",
@@ -587,6 +587,21 @@ describe("reqseq mcp without a fixed workspace (SR-266)", () => {
     onTestFinished(() => ws.cleanup());
     await rememberWorkspace(ws.root);
     expect(await guide()).toContain(values);
+    expect(await session.close()).toBe(EXIT.ok);
+  });
+
+  it("[SR-229/AK-hyqj] --search that takes none of several workspaces gives the guide with its reason and no call that creates one", async () => {
+    const top = await outside({ a: true, b: true });
+    const session = await connect(["--search"], top, getCommandRuntime());
+    const result = await session.client.callTool({ name: "tool_guide", arguments: { names: "mcp" } });
+    expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+    const { guide } = result.structuredContent as { guide: string };
+    // The path stands escaped for Markdown (guideValue), so only the text around it is compared.
+    expect(guide).toContain("Reason: No workspace taken: several folders directly below ");
+    expect(guide).toContain(" hold reqseq-workspace.yaml: a, b; name one with --workspace.\n");
+    expect(guide).not.toContain("workspace_init");
+    expect(guide).not.toContain("Next step");
+    expect(guide).not.toContain("come from the files of this workspace");
     expect(await session.close()).toBe(EXIT.ok);
   });
 
