@@ -270,13 +270,15 @@ describe("WorkspaceSource", () => {
     expect(workspace.closed).toBe(true);
   });
 
-  it("refuses a command that needs a workspace, and runs workspace.recent on the placeholder", async () => {
+  it("refuses a command that needs a workspace, and runs the commands that need none on the placeholder", async () => {
     const placeholder = new Workspace(top);
     const source = new WorkspaceSource({ refusal: refused, placeholder });
     expect(source.workspace).toBeUndefined();
     expect(source.current).toBe(placeholder);
     await expect(source.forCommand("element.get")).rejects.toBe(refused);
-    expect(await source.forCommand("workspace.recent")).toBe(placeholder);
+    for (const command of ["tool.guide", "workspace.forget", "workspace.recent"]) {
+      expect(await source.forCommand(command)).toBe(placeholder);
+    }
     await source.close();
     expect(placeholder.closed).toBe(true);
   });

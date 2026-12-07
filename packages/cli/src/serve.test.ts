@@ -558,6 +558,26 @@ describe("reqseq mcp without a fixed workspace (SR-266)", () => {
     expect(await session.close()).toBe(EXIT.ok);
   });
 
+  it("[SR-229/AK-hyqj] [SR-256/AK-mh43] --recent without a workspace gives the guide and forgets an entry", async () => {
+    const top = await outside({ gone: true });
+    const session = await connect(["--recent"], top, getCommandRuntime());
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const result = await session.client.callTool({ name, arguments: args });
+      expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+      return result.structuredContent as Record<string, unknown>;
+    };
+    const { guide } = await call("tool_guide", { names: "mcp" });
+    expect(guide).toContain("workspace_init");
+    expect(guide).toContain("reqseq-workspace.yaml");
+    const gone = path.join(top, "gone");
+    await rememberWorkspace(gone);
+    await fs.rm(path.join(gone, "reqseq-workspace.yaml"));
+    // The first entry holds no workspace, so the server still has none.
+    expect(await call("workspace_forget", { roots: [gone] })).toMatchObject({ removed: [gone] });
+    expect(await call("workspace_recent", {})).toMatchObject({ workspaces: [] });
+    expect(await session.close()).toBe(EXIT.ok);
+  });
+
   it.each([
     ["--recent", [] as string[]],
     ["--search", ["a", "b"]],

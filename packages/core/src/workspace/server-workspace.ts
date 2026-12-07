@@ -24,8 +24,16 @@ export const BELOW_TIMEOUT_MS = EXISTS_TIMEOUT_MS;
 
 export { PRACTICES_FOLDER };
 
-/** The commands that run while a server has no workspace: they read none (`workspace.recent`, SR-131). */
-export const WORKSPACE_FREE_COMMANDS: readonly string[] = ["workspace.recent"];
+/**
+ * The commands that run while a server has no workspace, on its placeholder, and look for none (SR-266 AK2):
+ * the agent guide, which then names the reason and the call that creates one (`tool.guide`, SR-229 AK2), and the
+ * list of recently opened workspaces (`workspace.recent`, SR-131; `workspace.forget`, SR-256 AK1).
+ */
+export const WORKSPACE_FREE_COMMANDS: readonly string[] = [
+  "tool.guide",
+  "workspace.forget",
+  "workspace.recent",
+];
 
 /** What a search found: the root to open (a workspace, or the folder that counts as one), or why it took none. */
 export type WorkspaceChoice = { readonly root: string } | { readonly refusal: CommandError };
