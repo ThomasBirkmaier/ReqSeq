@@ -162,6 +162,13 @@ export interface CatalogCommand<N extends CommandName> extends CommandDefinition
 /** Any command, whatever its input and output types (what the registry stores). */
 export type AnyCommand = CommandDefinition<never, unknown>;
 
+/**
+ * Where the workspace of an MCP server comes from (SR-161 AK5): the start option it was named or searched with,
+ * the list of recently opened workspaces at or after the start, or a switch (SR-271), with the time where AK5
+ * asks for one. `WorkspaceSource` keeps it.
+ */
+export type WorkspaceOrigin = NonNullable<CommandOutput<"tool.info">["workspace"]["origin"]>;
+
 /** Everything a command may touch. `invoke` creates one per call. */
 export interface CommandContext {
   /** State of the workspace the call is for (metamodel, elements, caches); one object per root. */
@@ -176,6 +183,11 @@ export interface CommandContext {
   readonly localPaths: LocalPaths;
   /** The output elements of another read command, for `selection.output` (`OutputElementsReader`); `invoke` builds it per call. */
   readonly readOutputElements: OutputElementsReader;
+  /**
+   * Where the workspace comes from: set only for a call through the MCP server that names one
+   * (`InvokeContext.origin`), so that only `tool.info` over MCP names it (SR-161 AK5).
+   */
+  readonly origin?: WorkspaceOrigin;
 }
 
 /** A local path and the input field (or file content) it comes from, as `LocalPaths.check` names it. */

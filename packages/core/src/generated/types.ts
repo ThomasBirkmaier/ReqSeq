@@ -2779,13 +2779,13 @@ export interface WorkspacePinVersionOutput {
 }
 
 /**
- * Input of `tool.info` as `run` gets it: validated, properties with a `default` filled in. Version and build of ReqSeq and its parts, the open workspace, the licence notices and where the documentation and the releases are. Reads only and opens no network connection.
+ * Input of `tool.info` as `run` gets it: validated, properties with a `default` filled in. Version and build of ReqSeq and its parts, the open workspace and, through the MCP server, where its workspace comes from, the licence notices and where the documentation and the releases are. Reads only and opens no network connection.
  * Schema: `schemas/commands/tool.info.json input`.
  */
 export type ToolInfoInput = Readonly<Record<string, never>>;
 
 /**
- * Output of `tool.info`. Version and build of ReqSeq and its parts, the open workspace, the licence notices and where the documentation and the releases are. Reads only and opens no network connection.
+ * Output of `tool.info`. Version and build of ReqSeq and its parts, the open workspace and, through the MCP server, where its workspace comes from, the licence notices and where the documentation and the releases are. Reads only and opens no network connection.
  * Schema: `schemas/commands/tool.info.json output`.
  */
 export interface ToolInfoOutput {
@@ -2827,6 +2827,23 @@ export interface ToolInfoOutput {
     readonly elements: number;
     /** The pinned ReqSeq version of the workspace file (`reqseq-version`, D-085); null when it pins none. */
     readonly pinnedVersion: string | null;
+    /** Where the workspace of the MCP server comes from, as exactly one kind. Only the MCP server gives it; the command line, the API and the web UI leave it out. */
+    readonly origin?:
+      | {
+        /** How the server has its workspace from its start on: `workspace-option`: named with `--workspace`; `working-folder`: found from the working folder, without any of the options `--workspace`, `--search`, `--search-from-env` and `--recent`; `search`: searched with `--search`; `search-from-env`: searched with `--search-from-env`; `recent-at-start`: taken from the list of recently opened workspaces at the start, with `--recent`. */
+        readonly kind:
+          | "workspace-option"
+          | "working-folder"
+          | "search"
+          | "search-from-env"
+          | "recent-at-start";
+      }
+      | {
+        /** How the server took its workspace after its start: `recent-after-start`: taken from the list of recently opened workspaces after the start, with `--recent`; `switched`: taken by `workspace_switch`. */
+        readonly kind: "recent-after-start" | "switched";
+        /** With `recent-after-start`, when the workspace was taken; with `switched`, the time of the last switch that took another workspace, or one while the server had none. */
+        readonly at: IsoDateTime;
+      };
   };
   /** The licence notice of ReqSeq and where its third-party licences are. */
   readonly license: {

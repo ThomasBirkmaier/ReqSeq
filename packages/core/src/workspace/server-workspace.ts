@@ -5,10 +5,12 @@
 // found for as long as it runs: its workspace, or the refusal of every command that needs one; with `again`
 // (`--recent`) it looks once more at each such command and keeps the first workspace it takes. `tool.guide` looks
 // as well, and without a workspace runs on one whose workspace file reads as that refusal, so the guide names it
-// as the reason (SR-229 AK2) and writes no skill file.
+// as the reason (SR-229 AK2) and writes no skill file. The source also keeps where its workspace comes from, which
+// `tool.info` names over the MCP server (SR-161 AK5).
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { WorkspaceOrigin } from "../catalog.js";
 import { CommandError } from "../catalog.js";
 import type { WorkspaceState } from "../runtime/workspace.js";
 import { Workspace } from "../runtime/workspace.js";
@@ -286,6 +288,21 @@ const STARTED: Readonly<Record<Exclude<ServerStart, "recent">, string>> = {
   folder: "started without --workspace, --search, --search-from-env or --recent",
 };
 
+/** The origin of a workspace a server has from its start on (SR-161 AK5), by its start option. */
+const ORIGIN_AT_START: Readonly<Record<ServerStart, Exclude<WorkspaceOrigin, { readonly at: string }>>> = {
+  workspace: { kind: "workspace-option" },
+  folder: { kind: "working-folder" },
+  search: { kind: "search" },
+  "search-from-env": { kind: "search-from-env" },
+  recent: { kind: "recent-at-start" },
+};
+
+/** A workspace the source has, with where it comes from (SR-161 AK5), kept together so no call pairs them wrong. */
+interface Taken {
+  readonly workspace: Workspace;
+  readonly origin: WorkspaceOrigin;
+}
+
 /** Opens the workspace a switch takes: watched, loading in the background (SR-271 AK1). */
 export type OpenWorkspace = (root: string) => Promise<Workspace>;
 
@@ -306,6 +323,8 @@ export interface SourceStartOptions {
   readonly environment?: CacheEnvironment;
   /** The check of the chosen entry; default the bounded one of `recentWorkspace`. */
   readonly check?: ExistenceChecker;
+  /** The clock of the origin's time (SR-161 AK5); default the system's (tests pass their own). */
+  readonly now?: () => Date;
 }
 
 /** A source without a workspace yet. */
@@ -429,7 +448,7 @@ const noEntry = (given: string | undefined): CommandError => {
  */
 export class WorkspaceSource {
   /** The workspace, or the refusal while there is none. */
-  #state: { readonly workspace: Workspace } | { readonly refusal: CommandError };
+  #state: Taken | { readonly refusal: CommandError };
   /** Where a command that needs no workspace runs while there is none; the workspace of `of`. */
   readonly #placeholder: Workspace;
   /** Where a command of WORKSPACE_OPTIONAL_COMMANDS runs while there is none. */
@@ -452,8 +471,9 @@ export class WorkspaceSource {
   /** The key of the entry the last switch took. */
   #key: string | undefined;
   readonly #check: ExistenceChecker;
+  readonly #now: () => Date;
   #closed = false;
-  readonly #listeners: ((workspace: Workspace) => void)[] = [];
+  readonly #listeners: ((workspace: Workspace, at: Date) => void)[] = [];
 
   /** A source of `workspace`; closing the source closes it. */
   static of(workspace: Workspace, options: SourceStartOptions = {}): WorkspaceSource {
@@ -466,8 +486,9 @@ export class WorkspaceSource {
     this.#readName = options.readName ?? workspaceName;
     this.#environment = options.environment;
     this.#check = options.check ?? firstCheck;
+    this.#now = options.now ?? (() => new Date());
     if ("workspace" in options) {
-      this.#state = { workspace: options.workspace };
+      this.#state = { workspace: options.workspace, origin: ORIGIN_AT_START[this.start] };
       this.#placeholder = options.workspace;
       // Never used: a fixed source always has its workspace.
       this.#refused = new RefusedWorkspace(
@@ -488,13 +509,32 @@ export class WorkspaceSource {
     return "workspace" in this.#state ? this.#state.workspace : undefined;
   }
 
+  /**
+   * Where the workspace comes from (SR-161 AK5): by the start option when the server had it from its start on,
+   * `recent-after-start` with the time `again` took it, or `switched` with the time of the last switch that took
+   * another workspace or one while there was none. Undefined while there is none.
+   */
+  get origin(): WorkspaceOrigin | undefined {
+    return "origin" in this.#state ? this.#state.origin : undefined;
+  }
+
+  /**
+   * Keeps `workspace`, taken now as `kind`, and tells the listeners the same instant, so the origin's time and
+   * the begin of the connection the MCP server records are one (SR-161 AK5, SR-271 AK7, SR-266 AK2).
+   */
+  #take(workspace: Workspace, kind: "recent-after-start" | "switched"): void {
+    const at = this.#now();
+    this.#state = { workspace, origin: { kind, at: at.toISOString() } };
+    this.#tell(workspace, at);
+  }
+
   /** The workspace, else the placeholder: where a call that needs none runs. */
   get current(): Workspace {
     return this.workspace ?? this.#placeholder;
   }
 
-  /** Calls `listener` with the workspace once `again` or a switch took one. */
-  onTaken(listener: (workspace: Workspace) => void): void {
+  /** Calls `listener` with the workspace and the time it was taken, once `again` or a switch took one. */
+  onTaken(listener: (workspace: Workspace, at: Date) => void): void {
     this.#listeners.push(listener);
   }
 
@@ -504,35 +544,46 @@ export class WorkspaceSource {
    * workspace that reads as the refusal, and every other command rejects with the refusal.
    */
   async forCommand(command: string): Promise<Workspace> {
+    return (await this.#forCommand(command)).workspace;
+  }
+
+  /** `forCommand` with the origin of the workspace, read in one step; none for the placeholder and the refused. */
+  async #forCommand(
+    command: string,
+  ): Promise<{ readonly workspace: Workspace; readonly origin?: WorkspaceOrigin }> {
     const free = WORKSPACE_FREE_COMMANDS.includes(command);
     if (this.workspace === undefined && !free) {
       await this.#look();
     }
     const state = this.#state;
     if ("workspace" in state) {
-      return state.workspace;
+      return state;
     }
     if (free) {
-      return this.#placeholder;
+      return { workspace: this.#placeholder };
     }
     if (WORKSPACE_OPTIONAL_COMMANDS.includes(command)) {
-      return this.#refused;
+      return { workspace: this.#refused };
     }
     throw state.refusal;
   }
 
   /**
-   * Runs `call` on the workspace of `command` (`forCommand`, also its look), after the switches that run or are
-   * queued; a switch that starts meanwhile waits until the call settles (SR-271 AK6).
+   * Runs `call` on the workspace of `command` (`forCommand`, also its look), with the origin of that workspace
+   * (undefined on the placeholder and the refused workspace), after the switches that run or are queued; a switch
+   * that starts meanwhile waits until the call settles (SR-271 AK6).
    */
-  async run<T>(command: string, call: (workspace: Workspace) => Promise<T>): Promise<T> {
+  async run<T>(
+    command: string,
+    call: (workspace: Workspace, origin: WorkspaceOrigin | undefined) => Promise<T>,
+  ): Promise<T> {
     // Until no switch is queued behind the one waited for; then registered at once, before a look can start.
     let switching: Promise<unknown>;
     do {
       switching = this.#switching;
       await switching.catch(() => undefined);
     } while (switching !== this.#switching);
-    const running = this.forCommand(command).then(call);
+    const running = this.#forCommand(command).then(({ workspace, origin }) => call(workspace, origin));
     this.#running.add(running);
     try {
       return await running;
@@ -653,9 +704,8 @@ export class WorkspaceSource {
       await taken.close();
       throw new CommandError("internal", "Not switched: the server is stopping", { aborted: true });
     }
-    this.#state = { workspace: taken };
+    this.#take(taken, "switched");
     this.#key = entry.key;
-    this.#tell(taken);
     // Not awaited: its close waits for its load. A failed close is no failed switch; `close` waits for it.
     if (old !== undefined) {
       this.#placeholderLeft ||= old === this.#placeholder;
@@ -675,10 +725,10 @@ export class WorkspaceSource {
     };
   }
 
-  #tell(workspace: Workspace): void {
+  #tell(workspace: Workspace, at: Date): void {
     for (const listener of this.#listeners) {
       try {
-        listener(workspace);
+        listener(workspace, at);
       } catch {
         // A listener never fails the call that took the workspace.
       }
@@ -704,8 +754,7 @@ export class WorkspaceSource {
           await found.close();
           return;
         }
-        this.#state = { workspace: found };
-        this.#tell(found);
+        this.#take(found, "recent-after-start");
       } finally {
         this.#looking = undefined;
       }

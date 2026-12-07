@@ -231,6 +231,11 @@ export interface AgentRecordingOptions {
   readonly beatEntry?: URL;
   /** Default `AGENT_STOP_MS`. */
   readonly stopMs?: number;
+  /**
+   * When the connection begins; default now. The MCP server passes the time its workspace was taken, so the
+   * connection begins at the same instant as the origin `tool.info` names (SR-271 AK7, SR-161 AK5).
+   */
+  readonly since?: Date;
 }
 
 const BEAT_ENTRY = new URL("./agent-beat-worker.js", import.meta.url);
@@ -319,7 +324,7 @@ class Recording implements AgentRecording {
     client: unknown,
     options: AgentRecordingOptions,
   ): Promise<Started | undefined> {
-    const since = new Date().toISOString();
+    const since = (options.since ?? new Date()).toISOString();
     try {
       // The layout only (the workspace file), never the element store (SR-228).
       const folder = usableCacheFolder(workspace, await workspace.get(workspaceLayoutState));

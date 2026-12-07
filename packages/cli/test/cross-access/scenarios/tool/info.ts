@@ -3,8 +3,9 @@ import { scenariosOf } from "../../scenario.js";
 
 scenariosOf("tool.info", [
   {
+    // The MCP server names the origin of its workspace, which the comparison leaves out (SR-161 AK4, AK5).
     name: "versions, build and the open workspace",
-    tag: "[SR-161/AK-r14d] [SR-161/AK-hbxy]",
+    tag: "[SR-161/AK-r14d] [SR-161/AK-hbxy] [SR-161/AK-gdzf] [SR-080/AK-bb1t]",
     input: {},
     expect: "output",
   },

@@ -16,6 +16,7 @@ import type {
   LocalPaths,
   OutputElements,
   OutputElementsReader,
+  WorkspaceOrigin,
 } from "../catalog.js";
 import { CommandError } from "../catalog.js";
 import { commands as productCommands } from "../commands/index.js";
@@ -46,7 +47,8 @@ export interface InvokeContext {
   readonly signal?: AbortSignal;
   /**
    * The access the call comes through: each adapter passes its own name (ADR-0002 rule 4). It changes
-   * the result in one way only, its local path rule: outside `UNCONFINED_ACCESSES` local paths must lie
+   * the result in two ways only: whether the command learns the `origin` of its workspace (`ORIGIN_ACCESSES`,
+   * SR-161 AK5), and its local path rule: outside `UNCONFINED_ACCESSES` local paths must lie
    * inside the repositories of the workspace (SR-142, an exception to SR-080 AK2), except for the commands
    * `UNCONFINED_COMMANDS` names for the access, and in the app `~` at
    * the start of a local path is the home folder (SR-143; the command line's shell expands it). Core records the element a successful call names as the last access of the
@@ -54,7 +56,26 @@ export interface InvokeContext {
    * a cache folder; left out, nothing is recorded and no path is confined (core tests, internal callers).
    */
   readonly access?: AccessName;
+  /**
+   * Where the workspace of the call comes from (`WorkspaceSource.run`, SR-161 AK5). `invoke` hands it to the
+   * command only through `ORIGIN_ACCESSES` (the MCP server); through every other access it is dropped, so the
+   * command line, the API and the web UI name none.
+   */
+  readonly origin?: WorkspaceOrigin;
 }
+
+/**
+ * The accesses through which a command learns where its workspace comes from (SR-161 AK5, an exception to
+ * SR-080 AK2): only the MCP server, whose workspace may come from a search, the list of recently opened
+ * workspaces or a switch.
+ */
+export const ORIGIN_ACCESSES: readonly AccessName[] = ["mcp"];
+
+/** The origin of `ctx` as the command sees it: only through `ORIGIN_ACCESSES`. */
+const originOf = (ctx: InvokeContext): { readonly origin?: WorkspaceOrigin } =>
+  ctx.origin !== undefined && ctx.access !== undefined && ORIGIN_ACCESSES.includes(ctx.access)
+    ? { origin: ctx.origin }
+    : {};
 
 /**
  * The accesses that take every local path (SR-142 AK3): the command line and the app, whose paths a
@@ -531,6 +552,7 @@ export function createCommandRuntime(options: CommandRuntimeOptions = {}): Comma
               signal,
               localPaths,
               readOutputElements: outputElementsReader(ctx, signal, name, 0),
+              ...originOf(ctx),
             },
             checked as never,
           );

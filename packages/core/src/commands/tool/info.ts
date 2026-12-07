@@ -1,10 +1,11 @@
 // tool.info (SR-161): the version of the command line and the MCP server, the build, the runtime
 // and the open workspace in one place, read only (AK1); the licence notice, the third-party licences and
 // where the documentation and the releases are, as text only: no network connection (AK2, SR-077). One
-// delivery ships command line, MCP server and web UI with one version (AK4, ADR-0020). The runtime is the
+// delivery ships command line, MCP server and web UI with one version (AK3, ADR-0020). The runtime is the
 // process's: the delivered command line, API, MCP server and UI server all run on the Node of the delivery, so
-// every access gives the same values (AK5). The files of a delivery exist only there, so they are named only with
-// its build info.
+// every access gives the same values (AK4). The files of a delivery exist only there, so they are named only with
+// its build info. Through the MCP server it also names where the workspace comes from (AK5), which `invoke`
+// passes through no other access.
 import type { CommandOutput } from "../../catalog.js";
 import { defineCommand } from "../../catalog.js";
 import type { BuildInfo } from "../../build-info.js";
@@ -75,6 +76,8 @@ export default defineCommand({
         elements: store.elements.length,
         // The pinned ReqSeq version, or null when the workspace file pins none (SR-161 AK1, SR-255).
         pinnedVersion: layout.file["reqseq-version"] ?? null,
+        // Where the workspace comes from: only `invoke` through the MCP server passes it (SR-161 AK5).
+        ...(ctx.origin === undefined ? {} : { origin: ctx.origin }),
       },
       license: facts.license,
       documentation: facts.documentation,

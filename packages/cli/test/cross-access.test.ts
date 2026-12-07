@@ -417,17 +417,33 @@ const withoutOpened = (access: string, outcome: Outcome, start: number, end: num
 };
 
 /**
+ * `outcome` of tool.info without the origin of its workspace (SR-161 AK4), after checking that the MCP server
+ * names exactly one, here a workspace it was given as from the working folder, and every other access none (AK5).
+ */
+const withoutOrigin = (access: string, outcome: Outcome): Outcome => {
+  if (!("output" in outcome)) {
+    return outcome;
+  }
+  const output = outcome.output as { workspace: { origin?: unknown } };
+  const { origin, ...workspace } = output.workspace;
+  expect([access, origin]).toEqual([access, access === "mcp" ? { kind: "working-folder" } : undefined]);
+  return { output: { ...output, workspace } };
+};
+
+/**
  * `called` of command `name` with what differs by call or access replaced (`GENERATED_AT_TOP`,
- * `CACHE_FOLDER_STATE`, `MARK_OPENED`).
+ * `CACHE_FOLDER_STATE`, `MARK_OPENED`, the origin of tool.info).
  */
 const comparable = (access: string, name: string, called: Outcome, start: number, end: number): Outcome =>
-  GENERATED_AT_TOP.has(name)
-    ? withoutGenerated(access, called, start, end)
-    : CACHE_FOLDER_STATE.has(name)
-      ? withoutRecorded(access, called)
-      : name === MARK_OPENED
-        ? withoutOpened(access, called, start, end)
-        : called;
+  name === "tool.info"
+    ? withoutOrigin(access, called)
+    : GENERATED_AT_TOP.has(name)
+      ? withoutGenerated(access, called, start, end)
+      : CACHE_FOLDER_STATE.has(name)
+        ? withoutRecorded(access, called)
+        : name === MARK_OPENED
+          ? withoutOpened(access, called, start, end)
+          : called;
 
 /**
  * `result` of baseline.create with the date of the baseline (output and file) replaced by `<date>`, after

@@ -904,6 +904,103 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
     await source.close();
   });
 
+  describe("origin (SR-161 AK5)", () => {
+    /** A clock that gives `times` one after the other. */
+    const clock = (...times: number[]): (() => Date) => {
+      const queue = [...times];
+      return () => new Date(queue.shift() ?? Number.NaN);
+    };
+    const at = (ms: number): string => new Date(ms).toISOString();
+
+    it("[SR-161/AK-gdzf] names the start option of a workspace the server has from its start on, without a time", async () => {
+      const cases: [SourceStartOptions, string][] = [
+        [{ start: "workspace" }, "workspace-option"],
+        [{}, "working-folder"],
+        [{ start: "search" }, "search"],
+        [{ start: "search-from-env" }, "search-from-env"],
+        [{ start: "recent", open }, "recent-at-start"],
+      ];
+      for (const [options, kind] of cases) {
+        const fixed = new Workspace(top);
+        const source = WorkspaceSource.of(fixed, { ...options, environment });
+        expect(source.origin).toEqual({ kind });
+        expect(
+          await source.run("tool.info", (workspace, origin) => Promise.resolve([workspace, origin])),
+        ).toEqual([fixed, { kind }]);
+        await source.close();
+      }
+    });
+
+    it("[SR-161/AK-gdzf] names none while there is none, and the time a look took one after the start", async () => {
+      const placeholder = new Workspace(top);
+      const found = new Workspace(path.join(top, "found"));
+      const answers: (Workspace | CommandError)[] = [refused, found];
+      const source = new WorkspaceSource({
+        ...recent(),
+        refusal: refused,
+        placeholder,
+        now: clock(Date.UTC(2026, 11, 7, 20, 30)),
+        again: () => Promise.resolve(answers.shift() ?? refused),
+      });
+      expect(source.origin).toBeUndefined();
+      expect(await source.run("workspace.recent", (_, origin) => Promise.resolve(origin))).toBeUndefined();
+      await expect(source.run("element.get", () => Promise.resolve())).rejects.toBe(refused);
+      expect(await source.run("tool.guide", (_, origin) => Promise.resolve(origin))).toEqual({
+        kind: "recent-after-start",
+        at: at(Date.UTC(2026, 11, 7, 20, 30)),
+      });
+      await source.close();
+    });
+
+    it("[SR-161/AK-gdzf] names the time of the last switch that took another workspace or one while there was none", async () => {
+      const a = await station("a");
+      const b = await station("b");
+      await opened(a, b);
+      const t1 = Date.UTC(2026, 11, 7, 21);
+      const t2 = Date.UTC(2026, 11, 7, 22);
+      const none = new WorkspaceSource({
+        ...recent(),
+        refusal: refused,
+        placeholder: new Workspace(top),
+        now: clock(t1, t2),
+      });
+      expect((await none.switchTo({})).switched).toBe(true);
+      expect(none.origin).toEqual({ kind: "switched", at: at(t1) });
+      // A switch to the workspace it runs on, and a refused one, change nothing.
+      expect((await none.switchTo({ path: b })).switched).toBe(false);
+      await expect(none.switchTo({ path: path.join(top, "x") })).rejects.toBeInstanceOf(CommandError);
+      expect(none.origin).toEqual({ kind: "switched", at: at(t1) });
+      expect((await none.switchTo({ path: a })).switched).toBe(true);
+      expect(await none.run("tool.info", (_, origin) => Promise.resolve(origin))).toEqual({
+        kind: "switched",
+        at: at(t2),
+      });
+      await none.close();
+
+      // Taken from the list at the start: a switch to the same workspace keeps that origin.
+      const kept = WorkspaceSource.of(new Workspace(b), { ...recent(), now: clock(t1) });
+      expect((await kept.switchTo({})).switched).toBe(false);
+      expect(kept.origin).toEqual({ kind: "recent-at-start" });
+      await kept.close();
+    });
+
+    it("takes the system clock by default", async () => {
+      const a = await station("a");
+      await opened(a);
+      const source = new WorkspaceSource({ ...recent(), refusal: refused, placeholder: new Workspace(top) });
+      const heard: Date[] = [];
+      source.onTaken((_, at) => heard.push(at));
+      const before = Date.now();
+      await source.switchTo({});
+      const origin = source.origin as { readonly at?: string } | undefined;
+      const time = Date.parse(origin?.at ?? "");
+      expect(time >= before && time <= Date.now()).toBe(true);
+      // The listeners hear the same instant, which the MCP server records as the connection's begin.
+      expect(heard.map((at) => at.toISOString())).toEqual([origin?.at]);
+      await source.close();
+    });
+  });
+
   it("is a tool outside the catalog that takes at most a path", () => {
     expect(WORKSPACE_SWITCH_TOOL.name).toBe("workspace_switch");
     expect(WORKSPACE_SWITCH_TOOL.inputSchema.additionalProperties).toBe(false);

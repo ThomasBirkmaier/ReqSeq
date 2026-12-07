@@ -292,6 +292,15 @@ describe("recordAgentConnection", () => {
     expect(spies.map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
+  it("[SR-271/AK-vk8h] begins the connection at the time it is given, the time the workspace was taken", async () => {
+    const workspace = open((await fixture()).root, await tempFolder());
+    const since = new Date(Date.UTC(2026, 11, 7, 20, 30));
+    const recording = recordAgentConnection(workspace, "agent", { since });
+    await until(async () => (await agentFiles(workspace.cacheFolder ?? "")).length === 1);
+    expect((await readConnectionFile(workspace.cacheFolder ?? "")).since).toBe(since.toISOString());
+    await recording.end();
+  });
+
   it("[SR-228/AK-wkj0] records nothing without a usable cache folder", async () => {
     const root = (await fixture()).root;
     const inside = path.join(root, "requirements", ".cache");
