@@ -24,7 +24,7 @@ export const GUIDE_RULES: readonly string[] = [
   "A person decides every status; the AI agent proposes a status change and sets it only to carry out an explicit decision. This holds for setting the same status again too: the AI agent does not end a hint about a change since the status was set on its own by setting the status again; it names the hint, proposes setting the status again to a person, and sets it only to carry out their explicit decision.",
   "A person decides every change to the metamodel; the AI agent proposes it and makes it only to carry out an explicit decision, and only through the metamodel commands, not through its files. If the metamodel cannot be read, the AI agent reports that and changes nothing.",
   "A person decides the pinned ReqSeq version; the AI agent proposes a change and makes it only to carry out an explicit decision.",
-  "A person decides a workspace switch of the MCP server; the AI agent proposes it, makes it only to carry out an explicit decision, then names the workspace.",
+  "A person decides a workspace switch of the MCP server; the AI agent proposes it, switches only on an explicit decision, then names the server's workspace.",
   "Before a change to the content of an element whose status is not the initial status of its type, the AI agent asks, unless a project rule allows the change.",
   "ReqSeq deletes no element; an element is superseded.",
   "The AI agent reads and changes elements through the commands, not through their files.",

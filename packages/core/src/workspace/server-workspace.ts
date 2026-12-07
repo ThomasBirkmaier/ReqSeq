@@ -15,13 +15,7 @@ import { Workspace } from "../runtime/workspace.js";
 import type { CacheEnvironment } from "./cache.js";
 import { readWorkspaceFile } from "./config.js";
 import type { ExistenceChecker, RecentWorkspace } from "./recent.js";
-import {
-  EXISTS_TIMEOUT_MS,
-  createExistenceChecker,
-  namedBy,
-  readRecentWorkspaces,
-  workspaceKey,
-} from "./recent.js";
+import { EXISTS_TIMEOUT_MS, createExistenceChecker, namedBy, readRecentWorkspaces } from "./recent.js";
 import { MAX_PATH_LENGTH, isNetworkPlace, isPathText } from "./path-text.js";
 import { workspaceLayoutState } from "./layout.js";
 import { findWorkspaceRoot } from "./root.js";
@@ -389,10 +383,14 @@ const switchPath = (input: unknown): string | undefined => {
     );
   }
   if (typeof given === "string" && !(isPathText(given) && path.isAbsolute(given))) {
+    // Named in the message where it is path text; a path with NUL or over the bound only in details (SR-271 AK3).
+    const what = isPathText(given)
+      ? `${given} is not absolute`
+      : `the path is longer than ${String(MAX_PATH_LENGTH)} characters or holds NUL`;
     throw new CommandError(
       "input.invalid",
-      `Not switched: the path is not absolute, longer than ${String(MAX_PATH_LENGTH)} characters or holds NUL; name an entry as workspace_recent gives it`,
-      { field: "path", reason: "not-absolute" },
+      `Not switched: ${what}; name an entry as workspace_recent gives it`,
+      { field: "path", reason: "not-absolute", path: given },
     );
   }
   return given as string | undefined;
@@ -414,11 +412,13 @@ const notSwitched = (root: string, cause: unknown): CommandError => {
 const OPEN_ONCE =
   "open the folder once in the ReqSeq web UI, which records it as opened, then call workspace_switch again";
 
-/** The refusal of a list without an entry to take (SR-271 AK3). */
-const NO_ENTRY = new CommandError(
-  "workspace.not-found",
-  `Not switched: the list of recently opened workspaces has no entry or cannot be read; ${OPEN_ONCE}`,
-);
+/** The refusal of a list without an entry to take, with the path given, if any (SR-271 AK3). */
+const noEntry = (given: string | undefined): CommandError => {
+  const why = `the list of recently opened workspaces has no entry or cannot be read; ${OPEN_ONCE}`;
+  return given === undefined
+    ? new CommandError("workspace.not-found", `Not switched: ${why}`)
+    : new CommandError("workspace.not-found", `Not switched: ${given}: ${why}`, { path: given });
+};
 
 /**
  * The workspace of a server for as long as it runs: fixed (`WorkspaceSource.of`), or none yet, with the refusal
@@ -445,9 +445,10 @@ export class WorkspaceSource {
   #switching: Promise<unknown> = Promise.resolve();
   /** The calls that run, which a switch lets end first (SR-271 AK6). */
   readonly #running = new Set<Promise<unknown>>();
-  /** The workspaces a switch left, and their closes. */
-  readonly #left = new Set<Workspace>();
+  /** The closes of the workspaces a switch left that run; each leaves the set when it settled. */
   readonly #closing = new Set<Promise<void>>();
+  /** Whether a switch left the placeholder (the workspace of `of`), so `close` does not close it again. */
+  #placeholderLeft = false;
   /** The key of the entry the last switch took. */
   #key: string | undefined;
   readonly #check: ExistenceChecker;
@@ -564,23 +565,30 @@ export class WorkspaceSource {
   }
 
   /** The entry a switch takes, with the name in its workspace file; rejects with the refusal. */
-  async #choose(
-    given: string | undefined,
-  ): Promise<{ readonly entry: RecentWorkspace; readonly name: string }> {
+  async #choose(given: string | undefined): Promise<{
+    readonly entry: RecentWorkspace;
+    readonly name: string;
+    readonly entries: readonly RecentWorkspace[];
+  }> {
     const entries = await readRecentWorkspaces(this.#environment);
     if (entries.length === 0) {
-      throw NO_ENTRY;
+      throw noEntry(given);
     }
     const [entry, ...more] =
       given === undefined ? entries : namedBy(given, entries, this.#environment?.platform);
-    if (entry === undefined || (given !== undefined && more.length > 0)) {
-      const why =
-        entry === undefined
-          ? `names no entry of the list of recently opened workspaces; name one as workspace_recent gives it, or ${OPEN_ONCE}`
-          : "names several entries of the list of recently opened workspaces; name one exactly as workspace_recent gives it";
-      throw new CommandError("workspace.not-found", `Not switched: ${String(given)} ${why}`, {
-        path: String(given),
-      });
+    if (entry === undefined) {
+      throw new CommandError(
+        "workspace.not-found",
+        `Not switched: ${String(given)} names no entry of the list of recently opened workspaces; name one as workspace_recent gives it, or ${OPEN_ONCE}`,
+        { path: String(given) },
+      );
+    }
+    if (given !== undefined && more.length > 0) {
+      throw new CommandError(
+        "ref.ambiguous",
+        `Not switched: ${given} names several entries of the list of recently opened workspaces; name one exactly as workspace_recent gives it`,
+        { path: given },
+      );
     }
     // The bounded check first, so a folder that does not answer holds no more threads than the list's (SR-271 AK3).
     const [answer] = await this.#check([entry.root]);
@@ -603,11 +611,18 @@ export class WorkspaceSource {
         { file: WORKSPACE_FILE },
       );
     }
-    return { entry, name: read.name };
+    return { entry, name: read.name, entries };
   }
 
-  /** The name of the workspace at `root`, or undefined when it cannot be read within EXISTS_TIMEOUT_MS. */
+  /**
+   * The name of the workspace at `root`, or undefined when its folder does not answer the bounded check or its
+   * workspace file cannot be read within EXISTS_TIMEOUT_MS.
+   */
   async #nameOf(root: string): Promise<string | undefined> {
+    const [answer] = await this.#check([root]);
+    if (answer === "timeout") {
+      return undefined;
+    }
     const read = await within(
       this.#readName(root).then(
         (name) => ({ name }),
@@ -621,15 +636,12 @@ export class WorkspaceSource {
   /** One switch, after the one before and after the calls that run (SR-271 AK6). */
   async #switch(given: string | undefined, open: OpenWorkspace): Promise<SwitchOutput> {
     await Promise.allSettled(this.#running);
-    const { entry, name } = await this.#choose(given);
+    const { entry, name, entries } = await this.#choose(given);
     const old = this.workspace;
     const target: NamedWorkspace = { path: entry.root, name };
-    // The key of the entry it took last; `realpath` of the root only for a workspace from no switch.
-    if (
-      old !== undefined &&
-      (old.root === entry.root ||
-        (this.#key ?? workspaceKey(old.root, this.#environment?.platform)) === entry.key)
-    ) {
+    // The key of the entry it took last, else of the entry its root is; never a look at the old root's folder.
+    const oldKey = this.#key ?? entries.find(({ root }) => root === old?.root)?.key;
+    if (old !== undefined && (old.root === entry.root || oldKey === entry.key)) {
       return { answer: `The server already runs on ${shown(target)}.`, switched: false, workspace: target };
     }
     const oldName = old === undefined ? undefined : await this.#nameOf(old.root);
@@ -639,15 +651,21 @@ export class WorkspaceSource {
     if (this.#closed) {
       // Taken while the server stops: nobody serves it any more.
       await taken.close();
-      throw new CommandError("workspace.not-found", "Not switched: the server is stopping");
+      throw new CommandError("internal", "Not switched: the server is stopping", { aborted: true });
     }
     this.#state = { workspace: taken };
     this.#key = entry.key;
     this.#tell(taken);
     // Not awaited: its close waits for its load. A failed close is no failed switch; `close` waits for it.
     if (old !== undefined) {
-      this.#left.add(old);
-      this.#closing.add(old.close().catch(() => undefined));
+      this.#placeholderLeft ||= old === this.#placeholder;
+      const closing: Promise<void> = old
+        .close()
+        .catch(() => undefined)
+        .then(() => {
+          this.#closing.delete(closing);
+        });
+      this.#closing.add(closing);
     }
     return {
       answer: `Switched from ${previous === null ? "no workspace" : shown(previous)} to ${shown(target)}. Read the agent guide again with tool_guide.`,
@@ -705,7 +723,7 @@ export class WorkspaceSource {
     await this.#switching.catch(() => undefined);
     await Promise.all(this.#closing);
     const closing = [...new Set([this.workspace, this.#placeholder, this.#refused])]
-      .filter((w): w is Workspace => w !== undefined && !this.#left.has(w))
+      .filter((w): w is Workspace => w !== undefined && !(w === this.#placeholder && this.#placeholderLeft))
       .map((w) => w.close());
     const settled = await Promise.allSettled(closing);
     const failed = settled.find((result) => result.status === "rejected");

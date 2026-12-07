@@ -524,7 +524,7 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
     expect((await source.switchTo({ path: q })).workspace.path).toBe(q);
     const several = await refusalOf(source.switchTo({ path: `${q}${path.sep}` }));
     expect([several.code, several.message, several.details]).toEqual([
-      "workspace.not-found",
+      "ref.ambiguous",
       `Not switched: ${q}${path.sep} names several entries of the list of recently opened workspaces; name one exactly as workspace_recent gives it`,
       { path: `${q}${path.sep}` },
     ]);
@@ -536,11 +536,19 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
     const a = await station("a");
     const source = new WorkspaceSource({ ...recent(), refusal: refused, placeholder: new Workspace(top) });
     // No list: a wrong path is refused for its text, before the list is read.
-    for (const wrong of ["a", `${a}\u0000`, `/${"x".repeat(4096)}`]) {
+    // The path is named: in the message where it is path text, in details always (SR-271 AK3).
+    const relative = await refusalOf(source.switchTo({ path: "a" }));
+    expect([relative.code, relative.message, relative.details]).toEqual([
+      "input.invalid",
+      "Not switched: a is not absolute; name an entry as workspace_recent gives it",
+      { field: "path", reason: "not-absolute", path: "a" },
+    ]);
+    for (const wrong of [`${a}\u0000`, `/${"x".repeat(4096)}`]) {
       const error = await refusalOf(source.switchTo({ path: wrong }));
-      expect([error.code, error.details]).toEqual([
+      expect([error.code, error.message, error.details]).toEqual([
         "input.invalid",
-        { field: "path", reason: "not-absolute" },
+        "Not switched: the path is longer than 4096 characters or holds NUL; name an entry as workspace_recent gives it",
+        { field: "path", reason: "not-absolute", path: wrong },
       ]);
     }
     for (const shape of [null, [], "a", { path: 1 }, { root: a }]) {
@@ -554,6 +562,12 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
     await fs.mkdir(path.dirname(listFile()), { recursive: true });
     await fs.writeFile(listFile(), "[1]");
     expect((await refusalOf(source.switchTo({}))).message).toBe(noList.message);
+    const named = await refusalOf(source.switchTo({ path: a }));
+    expect([named.code, named.message, named.details]).toEqual([
+      "workspace.not-found",
+      `Not switched: ${a}: the list of recently opened workspaces has no entry or cannot be read; open the folder once in the ReqSeq web UI, which records it as opened, then call workspace_switch again`,
+      { path: a },
+    ]);
     await opened(a);
     for (const other of [
       path.join(a, "sub"),
@@ -625,6 +639,19 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
     const unreadable = WorkspaceSource.of(new Workspace(path.join(top, "gone")), recent());
     expect((await unreadable.switchTo({})).previous).toEqual({ path: path.join(top, "gone") });
     await unreadable.close();
+    // An old folder without an answer to the bounded check is not read (should a share hang).
+    const reads: string[] = [];
+    const silent = WorkspaceSource.of(new Workspace(top), {
+      ...recent(),
+      check: (roots) => Promise.resolve(roots.map((root) => (root === a ? true : "timeout"))),
+      readName: (root) => {
+        reads.push(root);
+        return Promise.resolve("A");
+      },
+    });
+    expect((await silent.switchTo({})).previous).toEqual({ path: top });
+    expect(reads).toEqual([a]);
+    await silent.close();
   });
 
   it("[SR-271/AK-bqg4] answers that it already runs on the chosen workspace, also named by its key, and changes nothing", async () => {
@@ -632,11 +659,12 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
     const link = path.join(top, "link");
     await fs.symlink(b, link, "junction");
     await opened(link);
-    const current = new Workspace(b);
+    // Taken from the list at the start, so its root is the entry's; named here by the path with links resolved.
+    const current = new Workspace(link);
     const source = WorkspaceSource.of(current, recent());
     const taken: Workspace[] = [];
     source.onTaken((workspace) => taken.push(workspace));
-    expect(await source.switchTo({})).toEqual({
+    expect(await source.switchTo({ path: b })).toEqual({
       answer: `The server already runs on ${link} (Station B).`,
       switched: false,
       workspace: { path: link, name: "Station B" },
@@ -707,6 +735,35 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
     await source.close();
   });
 
+  it("[SR-271/AK-s2h8] lets a call that writes during the switch write only in the old workspace", async () => {
+    const a = await station("a");
+    const b = await station("b");
+    await opened(b, a);
+    const source = WorkspaceSource.of(new Workspace(a), recent());
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const writing = source.run("element.update", async (workspace) => {
+      await held;
+      await fs.writeFile(path.join(workspace.root, "written.txt"), "x");
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const switching = source.switchTo({ path: b });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release();
+    await writing;
+    expect((await switching).switched).toBe(true);
+    expect([
+      await fs.readFile(path.join(a, "written.txt"), "utf8"),
+      await fs.access(path.join(b, "written.txt")).then(
+        () => true,
+        () => false,
+      ),
+    ]).toEqual(["x", false]);
+    await source.close();
+  });
+
   it("[SR-271/AK-wngh] leaves the list as it is, after a switch and after a refusal", async () => {
     const a = await station("a");
     const b = await station("b");
@@ -741,7 +798,12 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
     const closing = source.close();
     release();
     await closing;
-    expect((await refusalOf(switching)).message).toBe("Not switched: the server is stopping");
+    const stopping = await refusalOf(switching);
+    expect([stopping.code, stopping.message, stopping.details]).toEqual([
+      "internal",
+      "Not switched: the server is stopping",
+      { aborted: true },
+    ]);
     expect([late.closed, source.workspace]).toEqual([true, undefined]);
   });
 
