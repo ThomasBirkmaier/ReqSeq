@@ -10,7 +10,7 @@
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { WorkspaceOrigin } from "../catalog.js";
+import type { CommandErrorDetails, WorkspaceOrigin } from "../catalog.js";
 import { CommandError } from "../catalog.js";
 import type { WorkspaceState } from "../runtime/workspace.js";
 import { Workspace } from "../runtime/workspace.js";
@@ -64,6 +64,20 @@ class RefusedWorkspace extends Workspace {
     // Handled where it is awaited; a caller that drops it leaves no unhandled rejection.
     refused.catch(() => undefined);
     return refused as T;
+  }
+}
+
+/**
+ * The refusal of a server that took no workspace (SR-266 AK1, AK2), with the next step the agent guide names in
+ * place of the call that creates one (SR-229 AK2): `web-ui` after `--recent`, to open or create one in the web UI;
+ * `none` after a search that took none, which names no call. Its JSON is that of any `CommandError`.
+ */
+export class NoWorkspaceTaken extends CommandError {
+  readonly step: "web-ui" | "none";
+
+  constructor(step: "web-ui" | "none", message: string, details?: CommandErrorDetails) {
+    super("workspace.not-found", message, details);
+    this.step = step;
   }
 }
 
@@ -184,7 +198,7 @@ const NAME_ONE = "name one with --workspace";
 
 /** The refusal of a search that took no workspace below `start` (SR-266 AK1). */
 const undecided = (message: string, below?: readonly string[]): { readonly refusal: CommandError } => ({
-  refusal: new CommandError("workspace.not-found", message, {
+  refusal: new NoWorkspaceTaken("none", message, {
     file: WORKSPACE_FILE,
     ...(below === undefined ? {} : { below }),
   }),
@@ -251,8 +265,8 @@ export async function recentWorkspace(options: RecentOptions = {}): Promise<Work
   const [first] = await readRecentWorkspaces(options.environment);
   if (first === undefined) {
     return {
-      refusal: new CommandError(
-        "workspace.not-found",
+      refusal: new NoWorkspaceTaken(
+        "web-ui",
         `No workspace is open: the list of recently opened workspaces has no entry or cannot be read; ${OPEN_IN_UI}`,
       ),
     };
@@ -266,8 +280,8 @@ export async function recentWorkspace(options: RecentOptions = {}): Promise<Work
       ? `did not answer within ${String(EXISTS_TIMEOUT_MS / 1000)} s`
       : `holds no ${WORKSPACE_FILE}`;
   return {
-    refusal: new CommandError(
-      "workspace.not-found",
+    refusal: new NoWorkspaceTaken(
+      "web-ui",
       `No workspace is open: ${first.root}, the first entry of the list of recently opened workspaces, ${why}; ${OPEN_IN_UI}`,
       { file: WORKSPACE_FILE },
     ),

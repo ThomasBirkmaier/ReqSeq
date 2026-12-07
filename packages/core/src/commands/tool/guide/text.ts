@@ -152,7 +152,13 @@ const versionLines = (context: GuideContext): readonly string[] => {
   return [running, `- Pinned ReqSeq version: ${guideValue(pinned)}.${differs}`];
 };
 
-/** The workspace facts, or the reason there are none and, without a workspace, how to create one (AK2, AK4, AK18). */
+/** The next step of a server started with `--recent` that took no workspace, in place of `workspace.init` (AK2). */
+const OPEN_IN_WEB_UI = "Next step: open or create a workspace in the web UI.";
+
+/**
+ * The workspace facts, or the reason there are none and, without a workspace, how to create one, or the step of a
+ * server that took none: the web UI after `--recent`, no call after a search (AK2, AK4, AK18).
+ */
 const workspaceLines = (context: GuideContext): readonly string[] => {
   const { facts } = context;
   if (!("workspace" in facts)) {
@@ -160,14 +166,18 @@ const workspaceLines = (context: GuideContext): readonly string[] => {
     const input = context.names === "mcp" ? { names: "mcp" } : {};
     const again = `Once that is fixed, read the guide again: ${context.call({ command: "tool.guide", input })}.`;
     const versions = ["", ...versionLines(context), ""];
-    return facts.noWorkspace
-      ? [
+    if (!facts.noWorkspace || facts.step === "none") {
+      return [reason, ...versions, again];
+    }
+    // A server started with --recent names the step of its refusal, a sentence of its own after the cut reason.
+    return facts.step === "web-ui"
+      ? [reason, OPEN_IN_WEB_UI, ...versions, again]
+      : [
           reason,
           ...versions,
           `If the reason names a workspace one level below, open that folder as the workspace; else create one in the workspace folder: ${context.call({ command: "workspace.init", input: { path: ".", name: "<name>" } })}.`,
           again,
-        ]
-      : [reason, ...versions, again];
+        ];
   }
   const { workspace } = facts;
   const kinds = workspace.derivation.map((kind) => `${guideValue(kind.name)} (\`${kind.key}\`)`);
