@@ -818,9 +818,9 @@ describe("the guide's parts", () => {
     for (const names of NAMES) {
       const recent = await values(new NoWorkspaceTaken("web-ui", long), names);
       expect(recent).toMatch(
-        /Reason: No workspace is open: x+….\nNext step: open or create a workspace in the web UI.\n/u,
+        /Reason: No workspace is open: x+…\.\nNext step: open or create a workspace in the web UI\.\n/u,
       );
-      expect(recent).not.toMatch(/workspace.init|workspace_init|workspace init/u);
+      expect(recent).not.toMatch(/workspace\.init|workspace_init|workspace init/u);
       expect(recent).toContain(names === "cli" ? "`reqseq tool guide`" : "`tool_guide`");
       const search = await values(
         new NoWorkspaceTaken(
@@ -831,7 +831,7 @@ describe("the guide's parts", () => {
         names,
       );
       expect(search).toContain("Reason: No workspace taken: several folders directly below /s hold");
-      expect(search).not.toMatch(/workspace.init|workspace_init|workspace init|Next step/u);
+      expect(search).not.toMatch(/workspace\.init|workspace_init|workspace init|Next step/u);
       expect(search).toContain(names === "cli" ? "`reqseq tool guide`" : "`tool_guide`");
     }
   });
