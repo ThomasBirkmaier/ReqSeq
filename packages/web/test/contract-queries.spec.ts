@@ -159,6 +159,21 @@ const comparable = (name: string, output: unknown): unknown => {
 };
 
 /**
+ * The `tool.info` output of the MCP server without the origin of its workspace, after checking that it names exactly
+ * the one of a server started with `--workspace` (SR-161 AK5): the web UI and the CLI name none, and every other
+ * value is compared (SR-161 AK4, SR-080 AK2). Any other output as it is.
+ */
+const withoutOrigin = (name: string, output: unknown): unknown => {
+  if (name !== "tool.info") {
+    return output;
+  }
+  const { workspace, ...rest } = output as { workspace: { origin?: unknown } };
+  const { origin, ...named } = workspace;
+  expect(origin).toEqual({ kind: "workspace-option" });
+  return { ...rest, workspace: named };
+};
+
+/**
  * The CLI arguments of command `name`: `element.searchFields` is `element search-fields`, as `kebab` of
  * packages/cli/src/fields.ts names an action; this package does not depend on the CLI package.
  */
@@ -347,7 +362,7 @@ test("[SR-080/AK-hn1m] every value the web UI shows is the output of a command t
         // The MCP server counts its own connection among the connected agents (`workspace.agents`), so that answer
         // differs by this one connection; the CLI gave it above.
         for (const a of distinct.filter((x) => x.name !== "workspace.agents")) {
-          const output = await mcp.call(a.name, a.input);
+          const output = withoutOrigin(a.name, await mcp.call(a.name, a.input));
           expect([a.name, a.input, comparable(a.name, output)]).toEqual([
             a.name,
             a.input,
