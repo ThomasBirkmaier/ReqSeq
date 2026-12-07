@@ -483,6 +483,7 @@ describe("outdated relations in workspace check (SR-025)", () => {
     );
   });
 
+  // About eleven CLI processes in sequence: on the Windows runner they took 33 s, above the 30 s default (#2904).
   it("[SR-019/AK-x4q3] [SR-025/AK-b8r6] reports a confirmed hint no more, and ends with exit code 0 when nothing else is left", async () => {
     const ws = await fixture("SR-025/outdated", true, [
       "requirements/SR-0b0000000001.md",
@@ -523,7 +524,7 @@ describe("outdated relations in workspace check (SR-025)", () => {
       { answer: NO_PROBLEM(4), ok: true, problems: [], checkedElements: 4 },
     ]);
     expect(last.human.stdout).toBe(`${NO_PROBLEM(4)}\nok: true\ncheckedElements: 4\nNo problems.\n`);
-  });
+  }, 90_000);
 });
 
 describe("which findings fail the check: --fail-on, apart from --severity (ThomasBirkmaier/ReqSeq-archive#304)", () => {
