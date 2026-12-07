@@ -3,12 +3,15 @@
 // (`findWorkspaceRoot`) and then one level down; `recentWorkspace` takes the first entry of the list of recently
 // opened workspaces (SR-250) and no other, and never changes the list. `WorkspaceSource` holds what a server
 // found for as long as it runs: its workspace, or the refusal of every command that needs one; with `again`
-// (`--recent`) it looks once more at each such command and keeps the first workspace it takes.
+// (`--recent`) it looks once more at each such command and keeps the first workspace it takes. `tool.guide` looks
+// as well, and without a workspace runs on one whose workspace file reads as that refusal, so the guide names it
+// as the reason (SR-229 AK2) and writes no skill file.
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { CommandError } from "../catalog.js";
-import type { Workspace } from "../runtime/workspace.js";
+import type { WorkspaceState } from "../runtime/workspace.js";
+import { Workspace } from "../runtime/workspace.js";
 import type { CacheEnvironment } from "./cache.js";
 import { readWorkspaceFile } from "./config.js";
 import type { ExistenceChecker, RecentWorkspace } from "./recent.js";
@@ -20,6 +23,7 @@ import {
   workspaceKey,
 } from "./recent.js";
 import { MAX_PATH_LENGTH, isNetworkPlace, isPathText } from "./path-text.js";
+import { workspaceLayoutState } from "./layout.js";
 import { findWorkspaceRoot } from "./root.js";
 import { PRACTICES_FOLDER, WORKSPACE_FILE } from "./workspace-file.js";
 
@@ -31,8 +35,41 @@ export const BELOW_TIMEOUT_MS = EXISTS_TIMEOUT_MS;
 
 export { PRACTICES_FOLDER };
 
-/** The commands that run while a server has no workspace: they read none (`workspace.recent`, SR-131). */
-export const WORKSPACE_FREE_COMMANDS: readonly string[] = ["workspace.recent"];
+/**
+ * The commands that run while a server has no workspace, on its placeholder, and look for none (SR-266 AK2): they
+ * read the list of recently opened workspaces only (`workspace.recent`, SR-131; `workspace.forget`, SR-256 AK1).
+ */
+export const WORKSPACE_FREE_COMMANDS: readonly string[] = ["workspace.forget", "workspace.recent"];
+
+/**
+ * The commands that use a workspace when there is one and also run without (SR-229 AK2): they look again like a
+ * command that needs one, and without a workspace they run on one that reads as the refusal (`RefusedWorkspace`).
+ */
+export const WORKSPACE_OPTIONAL_COMMANDS: readonly string[] = ["tool.guide"];
+
+/**
+ * A workspace that holds none: its workspace file reads as the refusal of its source, so every state built on it
+ * (layout, metamodel, elements) fails with it, and a command that writes into a workspace writes nothing.
+ */
+class RefusedWorkspace extends Workspace {
+  /** The refusal of the source now; the source sets it after each look. */
+  refusal: CommandError;
+
+  constructor(root: string, refusal: CommandError) {
+    super(root);
+    this.refusal = refusal;
+  }
+
+  override get<T>(key: WorkspaceState<T>): T {
+    if ((key as WorkspaceState<unknown>) !== workspaceLayoutState) {
+      return super.get(key);
+    }
+    const refused = Promise.reject(this.refusal);
+    // Handled where it is awaited; a caller that drops it leaves no unhandled rejection.
+    refused.catch(() => undefined);
+    return refused as T;
+  }
+}
 
 /** What a search found: the root to open (a workspace, or the folder that counts as one), or why it took none. */
 export type WorkspaceChoice = { readonly root: string } | { readonly refusal: CommandError };
@@ -388,6 +425,8 @@ export class WorkspaceSource {
   #state: { readonly workspace: Workspace } | { readonly refusal: CommandError };
   /** Where a command that needs no workspace runs while there is none; the workspace of `of`. */
   readonly #placeholder: Workspace;
+  /** Where a command of WORKSPACE_OPTIONAL_COMMANDS runs while there is none. */
+  readonly #refused: RefusedWorkspace;
   readonly #again: (() => Promise<Workspace | CommandError>) | undefined;
   readonly #open: OpenWorkspace | undefined;
   readonly #readName: ReadWorkspaceName;
@@ -422,11 +461,17 @@ export class WorkspaceSource {
     if ("workspace" in options) {
       this.#state = { workspace: options.workspace };
       this.#placeholder = options.workspace;
+      // Never used: a fixed source always has its workspace.
+      this.#refused = new RefusedWorkspace(
+        options.workspace.root,
+        new CommandError("workspace.not-found", ""),
+      );
       this.#again = undefined;
       return;
     }
     this.#state = { refusal: options.refusal };
     this.#placeholder = options.placeholder;
+    this.#refused = new RefusedWorkspace(options.placeholder.root, options.refusal);
     this.#again = options.again;
   }
 
@@ -447,7 +492,8 @@ export class WorkspaceSource {
 
   /**
    * The workspace `command` runs on: the workspace, the placeholder for a command that needs none, or, with
-   * `again`, the workspace a new look takes. Rejects with the refusal when there is none.
+   * `again`, the workspace a new look takes. Without one, a command of WORKSPACE_OPTIONAL_COMMANDS runs on a
+   * workspace that reads as the refusal, and every other command rejects with the refusal.
    */
   async forCommand(command: string): Promise<Workspace> {
     const free = WORKSPACE_FREE_COMMANDS.includes(command);
@@ -460,6 +506,9 @@ export class WorkspaceSource {
     }
     if (free) {
       return this.#placeholder;
+    }
+    if (WORKSPACE_OPTIONAL_COMMANDS.includes(command)) {
+      return this.#refused;
     }
     throw state.refusal;
   }
@@ -621,6 +670,7 @@ export class WorkspaceSource {
         const found = await again();
         if (found instanceof CommandError) {
           this.#state = { refusal: found };
+          this.#refused.refusal = found;
           return;
         }
         // Taken after `close`: nobody serves it any more, so it is closed, not kept.
@@ -638,15 +688,15 @@ export class WorkspaceSource {
   }
 
   /**
-   * Closes the workspace and the placeholder, after a running look and switch, and takes no workspace after
-   * them; rejects with the first failure after both were closed.
+   * Closes the workspace, the placeholder and the refused workspace, after a running look and switch, and takes
+   * no workspace after them; rejects with the first failure after all were closed.
    */
   async close(): Promise<void> {
     this.#closed = true;
     await this.#looking?.catch(() => undefined);
     await this.#switching.catch(() => undefined);
     await Promise.all(this.#closing);
-    const closing = [...new Set([this.workspace, this.#placeholder])]
+    const closing = [...new Set([this.workspace, this.#placeholder, this.#refused])]
       .filter((w): w is Workspace => w !== undefined && !this.#left.has(w))
       .map((w) => w.close());
     const settled = await Promise.allSettled(closing);

@@ -32,6 +32,7 @@ export type { RecentWorkspace, RecentWorkspaceState } from "./workspace/recent.j
 export {
   MAX_FOLDERS_BELOW,
   WORKSPACE_FREE_COMMANDS,
+  WORKSPACE_OPTIONAL_COMMANDS,
   WORKSPACE_SWITCH_TOOL,
   WorkspaceSource,
   recentWorkspace,

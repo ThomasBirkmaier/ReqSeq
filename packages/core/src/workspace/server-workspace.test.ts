@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommandError } from "../catalog.js";
-import { Workspace } from "../runtime/workspace.js";
+import { Workspace, defineWorkspaceState } from "../runtime/workspace.js";
+import { readGuideFacts } from "../commands/tool/guide/facts.js";
+import { workspaceLayoutState } from "./layout.js";
 import type { CacheEnvironment } from "./cache.js";
 import { rememberWorkspace } from "./recent.js";
 import type { SourceStartOptions } from "./server-workspace.js";
@@ -260,6 +262,7 @@ describe("recentWorkspace", () => {
 });
 
 describe("WorkspaceSource", () => {
+  const probe = defineWorkspaceState("probe", (workspace) => workspace.root);
   const refused = new CommandError("workspace.not-found", "No workspace is open");
 
   it("gives its fixed workspace to every command and closes it", async () => {
@@ -272,15 +275,40 @@ describe("WorkspaceSource", () => {
     expect(workspace.closed).toBe(true);
   });
 
-  it("refuses a command that needs a workspace, and runs workspace.recent on the placeholder", async () => {
+  it("refuses a command that needs a workspace, and runs the commands that need none on the placeholder", async () => {
     const placeholder = new Workspace(top);
     const source = new WorkspaceSource({ refusal: refused, placeholder });
     expect(source.workspace).toBeUndefined();
     expect(source.current).toBe(placeholder);
     await expect(source.forCommand("element.get")).rejects.toBe(refused);
-    expect(await source.forCommand("workspace.recent")).toBe(placeholder);
+    for (const command of ["workspace.forget", "workspace.recent"]) {
+      expect(await source.forCommand(command)).toBe(placeholder);
+    }
     await source.close();
     expect(placeholder.closed).toBe(true);
+  });
+
+  it("[SR-229/AK-hyqj] runs tool.guide without a workspace on one whose workspace file reads as the refusal", async () => {
+    const placeholder = new Workspace(top);
+    const later = new CommandError("workspace.not-found", "Still none");
+    let looks = 0;
+    const source = new WorkspaceSource({
+      refusal: refused,
+      placeholder,
+      again: () => {
+        looks += 1;
+        return Promise.resolve(later);
+      },
+    });
+    const guide = await source.forCommand("tool.guide");
+    expect(looks).toBe(1);
+    expect(guide).not.toBe(placeholder);
+    expect(guide.root).toBe(placeholder.root);
+    await expect(guide.get(workspaceLayoutState)).rejects.toBe(later);
+    expect(guide.get(probe)).toBe(guide.root);
+    expect(await readGuideFacts(guide)).toEqual({ reason: "Still none", noWorkspace: true });
+    await source.close();
+    expect([guide.closed, placeholder.closed]).toEqual([true, true]);
   });
 
   it("[SR-266/AK-f5jx] looks again at each command that needs one, once at a time, and keeps what it takes", async () => {

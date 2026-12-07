@@ -558,6 +558,55 @@ describe("reqseq mcp without a fixed workspace (SR-266)", () => {
     expect(await session.close()).toBe(EXIT.ok);
   });
 
+  it("[SR-229/AK-hyqj] --recent without a workspace gives the guide with its reason and looks again", async () => {
+    // The working folder holds a workspace, which --recent does not take (SR-266 AK2).
+    const top = await outside({ here: true });
+    const session = await connect(["--recent"], path.join(top, "here"), getCommandRuntime());
+    const guide = async (): Promise<string> => {
+      const result = await session.client.callTool({ name: "tool_guide", arguments: { names: "mcp" } });
+      expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+      return (result.structuredContent as { guide: string }).guide;
+    };
+    const values = "come from the files of this workspace";
+    const without = await guide();
+    expect(without).toContain(
+      "Reason: No workspace is open: the list of recently opened workspaces has no entry or cannot be read",
+    );
+    expect(without).toContain("workspace_init");
+    expect(without).not.toContain(values);
+    const write = await session.client.callTool({
+      name: "tool_guide",
+      arguments: { skill: true, write: true },
+    });
+    expect(write.isError).toBe(true);
+    expect(JSON.parse((write.content as { text: string }[])[0]?.text ?? "")).toMatchObject({
+      code: "workspace.not-found",
+    });
+    await expect(fs.readdir(path.join(top, "here"))).resolves.toEqual(["reqseq-workspace.yaml"]);
+    const ws = await createFixtureWorkspace({ fixture: "SR-004/one-repository" });
+    onTestFinished(() => ws.cleanup());
+    await rememberWorkspace(ws.root);
+    expect(await guide()).toContain(values);
+    expect(await session.close()).toBe(EXIT.ok);
+  });
+
+  it("[SR-256/AK-mh43] --recent without a workspace takes an entry off the list", async () => {
+    const top = await outside({ gone: true });
+    const session = await connect(["--recent"], top, getCommandRuntime());
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const result = await session.client.callTool({ name, arguments: args });
+      expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+      return result.structuredContent as Record<string, unknown>;
+    };
+    const gone = path.join(top, "gone");
+    await rememberWorkspace(gone);
+    await fs.rm(path.join(gone, "reqseq-workspace.yaml"));
+    // The first entry holds no workspace, so the server still has none.
+    expect(await call("workspace_forget", { roots: [gone] })).toMatchObject({ removed: [gone] });
+    expect(await call("workspace_recent", {})).toMatchObject({ workspaces: [] });
+    expect(await session.close()).toBe(EXIT.ok);
+  });
+
   it.each([
     ["--recent", [] as string[]],
     ["--search", ["a", "b"]],
