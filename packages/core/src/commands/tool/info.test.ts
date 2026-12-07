@@ -3,6 +3,7 @@ import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { FixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { InvokedOutput } from "../../catalog.js";
+import type { AccessName } from "../../model/activity.js";
 import { PRODUCT_LICENSE, PRODUCT_VERSION } from "../../product.js";
 import { invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
@@ -43,6 +44,32 @@ describe("tool.info", () => {
       pinnedVersion: null,
     });
     expect(await ws.git(["status", "--porcelain", "--untracked-files=all"])).toBe("");
+  });
+
+  it("[SR-161/AK-gdzf] [SR-080/AK-bb1t] names where the workspace comes from through the MCP server only", async () => {
+    const ws = await fixture();
+    const workspace = new Workspace(ws.root);
+    onTestFinished(() => workspace.close());
+    const origin = { kind: "switched", at: "2026-12-07T20:30:00.000Z" } as const;
+    const through = async (access?: AccessName): Promise<unknown> =>
+      (
+        (await invoke(
+          "tool.info",
+          {},
+          { workspace, origin, ...(access === undefined ? {} : { access }) },
+        )) as InvokedOutput<"tool.info">
+      ).workspace.origin;
+    expect(await through("mcp")).toEqual(origin);
+    for (const access of ["cli", "api", "ui", "app", undefined] as const) {
+      expect([access, await through(access)]).toEqual([access, undefined]);
+    }
+    // Without an origin the MCP server names none either.
+    const output = (await invoke(
+      "tool.info",
+      {},
+      { workspace, access: "mcp" },
+    )) as InvokedOutput<"tool.info">;
+    expect(output.workspace).not.toHaveProperty("origin");
   });
 
   it("[SR-161/AK-hbxy] shows the pinned ReqSeq version of the workspace file", async () => {

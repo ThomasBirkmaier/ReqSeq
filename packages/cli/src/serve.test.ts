@@ -929,6 +929,98 @@ describe("reqseq mcp without a fixed workspace (SR-266)", () => {
       expect(await listText()).toBe(text);
       expect(await session.close()).toBe(EXIT.ok);
     });
+
+    describe("the origin in About ReqSeq (SR-161 AK5)", () => {
+      /** The origin `tool_info` names. */
+      const originOf = async (session: Awaited<ReturnType<typeof product>>): Promise<unknown> =>
+        ((await session.call("tool_info")) as { workspace: { origin?: unknown } }).workspace.origin;
+
+      /** `{ kind, at }` with `at` checked to lie between `before` and `after` (ms). */
+      const timed = (origin: unknown, before: number, after: number): unknown => {
+        const { at, ...rest } = origin as { at?: string };
+        const time = Date.parse(at ?? "");
+        expect([at, time >= before && time <= after]).toEqual([at, true]);
+        return rest;
+      };
+
+      it("[SR-161/AK-gdzf] names a workspace named with --workspace, without a time", async () => {
+        const a = await station();
+        const session = await product(["--workspace", a], fixture.root);
+        expect(await originOf(session)).toEqual({ kind: "workspace-option" });
+        expect(await session.close()).toBe(EXIT.ok);
+      });
+
+      it("[SR-161/AK-gdzf] names a workspace found from the working folder without any of the four options", async () => {
+        const a = await station();
+        const session = await product([], path.join(a, "requirements"));
+        expect(await session.root()).toBe(a);
+        expect(await originOf(session)).toEqual({ kind: "working-folder" });
+        expect(await session.close()).toBe(EXIT.ok);
+      });
+
+      it("[SR-161/AK-gdzf] names a workspace searched with --search", async () => {
+        const a = await station();
+        const session = await product(["--search"], a);
+        expect(await originOf(session)).toEqual({ kind: "search" });
+        expect(await session.close()).toBe(EXIT.ok);
+      });
+
+      it("[SR-161/AK-gdzf] names a workspace searched with --search-from-env", async () => {
+        const a = await station();
+        vi.stubEnv("REQSEQ_TEST_PROJECT", a);
+        const session = await product(["--search-from-env", "REQSEQ_TEST_PROJECT"], fixture.root);
+        expect(await session.root()).toBe(a);
+        expect(await originOf(session)).toEqual({ kind: "search-from-env" });
+        expect(await session.close()).toBe(EXIT.ok);
+      });
+
+      it("[SR-161/AK-gdzf] names a workspace taken from the list at the start with --recent, without a time", async () => {
+        const a = await station();
+        await rememberWorkspace(a);
+        const session = await product(["--recent"]);
+        expect(await session.root()).toBe(a);
+        expect(await originOf(session)).toEqual({ kind: "recent-at-start" });
+        expect(await session.close()).toBe(EXIT.ok);
+      });
+
+      it("[SR-161/AK-gdzf] names a workspace taken from the list after the start with --recent, with the time", async () => {
+        const a = await station();
+        const session = await product(["--recent"]);
+        expect(await session.call("tool_info")).toMatchObject({ code: "workspace.not-found" });
+        await rememberWorkspace(a);
+        const before = Date.now();
+        const origin = await originOf(session);
+        const after = Date.now();
+        expect(timed(origin, before, after)).toEqual({ kind: "recent-after-start" });
+        expect(await session.root()).toBe(a);
+        expect(await session.close()).toBe(EXIT.ok);
+      });
+
+      it("[SR-161/AK-gdzf] names a switched workspace with the time of the last switch that took one, from none or from another", async () => {
+        const a = await station();
+        const b = await station();
+        // No entry at the start: the server has none until the switch.
+        const session = await product(["--recent"]);
+        await rememberWorkspace(a);
+        const before = Date.now();
+        expect(await session.switchTo()).toMatchObject({ switched: true, previous: null });
+        const fromNone = await originOf(session);
+        expect(timed(fromNone, before, Date.now())).toEqual({ kind: "switched" });
+        // From A to B: a new time.
+        await rememberWorkspace(b);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        const beforeB = Date.now();
+        expect(await session.switchTo()).toMatchObject({ switched: true, previous: { path: a } });
+        const afterB = Date.now();
+        const toB = await originOf(session);
+        expect(timed(toB, beforeB, afterB)).toEqual({ kind: "switched" });
+        expect(toB).not.toEqual(fromNone);
+        // A switch to the workspace it runs on changes neither the origin nor its time.
+        expect(await session.switchTo({ path: b })).toMatchObject({ switched: false });
+        expect(await originOf(session)).toEqual(toB);
+        expect(await session.close()).toBe(EXIT.ok);
+      });
+    });
   });
 });
 
@@ -967,6 +1059,68 @@ describe("reqseq ui", () => {
         })
         .on("error", reject);
     });
+
+  it("[SR-161/AK-gdzf] About ReqSeq names no origin of the workspace on the command line, the API and the web UI", async () => {
+    const root = await station();
+    const cli = options(["tool", "info", "--workspace", root, "--json"], { runtime: getCommandRuntime() });
+    expect(await runCli(cli)).toBe(EXIT.ok);
+    const fromCli = (JSON.parse(cli.out.text) as { workspace: object }).workspace;
+
+    const stopApi = new AbortController();
+    const api = options(["serve", "api", "--port", "0", "--workspace", root], {
+      runtime: getCommandRuntime(),
+      signal: stopApi.signal,
+    });
+    const apiExit = runCli(api);
+    await started(api.out);
+    const endpoint = JSON.parse(await fs.readFile(path.join(cacheFolder(root), "api.json"), "utf8")) as {
+      port: number;
+      token: string;
+    };
+    const fromApi = (await post(endpoint.port, endpoint.token, "tool.info")).body as { workspace: object };
+    stopApi.abort();
+    expect(await apiExit).toBe(EXIT.ok);
+
+    const stopUi = new AbortController();
+    const ui = options(["ui", "--no-open"], {
+      cwd: root,
+      runtime: getCommandRuntime(),
+      webFolder: await pages(),
+      signal: stopUi.signal,
+    });
+    const uiExit = runCli(ui);
+    await until(ui.out, "Stop with Ctrl-C.\n");
+    const url = new URL(/^ReqSeq UI on (\S+)$/m.exec(ui.out.text)?.[1] ?? "");
+    const token = url.hash.replace("#token=", "");
+    const fromUi = await new Promise<{ workspace: object }>((resolve, reject) => {
+      const sent = http.request(
+        {
+          host: "127.0.0.1",
+          port: Number(url.port),
+          method: "POST",
+          path: "/api/tool.info",
+          agent: false,
+          headers: { authorization: `Bearer ${token}`, "x-reqseq-workspace": "1" },
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (chunk: Buffer) => chunks.push(chunk));
+          res.on("end", () => {
+            resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")) as { workspace: object });
+          });
+        },
+      );
+      sent.on("error", reject);
+      sent.end("{}");
+    });
+    stopUi.abort();
+    expect(await uiExit).toBe(EXIT.ok);
+
+    for (const workspace of [fromCli, fromApi.workspace, fromUi.workspace]) {
+      expect(workspace).toMatchObject({ path: root, name: "Weather station" });
+      expect(workspace).not.toHaveProperty("origin");
+    }
+  });
 
   it("serves the workspace it finds, prints the address, opens it and stops at the signal", async () => {
     const controller = new AbortController();

@@ -218,10 +218,11 @@ export const connectedAgents = async (workspace: Workspace): Promise<AgentConnec
 /** A recorded connection (`recordAgentConnection`). */
 export interface AgentRecording {
   /**
-   * Ends the connection: stops the beat and writes `ended`. Idempotent; never rejects. Closing the
-   * workspace ends it too.
+   * Ends the connection: stops the beat and writes `ended`, the time `at` (default: the time of the call). The
+   * MCP server passes the instant of a switch, which is also the begin of the new connection (SR-271 AK7).
+   * Idempotent: a later call keeps the first time. Never rejects. Closing the workspace ends it too.
    */
-  end(): Promise<void>;
+  end(at?: Date): Promise<void>;
 }
 
 export interface AgentRecordingOptions {
@@ -231,6 +232,11 @@ export interface AgentRecordingOptions {
   readonly beatEntry?: URL;
   /** Default `AGENT_STOP_MS`. */
   readonly stopMs?: number;
+  /**
+   * When the connection begins; default now. The MCP server passes the time its workspace was taken, so the
+   * connection begins at the same instant as the origin `tool.info` names (SR-271 AK7, SR-161 AK5).
+   */
+  readonly since?: Date;
 }
 
 const BEAT_ENTRY = new URL("./agent-beat-worker.js", import.meta.url);
@@ -319,7 +325,7 @@ class Recording implements AgentRecording {
     client: unknown,
     options: AgentRecordingOptions,
   ): Promise<Started | undefined> {
-    const since = new Date().toISOString();
+    const since = (options.since ?? new Date()).toISOString();
     try {
       // The layout only (the workspace file), never the element store (SR-228).
       const folder = usableCacheFolder(workspace, await workspace.get(workspaceLayoutState));
@@ -358,12 +364,12 @@ class Recording implements AgentRecording {
     }
   }
 
-  end(): Promise<void> {
-    this.#ended ??= this.#end();
+  end(at?: Date): Promise<void> {
+    this.#ended ??= this.#end((at ?? new Date()).toISOString());
     return this.#ended;
   }
 
-  async #end(): Promise<void> {
+  async #end(ended: string): Promise<void> {
     const started = await this.#started;
     if (started === undefined) {
       return;
@@ -372,11 +378,7 @@ class Recording implements AgentRecording {
     await started.stop();
     await started.pruned;
     try {
-      await writeCacheFile(
-        started.folder,
-        started.name,
-        fileText({ ...started.file, ended: new Date().toISOString() }),
-      );
+      await writeCacheFile(started.folder, started.name, fileText({ ...started.file, ended }));
     } catch {
       // The cache folder cannot be written: the connection stops counting after AGENT_LIVE_MS.
     }

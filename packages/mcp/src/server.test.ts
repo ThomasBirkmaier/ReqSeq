@@ -370,6 +370,29 @@ describe("serveMcp", () => {
     expect(spy.mock.calls.at(-1)?.[2]).toMatchObject({ access: "mcp" });
   });
 
+  it("[SR-161/AK-gdzf] passes the origin of its source's workspace to core, and none without a workspace", async () => {
+    const spy = vi.spyOn(runtime, "invoke");
+    onTestFinished(() => {
+      spy.mockRestore();
+    });
+    const { client } = await open();
+    await client.callTool({ name: "test_echo", arguments: { text: "x" } });
+    // A bare workspace is one found from the working folder.
+    expect(spy.mock.calls.at(-1)?.[2]).toMatchObject({ access: "mcp", origin: { kind: "working-folder" } });
+    const signal = new AbortController().signal;
+    const recent = WorkspaceSource.of(new Workspace(dir), { start: "recent" });
+    onTestFinished(() => recent.close());
+    await callTool(runtime, recent, "test.echo", { text: "x" }, signal);
+    expect(spy.mock.calls.at(-1)?.[2]).toMatchObject({ origin: { kind: "recent-at-start" } });
+    const none = new WorkspaceSource({
+      refusal: new CommandError("workspace.not-found", "none"),
+      placeholder: new Workspace(dir),
+    });
+    onTestFinished(() => none.close());
+    await callTool(runtime, none, "workspace.recent", {}, signal);
+    expect(spy.mock.calls.at(-1)?.[2]).not.toHaveProperty("origin");
+  });
+
   it("answers a call with the command output as structured content and as JSON text", async () => {
     const { client } = await open();
     const result = await client.callTool({ name: "test_echo", arguments: { text: "Größe" } });

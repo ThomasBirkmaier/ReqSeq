@@ -7905,8 +7905,8 @@
       {
         "name": "tool.info",
         "title": "About ReqSeq",
-        "summary": "Version and build of ReqSeq and its parts, the open workspace, the licence notices and where the documentation and the releases are. Reads only and opens no network connection.",
-        "details": "The versions of the command line and the MCP server, the build (commit, build date, platform, architecture), the version of Node, the open workspace (path, name, repositories, number of elements, pinned ReqSeq version or that none is pinned), and the licence notice of ReqSeq and of its third-party components.",
+        "summary": "Version and build of ReqSeq and its parts, the open workspace and, through the MCP server, where its workspace comes from, the licence notices and where the documentation and the releases are. Reads only and opens no network connection.",
+        "details": "The versions of the command line and the MCP server, the build (commit, build date, platform, architecture), the version of Node, the open workspace (path, name, repositories, number of elements, pinned ReqSeq version or that none is pinned), and the licence notice of ReqSeq and of its third-party components. Only the MCP server also names the origin of its workspace (`workspace.origin`): the start option it was named or searched with, the list of recently opened workspaces at or after the start, or a switch (`workspace_switch`); the command line, the API and the web UI name none. Apart from the origin and the workspace path, every access gives the same values.",
         "effect": "read",
         "stage": 6,
         "implements": [
@@ -8041,6 +8041,55 @@
                     "null"
                   ],
                   "description": "The pinned ReqSeq version of the workspace file (`reqseq-version`); null when it pins none."
+                },
+                "origin": {
+                  "title": "Origin",
+                  "description": "Where the workspace of the MCP server comes from, as exactly one kind. Only the MCP server gives it; the command line, the API and the web UI leave it out.",
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "title": "Kind",
+                          "description": "How the server has its workspace from its start on: `workspace-option`: named with `--workspace`; `working-folder`: found from the working folder, without any of the options `--workspace`, `--search`, `--search-from-env` and `--recent`; `search`: searched with `--search`; `search-from-env`: searched with `--search-from-env`; `recent-at-start`: taken from the list of recently opened workspaces at the start, with `--recent`.",
+                          "enum": [
+                            "workspace-option",
+                            "working-folder",
+                            "search",
+                            "search-from-env",
+                            "recent-at-start"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "title": "Kind",
+                          "description": "How the server took its workspace after its start: `recent-after-start`: taken from the list of recently opened workspaces after the start, with `--recent`; `switched`: taken by `workspace_switch`.",
+                          "enum": [
+                            "recent-after-start",
+                            "switched"
+                          ]
+                        },
+                        "at": {
+                          "title": "Taken at",
+                          "$ref": "../common.schema.json#/$defs/dateTime",
+                          "description": "With `recent-after-start`, when the workspace was taken; with `switched`, the time of the last switch that took another workspace, or one while the server had none."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "at"
+                      ]
+                    }
+                  ]
                 }
               },
               "additionalProperties": false,
@@ -8193,6 +8242,18 @@
           {
             "path": "workspace.pinnedVersion",
             "title": "Pinned ReqSeq version"
+          },
+          {
+            "path": "workspace.origin",
+            "title": "Origin"
+          },
+          {
+            "path": "workspace.origin.kind",
+            "title": "Kind"
+          },
+          {
+            "path": "workspace.origin.at",
+            "title": "Taken at"
           },
           {
             "path": "license",

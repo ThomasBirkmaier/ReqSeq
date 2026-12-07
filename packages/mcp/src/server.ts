@@ -81,7 +81,11 @@ const switchListed: Tool = {
   annotations: { ...WORKSPACE_SWITCH_TOOL.annotations },
 };
 
-/** `workspace` as a source. */
+/**
+ * `workspace` as a source. A bare workspace counts as found from the working folder (the default start `folder`
+ * of `WorkspaceSource`), so `tool.info` names its origin as `working-folder` (SR-161 AK5); `reqseq mcp` always
+ * passes a source with its start option.
+ */
 const sourceOf = (workspace: Workspace | WorkspaceSource): WorkspaceSource =>
   workspace instanceof WorkspaceSource ? workspace : WorkspaceSource.of(workspace);
 
@@ -124,9 +128,15 @@ export async function callTool(
   let workspace: Workspace | undefined;
   return answered(
     () =>
-      sourceOf(source).run(command, (taken) => {
+      sourceOf(source).run(command, (taken, origin) => {
         workspace = taken;
-        return runtime.invoke(command, args, { workspace: taken, signal, access: "mcp" });
+        // Where the workspace comes from, which core names in `tool.info` over MCP only (SR-161 AK5).
+        return runtime.invoke(command, args, {
+          workspace: taken,
+          signal,
+          access: "mcp",
+          ...(origin === undefined ? {} : { origin }),
+        });
       }),
     (error) =>
       internalError("Internal error in the MCP server", error, workspace === undefined ? {} : { workspace }),
@@ -217,10 +227,13 @@ export async function serveMcp(options: ServeMcpOptions): Promise<void> {
   let connected: { readonly client: unknown } | undefined;
   // A workspace taken later or by a switch counts from then on, as a connection that begins then (SR-266 AK2,
   // SR-271 AK7, SR-228 AK1); the source closes the old workspace, which ends its recording.
-  source.onTaken((workspace) => {
-    // The connection with the old workspace ends at the switch, not once its close is done (SR-271 AK7).
-    void connection?.end();
-    connection = connected === undefined ? undefined : recordAgentConnection(workspace, connected.client);
+  source.onTaken((workspace, at) => {
+    // The connection with the old workspace ends at the switch, the instant the new one begins, not once its
+    // close is done (SR-271 AK7).
+    void connection?.end(at);
+    // It begins at the instant the source took the workspace, the time of its origin (SR-161 AK5).
+    connection =
+      connected === undefined ? undefined : recordAgentConnection(workspace, connected.client, { since: at });
   });
   const transport = new LineTransport(options.input, options.output, {
     onConnect: (client) => {

@@ -14,7 +14,7 @@ The MCP server of ReqSeq (ADR-0009) for AI agents: stdio only, one tool per comm
 
 ## Code
 
-- `src/server.ts`: `serveMcp({ workspace, input, output, runtime?, signal? })`, where `workspace` is a `Workspace` or a `WorkspaceSource` of core (a server without a fixed workspace, SR-266: the refusal of a command that needs one is a tool error), `createMcpServer` (an `McpServer` with its own `tools/list` and `tools/call` handlers, one source per server), `callTool` (through `WorkspaceSource.run`, so a call waits for a switch), `callSwitch` (`workspace_switch`, core's `WORKSPACE_SWITCH_TOOL`).
+- `src/server.ts`: `serveMcp({ workspace, input, output, runtime?, signal? })`, where `workspace` is a `Workspace` or a `WorkspaceSource` of core (a server without a fixed workspace, SR-266: the refusal of a command that needs one is a tool error), `createMcpServer` (an `McpServer` with its own `tools/list` and `tools/call` handlers, one source per server), `callTool` (through `WorkspaceSource.run`, so a call waits for a switch; it passes the source's `origin` of the workspace to `invoke`, which `tool.info` names, SR-161 AK5), `callSwitch` (`workspace_switch`, core's `WORKSPACE_SWITCH_TOOL`).
 - `src/tools.ts`: `catalogTools(contracts)` (the tool list as in `mcp-tools.json`), `serverTools(runtime)` (what the server lists).
 - `src/transport.ts`: `LineTransport`, the stdio framing over any input stream and text sink (the CLI's streams, pipes in tests); it writes each message in chunks through a send queue with back-pressure.
 
