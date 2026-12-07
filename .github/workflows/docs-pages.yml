@@ -113,6 +113,10 @@ jobs:
             > "$RUNNER_TEMP/html-export.json"
           jq -r '"Exported \(.pages) element pages to /spec/."' "$RUNNER_TEMP/html-export.json"
           jq -r '.problems[] | "::warning::html export: \(.code): \(.message)"' "$RUNNER_TEMP/html-export.json"
+          # The export writes no icon (a user's export carries none), so the pages of /spec/ get the icons of the site
+          # here, as the site's own pages link them (astro.config.mjs); without them the browser shows its default.
+          find packages/docs/site/dist/spec -name '*.html' -exec sed -i \
+            '0,/<\/title>/s#</title>#&\n<link rel="icon" href="/ReqSeq/favicon.svg" type="image/svg+xml">\n<link rel="icon" href="/ReqSeq/favicon.ico" sizes="32x32">\n<link rel="apple-touch-icon" href="/ReqSeq/apple-touch-icon.png">#' {} +
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: packages/docs/site/dist
