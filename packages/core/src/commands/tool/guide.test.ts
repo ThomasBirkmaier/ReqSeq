@@ -10,6 +10,7 @@ import { contractsBundle } from "../../runtime/contracts.js";
 import { getCommandRuntime, invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
 import { workspaceLayoutState } from "../../workspace/index.js";
+import { NoWorkspaceTaken } from "../../workspace/server-workspace.js";
 import { commandLineName, mcpToolName, renderCall } from "./guide/calls.js";
 import type { GuideFacts, GuideType } from "./guide/facts.js";
 import { readGuideFacts, workspaceFacts } from "./guide/facts.js";
@@ -801,6 +802,38 @@ describe("the guide's parts", () => {
     expect(text).toContain("open that folder as the workspace");
     expect(text).toContain('`workspace_init` with `{"path":".","name":"<name>"}`');
     expect(text).toContain('`tool_guide` with `{"names":"mcp"}`');
+  });
+
+  it("[SR-229/AK-hyqj] on a server that took no workspace names its step: the web UI after --recent, no call after a search", async () => {
+    const values = async (refusal: NoWorkspaceTaken, names: "cli" | "mcp"): Promise<string> => {
+      const refused = { get: () => Promise.reject(refusal) } as unknown as Workspace;
+      const facts = await readGuideFacts(refused);
+      return section(
+        agentGuide(facts, names, ENTRIES, GUIDE_SECTIONS, PRODUCT_VERSION),
+        "Values from this workspace",
+      );
+    };
+    // A reason longer than its cut: the step stands after it, in a sentence of its own.
+    const long = `No workspace is open: ${"x".repeat(400)}; open or create a workspace in the web UI, then call again`;
+    for (const names of NAMES) {
+      const recent = await values(new NoWorkspaceTaken("web-ui", long), names);
+      expect(recent).toMatch(
+        /Reason: No workspace is open: x+…\.\nNext step: open or create a workspace in the web UI\.\n/u,
+      );
+      expect(recent).not.toMatch(/workspace\.init|workspace_init|workspace init/u);
+      expect(recent).toContain(names === "cli" ? "`reqseq tool guide`" : "`tool_guide`");
+      const search = await values(
+        new NoWorkspaceTaken(
+          "none",
+          "No workspace taken: several folders directly below /s hold reqseq-workspace.yaml: a, b; name one with --workspace",
+          { below: ["a", "b"] },
+        ),
+        names,
+      );
+      expect(search).toContain("Reason: No workspace taken: several folders directly below /s hold");
+      expect(search).not.toMatch(/workspace\.init|workspace_init|workspace init|Next step/u);
+      expect(search).toContain(names === "cli" ? "`reqseq tool guide`" : "`tool_guide`");
+    }
   });
 
   it("picks the derivation kind whose types allow requirement to need, and the first plain evidence path", () => {

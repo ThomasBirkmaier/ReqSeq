@@ -20,6 +20,7 @@ import { initialStatus } from "../../../model/index.js";
 import type { Workspace } from "../../../runtime/workspace.js";
 import type { WorkspaceLayout } from "../../../workspace/index.js";
 import { workspaceLayoutState } from "../../../workspace/index.js";
+import { NoWorkspaceTaken } from "../../../workspace/server-workspace.js";
 
 /** A definition as the guide names it: its key, which calls take, and its name. */
 export interface GuideNamed {
@@ -67,7 +68,13 @@ export interface GuideWorkspace {
  * (AK18): `null` when it pins none, left out when there is no such file.
  */
 export type GuideFacts = (
-  { readonly workspace: GuideWorkspace } | { readonly reason: string; readonly noWorkspace: boolean }
+  | { readonly workspace: GuideWorkspace }
+  | {
+      readonly reason: string;
+      readonly noWorkspace: boolean;
+      /** The step of a server that took no workspace, in place of the call that creates one (`NoWorkspaceTaken`). */
+      readonly step?: "web-ui" | "none";
+    }
 ) & { readonly pinned?: string | null };
 
 const named = ({ key, name }: GuideNamed): GuideNamed => ({ key, name });
@@ -126,11 +133,16 @@ export const workspaceFacts = (layout: WorkspaceLayout, metamodel: Metamodel): G
 /**
  * Why there are no facts, from an error of reading the workspace, so the guide is there whatever happened.
  * Without a workspace (`workspace.not-found`), `noWorkspace` asks for the call that creates one; a workspace
- * one level below is named by the message (`details.below`), which the guide shows as well.
+ * one level below is named by the message (`details.below`), which the guide shows as well. A server that took
+ * none names its own step instead (`step`, SR-229 AK2).
  */
 const reasonOf = (error: unknown): GuideFacts =>
   error instanceof CommandError
-    ? { reason: error.message, noWorkspace: error.code === "workspace.not-found" }
+    ? {
+        reason: error.message,
+        noWorkspace: error.code === "workspace.not-found",
+        ...(error instanceof NoWorkspaceTaken ? { step: error.step } : {}),
+      }
     : { reason: `The workspace cannot be read: ${String(error)}`, noWorkspace: false };
 
 /** The reason of a metamodel that is not valid: its first error (SR-011 AK3). */
