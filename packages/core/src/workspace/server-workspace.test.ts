@@ -9,7 +9,8 @@ import { Workspace, defineWorkspaceState } from "../runtime/workspace.js";
 import { readGuideFacts } from "../commands/tool/guide/facts.js";
 import { workspaceLayoutState } from "./layout.js";
 import type { CacheEnvironment } from "./cache.js";
-import { rememberWorkspace } from "./recent.js";
+import { osCacheFolder } from "./cache.js";
+import { RECENT_WORKSPACES_FILE, rememberWorkspace } from "./recent.js";
 import type { SourceStartOptions } from "./server-workspace.js";
 import {
   MAX_FOLDERS_BELOW,
@@ -239,7 +240,7 @@ describe("recentWorkspace", () => {
     const none = (await recentWorkspace({ environment })) as { refusal: CommandError };
     expect(none.refusal.message).toBe(message);
     expect(none.refusal.details).toBeUndefined();
-    const list = path.join(top, "cache", "reqseq", "recent-workspaces.json");
+    const list = path.join(osCacheFolder(environment), "reqseq", RECENT_WORKSPACES_FILE);
     await fs.mkdir(path.dirname(list), { recursive: true });
     for (const text of ['{"format":1,"workspaces":[]}', "", "[1]"]) {
       await fs.writeFile(list, text);
@@ -442,7 +443,8 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
     }
   };
 
-  const listFile = (): string => path.join(top, "cache", "reqseq", "recent-workspaces.json");
+  // The list where rememberWorkspace keeps it: ~/Library/Caches on macOS, the cache variable elsewhere.
+  const listFile = (): string => path.join(osCacheFolder(environment), "reqseq", RECENT_WORKSPACES_FILE);
 
   /** Opens a plain workspace, as the CLI opens a watched one. */
   const open = (root: string): Promise<Workspace> => Promise.resolve(new Workspace(root));
