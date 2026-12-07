@@ -736,8 +736,16 @@ describe("reqseq mcp without a fixed workspace (SR-266)", () => {
       expect(await session.close()).toBe(EXIT.ok);
     });
 
-    it("[SR-271/AK-b0fs] refuses a relative path and a path that names no entry, and stays on its workspace", async () => {
+    it("[SR-271/AK-b0fs] refuses without a list, a relative path and a path that names no entry, names the next step, and stays on its workspace", async () => {
       const a = await station();
+      // No list yet: a workspace that was never opened, such as a fresh clone.
+      const fresh = await product(["--recent"]);
+      expect(await fresh.call("workspace_switch", { path: a })).toEqual({
+        code: "workspace.not-found",
+        message:
+          "Not switched: the list of recently opened workspaces has no entry or cannot be read; open the folder once in the ReqSeq web UI, which records it as opened, then call workspace_switch again",
+      });
+      expect(await fresh.close()).toBe(EXIT.ok);
       await rememberWorkspace(a);
       const session = await product(["--recent"]);
       expect(await session.call("workspace_switch", { path: "spec" })).toMatchObject({
@@ -747,7 +755,7 @@ describe("reqseq mcp without a fixed workspace (SR-266)", () => {
       const other = path.join(a, "requirements");
       expect(await session.call("workspace_switch", { path: other })).toEqual({
         code: "workspace.not-found",
-        message: `Not switched: ${other} names no entry of the list of recently opened workspaces; name one exactly as workspace_recent gives it`,
+        message: `Not switched: ${other} names no entry of the list of recently opened workspaces; name one as workspace_recent gives it, or open the folder once in the ReqSeq web UI, which records it as opened, then call workspace_switch again`,
         details: { path: other },
       });
       expect(await session.root()).toBe(a);

@@ -407,10 +407,17 @@ const notSwitched = (root: string, cause: unknown): CommandError => {
   return new CommandError(error.code, `Not switched to ${root}: ${error.message}`, error.details);
 };
 
+/**
+ * The next step when the list holds no entry to take (SR-271 AK3, SR-226): the web UI records the folder it opens
+ * as opened (SR-250), and only an entry of the list can be taken.
+ */
+const OPEN_ONCE =
+  "open the folder once in the ReqSeq web UI, which records it as opened, then call workspace_switch again";
+
 /** The refusal of a list without an entry to take (SR-271 AK3). */
 const NO_ENTRY = new CommandError(
   "workspace.not-found",
-  `Not switched: the list of recently opened workspaces has no entry or cannot be read; ${OPEN_IN_UI}`,
+  `Not switched: the list of recently opened workspaces has no entry or cannot be read; ${OPEN_ONCE}`,
 );
 
 /**
@@ -567,12 +574,13 @@ export class WorkspaceSource {
     const [entry, ...more] =
       given === undefined ? entries : namedBy(given, entries, this.#environment?.platform);
     if (entry === undefined || (given !== undefined && more.length > 0)) {
-      const what = entry === undefined ? "names no entry" : "names several entries";
-      throw new CommandError(
-        "workspace.not-found",
-        `Not switched: ${String(given)} ${what} of the list of recently opened workspaces; name one exactly as workspace_recent gives it`,
-        { path: String(given) },
-      );
+      const why =
+        entry === undefined
+          ? `names no entry of the list of recently opened workspaces; name one as workspace_recent gives it, or ${OPEN_ONCE}`
+          : "names several entries of the list of recently opened workspaces; name one exactly as workspace_recent gives it";
+      throw new CommandError("workspace.not-found", `Not switched: ${String(given)} ${why}`, {
+        path: String(given),
+      });
     }
     // The bounded check first, so a folder that does not answer holds no more threads than the list's (SR-271 AK3).
     const [answer] = await this.#check([entry.root]);

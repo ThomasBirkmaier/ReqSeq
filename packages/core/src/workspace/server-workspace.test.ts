@@ -549,7 +549,7 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
     const noList = await refusalOf(source.switchTo({}));
     expect([noList.code, noList.message]).toEqual([
       "workspace.not-found",
-      "Not switched: the list of recently opened workspaces has no entry or cannot be read; open or create a workspace in the web UI, then call again",
+      "Not switched: the list of recently opened workspaces has no entry or cannot be read; open the folder once in the ReqSeq web UI, which records it as opened, then call workspace_switch again",
     ]);
     await fs.mkdir(path.dirname(listFile()), { recursive: true });
     await fs.writeFile(listFile(), "[1]");
@@ -564,7 +564,7 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
       const error = await refusalOf(source.switchTo({ path: other }));
       expect([error.code, error.message]).toEqual([
         "workspace.not-found",
-        `Not switched: ${other} names no entry of the list of recently opened workspaces; name one exactly as workspace_recent gives it`,
+        `Not switched: ${other} names no entry of the list of recently opened workspaces; name one as workspace_recent gives it, or open the folder once in the ReqSeq web UI, which records it as opened, then call workspace_switch again`,
       ]);
     }
     await fs.writeFile(path.join(a, WORKSPACE_FILE), "name: [\n");
