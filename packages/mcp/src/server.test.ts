@@ -7,6 +7,7 @@ import {
   CommandError,
   PRODUCT_VERSION,
   Workspace,
+  WORKSPACE_SWITCH_TOOL,
   WorkspaceSource,
   createCommandRuntime,
   defineTestCommand,
@@ -16,7 +17,7 @@ import {
 } from "@reqseq/core";
 import { Client } from "@modelcontextprotocol/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { MAX_TEXT_BYTES, callTool, largeOutputNote, serveMcp } from "./server.js";
+import { MAX_TEXT_BYTES, callSwitch, callTool, largeOutputNote, serveMcp } from "./server.js";
 import { MAX_MESSAGE_BYTES } from "./transport.js";
 import { FILTER_GRAMMAR_TOOL, toolName } from "./tools.js";
 import { LineTransport } from "./transport.js";
@@ -226,6 +227,7 @@ const filler = (name: string, size: number): { name: string; description: string
 
 let waitAborted: (() => void) | undefined;
 let waitStarted: (() => void) | undefined;
+let waitRelease: (() => void) | undefined;
 
 /** The error object of a tool error: the JSON text of its only content. */
 const errorOf = (result: Awaited<ReturnType<Client["callTool"]>>): unknown => {
@@ -258,7 +260,10 @@ const runtime = createCommandRuntime({
     defineTestCommand({
       name: "test.wait",
       run: (ctx) =>
-        new Promise((_resolve, reject) => {
+        new Promise((resolve, reject) => {
+          waitRelease = () => {
+            resolve({ root: ctx.workspace.root });
+          };
           ctx.signal.addEventListener("abort", () => {
             waitAborted?.();
             reject(new Error("stopped"));
@@ -321,7 +326,7 @@ afterEach(async () => {
 });
 
 describe("serveMcp", () => {
-  it("lists one tool per implemented catalog command with the catalog's schemas", async () => {
+  it("lists one tool per implemented catalog command with the catalog's schemas, and workspace_switch", async () => {
     const { client } = await open();
     expect(client.getServerVersion()).toMatchObject({ name: "reqseq", version: PRODUCT_VERSION });
     const { tools } = await client.listTools();
@@ -330,10 +335,12 @@ describe("serveMcp", () => {
       ["test_fail", "Title of test fail", true, "Test command test.fail."],
       ["test_wait", "Title of test wait", true, "Test command test.wait."],
       ["tool_guide", "Title of tool guide", true, "Test command tool.guide."],
+      [WORKSPACE_SWITCH_TOOL.name, WORKSPACE_SWITCH_TOOL.title, false, WORKSPACE_SWITCH_TOOL.description],
     ]);
     expect(tools[0]?.inputSchema).toEqual(catalog.commands[0]?.input);
+    expect(tools[4]?.inputSchema).toEqual(WORKSPACE_SWITCH_TOOL.inputSchema);
     // No output schemas: MCP does not need them for structured content, and they made up most of the list.
-    expect(tools.map((t) => t.outputSchema)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(tools.map((t) => t.outputSchema)).toEqual([undefined, undefined, undefined, undefined, undefined]);
   });
 
   it("[SR-079/AK-g12j] opens no network socket: no network module, and no socket while a session runs", async () => {
@@ -548,6 +555,90 @@ describe("serveMcp with a workspace source (SR-266)", () => {
     await served;
     await client.close();
     await taken.close();
+  });
+});
+
+describe("workspace_switch (SR-271)", () => {
+  /** A session of `serveMcp` on `source`. */
+  const sessionOf = async (source: WorkspaceSource): Promise<Session> => {
+    const toServer = new PassThrough();
+    const toClient = new PassThrough();
+    const served = serveMcp({
+      runtime,
+      workspace: source,
+      input: toServer,
+      output: { write: (text) => toClient.write(text) },
+    });
+    const client = new Client({ name: "test", version: "1" });
+    await client.connect(new LineTransport(toClient, { write: (text) => toServer.write(text) }));
+    const session = { client, served, end: () => toServer.end() };
+    sessions.push(session);
+    return session;
+  };
+
+  it("[SR-271/AK-wyc1] refuses on a server with a fixed workspace, naming how it was started", async () => {
+    const { client } = await open();
+    expect(
+      errorOf(await client.callTool({ name: "workspace_switch", arguments: { path: "relative" } })),
+    ).toEqual({
+      code: "workspace.fixed",
+      message:
+        "Not switched: this MCP server was started without --workspace, --search, --search-from-env or --recent; only a server started with --recent switches its workspace",
+      details: { start: "folder" },
+    });
+    // The calls go on in its workspace.
+    const echoed = await client.callTool({ name: "test_echo", arguments: { text: "a" } });
+    expect(echoed.structuredContent).toEqual({ text: "a", root: workspace.root });
+  });
+
+  it("[SR-271/AK-s2h8] lets a running call end on the old workspace and runs a call that comes meanwhile on the new one", async () => {
+    vi.stubEnv("XDG_CACHE_HOME", path.join(dir, "cache"));
+    vi.stubEnv("LOCALAPPDATA", path.join(dir, "cache"));
+    vi.stubEnv("HOME", path.join(dir, "home"));
+    vi.stubEnv("USERPROFILE", path.join(dir, "home"));
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const next = path.join(dir, "next");
+    await fs.mkdir(next);
+    await fs.writeFile(
+      path.join(next, "reqseq-workspace.yaml"),
+      'reqseq-workspace: 1\nname: Next\nrepositories:\n  - { name: s, url: "git@example.com:s.git", main: true }\nmetamodel: { repository: s, path: m }\n',
+    );
+    await rememberWorkspace(next);
+    const source = WorkspaceSource.of(workspace, {
+      start: "recent",
+      open: (root) => Promise.resolve(new Workspace(root)),
+    });
+    const { client } = await sessionOf(source);
+    onTestFinished(() => source.close());
+    const started = new Promise<void>((resolve) => {
+      waitStarted = resolve;
+    });
+    const waiting = client.callTool({ name: "test_wait", arguments: {} });
+    await started;
+    const switching = client.callTool({ name: "workspace_switch", arguments: {} });
+    const meanwhile = client.callTool({ name: "test_echo", arguments: { text: "b" } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(source.workspace).toBe(workspace);
+    waitRelease?.();
+    expect((await waiting).structuredContent).toEqual({ root: workspace.root });
+    const switched = await switching;
+    expect(switched.structuredContent).toMatchObject({
+      switched: true,
+      workspace: { path: next, name: "Next" },
+    });
+    expect((await meanwhile).structuredContent).toEqual({ text: "b", root: next });
+    expect(workspace.closed).toBe(true);
+  });
+
+  it("answers a failure that is no CommandError as internal", async () => {
+    const source = WorkspaceSource.of(workspace, {
+      start: "recent",
+      open: () => Promise.reject(new Error("watch")),
+    });
+    source.switchTo = () => Promise.reject(new Error("broken"));
+    expect(errorOf(await callSwitch(source, {}))).toMatchObject({ code: "internal" });
   });
 });
 

@@ -164,7 +164,7 @@ const addServers = (program: Command, options: ProgramOptions): void => {
     )
     .option(
       "--recent",
-      "take the first entry of the list of recently opened workspaces; without one, start without a workspace",
+      "take the first entry of the list of recently opened workspaces; without one, start without a workspace; the tool workspace_switch takes another entry",
     );
   refuseSecondChoice(mcp);
   mcp.action(async () => {

@@ -1,11 +1,13 @@
-// `reqseq mcp` (ADR-0009): the MCP server over stdio, one tool per implemented catalog command. It has no
-// network listener at all (SR-079). Every call is one `invoke`; the result is the command output as structured
-// content and as JSON text, a CommandError is a tool error with the error object as JSON text (SR-080 AK2).
+// `reqseq mcp` (ADR-0009): the MCP server over stdio, one tool per implemented catalog command, and core's
+// `workspace_switch` (SR-271), the one tool outside the catalog. It has no network listener at all (SR-079).
+// Every catalog call is one `invoke`; the result is the command output as structured content and as JSON text,
+// a CommandError is a tool error with the error object as JSON text (SR-080 AK2).
 import type { AgentRecording, CommandRuntime, Workspace } from "@reqseq/core";
 import {
   CommandError,
   PRODUCT_NAME,
   PRODUCT_VERSION,
+  WORKSPACE_SWITCH_TOOL,
   WorkspaceSource,
   getCommandRuntime,
   internalError,
@@ -70,13 +72,46 @@ const listed = (tool: ServerTool): Tool => ({
   ...(tool._meta === undefined ? {} : { _meta: { ...tool._meta } }),
 });
 
+/** `workspace_switch` as `tools/list` sends it. */
+const switchListed: Tool = {
+  name: WORKSPACE_SWITCH_TOOL.name,
+  title: WORKSPACE_SWITCH_TOOL.title,
+  description: WORKSPACE_SWITCH_TOOL.description,
+  inputSchema: structuredClone(WORKSPACE_SWITCH_TOOL.inputSchema),
+  annotations: { ...WORKSPACE_SWITCH_TOOL.annotations },
+};
+
 /** `workspace` as a source. */
 const sourceOf = (workspace: Workspace | WorkspaceSource): WorkspaceSource =>
   workspace instanceof WorkspaceSource ? workspace : WorkspaceSource.of(workspace);
 
+/** `run`'s output as a tool result; a CommandError, or any failure as `failure` makes it, as a tool error. */
+async function answered(
+  run: () => Promise<unknown>,
+  failure: (error: unknown) => CommandError,
+  maxTextBytes: number,
+): Promise<CallToolResult> {
+  try {
+    const output = await run();
+    // Catalog outputs are objects (catalog.meta.schema.json), checked in tests and debug builds.
+    const structured = output as Record<string, unknown>;
+    // Counted with an early stop, so a large output is never built as one string (#277).
+    const text =
+      jsonByteLength(output, maxTextBytes) <= maxTextBytes
+        ? JSON.stringify(output)
+        : largeOutputNote(maxTextBytes);
+    return { content: [{ type: "text", text }], structuredContent: structured };
+  } catch (error) {
+    const object = (error instanceof CommandError ? error : failure(error)).toJSON();
+    // Text only: `structuredContent` is always the command output (its schema is in mcp-tools.json).
+    return { isError: true, content: [{ type: "text", text: JSON.stringify(object) }] };
+  }
+}
+
 /**
  * One tool call: the command output, or the CommandError as a tool error, also the refusal of a source without
- * a workspace (SR-266). Never rejects.
+ * a workspace (SR-266). It runs through the source, so it waits for a switch that runs (SR-271 AK6). Never
+ * rejects.
  */
 export async function callTool(
   runtime: CommandRuntime,
@@ -87,31 +122,29 @@ export async function callTool(
   maxTextBytes: number = MAX_TEXT_BYTES,
 ): Promise<CallToolResult> {
   let workspace: Workspace | undefined;
-  try {
-    workspace = await sourceOf(source).forCommand(command);
-    const output = await runtime.invoke(command, args, { workspace, signal, access: "mcp" });
-    // Catalog outputs are objects (catalog.meta.schema.json), checked in tests and debug builds.
-    const structured = output as Record<string, unknown>;
-    // Counted with an early stop, so a large output is never built as one string (#277).
-    const text =
-      jsonByteLength(output, maxTextBytes) <= maxTextBytes
-        ? JSON.stringify(output)
-        : largeOutputNote(maxTextBytes);
-    return { content: [{ type: "text", text }], structuredContent: structured };
-  } catch (error) {
-    const object = (
-      error instanceof CommandError
-        ? error
-        : internalError(
-            "Internal error in the MCP server",
-            error,
-            workspace === undefined ? {} : { workspace },
-          )
-    ).toJSON();
-    // Text only: `structuredContent` is always the command output (its schema is in mcp-tools.json).
-    return { isError: true, content: [{ type: "text", text: JSON.stringify(object) }] };
-  }
+  return answered(
+    () =>
+      sourceOf(source).run(command, (taken) => {
+        workspace = taken;
+        return runtime.invoke(command, args, { workspace: taken, signal, access: "mcp" });
+      }),
+    (error) =>
+      internalError("Internal error in the MCP server", error, workspace === undefined ? {} : { workspace }),
+    maxTextBytes,
+  );
 }
+
+/** A call of `workspace_switch`: core switches the source (SR-271); the answer is as for a command. Never rejects. */
+export const callSwitch = (
+  source: WorkspaceSource,
+  args: unknown,
+  maxTextBytes: number = MAX_TEXT_BYTES,
+): Promise<CallToolResult> =>
+  answered(
+    () => source.switchTo(args),
+    (error) => internalError("Internal error in the MCP server", error, { workspace: source.current }),
+    maxTextBytes,
+  );
 
 /**
  * An MCP server that lists one tool per implemented catalog command, all calling `invoke` on
@@ -123,7 +156,9 @@ export async function callTool(
  */
 export function createMcpServer(options: McpServerStart): McpServer {
   const runtime = options.runtime ?? getCommandRuntime();
-  const list = serverTools(runtime).map(listed);
+  const source = sourceOf(options.workspace);
+  // Every server lists the switch, which refuses on a server not started with --recent (SR-271 AK5).
+  const list = [...serverTools(runtime).map(listed), switchListed];
   const commands = new Map(runtime.contracts.commands.map((entry) => [toolName(entry.name), entry.name]));
   // No `tools` capability here: with it, McpServer installs its own tool handlers.
   const mcp = new McpServer(
@@ -135,13 +170,17 @@ export function createMcpServer(options: McpServerStart): McpServer {
   server.setRequestHandler("tools/list", () => ({ tools: list }));
   server.setRequestHandler("tools/call", async (request, ctx) => {
     const { name, arguments: args } = request.params;
+    if (name === WORKSPACE_SWITCH_TOOL.name) {
+      const switched = await callSwitch(source, args ?? {}, options.maxTextBytes);
+      return server.projectCallToolResult(switched, undefined);
+    }
     const command = commands.get(name);
     if (command === undefined) {
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Tool ${name} not found`);
     }
     const result = await callTool(
       runtime,
-      options.workspace,
+      source,
       command,
       args ?? {},
       ctx.mcpReq.signal,
@@ -176,11 +215,12 @@ export async function serveMcp(options: ServeMcpOptions): Promise<void> {
   const instructions = await mcpInstructions(options.runtime ?? getCommandRuntime(), source.current);
   let connection: AgentRecording | undefined;
   let connected: { readonly client: unknown } | undefined;
-  // A workspace taken later counts from then on, as a connection that begins then (SR-266 AK2, SR-228 AK1).
+  // A workspace taken later or by a switch counts from then on, as a connection that begins then (SR-266 AK2,
+  // SR-271 AK7, SR-228 AK1); the source closes the old workspace, which ends its recording.
   source.onTaken((workspace) => {
-    if (connected !== undefined) {
-      connection = recordAgentConnection(workspace, connected.client);
-    }
+    // The connection with the old workspace ends at the switch, not once its close is done (SR-271 AK7).
+    void connection?.end();
+    connection = connected === undefined ? undefined : recordAgentConnection(workspace, connected.client);
   });
   const transport = new LineTransport(options.input, options.output, {
     onConnect: (client) => {
@@ -190,7 +230,9 @@ export async function serveMcp(options: ServeMcpOptions): Promise<void> {
       }
     },
   });
-  const handle = serveStdio(() => createMcpServer({ ...options, instructions }), { transport });
+  const handle = serveStdio(() => createMcpServer({ ...options, workspace: source, instructions }), {
+    transport,
+  });
   const stop = (): void => {
     void handle.close();
   };

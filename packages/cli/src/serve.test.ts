@@ -610,6 +610,197 @@ describe("reqseq mcp without a fixed workspace (SR-266)", () => {
       expect(opts.out.text, args.join(" ")).toBe("");
     }
   });
+  describe("workspace_switch (SR-271)", () => {
+    /** A copy of the fixture workspace "Weather station", closed after the test. */
+    const station = async (): Promise<string> => {
+      const ws = await createFixtureWorkspace({ fixture: "SR-004/one-repository" });
+      onTestFinished(() => ws.cleanup());
+      return ws.root;
+    };
+
+    /** `reqseq mcp <args>` with the product runtime, and a call that gives the output or the error object. */
+    const product = async (args: string[], cwd = fixture.root) => {
+      const session = await connect(args, cwd, getCommandRuntime());
+      const call = async (name: string, input: Record<string, unknown> = {}): Promise<unknown> => {
+        const result = await session.client.callTool({ name, arguments: input });
+        return result.isError === true
+          ? JSON.parse((result.content as { text: string }[])[0]?.text ?? "")
+          : result.structuredContent;
+      };
+      const root = async (): Promise<unknown> =>
+        ((await call("tool_info")) as { workspace: { path: string } }).workspace.path;
+      return { ...session, call, root };
+    };
+
+    interface Agents {
+      readonly connected: { client: string; since: string }[];
+      readonly last: { client: string; at: string } | null;
+    }
+
+    it("[SR-271/AK-ppqk] [SR-266/AK-f5jx] --recent switches to the first entry without a restart, from a workspace and from none, and keeps it until the next switch", async () => {
+      const a = await station();
+      const b = await station();
+      await rememberWorkspace(a);
+      const session = await product(["--recent"]);
+      expect(await session.root()).toBe(a);
+      await rememberWorkspace(b);
+      // Kept while the list changes, until a switch.
+      expect(await session.root()).toBe(a);
+      expect(await session.call("workspace_switch")).toEqual({
+        answer: `Switched from ${a} (Weather station) to ${b} (Weather station). Read the agent guide again with tool_guide.`,
+        switched: true,
+        workspace: { path: b, name: "Weather station" },
+        previous: { path: a, name: "Weather station" },
+      });
+      expect(await session.root()).toBe(b);
+      expect(await session.close()).toBe(EXIT.ok);
+
+      // From none: the first entry holds no workspace at the start. A metamodel that cannot be read and a
+      // missing repository do not stop the switch; commands report them as always.
+      const broken = await station();
+      await fs.writeFile(path.join(broken, "metamodel", "standard-model.yaml"), "types: [\n");
+      await fs.rm(path.join(broken, "requirements"), { recursive: true });
+      const empty = await outside({ empty: false });
+      await rememberWorkspace(broken);
+      await rememberWorkspace(path.join(empty, "empty"));
+      const none = await product(["--recent"]);
+      expect(await none.call("workspace_switch", { path: broken })).toMatchObject({
+        switched: true,
+        workspace: { path: broken, name: "Weather station" },
+        previous: null,
+      });
+      expect(await none.call("workspace_status")).not.toMatchObject({ code: "workspace.not-found" });
+      expect(await none.close()).toBe(EXIT.ok);
+    });
+
+    it("[SR-271/AK-pjjd] takes the entry a path names, with a separator at the end too", async () => {
+      const a = await station();
+      const b = await station();
+      await rememberWorkspace(b);
+      await rememberWorkspace(a);
+      const session = await product(["--recent"]);
+      expect(await session.call("workspace_switch", { path: `${b}${path.sep}` })).toMatchObject({
+        switched: true,
+        workspace: { path: b },
+      });
+      expect(await session.root()).toBe(b);
+      expect(await session.close()).toBe(EXIT.ok);
+    });
+
+    it("[SR-271/AK-b0fs] refuses a relative path and a path that names no entry, and stays on its workspace", async () => {
+      const a = await station();
+      await rememberWorkspace(a);
+      const session = await product(["--recent"]);
+      expect(await session.call("workspace_switch", { path: "spec" })).toMatchObject({
+        code: "input.invalid",
+        details: { field: "path", reason: "not-absolute" },
+      });
+      const other = path.join(a, "requirements");
+      expect(await session.call("workspace_switch", { path: other })).toEqual({
+        code: "workspace.not-found",
+        message: `Not switched: ${other} names no entry of the list of recently opened workspaces; name one exactly as workspace_recent gives it`,
+        details: { path: other },
+      });
+      expect(await session.root()).toBe(a);
+      expect(await session.close()).toBe(EXIT.ok);
+    });
+
+    it("[SR-271/AK-bqg4] answers that it already runs on the chosen workspace, and its connection keeps its start", async () => {
+      const a = await station();
+      await rememberWorkspace(a);
+      const session = await product(["--recent"]);
+      let agents = (await session.call("workspace_agents")) as Agents;
+      for (let tries = 0; agents.connected.length === 0 && tries < 100; tries += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        agents = (await session.call("workspace_agents")) as Agents;
+      }
+      expect(await session.call("workspace_switch")).toEqual({
+        answer: `The server already runs on ${a} (Weather station).`,
+        switched: false,
+        workspace: { path: a, name: "Weather station" },
+      });
+      expect(((await session.call("workspace_agents")) as Agents).connected).toEqual(agents.connected);
+      expect(await session.close()).toBe(EXIT.ok);
+    });
+
+    it("[SR-271/AK-wyc1] refuses on a server started with --workspace, --search, --search-from-env or none of them, also with a relative path, and names how", async () => {
+      const a = await station();
+      await rememberWorkspace(a);
+      vi.stubEnv("REQSEQ_TEST_PROJECT", a);
+      const starts: [string[], string, string][] = [
+        [["--workspace", a], "started with --workspace", "workspace"],
+        [["--search"], "started with --search", "search"],
+        [["--search-from-env", "REQSEQ_TEST_PROJECT"], "started with --search-from-env", "search-from-env"],
+        [[], "started without --workspace, --search, --search-from-env or --recent", "folder"],
+      ];
+      for (const [args, why, start] of starts) {
+        const session = await product(args, a);
+        for (const input of [{}, { path: "relative" }]) {
+          expect(await session.call("workspace_switch", input)).toEqual({
+            code: "workspace.fixed",
+            message: `Not switched: this MCP server was ${why}; only a server started with --recent switches its workspace`,
+            details: { start },
+          });
+        }
+        expect(await session.root()).toBe(a);
+        expect(await session.close()).toBe(EXIT.ok);
+      }
+    });
+
+    it("[SR-271/AK-vk8h] counts the connection for the new workspace from the switch, and for the old one as ended then", async () => {
+      const a = await station();
+      const b = await station();
+      await rememberWorkspace(a);
+      const session = await product(["--recent"]);
+      let agents = (await session.call("workspace_agents")) as Agents;
+      for (let tries = 0; agents.connected.length === 0 && tries < 100; tries += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        agents = (await session.call("workspace_agents")) as Agents;
+      }
+      expect(agents.connected).toHaveLength(1);
+      await rememberWorkspace(b);
+      const before = Date.now();
+      expect(await session.call("workspace_switch")).toMatchObject({ switched: true });
+      const after = Date.now();
+      // From 1 s after the switch on: B names the connection since the switch (SR-228 AK1).
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const onB = (await session.call("workspace_agents")) as Agents;
+      expect(onB.connected.map(({ client }) => client)).toEqual(["test"]);
+      const since = Date.parse(onB.connected[0]?.since ?? "");
+      expect(since).toBeGreaterThanOrEqual(before - 1000);
+      expect(since).toBeLessThanOrEqual(after + 1000);
+      // From 5 s after the switch on, on the command line: A names it as last connected at the switch (SR-228 AK2).
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      const cli = options(["workspace", "agents", "--workspace", a, "--json"], {
+        runtime: getCommandRuntime(),
+      });
+      expect(await runCli(cli)).toBe(EXIT.ok);
+      const onA = JSON.parse(cli.out.text) as Agents;
+      expect(onA.connected).toEqual([]);
+      expect(onA.last?.client).toBe("test");
+      const at = Date.parse(onA.last?.at ?? "");
+      expect(at).toBeGreaterThanOrEqual(before - 1000);
+      expect(at).toBeLessThanOrEqual(after + 1000);
+      expect(await session.close()).toBe(EXIT.ok);
+    }, 30_000);
+
+    it("[SR-271/AK-wngh] leaves the list of recently opened workspaces as it was, after a switch and after a refusal", async () => {
+      const a = await station();
+      const b = await station();
+      await rememberWorkspace(a, { now: new Date(Date.UTC(2026, 0, 1)) });
+      await rememberWorkspace(b, { now: new Date(Date.UTC(2026, 0, 2)) });
+      const session = await product(["--recent"]);
+      const before = await session.call("workspace_recent");
+      const text = await listText();
+      expect(await session.call("workspace_switch", { path: a })).toMatchObject({ switched: true });
+      expect(await session.call("workspace_switch", { path: path.join(a, "x") })).toMatchObject({
+        code: "workspace.not-found",
+      });
+      expect(await session.call("workspace_recent")).toEqual(before);
+      expect(await listText()).toBe(text);
+      expect(await session.close()).toBe(EXIT.ok);
+    });
+  });
 });
 
 describe("reqseq ui", () => {

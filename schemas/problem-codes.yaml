@@ -458,6 +458,9 @@ errors:
   workspace.not-found:
     cause: The folder has no `reqseq-workspace.yaml`, and no folder above it has one.
     remedy: Run the command inside a workspace, give `--workspace` (the message names a workspace one level below), or create one with `workspace.init`.
+  workspace.fixed:
+    cause: The tool `workspace_switch` was called on an MCP server that was not started with `--recent`, so it keeps its workspace.
+    remedy: Start the MCP server with `--recent` to switch between recently opened workspaces, or restart it with the workspace you want.
   workspace.read-only:
     cause: The workspace is read-only because its metamodel is missing or faulty, so the command changes no file.
     remedy: Fix the metamodel files and open the workspace again.

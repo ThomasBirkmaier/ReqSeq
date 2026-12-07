@@ -1,4 +1,4 @@
-// The workspace of a server started without a fixed one (SR-266, `server-workspace.ts`).
+// The workspace of a server started without a fixed one (SR-266, `server-workspace.ts`), and its switch (SR-271).
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -8,8 +8,10 @@ import { CommandError } from "../catalog.js";
 import { Workspace } from "../runtime/workspace.js";
 import type { CacheEnvironment } from "./cache.js";
 import { rememberWorkspace } from "./recent.js";
+import type { SourceStartOptions } from "./server-workspace.js";
 import {
   MAX_FOLDERS_BELOW,
+  WORKSPACE_SWITCH_TOOL,
   WorkspaceSource,
   recentWorkspace,
   searchStart,
@@ -388,5 +390,433 @@ describe("WorkspaceSource", () => {
     await source.forCommand("element.get");
     await expect(source.close()).rejects.toThrow("close failed");
     expect(placeholder.closed).toBe(true);
+  });
+});
+
+describe("WorkspaceSource.switchTo (SR-271)", () => {
+  const refused = new CommandError("workspace.not-found", "No workspace is open");
+
+  /** A workspace folder named `name` whose workspace file names it `title`; its repository and metamodel are missing. */
+  const station = async (name: string, title = name): Promise<string> => {
+    const root = path.join(top, name);
+    await fs.mkdir(root, { recursive: true });
+    await fs.writeFile(
+      path.join(root, WORKSPACE_FILE),
+      `reqseq-workspace: 1\nname: ${title}\nrepositories:\n  - { name: system, url: "git@example.com:s.git", main: true }\nmetamodel: { repository: system, path: metamodel }\n`,
+    );
+    return root;
+  };
+
+  /** Marks `roots` as opened, the last one first. */
+  const opened = async (...roots: string[]): Promise<void> => {
+    for (const [index, root] of roots.entries()) {
+      await rememberWorkspace(root, { environment, now: new Date(Date.UTC(2026, 0, index + 1)) });
+    }
+  };
+
+  const listFile = (): string => path.join(top, "cache", "reqseq", "recent-workspaces.json");
+
+  /** Opens a plain workspace, as the CLI opens a watched one. */
+  const open = (root: string): Promise<Workspace> => Promise.resolve(new Workspace(root));
+
+  const recent = () => ({ start: "recent", open, environment }) as const;
+
+  const refusalOf = async (promise: Promise<unknown>): Promise<CommandError> => {
+    const error = await promise.then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    if (!(error instanceof CommandError)) {
+      throw new Error(`expected a CommandError, got ${String(error)}`);
+    }
+    return error;
+  };
+
+  it("[SR-271/AK-ppqk] takes the first entry, from a workspace or from none, and every call after it runs there", async () => {
+    const a = await station("a", "Station A");
+    const b = await station("b", "Station B");
+    await opened(a, b);
+    const old = new Workspace(a);
+    const source = WorkspaceSource.of(old, recent());
+    const taken: string[] = [];
+    source.onTaken((workspace) => taken.push(workspace.root));
+    // Its repository and metamodel folder are missing: the switch reads only the workspace file.
+    expect(await source.switchTo({})).toEqual({
+      answer: `Switched from ${a} (Station A) to ${b} (Station B). Read the agent guide again with tool_guide.`,
+      switched: true,
+      workspace: { path: b, name: "Station B" },
+      previous: { path: a, name: "Station A" },
+    });
+    expect(await source.run("element.get", (workspace) => Promise.resolve(workspace.root))).toBe(b);
+    expect([taken, old.closed, source.workspace?.root]).toEqual([[b], true, b]);
+    await source.close();
+
+    const none = new WorkspaceSource({ ...recent(), refusal: refused, placeholder: new Workspace(top) });
+    expect(await none.switchTo({})).toEqual({
+      answer: `Switched from no workspace to ${b} (Station B). Read the agent guide again with tool_guide.`,
+      switched: true,
+      workspace: { path: b, name: "Station B" },
+      previous: null,
+    });
+    expect(await none.forCommand("element.get")).toBe(none.workspace);
+    await none.close();
+  });
+
+  it("[SR-271/AK-pjjd] takes the entry a path names: as listed or with links resolved, with or without a separator at the end", async () => {
+    const a = await station("a");
+    const b = await station("b");
+    const link = path.join(top, "link");
+    await fs.symlink(b, link, "junction");
+    // b is listed as the link, its key is b itself.
+    await opened(link, a);
+    const source = new WorkspaceSource({ ...recent(), refusal: refused, placeholder: new Workspace(top) });
+    expect((await source.switchTo({ path: b })).workspace).toEqual({ path: link, name: "b" });
+    expect((await source.switchTo({ path: `${a}${path.sep}` })).workspace).toEqual({ path: a, name: "a" });
+    expect((await source.switchTo({ path: link })).workspace).toEqual({ path: link, name: "b" });
+    await source.close();
+  });
+
+  it("[SR-271/AK-pjjd] takes the entry listed with exactly the path when it names several, else refuses", async () => {
+    const p = await station("p");
+    const q = await station("q");
+    // Written as a list can hold it: the key of one entry is the root of the other.
+    await fs.mkdir(path.dirname(listFile()), { recursive: true });
+    const at = "2026-01-01T00:00:00.000Z";
+    await fs.writeFile(
+      listFile(),
+      JSON.stringify({
+        format: 1,
+        workspaces: [
+          { root: p, key: q, opened: at },
+          { root: q, key: path.join(top, "r"), opened: at },
+        ],
+      }),
+    );
+    const source = new WorkspaceSource({ ...recent(), refusal: refused, placeholder: new Workspace(top) });
+    expect((await source.switchTo({ path: q })).workspace.path).toBe(q);
+    const several = await refusalOf(source.switchTo({ path: `${q}${path.sep}` }));
+    expect([several.code, several.message, several.details]).toEqual([
+      "workspace.not-found",
+      `Not switched: ${q}${path.sep} names several entries of the list of recently opened workspaces; name one exactly as workspace_recent gives it`,
+      { path: `${q}${path.sep}` },
+    ]);
+    expect(source.workspace?.root).toBe(q);
+    await source.close();
+  });
+
+  it("[SR-271/AK-b0fs] refuses a wrong path before it reads the list, a path that names no entry, and an entry it cannot take, and keeps its workspace", async () => {
+    const a = await station("a");
+    const source = new WorkspaceSource({ ...recent(), refusal: refused, placeholder: new Workspace(top) });
+    // No list: a wrong path is refused for its text, before the list is read.
+    for (const wrong of ["a", `${a}\u0000`, `/${"x".repeat(4096)}`]) {
+      const error = await refusalOf(source.switchTo({ path: wrong }));
+      expect([error.code, error.details]).toEqual([
+        "input.invalid",
+        { field: "path", reason: "not-absolute" },
+      ]);
+    }
+    for (const shape of [null, [], "a", { path: 1 }, { root: a }]) {
+      expect((await refusalOf(source.switchTo(shape))).details).toEqual({ field: "path", reason: "shape" });
+    }
+    const noList = await refusalOf(source.switchTo({}));
+    expect([noList.code, noList.message]).toEqual([
+      "workspace.not-found",
+      "Not switched: the list of recently opened workspaces has no entry or cannot be read; open or create a workspace in the web UI, then call again",
+    ]);
+    await fs.mkdir(path.dirname(listFile()), { recursive: true });
+    await fs.writeFile(listFile(), "[1]");
+    expect((await refusalOf(source.switchTo({}))).message).toBe(noList.message);
+    await opened(a);
+    for (const other of [
+      path.join(a, "sub"),
+      `${top}${path.sep}.${path.sep}a`,
+      `${top}${path.sep}${path.sep}a`,
+      `${a}${path.sep}..${path.sep}a`,
+    ]) {
+      const error = await refusalOf(source.switchTo({ path: other }));
+      expect([error.code, error.message]).toEqual([
+        "workspace.not-found",
+        `Not switched: ${other} names no entry of the list of recently opened workspaces; name one exactly as workspace_recent gives it`,
+      ]);
+    }
+    await fs.writeFile(path.join(a, WORKSPACE_FILE), "name: [\n");
+    const faulty = await refusalOf(source.switchTo({ path: a }));
+    expect([
+      faulty.code,
+      faulty.message.startsWith(`Not switched to ${a}: ${WORKSPACE_FILE} is faulty: `),
+    ]).toEqual(["file.faulty", true]);
+    await fs.rm(path.join(a, WORKSPACE_FILE));
+    const missing = await refusalOf(source.switchTo({}));
+    expect([missing.code, missing.message.startsWith(`Not switched to ${a}: No ${WORKSPACE_FILE}`)]).toEqual([
+      "workspace.not-found",
+      true,
+    ]);
+    await fs.rm(a, { recursive: true });
+    expect((await refusalOf(source.switchTo({}))).message).toMatch(
+      `Not switched to ${a}: No ${WORKSPACE_FILE}`,
+    );
+    expect([source.workspace, await refusalOf(source.forCommand("element.get"))]).toEqual([
+      undefined,
+      refused,
+    ]);
+    await source.close();
+  });
+
+  it("[SR-271/AK-b0fs] refuses an entry whose folder does not answer within 1 s, or whose file cannot be read", async () => {
+    const a = await station("a");
+    await opened(a);
+    const old = new Workspace(top);
+    const hanging = WorkspaceSource.of(old, { ...recent(), readName: () => new Promise(() => undefined) });
+    const late = await refusalOf(hanging.switchTo({}));
+    expect([late.code, late.message, late.details]).toEqual([
+      "workspace.not-found",
+      `Not switched to ${a}: it did not answer within 1 s`,
+      { file: WORKSPACE_FILE },
+    ]);
+    expect(hanging.workspace).toBe(old);
+    await hanging.close();
+    const failing = WorkspaceSource.of(new Workspace(top), {
+      ...recent(),
+      readName: () => Promise.reject(new Error("EIO")),
+    });
+    expect((await refusalOf(failing.switchTo({}))).message).toBe(
+      `Not switched to ${a}: ${WORKSPACE_FILE} cannot be read`,
+    );
+    await failing.close();
+  });
+
+  it("[SR-271/AK-ppqk] names the previous workspace by its path alone when its name cannot be read within 1 s", async () => {
+    const a = await station("a");
+    await opened(a);
+    const hanging = WorkspaceSource.of(new Workspace(top), {
+      ...recent(),
+      readName: (root) => (root === a ? Promise.resolve("A") : new Promise(() => undefined)),
+    });
+    expect((await hanging.switchTo({})).previous).toEqual({ path: top });
+    await hanging.close();
+    const unreadable = WorkspaceSource.of(new Workspace(path.join(top, "gone")), recent());
+    expect((await unreadable.switchTo({})).previous).toEqual({ path: path.join(top, "gone") });
+    await unreadable.close();
+  });
+
+  it("[SR-271/AK-bqg4] answers that it already runs on the chosen workspace, also named by its key, and changes nothing", async () => {
+    const b = await station("b", "Station B");
+    const link = path.join(top, "link");
+    await fs.symlink(b, link, "junction");
+    await opened(link);
+    const current = new Workspace(b);
+    const source = WorkspaceSource.of(current, recent());
+    const taken: Workspace[] = [];
+    source.onTaken((workspace) => taken.push(workspace));
+    expect(await source.switchTo({})).toEqual({
+      answer: `The server already runs on ${link} (Station B).`,
+      switched: false,
+      workspace: { path: link, name: "Station B" },
+    });
+    expect([source.workspace, current.closed, taken]).toEqual([current, false, []]);
+    await source.close();
+  });
+
+  it("[SR-271/AK-wyc1] refuses on a server started otherwise, naming how, and keeps its workspace", async () => {
+    const a = await station("a");
+    await opened(a);
+    const cases: [SourceStartOptions, string][] = [
+      [{ start: "workspace", open }, "started with --workspace"],
+      [{ start: "search", open }, "started with --search"],
+      [{ start: "search-from-env", open }, "started with --search-from-env"],
+      [{ open }, "started without --workspace, --search, --search-from-env or --recent"],
+      [{ start: "recent" }, "started without a way to open a workspace"],
+    ];
+    for (const [options, why] of cases) {
+      const fixed = new Workspace(top);
+      const source = WorkspaceSource.of(fixed, { ...options, environment });
+      // Every call, also one with a path a --recent server refuses for its text (SR-271 AK3).
+      for (const input of [{}, { path: a }, { path: "relative" }, null]) {
+        const refusal = await refusalOf(source.switchTo(input));
+        expect([refusal.code, refusal.message, refusal.details]).toEqual([
+          "workspace.fixed",
+          `Not switched: this MCP server was ${why}; only a server started with --recent switches its workspace`,
+          { start: source.start },
+        ]);
+      }
+      expect(source.workspace).toBe(fixed);
+      await source.close();
+    }
+  });
+
+  it("[SR-271/AK-s2h8] lets running calls end on the old workspace, runs calls that come meanwhile on the new one, and switches one after the other", async () => {
+    const a = await station("a");
+    const b = await station("b");
+    await opened(b, a);
+    const old = new Workspace(a);
+    const source = WorkspaceSource.of(old, recent());
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const running = source.run("element.get", async (workspace) => {
+      await held;
+      return [workspace.root, workspace.closed];
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const first = source.switchTo({ path: b });
+    // A second switch runs after the first and compares with what it left.
+    const second = source.switchTo({ path: b });
+    const meanwhile = source.run("element.get", (workspace) => Promise.resolve(workspace.root));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(source.workspace).toBe(old);
+    release();
+    expect(await running).toEqual([a, false]);
+    expect(await meanwhile).toBe(b);
+    expect((await first).switched).toBe(true);
+    expect((await second).switched).toBe(false);
+    expect(old.closed).toBe(true);
+    // A refused switch: the calls meanwhile run on the workspace it keeps.
+    const refusedSwitch = source.switchTo({ path: path.join(top, "none") });
+    const after = source.run("element.get", (workspace) => Promise.resolve(workspace.root));
+    await expect(refusedSwitch).rejects.toBeInstanceOf(CommandError);
+    expect(await after).toBe(b);
+    await source.close();
+  });
+
+  it("[SR-271/AK-wngh] leaves the list as it is, after a switch and after a refusal", async () => {
+    const a = await station("a");
+    const b = await station("b");
+    await opened(a, b);
+    const before = await fs.readFile(listFile(), "utf8");
+    const source = WorkspaceSource.of(new Workspace(a), recent());
+    await source.switchTo({});
+    await refusalOf(source.switchTo({ path: path.join(top, "c") }));
+    await source.switchTo({ path: a });
+    expect(await fs.readFile(listFile(), "utf8")).toBe(before);
+    await source.close();
+  });
+
+  it("closes a workspace a switch opens while the source closes, and keeps none", async () => {
+    const a = await station("a");
+    await opened(a);
+    let release = (): void => undefined;
+    const late = new Workspace(a);
+    const source = new WorkspaceSource({
+      ...recent(),
+      refusal: refused,
+      placeholder: new Workspace(top),
+      open: () =>
+        new Promise((resolve) => {
+          release = () => {
+            resolve(late);
+          };
+        }),
+    });
+    const switching = source.switchTo({});
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const closing = source.close();
+    release();
+    await closing;
+    expect((await refusalOf(switching)).message).toBe("Not switched: the server is stopping");
+    expect([late.closed, source.workspace]).toEqual([true, undefined]);
+  });
+
+  it("[SR-271/AK-s2h8] waits for a look that runs, so the switch decides the workspace, and leaves none open", async () => {
+    const a = await station("a");
+    const b = await station("b");
+    await opened(a, b);
+    const looked = new Workspace(a);
+    let release = (): void => undefined;
+    const placeholder = new Workspace(top);
+    const source = new WorkspaceSource({
+      ...recent(),
+      refusal: refused,
+      placeholder,
+      again: () =>
+        new Promise((resolve) => {
+          release = () => {
+            resolve(looked);
+          };
+        }),
+    });
+    const call = source.run("element.get", (workspace) => Promise.resolve(workspace.root));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const switching = source.switchTo({});
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release();
+    expect(await call).toBe(a);
+    const output = await switching;
+    expect([output.previous, output.workspace.path, source.workspace?.root]).toEqual([
+      { path: a, name: "a" },
+      b,
+      b,
+    ]);
+    const taken = source.workspace;
+    await source.close();
+    expect([looked.closed, taken?.closed, placeholder.closed]).toEqual([true, true, true]);
+  });
+
+  it("[SR-271/AK-pjjd] refuses a path that names two entries listed with exactly that path", async () => {
+    const p = await station("p");
+    await fs.mkdir(path.dirname(listFile()), { recursive: true });
+    const at = "2026-01-01T00:00:00.000Z";
+    await fs.writeFile(
+      listFile(),
+      JSON.stringify({
+        format: 1,
+        workspaces: [
+          { root: p, key: path.join(top, "k1"), opened: at },
+          { root: p, key: path.join(top, "k2"), opened: at },
+        ],
+      }),
+    );
+    const source = new WorkspaceSource({ ...recent(), refusal: refused, placeholder: new Workspace(top) });
+    expect((await refusalOf(source.switchTo({ path: p }))).message).toContain("names several entries");
+    // Without a path the first entry is the one.
+    expect((await source.switchTo({})).workspace.path).toBe(p);
+    await source.close();
+  });
+
+  it("[SR-271/AK-b0fs] refuses an entry whose bounded check has no answer within 1 s, without reading it", async () => {
+    const a = await station("a");
+    await opened(a);
+    let reads = 0;
+    const source = new WorkspaceSource({
+      ...recent(),
+      refusal: refused,
+      placeholder: new Workspace(top),
+      check: () => Promise.resolve(["timeout"]),
+      readName: () => {
+        reads += 1;
+        return Promise.resolve("a");
+      },
+    });
+    expect((await refusalOf(source.switchTo({}))).message).toBe(
+      `Not switched to ${a}: it did not answer within 1 s`,
+    );
+    expect(reads).toBe(0);
+    await source.close();
+  });
+
+  it("keeps a switch that succeeded when the old workspace fails to close, and keys the next comparison by the entry", async () => {
+    const a = await station("a");
+    const b = await station("b");
+    await opened(a, b);
+    const old = new Workspace(a);
+    old.close = () => Promise.reject(new Error("close failed"));
+    const source = WorkspaceSource.of(old, recent());
+    expect((await source.switchTo({})).switched).toBe(true);
+    expect((await source.switchTo({ path: b })).switched).toBe(false);
+    await source.close();
+  });
+
+  it("[SR-271/AK-ppqk] takes a workspace whose name is the word timeout", async () => {
+    const a = await station("a", "timeout");
+    await opened(a);
+    const source = WorkspaceSource.of(new Workspace(top), recent());
+    expect((await source.switchTo({})).workspace).toEqual({ path: a, name: "timeout" });
+    await source.close();
+  });
+
+  it("is a tool outside the catalog that takes at most a path", () => {
+    expect(WORKSPACE_SWITCH_TOOL.name).toBe("workspace_switch");
+    expect(WORKSPACE_SWITCH_TOOL.inputSchema.additionalProperties).toBe(false);
+    expect(Object.keys(WORKSPACE_SWITCH_TOOL.inputSchema.properties)).toEqual(["path"]);
   });
 });

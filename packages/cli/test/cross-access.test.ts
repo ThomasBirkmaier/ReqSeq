@@ -9,11 +9,12 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough, Readable } from "node:stream";
-import { startApiServer } from "@reqseq/api";
+import { createUiServer, startApiServer } from "@reqseq/api";
 import type { CatalogEntry, CommandName, CommandRuntime } from "@reqseq/core";
 import {
   CommandError,
   RECENT_WORKSPACES_FILE,
+  WORKSPACE_SWITCH_TOOL,
   Workspace,
   createCommandRuntime,
   defineTestCommand,
@@ -648,7 +649,7 @@ describe("cross-access: same result through core, CLI, API and MCP", { timeout: 
 });
 
 describe("every catalog command on every access", { timeout: TEST_TIMEOUT }, () => {
-  it("[SR-080/AK-wxtg] is a CLI subcommand, an API route and, once implemented, an MCP tool", async () => {
+  it("[SR-080/AK-wxtg] is a CLI subcommand, an API route and, once implemented, an MCP tool; MCP adds only workspace_switch", async () => {
     const { root } = await copy(DEFAULT);
     const names = runtime.contracts.commands.map((e) => e.name);
     for (const entry of runtime.contracts.commands) {
@@ -682,7 +683,13 @@ describe("every catalog command on every access", { timeout: TEST_TIMEOUT }, () 
     // MCP lists only the implemented commands (ThomasBirkmaier/ReqSeq-archive#303): an agent puts the whole list into its context. A call to
     // one that is not listed still gives command.not-implemented, as every access (the scenarios above).
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(names.filter((n) => runtime.commands.has(n)).map(toolName));
+    // Switching the workspace of a running MCP server is no function in this sense (SR-080 AK1, SR-271): the one
+    // tool outside the catalog, whose name no catalog command takes.
+    expect(tools.map((t) => t.name)).toEqual([
+      ...names.filter((n) => runtime.commands.has(n)).map(toolName),
+      WORKSPACE_SWITCH_TOOL.name,
+    ]);
+    expect(names.map(toolName)).not.toContain(WORKSPACE_SWITCH_TOOL.name);
     toServer.end();
     await served;
     await client.close();
@@ -732,6 +739,74 @@ describe("every catalog command on every access", { timeout: TEST_TIMEOUT }, () 
     const groups = new Set(runtime.contracts.commands.map((entry) => argvFor(entry, {})[0] ?? ""));
     expect(listed.filter((name) => !groups.has(name))).toEqual(["serve", "mcp", "ui", "help"]);
     expect([...groups].filter((group) => !listed.includes(group))).toEqual([]);
+  });
+});
+
+describe("switching the workspace of a running MCP server", { timeout: TEST_TIMEOUT }, () => {
+  it("[SR-271/AK-p3nw] is unknown to the command line, the API and the server of the web UI, which answer as for any unknown command", async () => {
+    const { root } = await copy(DEFAULT);
+    const cli = async (argv: string[]): Promise<[number, string]> => {
+      const stderr = new Sink();
+      const code = await runCli({
+        argv,
+        cwd: root,
+        stdin: Readable.from([]),
+        stdout: new Sink(),
+        stderr,
+        runtime,
+      });
+      return [code, stderr.text];
+    };
+    const [code, text] = await cli(["workspace", "switch"]);
+    const [otherCode, otherText] = await cli(["workspace", "nonsense"]);
+    expect([code, text.replace("switch", "<name>")]).toEqual([
+      otherCode,
+      otherText.replace("nonsense", "<name>"),
+    ]);
+    expect(code).not.toBe(EXIT.ok);
+    const switched = await apiText(root, "workspace.switch", {}, "application/json");
+    const other = await apiText(root, "workspace.nonsense", {}, "application/json");
+    expect(switched.text.replaceAll("workspace.switch", "<name>")).toBe(
+      other.text.replaceAll("workspace.nonsense", "<name>"),
+    );
+    // The server of the web UI: `POST /api/workspace.switch` as `POST /api/workspace.nonsense`.
+    const pages = await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-ui-pages-"));
+    await fs.writeFile(path.join(pages, "index.html"), "<!doctype html><title>ReqSeq</title>");
+    const ui = await createUiServer({ pages, port: 0, cwd: root, workspace: root, runner: runtime });
+    const post = (name: string): Promise<{ status: number | undefined; text: string }> =>
+      new Promise((resolve, reject) => {
+        const sent = http.request(
+          {
+            host: "127.0.0.1",
+            port: ui.port,
+            method: "POST",
+            path: `/api/${name}`,
+            agent: false,
+            headers: { authorization: `Bearer ${ui.token}`, "x-reqseq-workspace": "1" },
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on("data", (chunk: Buffer) => chunks.push(chunk));
+            res.on("end", () => {
+              resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString("utf8") });
+            });
+          },
+        );
+        sent.on("error", reject);
+        sent.end("{}");
+      });
+    try {
+      const fromUi = await post("workspace.switch");
+      const otherFromUi = await post("workspace.nonsense");
+      expect({ ...fromUi, text: fromUi.text.replaceAll("workspace.switch", "<name>") }).toEqual({
+        ...otherFromUi,
+        text: otherFromUi.text.replaceAll("workspace.nonsense", "<name>"),
+      });
+      expect(fromUi.status).toBe(400);
+    } finally {
+      await ui.close();
+      await fs.rm(pages, { recursive: true, force: true });
+    }
   });
 });
 

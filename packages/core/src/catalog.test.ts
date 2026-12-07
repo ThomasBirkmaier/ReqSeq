@@ -186,6 +186,7 @@ describe("error classes", () => {
       "file.folder-missing",
     ]);
     expect(byClass("conflict")).toEqual([
+      "workspace.fixed",
       "workspace.read-only",
       "element.read-only",
       "metamodel.meaning-unassigned",

@@ -382,7 +382,8 @@ const servedForMcp = async (workspace: Workspace): Promise<Workspace> => {
  * Where `reqseq mcp` takes its workspace from (SR-266): `--workspace` or the search of every command; with
  * `--search` or `--search-from-env` the search from that start, also one level down; with `--recent` the first
  * entry of the list of recently opened workspaces, looked at again at each command that needs a workspace while
- * there is none. A workspace taken is watched and loads in the background.
+ * there is none, and another entry on `workspace_switch` (SR-271). A workspace taken is watched and loads in
+ * the background. The source keeps the start option (SR-271 AK5).
  */
 async function mcpWorkspace(
   request: Extract<ServeRequest, { readonly server: "mcp" }>,
@@ -390,14 +391,18 @@ async function mcpWorkspace(
 ): Promise<WorkspaceSource> {
   const { find } = request;
   if (find === undefined) {
-    return WorkspaceSource.of(await servedForMcp(openWorkspace(await workspaceRoot(request.workspace, cwd))));
+    const start = request.workspace === undefined ? "folder" : "workspace";
+    const root = await workspaceRoot(request.workspace, cwd);
+    return WorkspaceSource.of(await servedForMcp(openWorkspace(root)), { start });
   }
   if (find === "recent") {
+    const recent = { start: "recent", open: (root: string) => servedForMcp(openWorkspace(root)) } as const;
     const choice = await recentWorkspace();
     if ("root" in choice) {
-      return WorkspaceSource.of(await servedForMcp(openWorkspace(choice.root)));
+      return WorkspaceSource.of(await servedForMcp(openWorkspace(choice.root)), recent);
     }
     return new WorkspaceSource({
+      ...recent,
       refusal: choice.refusal,
       placeholder: new Workspace(cwd),
       again: async () => {
@@ -406,11 +411,12 @@ async function mcpWorkspace(
       },
     });
   }
+  const how = find === "search" ? "search" : "search-from-env";
   const start = await searchStart(find === "search" ? { cwd } : { cwd, variable: find.variable });
   const choice = await searchWorkspace(start);
   return "root" in choice
-    ? WorkspaceSource.of(await servedForMcp(openWorkspace(choice.root)))
-    : new WorkspaceSource({ refusal: choice.refusal, placeholder: new Workspace(start) });
+    ? WorkspaceSource.of(await servedForMcp(openWorkspace(choice.root)), { start: how })
+    : new WorkspaceSource({ start: how, refusal: choice.refusal, placeholder: new Workspace(start) });
 }
 
 /** `reqseq mcp` until the input ends or it is stopped; its workspace is closed afterwards. */
