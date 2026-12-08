@@ -3,8 +3,8 @@ name: managing-requirements
 description: "Works with needs, requirements, acceptance criteria, tests and evidence in a ReqSeq workspace. Use when setting up a workspace, creating a requirement, implementing a requirement up to its evidence, changing an element whose status is not the initial status, changing the metamodel, or checking the workspace before finishing a piece of work."
 metadata:
   generator: "ReqSeq"
-  reqseq-version: "0.19.0"
-  reqseq-checksum: "sha256:e5e468b7cd597d2e1bc160856f238db2904de738756b737e69f6390d81d60bae"
+  reqseq-version: "0.20.0"
+  reqseq-checksum: "sha256:375886c2a5acf3f426dc392c08fbd6e68ab051d49cabe0f87ec7b4d3740f656f"
 ---
 
 # Managing requirements with ReqSeq
