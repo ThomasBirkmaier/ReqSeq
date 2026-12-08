@@ -343,7 +343,7 @@ export type { UndatedReason, UndatedRepository, UndatedVersion } from "./undated
 export type { ChangedFiles, ChangedInput, Changes, Restriction, RestrictionContext } from "./changed.js";
 export type { IncomingIndex, IncomingLink, IncomingReference, IncomingRelation } from "./incoming.js";
 export { directLinks, directlyAffectedCount } from "./affected.js";
-export { startWatcher, watchWorkspace, watcherProblems } from "./watch.js";
+export { restartWatcher, startWatcher, watchWorkspace, watcherProblems } from "./watch.js";
 export { MODEL_CACHE_FILE, RACY_MS, changeStamp } from "./model-cache.js";
 export { warmModel } from "./warm.js";
 export { FolderTree } from "./watch-tree.js";

@@ -763,6 +763,17 @@ const watcherState = defineWorkspaceState("watcher", (workspace) => startWatcher
  */
 export const watchWorkspace = (workspace: Workspace): WorkspaceWatcher => workspace.get(watcherState);
 
+/**
+ * Closes the watcher of `workspace` and starts a new one, resolved once its folders are watched. For tests: a
+ * recursive watch on macOS can stay silent for good (FSEvents, #2906), and only a new watch hears changes again.
+ */
+export const restartWatcher = async (workspace: Workspace): Promise<WorkspaceWatcher> => {
+  await workspace.reset(watcherState);
+  const watcher = watchWorkspace(workspace);
+  await watcher.ready;
+  return watcher;
+};
+
 /** The folders the watcher of `workspace` cannot watch, for `workspace.status`; none without a watcher. */
 export const watcherProblems = (workspace: Workspace): readonly Problem[] => {
   const watcher = workspace.peek(watcherState);

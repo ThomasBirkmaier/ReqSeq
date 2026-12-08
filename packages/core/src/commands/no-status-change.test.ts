@@ -14,7 +14,7 @@ import { createFixtureWorkspace, untilWatching } from "@reqseq/testkit";
 import type { FixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { metamodelState } from "../metamodel/index.js";
-import { elementStoreState, watchWorkspace } from "../model/index.js";
+import { elementStoreState, restartWatcher, watchWorkspace } from "../model/index.js";
 import { loadContracts } from "../runtime/contracts.js";
 import { createCommandRuntime } from "../runtime/invoke.js";
 import { Workspace } from "../runtime/workspace.js";
@@ -289,6 +289,9 @@ describe("no status change by itself (SR-087, D-030, ADR-0002 rule 6)", () => {
         await fixture.write("metamodel/probe.txt", `Probe ${String(attempt)}\n`);
       },
       seen: () => Promise.resolve(workspace.peek(metamodelState) === undefined),
+      restart: async () => {
+        await restartWatcher(workspace);
+      },
     });
     // The metamodel is saved without `approved` (SR-015); the tool picks it up (bounded loosely for slow runners).
     const model = "metamodel/standard-model.yaml";

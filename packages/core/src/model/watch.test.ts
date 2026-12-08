@@ -17,7 +17,7 @@ import { shortIdState } from "./short-id.js";
 import type { ElementStore } from "./store.js";
 import { elementStoreState } from "./store.js";
 import type { WatchFunction, WatcherOptions, WorkspaceChange, WorkspaceWatcher } from "./watch.js";
-import { startWatcher, watchWorkspace, watcherProblems } from "./watch.js";
+import { restartWatcher, startWatcher, watchWorkspace, watcherProblems } from "./watch.js";
 import { readStored } from "../runtime/read-first.test-helper.js";
 import { evidenceReadState } from "../evidence/index.js";
 import { NO_ELEMENTS } from "./watch-change.js";
@@ -112,6 +112,9 @@ const watching = async (fixture: FixtureWorkspace, workspace: Workspace): Promis
   await untilWatching({
     probe: (attempt) => fixture.write("probe.md", `# Probe ${String(attempt)}\n`),
     seen: async () => (await workspace.get(elementStoreState)).nonElements.some((f) => f.file === "probe.md"),
+    restart: async () => {
+      await restartWatcher(workspace);
+    },
   });
 };
 
@@ -130,6 +133,17 @@ const titleShown = (
 ): Promise<number> => within(limitMs, async () => (await title(workspace, id)) === expected);
 
 describe("watching a workspace with the file system (SR-007)", () => {
+  it("restartWatcher closes the watcher and starts one that sees changes (#2906)", async () => {
+    const { fixture, workspace } = await opened();
+    await watching(fixture, workspace);
+    const old = watchWorkspace(workspace);
+    const fresh = await restartWatcher(workspace);
+    expect(fresh).not.toBe(old);
+    expect(watchWorkspace(workspace)).toBe(fresh);
+    await fixture.write(REQUIREMENT_FILE, requirement(REQUIREMENT, "Seen anew"));
+    expect(await titleShown(workspace, REQUIREMENT, "Seen anew")).toBeLessThanOrEqual(SAVE_LIMIT_MS);
+  });
+
   it("[SR-007/AK-p383] shows an element file saved by another editor within 2 seconds", async () => {
     const { fixture, workspace } = await opened();
     expect(await title(workspace, REQUIREMENT)).toBe("Show wind speed");
