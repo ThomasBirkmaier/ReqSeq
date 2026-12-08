@@ -60,10 +60,16 @@ export interface RunOptions {
 }
 
 /**
- * A run still going after this long is named on stderr, so a test that times out on a CI runner shows which CLI run
- * stalled (#2907).
+ * In the e2e suite (`REQSEQ_NAME_SLOW_RUNS`, vitest.e2e.config.ts), a run still going after this long is named on
+ * stderr, and again with its time when it ends, so a test that times out on a CI runner shows which CLI run stalled
+ * (#2907). The performance suite leaves it off: its runs on large workspaces take longer by design.
  */
 const SLOW_RUN_MS = 10_000;
+
+/** Names a slow run on stderr: its arguments and folder, so runs of parallel files can be told apart. */
+const noteSlowRun = (args: readonly string[], cwd: string, what: string): void => {
+  process.stderr.write(`reqseq ${JSON.stringify(args)} in ${cwd} ${what}\n`);
+};
 
 /** Runs `reqseq <args>` with an empty stdin and collects its exit code and output. */
 export const reqseq = (args: readonly string[], options: RunOptions): Promise<Run> =>
@@ -77,8 +83,13 @@ export const reqseq = (args: readonly string[], options: RunOptions): Promise<Ru
     const err: Buffer[] = [];
     child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
     child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
+    const start = performance.now();
+    let slowNoted = false;
     const slow = setTimeout(() => {
-      process.stderr.write(`reqseq ${args.join(" ")} still runs after ${String(SLOW_RUN_MS)} ms\n`);
+      slowNoted = process.env["REQSEQ_NAME_SLOW_RUNS"] === "1";
+      if (slowNoted) {
+        noteSlowRun(args, options.cwd, `still runs after ${String(SLOW_RUN_MS)} ms`);
+      }
     }, SLOW_RUN_MS);
     slow.unref();
     child.on("error", (error) => {
@@ -87,6 +98,9 @@ export const reqseq = (args: readonly string[], options: RunOptions): Promise<Ru
     });
     child.on("close", (code) => {
       clearTimeout(slow);
+      if (slowNoted) {
+        noteSlowRun(args, options.cwd, `ended after ${String(Math.round(performance.now() - start))} ms`);
+      }
       resolve({
         code,
         stdout: Buffer.concat(out).toString("utf8"),
