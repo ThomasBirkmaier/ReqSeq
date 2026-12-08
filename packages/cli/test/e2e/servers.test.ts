@@ -262,6 +262,9 @@ describe("reqseq mcp", () => {
   });
 });
 
+/** How long a test waits for the connection record the MCP server writes in the background. */
+const RECORD_MS = 10_000;
+
 describe("reqseq mcp records its connection (SR-228)", () => {
   /** `reqseq mcp` on a fixture whose OS cache folder lies outside it, with the connection files of the copy. */
   const startOutside = async (): Promise<{
@@ -328,7 +331,11 @@ describe("reqseq mcp records its connection (SR-228)", () => {
     const { child, connections, agents } = await startOutside();
     const client = new Client({ name: "e2e agent", version: "1" });
     await client.connect(new LineTransport(child.stdout, { write: (text) => child.stdin.write(text) }));
-    await expect.poll(connections).toEqual([expect.objectContaining({ client: "e2e agent", ended: null })]);
+    // The record is written in the background after `initialize`; on a loaded Windows runner that took
+    // longer than the 1 s default of `expect.poll` (#2895).
+    await expect
+      .poll(connections, { timeout: RECORD_MS })
+      .toEqual([expect.objectContaining({ client: "e2e agent", ended: null })]);
     // Longer than a connection counts without a beat (AGENT_LIVE_MS, 3 s): the beat thread of the
     // built package keeps it connected.
     await new Promise((resolve) => setTimeout(resolve, 4000));
@@ -346,7 +353,7 @@ describe("reqseq mcp records its connection (SR-228)", () => {
     const { child, connections } = await startOutside();
     const client = new Client({ name: "e2e agent", version: "1" });
     await client.connect(new LineTransport(child.stdout, { write: (text) => child.stdin.write(text) }));
-    await expect.poll(connections).toHaveLength(1);
+    await expect.poll(connections, { timeout: RECORD_MS }).toHaveLength(1);
     child.kill("SIGTERM");
     expect(await exited(child)).toBe(0);
     expect((await connections())[0]?.ended).toEqual(expect.any(String));
