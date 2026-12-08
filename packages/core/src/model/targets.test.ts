@@ -12,7 +12,7 @@ import { versionIn } from "./version-input.js";
 import { workspaceLayoutState } from "../workspace/index.js";
 import { shortIdState } from "./short-id.js";
 import { elementStoreState } from "./store.js";
-import { watchWorkspace } from "./watch.js";
+import { restartWatcher, watchWorkspace } from "./watch.js";
 import type { TargetContext } from "./targets.js";
 import { inlineReferences } from "./references.js";
 import { currentTarget, setInlineReferences, setRelationTargets } from "./targets.js";
@@ -125,6 +125,9 @@ const watching = async (opened: Opened): Promise<void> => {
     probe: (attempt) => opened.fixture.write("system/probe.md", `# Probe ${String(attempt)}\n`),
     seen: async () =>
       (await opened.workspace.get(elementStoreState)).nonElements.some((f) => f.file === "probe.md"),
+    restart: async () => {
+      await restartWatcher(opened.workspace);
+    },
   });
 };
 

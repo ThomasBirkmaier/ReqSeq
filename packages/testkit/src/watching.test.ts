@@ -33,4 +33,53 @@ describe("untilWatching", () => {
     expect(probe).toBeGreaterThanOrEqual(25);
     expect(check).toBeGreaterThanOrEqual(15);
   });
+
+  it("starts the watcher anew once, halfway, and goes on probing with the new one", async () => {
+    const attempts: number[] = [];
+    let restarts = 0;
+    let restartedAt = 0;
+    let restartedAfterMs = 0;
+    const start = performance.now();
+    await untilWatching({
+      probe: (attempt) => {
+        attempts.push(attempt);
+        return Promise.resolve();
+      },
+      // Only the new watcher sees a probe, and only the second one after the restart.
+      seen: () => Promise.resolve(restarts === 1 && attempts.length >= restartedAt + 2),
+      restart: () => {
+        restarts += 1;
+        restartedAt = attempts.length;
+        restartedAfterMs = performance.now() - start;
+        return Promise.resolve();
+      },
+      intervalMs: 20,
+      timeoutMs: 2000,
+    });
+    expect(restarts).toBe(1);
+    expect(restartedAfterMs).toBeGreaterThanOrEqual(1000);
+    expect(attempts.length).toBe(restartedAt + 2);
+  });
+
+  it("names the restart in the error when the new watcher sees no probe either", async () => {
+    let restarts = 0;
+    const error = await untilWatching({
+      probe: () => Promise.resolve(),
+      seen: () => Promise.resolve(false),
+      restart: () => {
+        restarts += 1;
+        return Promise.resolve();
+      },
+      intervalMs: 20,
+      timeoutMs: 1000,
+    }).catch((caught: unknown) => caught);
+    expect(restarts).toBe(1);
+    expect((error as Error).message).toMatch(/, the watcher started anew after (\d+) ms$/);
+    const [after] =
+      /after (\d+) ms$/
+        .exec((error as Error).message)
+        ?.slice(1)
+        .map(Number) ?? [];
+    expect(after).toBeGreaterThanOrEqual(500);
+  });
 });

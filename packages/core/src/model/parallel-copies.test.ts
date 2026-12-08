@@ -15,7 +15,7 @@ import { RACY_MS } from "./model-cache.js";
 import { shortIdState } from "./short-id.js";
 import type { ElementStore } from "./store.js";
 import { elementStoreState } from "./store.js";
-import { watchWorkspace } from "./watch.js";
+import { restartWatcher, watchWorkspace } from "./watch.js";
 
 /** New elements per copy (SR-081 AK3). */
 const PER_COPY = 100;
@@ -155,6 +155,9 @@ describe("separate copies merged with Git (SR-081)", { timeout: 60_000 }, () => 
     await untilWatching({
       probe: (attempt) => a.write("probe.md", `# Probe ${String(attempt)}\n`),
       seen: async () => (await running.get(elementStoreState)).nonElements.some((f) => f.file === "probe.md"),
+      restart: async () => {
+        await restartWatcher(running);
+      },
     });
     await a.git(["clean", "--quiet", "--force", "--", "probe.md"]);
 
