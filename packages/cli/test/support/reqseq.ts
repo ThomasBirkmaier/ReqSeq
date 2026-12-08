@@ -59,6 +59,12 @@ export interface RunOptions {
   readonly env?: Readonly<Record<string, string>>;
 }
 
+/**
+ * A run still going after this long is named on stderr, so a test that times out on a CI runner shows which CLI run
+ * stalled (#2907).
+ */
+const SLOW_RUN_MS = 10_000;
+
 /** Runs `reqseq <args>` with an empty stdin and collects its exit code and output. */
 export const reqseq = (args: readonly string[], options: RunOptions): Promise<Run> =>
   new Promise((resolve, reject) => {
@@ -71,8 +77,16 @@ export const reqseq = (args: readonly string[], options: RunOptions): Promise<Ru
     const err: Buffer[] = [];
     child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
     child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
-    child.on("error", reject);
+    const slow = setTimeout(() => {
+      process.stderr.write(`reqseq ${args.join(" ")} still runs after ${String(SLOW_RUN_MS)} ms\n`);
+    }, SLOW_RUN_MS);
+    slow.unref();
+    child.on("error", (error) => {
+      clearTimeout(slow);
+      reject(error);
+    });
     child.on("close", (code) => {
+      clearTimeout(slow);
       resolve({
         code,
         stdout: Buffer.concat(out).toString("utf8"),

@@ -19,8 +19,11 @@ export default defineConfig({
     // One compile cache for all spawned CLIs, filled before the first file runs (#1448).
     globalSetup: ["./packages/cli/test/support/compile-cache.ts"],
     env: { REQSEQ_VALIDATE_OUTPUT: "1" },
-    // Each test spawns node a few times; slow CI machines need more than the default 5 s.
-    testTimeout: 30_000,
+    // Each test spawns node a few times; slow CI machines need more than the default 5 s. On the hosted runners a
+    // test that takes about 2 s stalled for more than 30 s now and then while the rest of its file ran 5 times slower
+    // than usual (#2718 and #2907 on macOS, #2904 on Windows). 60 s on CI still ends a real hang; the CLI runs that
+    // take longer than 10 s are named on stderr (support/reqseq.ts). Tests with their own timeout keep it.
+    testTimeout: process.env.CI === "true" ? 60_000 : 30_000,
     // `agent` prints only failures and the summary: short logs for agents and CI (ThomasBirkmaier/ReqSeq-archive#392).
     reporters: ["agent", ["junit", { outputFile: "test-results/junit-e2e.xml", addFileAttribute: true }]],
   },
