@@ -54,10 +54,10 @@ describe("untilWatching", () => {
         return Promise.resolve();
       },
       intervalMs: 20,
-      timeoutMs: 400,
+      timeoutMs: 2000,
     });
     expect(restarts).toBe(1);
-    expect(restartedAfterMs).toBeGreaterThanOrEqual(200);
+    expect(restartedAfterMs).toBeGreaterThanOrEqual(1000);
     expect(attempts.length).toBe(restartedAt + 2);
   });
 
@@ -71,7 +71,7 @@ describe("untilWatching", () => {
         return Promise.resolve();
       },
       intervalMs: 20,
-      timeoutMs: 200,
+      timeoutMs: 1000,
     }).catch((caught: unknown) => caught);
     expect(restarts).toBe(1);
     expect((error as Error).message).toMatch(/, the watcher started anew after (\d+) ms$/);
@@ -80,6 +80,6 @@ describe("untilWatching", () => {
         .exec((error as Error).message)
         ?.slice(1)
         .map(Number) ?? [];
-    expect(after).toBeGreaterThanOrEqual(100);
+    expect(after).toBeGreaterThanOrEqual(500);
   });
 });

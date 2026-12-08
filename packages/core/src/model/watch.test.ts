@@ -137,11 +137,23 @@ describe("watching a workspace with the file system (SR-007)", () => {
     const { fixture, workspace } = await opened();
     await watching(fixture, workspace);
     const old = watchWorkspace(workspace);
+    const heardByOld: WorkspaceChange[] = [];
+    old.onChange((change) => {
+      heardByOld.push(change);
+    });
     const fresh = await restartWatcher(workspace);
     expect(fresh).not.toBe(old);
     expect(watchWorkspace(workspace)).toBe(fresh);
+    // The new watch starts asynchronously on macOS too: a probe first, as `watching` does, without a restart.
+    await untilWatching({
+      probe: (attempt) => fixture.write("probe-again.md", `# Probe ${String(attempt)}\n`),
+      seen: async () =>
+        (await workspace.get(elementStoreState)).nonElements.some((f) => f.file === "probe-again.md"),
+    });
     await fixture.write(REQUIREMENT_FILE, requirement(REQUIREMENT, "Seen anew"));
     expect(await titleShown(workspace, REQUIREMENT, "Seen anew")).toBeLessThanOrEqual(SAVE_LIMIT_MS);
+    // The old watcher is closed: its listener heard none of it.
+    expect(heardByOld).toEqual([]);
   });
 
   it("[SR-007/AK-p383] shows an element file saved by another editor within 2 seconds", async () => {
