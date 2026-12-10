@@ -28,6 +28,8 @@ export const DEADLINE_MS = 150_000;
 /** Downloads at once: few, to be polite to omg.org and w3.org. */
 const PARALLEL = 6;
 const MAX_REDIRECTS = 5;
+// omg.org answers the User-Agent Node sends by default ("node") with 403 (#2916), so every request names this script.
+export const USER_AGENT = "ReqSeq-CI-reqif-xsd/1 (+https://github.com/ThomasBirkmaier/ReqSeq)";
 const BASE_NAME = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -119,7 +121,7 @@ class Refused extends Error {}
 const request = async (url, { fetch, signal }) => {
   let at = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const response = await fetch(at, { redirect: "manual", signal });
+    const response = await fetch(at, { redirect: "manual", signal, headers: { "user-agent": USER_AGENT } });
     if (response.status < 300 || response.status >= 400) {
       return response;
     }

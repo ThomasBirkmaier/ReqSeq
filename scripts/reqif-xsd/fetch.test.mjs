@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MANIFEST, PINS, annotation, fetchXsds, main, plan } from "./fetch.mjs";
+import { MANIFEST, PINS, USER_AGENT, annotation, fetchXsds, main, plan } from "./fetch.mjs";
 
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 const A = "<xs:schema>a</xs:schema>";
@@ -34,12 +34,14 @@ const headers = (values = {}) => ({ get: (name) => values[name] ?? null });
 
 /**
  * A fetch that answers from `bodies`: url → text, a status number, `{ redirect }`, an Error, or "hang"
- * (waits until its signal aborts). Records the calls.
+ * (waits until its signal aborts). Records the calls and the User-Agent each one sent.
  */
 const fakeFetch = (bodies) => {
   const calls = [];
-  const fetch = async (url, { signal }) => {
+  const agents = [];
+  const fetch = async (url, { signal, headers: sent }) => {
     calls.push(url);
+    agents.push(sent?.["user-agent"]);
     const body = bodies[url];
     if (body instanceof Error) {
       throw body;
@@ -66,7 +68,7 @@ const fakeFetch = (bodies) => {
       arrayBuffer: async () => Buffer.from(body),
     };
   };
-  return { fetch, calls };
+  return { fetch, calls, agents };
 };
 const noSleep = async () => {};
 const OK = { "https://example.org/a.xsd": A, "https://example.org/b.xsd": B };
@@ -189,6 +191,8 @@ describe("fetchXsds", () => {
       "https://example.org/moved/a.xsd": A,
     });
     expect(await fetchXsds(files, tempDir(), { fetch: follows.fetch, sleep: noSleep })).toEqual([]);
+    // Every hop names the script: omg.org refuses Node's default User-Agent (#2916).
+    expect(follows.agents).toEqual(follows.calls.map(() => USER_AGENT));
     const hop = fakeFetch({
       ...OK,
       "https://example.org/a.xsd": { redirect: "http://example.org/a.xsd" },
