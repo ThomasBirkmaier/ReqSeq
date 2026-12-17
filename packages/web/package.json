@@ -21,6 +21,6 @@
     "@reqseq/api": "workspace:*",
     "@reqseq/core": "workspace:*",
     "@reqseq/testkit": "workspace:*",
-    "vite": "8.3.5"
+    "vite": "8.3.7"
   }
 }
