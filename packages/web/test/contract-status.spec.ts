@@ -101,7 +101,7 @@ test("[SR-248/AK-xgr3] a status is set only by a confirmation that names the ele
   await expect(summary).toContainText(successor.identifier ?? successor.title ?? successor.shortId);
   const atSupersede = calls.length;
   await supersede.getByRole("button", { name: /^Supersede / }).click();
-  await expect(page.locator("[data-flash]")).toContainText(`as ${invalid.name}, followed by`);
+  await expect(page.locator("[data-flash]")).toContainText(`is now ${invalid.name}, followed by`);
   expect(calls.slice(atSupersede).filter((c) => STATUS_COMMANDS.includes(c.name))).toEqual([
     { name: "element.supersede", input: { ref: made.id, status: invalid.key, successor: successor.id } },
   ]);
