@@ -11,8 +11,9 @@ import type {
 import { call } from "../api.js";
 import { fullOnHover, shortCommits } from "../commits.js";
 import type { Child } from "../dom.js";
-import { announce, h } from "../dom.js";
+import { h } from "../dom.js";
 import { addElementTab, elementPage } from "../element-tabs.js";
+import { focusNotice } from "../focus.js";
 import { errorBox } from "../layout.js";
 import { statusPill, verificationMark } from "../marks.js";
 import { cap, isNeed, isReq, propOfType, typeName } from "../meaning.js";
@@ -355,7 +356,7 @@ function restore(form: HTMLFormElement, values: Readonly<Record<string, string>>
 }
 
 /** The form to record a check that is not an automated test. */
-function recordForm(got: ElementGetOutput, rerender: () => void): HTMLElement {
+function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLElement {
   const e = got.element;
   const kinds: (readonly [Kind, string])[] = [
     ...(isReq(store.mm, e.type)
@@ -485,7 +486,11 @@ function recordForm(got: ElementGetOutput, rerender: () => void): HTMLElement {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const button = form.querySelector("button[type=submit]");
-    button?.setAttribute("disabled", "");
+    // Not `disabled`, which would take the focus from the button; a second press while it runs does nothing.
+    if (button?.getAttribute("aria-disabled") === "true") {
+      return;
+    }
+    button?.setAttribute("aria-disabled", "true");
     status.replaceChildren();
     void Promise.resolve()
       .then(() => call("evidence.record", inputOf(form, e.id)))
@@ -495,12 +500,11 @@ function recordForm(got: ElementGetOutput, rerender: () => void): HTMLElement {
           hash: parseHash(location.hash).hash,
           text: `Recorded. ReqSeq wrote ${out.files.join(", ")}.`,
         };
-        announce(recorded.text);
-        rerender();
+        return rerender();
       })
       .catch((error: unknown) => {
         status.replaceChildren(errorBox(error));
-        button?.removeAttribute("disabled");
+        button?.removeAttribute("aria-disabled");
       });
   });
   sync();
@@ -557,9 +561,13 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     recorded = undefined;
   }
   const note = recorded?.text;
-  const rerender = (): void => {
+  const rerender = async (): Promise<void> => {
     if (isCurrent(route)) {
-      void render(root, route);
+      await render(root, route);
+      const notice = root.querySelector<HTMLElement>("#recorded");
+      if (notice !== null) {
+        focusNotice(notice);
+      }
     }
   };
   root.replaceChildren(
@@ -568,7 +576,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
       ROUTE,
       route,
       head(got),
-      note === undefined ? null : h("div", { class: "notice ok", role: "status" }, note),
+      note === undefined ? null : h("div", { id: "recorded", class: "notice ok", role: "status" }, note),
       evidenceSection(list),
       list.problems.map((p) => h("p", { class: "note" }, p.message)),
       list.incomplete

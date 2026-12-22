@@ -11,6 +11,7 @@ import { ReqSeqError, TOKEN_REFUSED, WORKSPACE_CHANGED, setGeneration, useToken 
 import { announce, h } from "./dom.js";
 import type { ServerEvent } from "./events.js";
 import { listen } from "./events.js";
+import { focusHeading, focusKept, rememberPage } from "./focus.js";
 import { VIEW_CHANGED, errorBox, messagePage, setMenu, showNotMarked } from "./layout.js";
 import { reveal } from "./motion.js";
 import { HOME, parseHash, renderOf } from "./router.js";
@@ -89,12 +90,8 @@ async function route({ keepFocus = false } = {}): Promise<void> {
   }
   root.setAttribute("aria-busy", "false");
   root.dataset["route"] = current.hash;
-  if (!keepFocus) {
-    const heading = root.querySelector<HTMLElement>("h1");
-    if (heading !== null) {
-      heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
-    }
+  if (!focusKept(root, current.hash) && !keepFocus) {
+    focusHeading(root);
   }
 }
 
@@ -128,7 +125,7 @@ function detailsKeys(): Map<HTMLDetailsElement, string> {
   return keys;
 }
 
-/** After a change of the workspace: read again and draw the page again, keeping focus, scroll and the open rows. */
+/** After a change of the workspace: read again and draw the page again, keeping focus, typed text, scroll and the open rows. */
 async function refresh(ids: readonly string[]): Promise<void> {
   try {
     await load();
@@ -150,6 +147,7 @@ async function refresh(ids: readonly string[]): Promise<void> {
   reopening = opened;
   setWorkspaceOpen(true);
   const mine = rendering + 1;
+  const putBack = rememberPage(root);
   await route({ keepFocus: true });
   if (reopening === opened) {
     reopening = undefined;
@@ -162,6 +160,7 @@ async function refresh(ids: readonly string[]): Promise<void> {
       }
     }
   }
+  putBack();
   root.querySelectorAll(".lscroll, .trace-wrap, .mscroll, .gscroll").forEach((x, at) => {
     x.scrollTop = scrolls[at]?.[0] ?? 0;
     x.scrollLeft = scrolls[at]?.[1] ?? 0;

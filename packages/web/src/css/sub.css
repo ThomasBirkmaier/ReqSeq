@@ -140,7 +140,7 @@
 .btn.primary:hover {
   background: var(--accent-ink);
 }
-.btn[disabled] {
+.btn:is([disabled], [aria-disabled="true"]) {
   opacity: 0.6;
   cursor: progress;
 }

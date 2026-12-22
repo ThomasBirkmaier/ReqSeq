@@ -12,6 +12,7 @@ import type { OutputOf } from "../api.js";
 import { ReqSeqError, call, explain } from "../api.js";
 import type { Child } from "../dom.js";
 import { announce, h } from "../dom.js";
+import { keepFocusOn, rememberOpener } from "../focus.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
 import { statusPill } from "../marks.js";
 import type { Metamodel } from "../meaning.js";
@@ -260,7 +261,7 @@ interface DialogParts {
 
 /** A modal dialog; the returned functions show an error in it and close it. */
 function dialog(parts: DialogParts): { readonly fail: (error: unknown) => void; readonly close: () => void } {
-  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const backToOpener = rememberOpener();
   const error = h("div", { class: "dlg-error" });
   const cancel = h("button", { class: "btn", type: "button" }, "Cancel");
   const box = h(
@@ -276,7 +277,7 @@ function dialog(parts: DialogParts): { readonly fail: (error: unknown) => void; 
   };
   box.addEventListener("close", () => {
     box.remove();
-    opener?.focus();
+    backToOpener();
   });
   cancel.addEventListener("click", close);
   document.body.append(box);
@@ -1076,6 +1077,7 @@ function baselinePicker(data: Since, chosen: string): HTMLElement {
   );
   select.addEventListener("change", () => {
     location.hash = changesHref(select.value);
+    keepFocusOn(parseHash(location.hash).hash, "#baseline-pick");
   });
   return h("label", { class: "field pick" }, h("span", null, "Compare with baseline"), select);
 }

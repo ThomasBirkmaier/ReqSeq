@@ -11,11 +11,12 @@ import type { Child } from "../dom.js";
 import { copyButton, h, s } from "../dom.js";
 import { addElementTab, elementPage, tabHref } from "../element-tabs.js";
 import { dateText } from "./evidence.js";
+import { keepFocusOn } from "../focus.js";
 import { errorBox } from "../layout.js";
 import { statusPill, verificationMark } from "../marks.js";
 import { isInvalid, propDef, relKind, sentence, statusName, typeName } from "../meaning.js";
 import type { Route } from "../router.js";
-import { addRoute, fromOf, hashOf, isCurrent } from "../router.js";
+import { addRoute, fromOf, hashOf, isCurrent, parseHash } from "../router.js";
 import { el, refOf, shownId, store, viewSelection } from "../store.js";
 
 const GRAPH = "graph";
@@ -310,8 +311,9 @@ function graphControls(
   e: Pick<Node, "identifier" | "shortId">,
   mermaid: string | undefined,
 ): HTMLElement {
-  const go = (next: GraphOptions): void => {
+  const go = (next: GraphOptions, control: keyof GraphOptions): void => {
     location.hash = tabHref(GRAPH, e, route.params.get("from"), paramsOf(next));
+    keepFocusOn(parseHash(location.hash).hash, `.gctl [name=${control}]`);
   };
   const depth = h(
     "select",
@@ -325,12 +327,12 @@ function graphControls(
     ),
   );
   depth.addEventListener("change", () => {
-    go({ ...options, depth: depth.value });
+    go({ ...options, depth: depth.value }, "depth");
   });
-  const check = (label: string, on: boolean, change: (value: boolean) => void): HTMLElement => {
-    const box = h("input", { type: "checkbox", checked: on });
+  const check = (label: string, name: "chain" | "evidence"): HTMLElement => {
+    const box = h("input", { type: "checkbox", name, checked: options[name] });
     box.addEventListener("change", () => {
-      change(box.checked);
+      go({ ...options, [name]: box.checked }, name);
     });
     return h("label", { class: "check" }, box, label);
   };
@@ -338,12 +340,8 @@ function graphControls(
     "div",
     { class: "gctl" },
     h("label", { class: "fld inline" }, h("span", { class: "fl" }, "Depth"), depth),
-    check("Derivations only", options.chain, (chain) => {
-      go({ ...options, chain });
-    }),
-    check("Show evidence", options.evidence, (evidence) => {
-      go({ ...options, evidence });
-    }),
+    check("Derivations only", "chain"),
+    check("Show evidence", "evidence"),
     // The graph as set above, as Mermaid text from `trace.mermaid` (without the evidence boxes, SR-151).
     mermaid === undefined
       ? null

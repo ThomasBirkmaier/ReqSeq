@@ -10,6 +10,7 @@ import type { InputOf, OutputOf } from "../api.js";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { announce, h } from "../dom.js";
+import { keepFocusOn, rememberOpener } from "../focus.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
 import type { Condition, FacetKey, FacetValue, ListState, SortKey } from "../list-state.js";
 import {
@@ -38,7 +39,7 @@ import {
 import { swap } from "../motion.js";
 import { PAGE, allPages } from "../pages.js";
 import type { Route } from "../router.js";
-import { addRoute, hashOf, isCurrent } from "../router.js";
+import { addRoute, hashOf, isCurrent, parseHash } from "../router.js";
 import { addPlace } from "../element-tabs.js";
 import {
   el,
@@ -492,11 +493,13 @@ async function readFacets(base: Base, state: ListState): Promise<Facet[]> {
 export const finderKey = (): string => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K");
 
 /** Where the page goes with `state`, keeping its base; `focus` is the control that keeps the focus. */
-let refocus: string | undefined;
-function go(route: Route, state: ListState, focus?: string): void {
-  refocus = focus;
+function go(route: Route, state: ListState, focus: string): void {
   location.hash = `#/${route.parts.map(encodeURIComponent).join("/")}${queryOf(state)}`;
+  changedTo = parseHash(location.hash).hash;
+  keepFocusOn(changedTo, focus, "[data-ctl]");
 }
+/** The list as the person just narrowed, searched or sorted it: its count is announced once it is drawn. */
+let changedTo: string | undefined;
 
 /** `text` with the matched words in `<mark>`, as text nodes. */
 function marked(text: string, marks: Marks | undefined): Child[] {
@@ -855,7 +858,7 @@ function formDialog(
   action: string,
   submit: (values: Readonly<Record<string, string>>) => Promise<void>,
 ): void {
-  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const backToOpener = rememberOpener();
   const error = h("div", { class: "derr" });
   const inputs = fields.map((f) => {
     const control =
@@ -889,7 +892,7 @@ function formDialog(
   });
   dialog.addEventListener("close", () => {
     dialog.remove();
-    opener?.focus();
+    backToOpener();
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -1197,18 +1200,6 @@ function listSection(route: Route, base: Base, state: ListState, data: Saved, re
   );
 }
 
-/** After the router moved the focus to the heading: back to the control the person used. */
-function restoreFocus(root: HTMLElement): void {
-  if (refocus === undefined) {
-    return;
-  }
-  const selector = refocus;
-  refocus = undefined;
-  requestAnimationFrame(() => {
-    (root.querySelector<HTMLElement>(selector) ?? root.querySelector<HTMLElement>("[data-ctl]"))?.focus();
-  });
-}
-
 async function render(root: HTMLElement, route: Route): Promise<void> {
   if (!isKind(route.parts[1])) {
     location.replace(hashOf("l", "all"));
@@ -1252,7 +1243,10 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     ),
   );
   document.title = `${base.title} · ReqSeq`;
-  restoreFocus(root);
+  if (changedTo === route.hash) {
+    announce(countText(base, state, read.rows));
+  }
+  changedTo = undefined;
 }
 
 addRoute("l", render);

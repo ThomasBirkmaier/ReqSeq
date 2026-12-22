@@ -1,0 +1,106 @@
+// Where the keyboard focus and the typed text are after a page was drawn again: for a change of the workspace on
+// disk, for a control that changes the address, and for a dialog whose opener left the page.
+import type { Page } from "@playwright/test";
+import type { Ui } from "./fixtures.js";
+import { expect, test } from "./fixtures.js";
+
+/** Changes an element on disk and waits until `page` was drawn again for it. */
+async function changeOutside(page: Page, ui: Ui): Promise<void> {
+  const { partial = [] } = await ui.run("element.list", { limit: 1, fields: ["title"] });
+  const { element, fileSha256 } = await ui.run("element.get", { ref: partial[0]?.id ?? "" });
+  await page.locator("#app > *").evaluate((x: HTMLElement) => {
+    x.dataset["before"] = "";
+  });
+  await ui.run("element.update", {
+    ref: element.id,
+    title: `${element.title} changed`,
+    expectedFileSha256: fileSha256,
+  });
+  await expect(page.locator("#app > [data-before]")).toHaveCount(0);
+  await expect(page.locator("#live")).toHaveText("The workspace changed. The page is up to date.");
+}
+
+const caretOf = (page: Page): Promise<number | null> =>
+  page.evaluate(() => (document.activeElement as HTMLInputElement).selectionStart);
+
+test("a change of the workspace keeps the focus, the typed text and the caret", async ({
+  page,
+  open,
+  ui,
+}) => {
+  await open("/r");
+  const name = page.getByLabel("Name");
+  await name.fill("Review 1");
+  await name.press("ArrowLeft");
+  await changeOutside(page, ui);
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("Review 1");
+  expect(await caretOf(page)).toBe(7);
+  // Text typed into a field the focus left stays too, and a button without an id is found again.
+  const button = page.getByRole("button", { name: "Create baseline" });
+  await button.focus();
+  await changeOutside(page, ui);
+  await expect(button).toBeFocused();
+  await expect(name).toHaveValue("Review 1");
+
+  await open("/l/search?q=trace");
+  const search = page.getByRole("searchbox", { name: "Search for" });
+  await search.fill("trace matr");
+  await changeOutside(page, ui);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("trace matr");
+});
+
+test("a closed dialog gives the focus to the button drawn in place of the one that opened it", async ({
+  page,
+  open,
+  ui,
+}) => {
+  await open("/l/all");
+  const save = page.getByRole("button", { name: "Save as filter" });
+  await save.click();
+  const dialog = page.getByRole("dialog");
+  await changeOutside(page, ui);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(save).toBeFocused();
+});
+
+test("a control that changes what the page shows keeps the focus", async ({ page, open, ui }) => {
+  const { partial = [] } = await ui.run("element.list", { limit: 1, fields: ["title"] });
+  await open(`/graph/${partial[0]?.shortId ?? ""}`);
+  await page.getByLabel("Depth").selectOption("2");
+  await expect(page).toHaveURL(/depth=2/);
+  await expect(page.locator("#app")).toHaveAttribute("data-route", /depth=2/);
+  await expect(page.getByLabel("Depth")).toBeFocused();
+  await page.getByLabel("Show evidence").press("Space");
+  await expect(page.locator("#app")).toHaveAttribute("data-route", /evidence/);
+  await expect(page.getByLabel("Show evidence")).toBeFocused();
+
+  await open("/matrix");
+  await page.getByLabel("Rows").selectOption({ index: 1 });
+  await expect(page.locator("#app")).toHaveAttribute("data-route", /type=/);
+  await expect(page.getByLabel("Rows")).toBeFocused();
+
+  await open("/c");
+  const baseline = page.getByLabel("Compare with baseline");
+  await baseline.selectOption({ index: 1 });
+  await expect(page.locator("#app")).toHaveAttribute("data-route", /b=/);
+  await expect(baseline).toBeFocused();
+});
+
+test("a list that was narrowed or searched announces its count", async ({ page, open }) => {
+  await open("/l/all");
+  await page.locator('[data-facet="type"]').first().press("Space");
+  await expect(page.locator("#app")).toHaveAttribute("data-route", /type=/);
+  await expect(page.locator("#live")).toHaveText(await page.locator(".count").innerText());
+  await open("/l/search");
+  await page.getByRole("searchbox", { name: "Search for" }).fill("trace");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.locator("#live")).toHaveText(/^\d+ hits?/);
+});
+
+test("the answer of a command on a workspace page takes the focus", async ({ page, open }) => {
+  await open("/w/settings");
+  await page.getByRole("button", { name: "Show setup" }).press("Enter");
+  await expect(page.locator(".notice.wok")).toBeFocused();
+});

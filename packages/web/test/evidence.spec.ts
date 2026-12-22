@@ -70,6 +70,9 @@ test("a check recorded on the page is written by ReqSeq and shown", async ({ pag
   await form.getByLabel("Test case").fill("review with the team");
   await form.getByRole("button", { name: "Record the check" }).click();
   await expect(page.locator(".notice.ok")).toContainText("Recorded");
+  // The confirmation stands above the form: it takes the focus, so it is in view and read out.
+  await expect(page.locator(".notice.ok")).toBeFocused();
+  await expect(page.locator(".notice.ok")).toBeInViewport();
   const after = await ui.run("evidence.list", { ref: target });
   expect(after.records.length).toBe(before + 1);
   expect(after.records.some((r) => r.testCase === "review with the team")).toBe(true);
