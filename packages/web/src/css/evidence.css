@@ -67,6 +67,11 @@
 .case .cn {
   font-weight: 500;
 }
+/* A path has no spaces to break at. */
+.case .cc {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .case .cc,
 .case .cv {
   font-size: 12.5px;
