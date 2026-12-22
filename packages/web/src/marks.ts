@@ -7,9 +7,9 @@ import { store } from "./store.js";
 export const VERIFICATION: Readonly<Record<string, string>> = {
   verified: "Verified",
   indirect: "Verified through children",
-  open: "No evidence yet",
+  open: "Not yet verified",
   outdated: "Evidence outdated",
-  failed: "Test failed",
+  failed: "Failed",
 };
 
 export const verificationWord = (status: string): string => VERIFICATION[status] ?? status;

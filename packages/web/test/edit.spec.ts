@@ -768,7 +768,7 @@ test("criteria without a key get their keys from the form", async ({ page, open,
     )
     .toContain('"One"');
   await open(`/edit/${refOf(made.element)}`);
-  await expect(page.locator(".ed-keys")).toContainText("1 criterion has no criterion key yet");
+  await expect(page.locator(".ed-keys")).toContainText("1 criterion has no key yet");
   await page.getByRole("button", { name: "Give keys" }).click();
   await expect(page.locator(".ed-keys")).toHaveCount(0);
   await expect(page.locator(".ed-key")).toHaveCount(1);

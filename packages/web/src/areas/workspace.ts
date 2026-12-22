@@ -245,7 +245,7 @@ addQueue({
 const SEVERITIES: readonly { readonly key: Problem["severity"]; readonly title: string }[] = [
   { key: "error", title: "Errors" },
   { key: "warning", title: "Warnings" },
-  { key: "info", title: "Notes" },
+  { key: "info", title: "Info" },
 ];
 /** Rows a group shows at most; the rest is counted. */
 const SHOWN = 500;
@@ -275,7 +275,7 @@ function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
   return page(
     "w-problems",
     "Problems",
-    "What ReqSeq finds when it checks the workspace: errors, warnings and notes.",
+    "What ReqSeq finds when it checks the workspace: errors, warnings and info.",
     result(out.answer),
     groups.length === 0 ? h("div", { class: "empty" }, h("strong", null, "ReqSeq finds no problem.")) : null,
     groups.map((g) => [
@@ -554,7 +554,7 @@ function recentWorkspaces(
             { class: "recent" },
             recent.workspaces.map((w) => {
               const now = current === w.root;
-              const open = button(now ? "Open now" : "Open", false);
+              const open = button(now ? "Currently open" : "Open", false);
               open.disabled = !w.exists || now;
               onPress(open, out, async () => {
                 await openAt(w.root);
@@ -689,7 +689,7 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
     "w-open",
     "Workspaces",
     isOpen() && info !== undefined
-      ? `Open now: ${info.workspace.name}`
+      ? `Currently open: ${info.workspace.name}`
       : "No workspace is open. Open or create one.",
     isOpen() && info !== undefined ? h("p", null, path(info.workspace.path)) : null,
     out,
@@ -1015,7 +1015,7 @@ function importPage(): HTMLElement {
       h(
         "p",
         { class: "note" },
-        "Choose for each part of the file what it becomes in this workspace, or leave it out; a part without a choice stays unmapped; with everything not named left out, only enumeration values do. Saving writes the mapping into the mapping folder of the workspace and checks the file again with it.",
+        "Choose what each part of the file becomes in this workspace, or leave it out. Parts without a choice stay unmapped, or are left out if the box below says so. Saving writes the mapping into the mapping folder of the workspace and checks the file again with it.",
       ),
       h(
         "p",

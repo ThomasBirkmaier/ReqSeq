@@ -197,9 +197,9 @@ export const CHANGED_SINCE_STATUS = "element.changed-since-status";
 
 addQueue({
   key: "changed-since-status",
-  title: () => "Changed since approved",
+  title: () => "Changed since its status was set",
   sub: () =>
-    "Each of these changed after its status was set. The hint ends when someone sets the status again, or when the content matches the status version again.",
+    "Each of these changed after its status was set. Open it and set the status again if the change is right.",
   warn: true,
   head: 5,
   // Which elements are listed is ReqSeq's rule (the hint), not the page's. The date is that of the status version:
@@ -221,10 +221,10 @@ addQueue({
 addQueue({
   key: "evidence-outdated",
   title: () => "Evidence outdated",
-  sub: () => "Each of these changed after its tests ran. New test results will verify it again.",
+  sub: () => "Each of these changed after it was last checked. Run its tests again or record a new check.",
   warn: true,
   head: 5,
-  groups: () => single(hintRows("evidence.outdated", () => "Tests ran against an older version")),
+  groups: () => single(hintRows("evidence.outdated", () => "Checked in an older version")),
 });
 
 addQueue({
@@ -236,7 +236,7 @@ addQueue({
       ? "Not fully verified"
       : `${settledWords(store.mm)}, not fully verified`,
   sub: () =>
-    `${settledWords(store.mm)} elements with at least one criterion that no passed test covers for the current version.`,
+    `${settledWords(store.mm)} elements with at least one criterion without passed evidence for the current version.`,
   groups: () =>
     single(
       current()
@@ -248,7 +248,8 @@ addQueue({
 addQueue({
   key: "missing-relation",
   title: () => "Missing a required relation",
-  sub: () => "The metamodel asks for at least a number of relations of a kind; these elements have fewer.",
+  sub: () =>
+    "These have fewer relations of a kind than the metamodel requires. Edit the element to add them.",
   warn: true,
   groups: () =>
     single(
@@ -266,7 +267,8 @@ addQueue({
 addQueue({
   key: "links",
   title: () => "Links to review",
-  sub: () => "Links whose target changed after the link was made.",
+  sub: () =>
+    "Relations and references whose target changed after they were made. Open the element and check that it still fits.",
   groups: () =>
     single(
       hintRows("relation.outdated", (hints) =>

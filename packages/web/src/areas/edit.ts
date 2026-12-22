@@ -1282,8 +1282,8 @@ function keylessNote(d: Draft): HTMLElement {
   return h(
     "div",
     { class: "notice ed-keys" },
-    `${String(d.keyless)} ${d.keyless === 1 ? "criterion has" : "criteria have"} no criterion key yet; tests name a criterion by its key. `,
-    h("span", { class: "ed-keys-wait", hidden: !isDirty(d) }, "Save or leave your changes first. "),
+    `${String(d.keyless)} ${d.keyless === 1 ? "criterion has" : "criteria have"} no key yet. Automated tests need the key to refer to a criterion. `,
+    h("span", { class: "ed-keys-wait", hidden: !isDirty(d) }, "Save or discard your changes first. "),
     give,
   );
 }

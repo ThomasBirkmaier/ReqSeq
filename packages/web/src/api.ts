@@ -145,7 +145,7 @@ const PLAIN: Readonly<Record<string, readonly [string, string]>> = {
   "ref.ambiguous": ["More than one element matches that ID.", "Open the element from a list."],
   "ui.offline": [
     "The server of this page does not answer.",
-    "Start reqseq ui again and open the address it prints.",
+    "Start ReqSeq again. With reqseq ui in a terminal, open the new address it prints.",
   ],
   "workspace.not-found": ["No workspace is open.", "Open or create one under Workspaces."],
   "workspace.changed": ["Another workspace was opened.", "The page now shows the workspace that is open."],
@@ -158,7 +158,10 @@ const PLAIN: Readonly<Record<string, readonly [string, string]>> = {
     "This needs the full path of the folder.",
     "Start it at the root of the drive, or with ~ for your home folder.",
   ],
-  "server.stopping": ["reqseq ui is stopping.", "Start it again and open the address it prints."],
+  "server.stopping": [
+    "ReqSeq is stopping.",
+    "Start it again. With reqseq ui in a terminal, open the new address it prints.",
+  ],
 };
 
 const detailOf = (error: ReqSeqError): string =>
@@ -180,7 +183,7 @@ export function explain(error: unknown): Explained {
     return { what: plain[0], todo: plain[1], detail: detailOf(error) };
   }
   return {
-    what: "ReqSeq could not answer this.",
+    what: "ReqSeq did not do this.",
     todo: error.message.replace(/\.?$/, "."),
     detail: detailOf(error),
   };

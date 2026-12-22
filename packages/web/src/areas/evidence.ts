@@ -32,7 +32,7 @@ type Kind = EvidenceRecordInput["kind"];
 /** The statuses of a row of the evidence section in words: verification ones as everywhere, validation ones here. */
 const ROW_WORDS: Readonly<Record<string, string>> = {
   verified: "Verified",
-  open: "No evidence yet",
+  open: "Not yet verified",
   outdated: "Evidence outdated",
   failed: "Failed",
   validated: "Validated",
@@ -455,7 +455,7 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
       field(
         "Item under test",
         h("input", { name: "item", type: "text", autocomplete: "off", required: true }),
-        "The build, sample or document that was checked.",
+        "Required: the build, sample or document that was checked.",
         "v-only",
       ),
       hasVariants() && store.variants.length > 0
@@ -478,7 +478,7 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
       field(
         "Evidence document",
         h("input", { name: "evidence", type: "text", autocomplete: "off" }),
-        "Optional: a path or address of the protocol. ReqSeq writes it as given and never opens it.",
+        "Optional: the path or address of the report or log. ReqSeq writes it as given and never opens it.",
         "wide",
       ),
       field(

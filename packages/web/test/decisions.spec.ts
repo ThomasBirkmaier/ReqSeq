@@ -202,7 +202,7 @@ test("Supersede gives the element its superseded status and points its successor
   await dialog.getByLabel("Successor").fill(successorRef);
   await expect(dialog.locator("[data-summary]")).toContainText(`as ${name}, followed by ${successorRef}`);
   await dialog.getByRole("button", { name: /^Supersede / }).click();
-  await expect(page.locator("[data-flash]")).toContainText(`as ${name}, followed by`);
+  await expect(page.locator("[data-flash]")).toContainText(`is now ${name}, followed by`);
   expect(await statusOf(ui.run, entry.id)).toBe(status);
   const after = await ui.run("element.get", { ref: successor.id });
   expect(after.element.relations.some((r) => r.direction === "out" && r.id === entry.id)).toBe(true);
