@@ -41,7 +41,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-left: 16px;
+  margin-left: auto;
 }
 .el-acts .edit-link {
   margin-left: 0;
@@ -297,6 +297,19 @@ a.node:hover {
   gap: 8px;
   padding-top: 2px;
 }
+/* The copy buttons of the criteria repeat on every row: they are quiet until the pointer or the focus is there. */
+.crit-end .btn {
+  margin-top: -5px;
+  border-color: transparent;
+  background: none;
+  color: var(--faint);
+}
+.crit:hover .crit-end .btn,
+.crit-end .btn:is(:hover, :focus-visible) {
+  border-color: var(--line-strong);
+  background: var(--pane);
+  color: var(--ink);
+}
 /* The own validity of an acceptance criterion under its text, and why it does not apply in the chosen view; a
    criterion that does not apply there is greyed and shows no status. */
 .crit-val {
@@ -469,4 +482,7 @@ svg.links path.warn {
   .crit-val {
     grid-column: 2;
   }
+}
+.el-acts + .etabs {
+  margin-left: 8px;
 }

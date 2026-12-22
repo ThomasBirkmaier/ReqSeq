@@ -31,6 +31,33 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+/* The list is created from here; the button ends the line of the name. */
+.lt .new {
+  margin-left: auto;
+  gap: 0;
+  white-space: pre;
+}
+/* Beside a long list name on a phone the button says "New"; its name stays whole for assistive technology. */
+@media (max-width: 720px) {
+  .lt .new .nw {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .lt .count {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+.lbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  align-items: center;
+  justify-content: space-between;
+}
+.acts:empty {
+  display: none;
+}
 .tools,
 .acts,
 .chips {
@@ -111,8 +138,59 @@
 .it.tree {
   padding-left: calc(22px + var(--depth, 0) * 18px);
 }
-.it .ty {
+/* One line per element where there is room: the marks stand in columns, so the eye runs down them. What is as it
+   should be is quiet; colour and shape mark what is not. */
+.lv .lscroll {
+  container: list / inline-size;
+}
+.lv .it .ty {
+  color: var(--dim);
+}
+.lv .it .st:is(.verified, .indirect, .open) {
+  color: var(--dim);
+}
+.lv .it .pill:is(.st-settled, .st-none, .st-invalid) {
+  border: 0;
+  padding: 0;
+  height: auto;
+  background: none;
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.lv .it .pill.st-invalid {
   color: var(--faint);
+}
+@container list (min-width: 720px) {
+  .lv .lscroll .it {
+    grid-template-columns: 58px minmax(0, 1fr) auto;
+    gap: 2px 18px;
+    padding-block: 9px;
+    contain-intrinsic-size: auto 39px;
+  }
+  .lv .list.noid .lscroll .it {
+    grid-template-columns: 0 minmax(0, 1fr) auto;
+  }
+  .lv .it .m {
+    grid-column: 3;
+    flex-wrap: nowrap;
+    gap: 18px;
+  }
+  .lv .it .ty {
+    width: 130px;
+  }
+  .lv .it .ve {
+    width: 158px;
+  }
+  .lv .it .sta {
+    width: 76px;
+  }
+}
+/* The column of the types takes room that the titles need: such a list keeps two lines a little longer. */
+@container list (min-width: 720px) and (max-width: 879.9px) {
+  .lv .mixed .lscroll .it .m {
+    grid-column: 2 / 4;
+  }
 }
 .it .snip {
   grid-column: 2 / 4;

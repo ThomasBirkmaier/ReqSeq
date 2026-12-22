@@ -265,6 +265,16 @@ const where = (p: Problem): string =>
     .filter((x) => x !== undefined)
     .join(" · ");
 
+/**
+ * A message with the IDs people use: ReqSeq names elements by short ID, and each one that has an identifier shows
+ * it here instead.
+ */
+const readable = (message: string): string =>
+  message
+    .replace(/\b[A-Z]+-[0-9a-f]{6,}\b/g, (short) => el(short)?.identifier ?? short)
+    // Where the message names the identifier after the short ID anyway, once is enough.
+    .replace(/(\S+) \(\1\)/g, "$1");
+
 function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
   // "Pin ReqSeq version" as the next step of a finding on the pinned ReqSeq version (SR-255 AK2, AK3).
   const pinStep = (out.next ?? []).some((step) => step.command === "workspace.pinVersion");
@@ -283,35 +293,34 @@ function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
       h(
         "ul",
         { class: "plist", "data-severity": g.key },
-        g.rows
-          .slice(0, SHOWN)
-          .map((p) =>
-            h(
-              "li",
-              null,
-              h("span", { class: "pm" }, p.message),
-              p.elementId === undefined
-                ? null
-                : h(
-                    "span",
-                    { class: "pe" },
-                    elementLink(
-                      p.elementId,
-                      { identifier: p.elementIdentifier, shortId: p.elementShortId, title: p.elementTitle },
-                      "problems",
-                    ),
+        g.rows.slice(0, SHOWN).map((p) =>
+          h(
+            "li",
+            null,
+            // The element first: it is what a person opens to solve the problem.
+            p.elementId === undefined
+              ? null
+              : h(
+                  "span",
+                  { class: "pe" },
+                  elementLink(
+                    p.elementId,
+                    { identifier: p.elementIdentifier, shortId: p.elementShortId, title: p.elementTitle },
+                    "problems",
                   ),
-              pinStep && PIN_FINDINGS.includes(p.code)
-                ? h(
-                    "span",
-                    { class: "pe" },
-                    "Next: ",
-                    h("a", { href: hashOf(AREA, "settings") }, "Pin ReqSeq version"),
-                  )
-                : null,
-              where(p) === "" ? null : h("span", { class: "pw" }, where(p)),
-            ),
+                ),
+            h("span", { class: "pm" }, readable(p.message)),
+            pinStep && PIN_FINDINGS.includes(p.code)
+              ? h(
+                  "span",
+                  { class: "pe" },
+                  "Next: ",
+                  h("a", { href: hashOf(AREA, "settings") }, "Pin ReqSeq version"),
+                )
+              : null,
+            where(p) === "" ? null : h("span", { class: "pw" }, where(p)),
           ),
+        ),
       ),
       g.rows.length > SHOWN
         ? h(

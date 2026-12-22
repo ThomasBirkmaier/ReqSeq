@@ -56,7 +56,7 @@ test("a closed dialog gives the focus to the button drawn in place of the one th
   open,
   ui,
 }) => {
-  await open("/l/all");
+  await open("/l/all?group=status");
   const save = page.getByRole("button", { name: "Save as filter" });
   await save.click();
   const dialog = page.getByRole("dialog");

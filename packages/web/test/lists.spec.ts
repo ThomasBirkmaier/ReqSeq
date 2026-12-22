@@ -233,6 +233,8 @@ test("a list is saved as a filter, renamed and deleted", async ({ page, open, ui
   });
   expect(saved).toBeDefined();
   expect(listed.total).toBe(shown);
+  // The filter keeps the order the list stood in, though nobody chose it.
+  expect(saved?.sort).toHaveLength(1);
 
   await page.getByRole("button", { name: "Rename" }).click();
   const rename = page.getByRole("dialog", { name: "Rename the saved filter" });
@@ -290,6 +292,25 @@ test("a perspective keeps the grouping, and its changes are saved into it", asyn
     .click();
   await settle(page);
   expect((await ui.run("perspective.list", {})).perspectives.map((p) => p.name)).not.toContain("By status");
+});
+
+test("a perspective without a sort lists in the sort of its filter", async ({ page, open, ui }) => {
+  await ui.run("filter.save", {
+    name: "Titles down",
+    where: { all: [] },
+    sort: [{ by: "title", order: "desc" }],
+  });
+  await ui.run("perspective.save", { name: "Its filter's sort", filter: "Titles down", where: { all: [] } });
+  const expected = await ui.run("element.list", {
+    selection: { ...(await viewOf(ui.run)), filter: "Titles down" },
+    limit: 1,
+    fields: ["title"],
+  });
+  await open(`/l/perspective/${encodeURIComponent("Its filter's sort")}`);
+  await expect(rows(page).first().locator(".t")).toHaveText(expected.partial?.[0]?.title ?? "");
+  await expect(page.locator('[data-ctl="sort"] option:checked')).toHaveText("As saved (Title)");
+  await ui.run("perspective.delete", { name: "Its filter's sort", confirm: true });
+  await ui.run("filter.delete", { name: "Titles down", confirm: true });
 });
 
 test("a perspective lists in its own sort, over the sort of its filter", async ({ page, open, ui }) => {
@@ -503,4 +524,40 @@ test("on a phone a list opens with its elements, and the facets fold behind a bu
   // The choice draws the page again; the facets stay open for the next one.
   await expect(page.locator("[data-facet]").first()).toBeChecked();
   await expect(page.locator(".chips .chip")).toHaveCount(1);
+});
+
+test("a list stands in the order of the identifiers, and its rows carry one line of marks", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { type: key } = await typeAndStatus(ui.run);
+  await open(`/l/type/${key}`);
+  const mm = await ui.run("metamodel.get", {});
+  const by = mm.properties.some((p) => p.meaning === "identifier") ? "identifier" : "title";
+  const sorted = await ui.run("element.list", {
+    selection: { ...(await viewOf(ui.run)), where: { type: [key], subtypes: false } },
+    sort: [{ by, order: "asc" }],
+    fields: ["title"],
+    limit: 5,
+  });
+  const shown = await rows(page).evaluateAll((a) => a.slice(0, 5).map((x) => x.getAttribute("data-id")));
+  expect(shown).toEqual((sorted.partial ?? []).map((e) => e.id));
+  // Nothing is narrowed or sorted yet, so there is nothing to save.
+  await expect(page.getByRole("button", { name: "Save as filter" })).toHaveCount(0);
+  await page.locator(".lt").getByRole("link", { name: /^New / }).click();
+  await expect(page).toHaveURL(new RegExp(`#/new\\?type=${key}`));
+});
+
+test("a count of the verification degree opens exactly the requirements it counts", async ({
+  page,
+  open,
+}) => {
+  await open("/q/overview");
+  const entry = page.locator(".legend a").last();
+  const count = await entry.locator("b").innerText();
+  await entry.click();
+  await settle(page);
+  await expect(page.locator(".count")).toHaveAttribute("data-count", count);
+  await expect(page.locator('[data-facet="verification"]:checked')).toHaveCount(1);
 });

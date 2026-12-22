@@ -820,7 +820,6 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
           ? null
           : h("span", { class: "crumb" }, el(firstPackage.id)?.title ?? firstPackage.title ?? ""),
         [
-          elementTabs(e, "e", route.params.get("from")),
           // The decisions on its status, each after its confirmation as on the changes since a baseline, and the
           // form of the edit area, whose way back leads here.
           h(
@@ -839,6 +838,8 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
               "Edit",
             ),
           ),
+          // The tabs end the bar, so they stay in place on the pages without these actions.
+          elementTabs(e, "e", route.params.get("from")),
         ],
       ),
       h("main", { id: "main", class: "trace-wrap", tabindex: -1 }, flashBox(route), trace),

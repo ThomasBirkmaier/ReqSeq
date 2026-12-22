@@ -22,11 +22,13 @@ import {
   pickConditions,
   queryOf,
   toggle,
+  VERIFICATION_STATUSES,
   withoutPicks,
 } from "../list-state.js";
-import { statusPill, verificationMark } from "../marks.js";
+import { statusPill, verificationMark, verificationWord } from "../marks.js";
 import {
   cap,
+  isReq,
   packageWord,
   propDef,
   propKey,
@@ -36,6 +38,7 @@ import {
   typeName,
   typePlural,
   typesWith,
+  listOrder,
 } from "../meaning.js";
 import { swap } from "../motion.js";
 import { PAGE, allPages } from "../pages.js";
@@ -164,6 +167,8 @@ interface Base {
   readonly perspectiveFilter?: string;
   readonly perspectiveWhere: readonly Condition[];
   readonly storedSort?: readonly StoredSort[];
+  /** The sort of the saved filter that a perspective without a sort of its own lists in. */
+  readonly filterSort?: readonly StoredSort[];
   readonly storedGroup?: string;
 }
 
@@ -249,6 +254,7 @@ const BASES: Readonly<Record<BaseKind, (plain: Plain, data: Saved, state: ListSt
       ...(p.filter === undefined ? {} : { perspectiveFilter: p.filter }),
       perspectiveWhere: [p.where],
       ...(p.sort === undefined ? {} : { storedSort: p.sort }),
+      ...(p.sort !== undefined || used?.sort === undefined ? {} : { filterSort: used.sort }),
       ...(p.group === undefined ? {} : { storedGroup: p.group }),
     };
   },
@@ -309,8 +315,18 @@ const byRows = <T extends { readonly total: number; readonly rows?: number }>(
   page: T,
 ): T & { readonly elements: number } => ({ ...page, total: page.rows ?? page.total, elements: page.total });
 
+/** Whether the list is a saved filter or a perspective. */
+const isSaved = (base: Base): boolean => base.kind === "filter" || base.kind === "perspective";
+
+/** The sort of a list without a choice or a stored sort: by identifier, or by title where the type has none. */
+const defaultSort = (base: Base): "identifier" | "title" | undefined =>
+  (base.storedSort ?? base.filterSort) !== undefined
+    ? undefined
+    : listOrder(store.mm, base.kind === "type" ? base.arg : undefined);
+
 async function readList(base: Base, state: ListState): Promise<Rows> {
-  const sort = state.sort === undefined ? {} : { sort: [state.sort] };
+  const own = state.sort?.by ?? defaultSort(base);
+  const sort = own === undefined ? {} : { sort: [{ by: own, order: state.sort?.order ?? ("asc" as const) }] };
   const group = state.group === undefined ? {} : { group: state.group };
   const pages = await allPages(
     async (offset) =>
@@ -396,7 +412,8 @@ async function readSearch(base: Base, state: ListState, query: string): Promise<
 interface Option {
   readonly value: FacetValue;
   readonly label: string;
-  readonly count: number;
+  /** Absent where `element.facets` counts no elements per value: the verification status. */
+  readonly count?: number;
 }
 
 interface Facet {
@@ -431,12 +448,16 @@ function propertyOptions(source: Facets["properties"][number] | undefined): Opti
 /** The options of each facet: of a facet with picks, the counts without its own picks, so others can be added. */
 function facetsOf(main: Facets, own: ReadonlyMap<FacetKey, Facets>, state: ListState): Facet[] {
   const of = (key: FacetKey): Facets => own.get(key) ?? main;
-  const keep = (key: FacetKey, options: Option[]): Option[] => {
+  const keep = (key: FacetKey, options: Option[], name = (value: string) => value): Option[] => {
     // A picked value that no element has any more still shows, so it can be taken away.
     const missing = (state.picks.get(key) ?? []).filter((v) => !options.some((o) => o.value === v));
     return [
       ...options,
-      ...missing.map((value) => ({ value, label: value === null ? "No value" : String(value), count: 0 })),
+      ...missing.map((value) => ({
+        value,
+        label: value === null ? "No value" : name(String(value)),
+        count: 0,
+      })),
     ];
   };
   const out: Facet[] = [];
@@ -447,13 +468,22 @@ function facetsOf(main: Facets, own: ReadonlyMap<FacetKey, Facets>, state: ListS
       label: typeDef(store.mm, t.key) === undefined ? t.name : typeName(store.mm, t.key),
       count: t.count,
     })),
+    (key) => typeName(store.mm, key),
   );
   out.push({ key: "type", name: "Type", options: types });
   const statuses = keep(
     "status",
     of("status").statuses.map((s) => ({ value: s.key, label: statusName(store.mm, s.key), count: s.count })),
+    (key) => statusName(store.mm, key),
   );
   out.push({ key: "status", name: "Status", options: statuses });
+  if (main.types.some((t) => isReq(store.mm, t.key)) || state.picks.has("verification")) {
+    out.push({
+      key: "verification",
+      name: "Verification",
+      options: VERIFICATION_STATUSES.map((value) => ({ value, label: verificationWord(value) })),
+    });
+  }
   const skip = new Set([propKey(store.mm, "title"), propKey(store.mm, "identifier")]);
   // A picked property keeps its facet even when the selection or the counts without its pick list it no more (as
   // "No value" or a type without the property can leave it), so its pick shows by name and can be taken away.
@@ -520,7 +550,13 @@ function marked(text: string, marks: Marks | undefined): Child[] {
   return out;
 }
 
-function rowItem(row: Row, from: string, mixed: boolean): HTMLElement {
+/** Which marks the rows of a list carry, each in its own column on a wide page. */
+interface Columns {
+  readonly type: boolean;
+  readonly verification: boolean;
+}
+
+function rowItem(row: Row, from: string, columns: Columns): HTMLElement {
   const e = el(row.id);
   const shown = e ?? row;
   const a = h(
@@ -532,13 +568,14 @@ function rowItem(row: Row, from: string, mixed: boolean): HTMLElement {
     },
     h("span", { class: "id" }, shownId(shown)),
     h("span", { class: "t", "data-vt": refOf(shown) }, marked(row.title, row.titleMarks)),
-    h("span", null),
     h(
       "span",
       { class: "m" },
-      statusPill(row.status),
-      verificationMark(verificationOf(row.id)?.status),
-      mixed && row.type !== undefined ? h("span", { class: "ty" }, typeName(store.mm, row.type)) : null,
+      columns.type ? h("span", { class: "ty" }, typeName(store.mm, row.type)) : null,
+      columns.verification
+        ? h("span", { class: "ve" }, verificationMark(verificationOf(row.id)?.status))
+        : null,
+      h("span", { class: "sta" }, statusPill(row.status)),
     ),
     row.snippet === undefined || row.snippet.text === ""
       ? null
@@ -561,13 +598,19 @@ const groupLabel = (g: Group): string =>
         : "No value, or not available"
       : valueLabel({ ...g, value: g.value });
 
+/** Whether the rows are of more than one type, so that each names its own. */
+const isMixed = (rows: Rows): boolean => new Set(rows.rows.map((r) => r.type)).size > 1;
+
 function rowsBlock(rows: Rows, from: string): Child {
-  const mixed = new Set(rows.rows.map((r) => r.type)).size > 1;
+  const columns: Columns = {
+    type: isMixed(rows),
+    verification: rows.rows.some((r) => verificationOf(r.id) !== undefined),
+  };
   if (rows.groups === undefined) {
     return h(
       "div",
       { role: "list" },
-      rows.rows.map((r) => rowItem(r, from, mixed)),
+      rows.rows.map((r) => rowItem(r, from, columns)),
     );
   }
   return rows.groups.map((g) => {
@@ -579,7 +622,7 @@ function rowsBlock(rows: Rows, from: string): Child {
           h(
             "div",
             { role: "list" },
-            part.map((r) => rowItem(r, from, mixed)),
+            part.map((r) => rowItem(r, from, columns)),
           ),
         ];
   });
@@ -612,11 +655,18 @@ const select = (
 
 /** What a list can be sorted by: the keys of `element.list` and the properties that hold single values. */
 function sortChoices(base: Base): Choice[] {
-  const stored = base.storedSort?.[0];
-  const head: Choice = {
-    value: "",
-    label: stored === undefined ? "Workspace order" : `As saved (${sortName(stored.by)})`,
-  };
+  const stored = base.storedSort ?? base.filterSort;
+  const own = defaultSort(base);
+  // What the list stands in without a choice here, where none of the choices below says it.
+  const head =
+    stored !== undefined
+      ? `As saved (${stored[0] === undefined ? "workspace order" : sortName(stored[0].by)})`
+      : own === undefined
+        ? "Workspace order"
+        : // Saved without a sort, it lists as any list does, and can still get a sort of its own.
+          isSaved(base)
+          ? `None saved (${sortName(own)})`
+          : undefined;
   const keys = [
     ...(propKey(store.mm, "identifier") === undefined ? [] : ["identifier"]),
     "title",
@@ -636,7 +686,10 @@ function sortChoices(base: Base): Choice[] {
       )
       .map((p) => p.key),
   ];
-  return [head, ...keys.map((key) => ({ value: key, label: sortName(key) }))];
+  return [
+    ...(head === undefined ? [] : [{ value: "", label: head }]),
+    ...keys.map((key) => ({ value: key, label: sortName(key) })),
+  ];
 }
 
 const SORT_NAMES: Readonly<Record<string, string>> = {
@@ -679,7 +732,13 @@ const groupName = (key: string): string =>
         : sentence(propDef(store.mm, key)?.name ?? key);
 
 function toolbar(route: Route, base: Base, state: ListState, facets: Facets): HTMLElement {
-  const sortBy = state.sort?.by ?? "";
+  const usual = isSaved(base) ? undefined : defaultSort(base);
+  const sortBy = state.sort?.by ?? usual ?? "";
+  const sorted = (by: string, order: "asc" | "desc"): ListState => ({
+    ...state,
+    // The order a list has anyway stays out of its address.
+    sort: by === "" || (by === usual && order === "asc") ? undefined : { by, order },
+  });
   const searching = base.kind === "search";
   return h(
     "div",
@@ -687,11 +746,7 @@ function toolbar(route: Route, base: Base, state: ListState, facets: Facets): HT
     searching
       ? null
       : select("Sort", "sort", sortChoices(base), sortBy, (by) => {
-          const next: ListState =
-            by === ""
-              ? { ...state, sort: undefined }
-              : { ...state, sort: { by, order: state.sort?.order ?? "asc" } };
-          go(route, next, '[data-ctl="sort"]');
+          go(route, sorted(by, state.sort?.order ?? "asc"), '[data-ctl="sort"]');
         }),
     searching || sortBy === "" || sortBy === "hierarchy"
       ? null
@@ -704,11 +759,7 @@ function toolbar(route: Route, base: Base, state: ListState, facets: Facets): HT
           ],
           state.sort?.order ?? "asc",
           (order) => {
-            go(
-              route,
-              { ...state, sort: { by: sortBy, order: order === "desc" ? "desc" : "asc" } },
-              '[data-ctl="order"]',
-            );
+            go(route, sorted(sortBy, order === "desc" ? "desc" : "asc"), '[data-ctl="order"]');
           },
         ),
     select("Group", "group", groupChoices(base, facets), state.group ?? "", (group) => {
@@ -842,7 +893,7 @@ function facetPanel(
             { class: `fo${o.value === null ? " none" : ""}` },
             box,
             h("span", { class: "fl" }, o.label),
-            h("b", { class: "num" }, o.count),
+            o.count === undefined ? null : h("b", { class: "num" }, o.count),
           );
         };
         const picked = facet.options.filter((o) => isPicked(state, facet.key, o.value));
@@ -960,21 +1011,33 @@ function formDialog(
   dialog.showModal();
 }
 
-/** The sort and grouping a saved list keeps: what the page shows, else what the base stored. */
-const keptSort = (base: Base, state: ListState): { sort?: SortKey[] } =>
-  state.sort !== undefined
-    ? { sort: [state.sort] }
-    : base.storedSort === undefined
-      ? {}
-      : { sort: base.storedSort.map((k) => ({ by: k.by, order: k.order ?? "asc" })) };
+/** The sort a saved list keeps. Saved under a new name (`fresh`), it is the sort the page shows, chosen or not. */
+const keptSort = (base: Base, state: ListState, fresh: boolean): { sort?: SortKey[] } => {
+  if (state.sort !== undefined) {
+    return { sort: [state.sort] };
+  }
+  const stored = base.storedSort ?? (fresh ? base.filterSort : undefined);
+  if (stored !== undefined) {
+    return { sort: stored.map((k) => ({ by: k.by, order: k.order ?? "asc" })) };
+  }
+  // Hits stand best first, an order no saved list can keep.
+  const by = fresh && base.kind !== "search" ? defaultSort(base) : undefined;
+  return by === undefined ? {} : { sort: [{ by, order: "asc" }] };
+};
 
-async function saveFilter(base: Base, state: ListState, name: string, description: string): Promise<void> {
+async function saveFilter(
+  base: Base,
+  state: ListState,
+  name: string,
+  description: string,
+  fresh: boolean,
+): Promise<void> {
   await call("filter.save", {
     name,
     ...(description.trim() === "" ? {} : { description: description.trim() }),
     where: allOf([...base.where, ...pickConditions(state)]),
     ...(base.view === undefined ? {} : { view: base.view }),
-    ...keptSort(base, state),
+    ...keptSort(base, state, fresh),
   });
 }
 
@@ -983,6 +1046,7 @@ async function savePerspective(
   state: ListState,
   name: string,
   description: string,
+  fresh: boolean,
 ): Promise<void> {
   const group = state.group ?? base.storedGroup;
   await call("perspective.save", {
@@ -991,7 +1055,7 @@ async function savePerspective(
     ...(base.perspectiveFilter === undefined ? {} : { filter: base.perspectiveFilter }),
     where: allOf([...base.perspectiveWhere, ...pickConditions(state)]),
     ...(group === undefined ? {} : { group }),
-    ...keptSort(base, state),
+    ...keptSort(base, state, fresh),
   });
 }
 
@@ -1032,8 +1096,8 @@ function saveAs(kind: "filter" | "perspective", base: Base, state: ListState, da
     async ({ name = "", description = "" }) => {
       const clean = name.trim();
       await (kind === "filter"
-        ? saveFilter(base, state, clean, description)
-        : savePerspective(base, state, clean, description));
+        ? saveFilter(base, state, clean, description, true)
+        : savePerspective(base, state, clean, description, true));
       done(`The ${word} ${clean} is saved.`, hashOf("l", kind, clean));
     },
   );
@@ -1044,10 +1108,10 @@ async function saveChanges(route: Route, base: Base, data: Saved): Promise<void>
   const state = parseState(route.params);
   if (base.kind === "filter") {
     const f = filterNamed(data, base.arg);
-    await saveFilter(base, state, base.title, f?.description ?? "");
+    await saveFilter(base, state, base.title, f?.description ?? "", false);
   } else {
     const p = perspectiveNamed(data, base.arg);
-    await savePerspective(base, state, base.title, p?.description ?? "");
+    await savePerspective(base, state, base.title, p?.description ?? "", false);
   }
   done(`The changes are saved in ${base.title}.`, hashOf("l", base.kind, base.title));
 }
@@ -1118,7 +1182,13 @@ function actions(route: Route, base: Base, state: ListState, data: Saved): HTMLE
     return b;
   };
   const own = base.kind === "filter" || base.kind === "perspective";
-  const empty = base.kind === "search" && state.query === undefined;
+  // What a filter or perspective would keep: without a choice there is only the list the rail has anyway.
+  const chosen =
+    own ||
+    state.picks.size > 0 ||
+    state.sort !== undefined ||
+    state.group !== undefined ||
+    state.query !== undefined;
   return h(
     "div",
     { class: "acts" },
@@ -1126,16 +1196,16 @@ function actions(route: Route, base: Base, state: ListState, data: Saved): HTMLE
       (base.kind === "perspective" ? changesList(state) : state.picks.size > 0 || state.sort !== undefined)
       ? button("Save changes", "save", () => saveChanges(route, base, data))
       : null,
-    empty
-      ? null
-      : button("Save as filter", "save-filter", () => {
+    chosen
+      ? button("Save as filter", "save-filter", () => {
           saveAs("filter", base, state, data);
-        }),
-    empty
-      ? null
-      : button("Save as perspective", "save-perspective", () => {
+        })
+      : null,
+    chosen
+      ? button("Save as perspective", "save-perspective", () => {
           saveAs("perspective", base, state, data);
-        }),
+        })
+      : null,
     own
       ? button("Rename", "rename", () => {
           rename(route, base);
@@ -1215,6 +1285,26 @@ function countText(base: Base, state: ListState, rows: Rows): string {
   return `${words(rows.total, "hit", "hits")}${where}${cut}`;
 }
 
+/** Creates an element from the list it will stand in: of the type of the list, or of a type chosen in the form. */
+const newLink = (route: Route, base: Base): Child =>
+  base.kind === "type"
+    ? h(
+        "a",
+        {
+          class: "btn sm new",
+          href: `${hashOf("new")}?type=${encodeURIComponent(base.arg)}&from=${encodeURIComponent(route.hash)}`,
+        },
+        "New",
+        h("span", { class: "nw" }, ` ${typeName(store.mm, base.arg).toLowerCase()}`),
+      )
+    : base.kind === "all"
+      ? h(
+          "a",
+          { class: "btn sm new", href: `${hashOf("new")}?from=${encodeURIComponent(route.hash)}` },
+          "New element",
+        )
+      : null;
+
 function listSection(
   route: Route,
   base: Base,
@@ -1227,7 +1317,7 @@ function listSection(
   const noId = rows.rows.length > 0 && rows.rows.every((r) => shownId(el(r.id) ?? r) === "");
   return h(
     "section",
-    { class: `list${noId ? " noid" : ""}`, "aria-labelledby": "list-h" },
+    { class: `list${noId ? " noid" : ""}${isMixed(rows) ? " mixed" : ""}`, "aria-labelledby": "list-h" },
     h(
       "div",
       { class: "lh" },
@@ -1237,12 +1327,17 @@ function listSection(
         { class: "lt" },
         h("h1", { id: "list-h" }, base.title),
         h("p", { class: "count", "data-count": rows.total }, countText(base, state, rows)),
+        newLink(route, base),
       ),
       base.note === undefined || base.note === "" ? null : h("p", null, base.note),
       base.kind === "search" ? searchForm(route, state) : null,
-      toolbar(route, base, state, data.facets),
+      h(
+        "div",
+        { class: "lbar" },
+        toolbar(route, base, state, data.facets),
+        actions(route, base, state, data),
+      ),
       chips(route, state, facets),
-      actions(route, base, state, data),
     ),
     facetPanel(route, state, facets, open),
     h(

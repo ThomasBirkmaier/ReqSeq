@@ -8,7 +8,7 @@ import type { Child } from "../dom.js";
 import { h } from "../dom.js";
 import { addRailSection, frame, prepareRail } from "../layout.js";
 import { VERIFICATION } from "../marks.js";
-import { isInvalid, needWords, packageWord, propKey, reqWords, typesWith } from "../meaning.js";
+import { isInvalid, needWords, packageWord, propKey, reqWords, typeDef, typesWith } from "../meaning.js";
 import { animateValues, swap } from "../motion.js";
 import type { Newest } from "./changes.js";
 import { newestChanges } from "./changes.js";
@@ -151,6 +151,19 @@ const swatch = (colour: string, cls: string): HTMLElement => {
   return i;
 };
 
+/** The list of the requirements the degree counts with `status`: it leaves the retired ones out. */
+function verificationList(status: string): string {
+  const types = typesWith(store.mm, "requirement");
+  const only = types.length === 1 ? types[0] : undefined;
+  const statuses = new Set(types.flatMap((type) => typeDef(store.mm, type)?.statuses ?? []));
+  const params = new URLSearchParams([
+    ...(only === undefined ? types.map((key) => ["type", key]) : []),
+    ...[...statuses].filter((key) => !isInvalid(store.mm, key)).map((key) => ["status", key]),
+    ["verification", status],
+  ]);
+  return `${only === undefined ? hashOf("l", "all") : hashOf("l", "type", only)}?${params.toString()}`;
+}
+
 /** The panel of the overview: the verification degree in one sentence, as a bar, and by package. */
 function overviewPanel(
   degree: DataExportVerificationDegree,
@@ -200,8 +213,8 @@ function overviewPanel(
         { class: "legend" },
         segments.map((x) =>
           h(
-            "span",
-            null,
+            "a",
+            { href: verificationList(x.status) },
             swatch(x.colour, ""),
             h("b", { "data-num": `leg:${x.status}` }, x.n),
             segmentWord(x.status),
