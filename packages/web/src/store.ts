@@ -20,6 +20,8 @@ export interface Store {
   byId: ReadonlyMap<string, ElementPart>;
   /** By identifier and by short ID, lower case. */
   byRef: ReadonlyMap<string, ElementPart>;
+  /** The refs of `byRef` that name several elements, with each of them. */
+  shared: ReadonlyMap<string, readonly ElementPart[]>;
   verification: ReadonlyMap<string, DataExportRowVerification>;
   /** Grows with each load. */
   epoch: number;
@@ -39,6 +41,7 @@ export const store: Store = {
   variants: [],
   byId: new Map(),
   byRef: new Map(),
+  shared: new Map(),
   verification: new Map(),
   epoch: 0,
 };
@@ -74,15 +77,26 @@ export async function load(): Promise<Store> {
   };
   const byId = new Map<string, ElementPart>();
   const byRef = new Map<string, ElementPart>();
+  const shared = new Map<string, ElementPart[]>();
+  const addRef = (ref: string, e: ElementPart): void => {
+    const key = ref.toLowerCase();
+    const first = byRef.get(key);
+    if (first !== undefined && first.id !== e.id) {
+      shared.set(key, [...(shared.get(key) ?? [first]), e]);
+    } else {
+      byRef.set(key, e);
+    }
+  };
   for (const e of list.partial) {
     byId.set(e.id, e);
-    byRef.set(e.shortId.toLowerCase(), e);
+    addRef(e.shortId, e);
     if (e.identifier !== undefined) {
-      byRef.set(e.identifier.toLowerCase(), e);
+      addRef(e.identifier, e);
     }
   }
   store.byId = byId;
   store.byRef = byRef;
+  store.shared = shared;
   store.verification = new Map(list.rowVerification.map((r) => [r.id, r]));
   store.epoch += 1;
   return store;
@@ -91,8 +105,17 @@ export async function load(): Promise<Store> {
 /** An element by UUID, identifier or short ID. */
 export const el = (ref: string | undefined): ElementPart | undefined =>
   ref === undefined ? undefined : (store.byId.get(ref) ?? store.byRef.get(ref.toLowerCase()));
-/** How a route names an element: its identifier, else its short ID. */
-export const refOf = (e: Pick<ElementPart, "identifier" | "shortId">): string => e.identifier ?? e.shortId;
+/** Every element `ref` (an identifier or short ID, in any case) names. */
+export function namedBy(ref: string): readonly ElementPart[] {
+  const key = ref.toLowerCase();
+  const one = store.byRef.get(key);
+  return store.shared.get(key) ?? (one === undefined ? [] : [one]);
+}
+/** How a route names an element: its identifier, else its short ID, also where the identifier names another one too. */
+export const refOf = (e: Pick<ElementPart, "identifier" | "shortId">): string =>
+  e.identifier === undefined || namedBy(e.identifier).some((x) => x.shortId !== e.shortId)
+    ? e.shortId
+    : e.identifier;
 /** The ID people read: the identifier; elements without one show none (the short ID is for links only). */
 export const shownId = (e: Pick<ElementPart, "identifier"> | undefined): string => e?.identifier ?? "";
 /** The verification of an element in the chosen view, as `element.list` gives it. */

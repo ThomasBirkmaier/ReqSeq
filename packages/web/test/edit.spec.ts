@@ -273,6 +273,71 @@ test("editing saves only what changed, on the file it was opened on, and never t
   });
 });
 
+/** The requirement type and its identifier property; undefined where the type has none. */
+async function identified(run: Run): Promise<{ type: string; key: string } | undefined> {
+  const { mm, type } = await requirementType(run);
+  const key = mm.properties.find((p) => p.meaning === "identifier" && type.properties.includes(p.key))?.key;
+  return key === undefined ? undefined : { type: type.key, key };
+}
+
+/** Waits until the page and its server know the element `ref`, written beside them. */
+async function known(page: Page, open: (route?: string) => Promise<void>, ref: string): Promise<void> {
+  await open(`/e/${ref}`);
+  await expect(page.locator("#card h1")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("#card h1")).toBeVisible();
+}
+
+test("an ID in use is asked about before it is used again, and both elements stay within reach", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const own = await identified(ui.run);
+  test.skip(own === undefined, "The type has no identifiers");
+  const { type = "", key = "" } = own ?? {};
+  const first = await ui.run("element.create", {
+    type,
+    title: "Has the ID first",
+    properties: { [key]: "TWICE-1" },
+  });
+  await known(page, open, "TWICE-1");
+  await open(`/new?type=${type}`);
+  await page.locator("#f-title").fill("Gets the ID as well");
+  await page.getByRole("radio", { name: "Own" }).check();
+  await page.locator(`#f-${key}`).fill("twice-1");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Use the same ID twice?" });
+  await expect(dialog).toContainText("“Has the ID first” already has the ID TWICE-1.");
+  await dialog.getByRole("button", { name: "Change the ID" }).click();
+  await expect(page.locator(`#f-${key}`)).toBeFocused();
+  // ReqSeq stores it and warns, so the person can go on.
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create anyway" }).click();
+  await expect(page.locator("#card h1")).toHaveText("Gets the ID as well");
+  await open(`/w/problems`);
+  const link = page.locator(`#main a[href^="#/e/${first.element.shortId}?"]`).first();
+  await link.click();
+  await expect(page.locator("#card h1")).toHaveText("Has the ID first");
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await expect(page.locator("#f-title")).toHaveValue("Has the ID first");
+});
+
+test("an element saved with another ID is shown under it, with its way back", async ({ page, open, ui }) => {
+  const own = await identified(ui.run);
+  test.skip(own === undefined, "The type has no identifiers");
+  const { type = "", key = "" } = own ?? {};
+  await ui.run("element.create", { type, title: "Changes its ID", properties: { [key]: "BEFORE-1" } });
+  await known(page, open, "BEFORE-1");
+  await open(`/e/BEFORE-1?from=${encodeURIComponent("/l/all")}`);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.locator(`#f-${key}`).fill("AFTER-1");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(/#\/e\/AFTER-1\?from=%2Fl%2Fall$/);
+  await expect(page.locator("#card h1")).toHaveText("Changes its ID");
+  await expect(page.getByRole("link", { name: "Back to All elements" })).toBeVisible();
+});
+
 /** A requirement with a choice, a plain text with a line break (where the type has one) and one relation. */
 async function byParts(run: Run) {
   const { mm, type } = await requirementType(run);
