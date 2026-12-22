@@ -93,10 +93,6 @@
   background: var(--accent-soft);
   border-color: var(--accent);
 }
-.btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
 .ed-preview {
   border: 1px solid var(--line);
   border-radius: 7px;

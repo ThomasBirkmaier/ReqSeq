@@ -1,13 +1,24 @@
 /* Lists: the list with its tools on the left, the facets that narrow it on the right; the dialogs that save,
    rename and delete a saved filter or a perspective. */
 .lv {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
   min-height: 0;
   height: 100vh;
 }
+/* The facets stand between the head and the rows in the page, so the keyboard reaches them before a long list. */
 .lv > .list {
-  min-height: 0;
+  height: 100%;
+  border-right: 0;
+  display: grid;
+  grid-template: "head facets" auto "rows facets" minmax(0, 1fr) / minmax(0, 1fr) 280px;
+}
+.lv > .list:not(:has(> .fc)) {
+  grid-template-columns: minmax(0, 1fr) 0;
+}
+.lv .lh {
+  grid-area: head;
+}
+.lv .lscroll {
+  grid-area: rows;
 }
 /* The name of the list and its count share a line. */
 .lt {
@@ -72,7 +83,7 @@
   padding: 8px 10px;
   resize: vertical;
 }
-.chip {
+.chips .chip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -84,10 +95,10 @@
   color: var(--ink);
   font-size: 12.5px;
 }
-.chip b {
+.chips .chip b {
   font-weight: 500;
 }
-.chip:hover {
+.chips .chip:hover {
   border-color: var(--accent);
 }
 .lerr {
@@ -118,9 +129,15 @@
 
 /* ---------- Facets ---------- */
 .fc {
+  grid-area: facets;
   overflow-y: auto;
   padding: 20px 18px 40px;
-  border-right: 1px solid var(--line);
+  background: var(--bg);
+  border-inline: 1px solid var(--line);
+}
+/* On a phone the facets fold behind this button, so the list is what the page opens with. */
+.fc-toggle {
+  display: none;
 }
 .fc > h2 {
   font-size: 12px;
@@ -204,30 +221,15 @@
 }
 
 /* ---------- Dialogs ---------- */
-.dlg {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 24px 26px;
-  width: min(480px, calc(100vw - 32px));
-  background: var(--pane);
-  color: var(--ink);
-}
-.dlg::backdrop {
-  background: var(--scrim);
-}
 .dlg form {
   display: grid;
   gap: 14px;
 }
-.dlg h2 {
-  font-size: 17px;
-  font-weight: 600;
-}
-.dlg p {
+.dlg form p {
   font-size: 13.5px;
   color: var(--dim);
 }
-.dlg code {
+.dlg form code {
   overflow-wrap: anywhere;
 }
 .dfield {
@@ -241,7 +243,7 @@
 .dhint:empty {
   display: none;
 }
-.dlg .dhint {
+.dlg form .dhint {
   color: var(--warn);
   font-size: 12.5px;
 }
@@ -250,33 +252,53 @@
   justify-content: flex-end;
   gap: 8px;
 }
-.btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-strong);
-}
-.btn.primary:hover {
-  background: var(--accent-ink);
-}
-.btn:disabled {
-  opacity: 0.6;
-}
 
 @media (max-width: 1180px) {
-  .lv {
+  .lv > .list {
     grid-template-columns: minmax(0, 1fr) 240px;
   }
 }
 @media (max-width: 720px) {
-  .lv {
-    grid-template-columns: minmax(0, 1fr);
+  .lv,
+  .lv > .list {
     height: auto;
   }
+  .lv > .list {
+    display: block;
+  }
   .fc {
-    border-right: 0;
-    border-top: 1px solid var(--line);
-    order: -1;
-    padding: 14px 16px;
+    border-inline: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 0 16px;
+  }
+  .fc > h2 {
+    display: none;
+  }
+  .fc-toggle {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 44px;
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  .fc-toggle::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    transform: rotate(-45deg);
+  }
+  .fc-toggle[aria-expanded="true"]::before {
+    transform: rotate(45deg);
+  }
+  .fc-toggle[aria-expanded="false"] + .fc-body {
+    display: none;
+  }
+  .fc-body {
+    padding-bottom: 16px;
   }
   .lh {
     padding: 16px;

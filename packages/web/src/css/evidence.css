@@ -64,8 +64,33 @@
   cursor: pointer;
   font-size: 13.5px;
 }
+/* A record opens on a click: the chevron of the folds says so. */
+.case summary {
+  position: relative;
+  padding-left: 16px;
+}
+.case summary::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid var(--dim);
+  border-bottom: 1px solid var(--dim);
+  transform: rotate(-45deg);
+}
+.case[open] > summary::before {
+  transform: rotate(45deg);
+}
 .case .cn {
   font-weight: 500;
+}
+/* The name of a test case has its line, whatever its length; what is known of it stands below. */
+.erow .case .cn {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* A path has no spaces to break at. */
 .case .cc {

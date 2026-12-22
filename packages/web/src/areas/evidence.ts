@@ -10,6 +10,7 @@ import type {
 } from "@reqseq/core";
 import { ReqSeqError, call, explain } from "../api.js";
 import { fullOnHover, shortCommits } from "../commits.js";
+import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
 import { addElementTab, elementPage } from "../element-tabs.js";
@@ -51,16 +52,6 @@ const RESULT_WORDS: Readonly<Record<string, string>> = {
 const resultMark = (result: string): HTMLElement =>
   h("span", { class: `res ${result}` }, RESULT_WORDS[result] ?? result);
 
-const DATE = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
-/** A date of a record as people read it; the value as written where it is no date. */
-export const dateText = (value: string | undefined): string => {
-  if (value === undefined) {
-    return "";
-  }
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : DATE.format(date);
-};
-
 const viewWord = (view: string): string => (view === "core" ? "Core" : variantName(view));
 
 /** The records of `positions`, one table row each. */
@@ -95,7 +86,7 @@ function recordTable(
         h(
           "tr",
           null,
-          h("td", { class: "short" }, dateText(r.date)),
+          h("td", { class: "short" }, dateTimeText(r.date)),
           h(
             "td",
             { class: "short" },
@@ -175,7 +166,7 @@ function rowBlock(row: Row, records: readonly DataExportEvidenceRecord[]): HTMLE
 /** What every shown record has in common, once. */
 const sharedLine = (shared: Display["shared"]): HTMLElement | null => {
   const parts = [
-    shared.date === undefined ? null : `Checked ${dateText(shared.date)}`,
+    shared.date === undefined ? null : `Checked ${dateTimeText(shared.date)}`,
     shared.item === undefined ? null : `item ${shortCommits(shared.item)}`,
     shared.version === undefined ? null : `version ${shared.version}`,
     shared.baselines === undefined || shared.baselines.length === 0
@@ -214,7 +205,7 @@ function evidenceSection(list: EvidenceListOutput): Child {
               h(
                 "summary",
                 null,
-                h("span", { class: "cn" }, dateText(run.date)),
+                h("span", { class: "cn" }, dateTimeText(run.date)),
                 h("span", { class: "cc" }, `version ${run.version}`),
                 h(
                   "span",

@@ -16,7 +16,8 @@
   background: var(--sunk);
   border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 40px 28px 28px;
+  /* The arcs between nodes of the top row rise into the top padding. */
+  padding: 52px 28px 28px;
 }
 .gcanvas {
   position: relative;
@@ -33,9 +34,10 @@
   stroke: var(--link-stroke);
   stroke-width: 1.4;
 }
+/* What derives is the trace itself: darker and heavier than the other relations. */
 .glinks path.der {
-  stroke: var(--line-strong);
-  stroke-width: 1.8;
+  stroke: var(--field);
+  stroke-width: 2;
 }
 .glinks path.ref {
   stroke-dasharray: 2 4;
@@ -121,7 +123,7 @@
   width: 22px;
   margin-right: 6px;
   vertical-align: middle;
-  border-top: 1.8px solid var(--line-strong);
+  border-top: 2px solid var(--field);
 }
 .glegend .lk.rel::before {
   border-top: 1.4px solid var(--link-stroke);

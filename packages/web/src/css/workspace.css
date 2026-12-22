@@ -79,19 +79,19 @@
 }
 
 /* Fields */
-.fld {
+.wpage .fld {
   display: grid;
   gap: 5px;
   min-width: 0;
   flex: 1;
 }
-.fld label,
+.wpage .fld label,
 .radios legend {
   font-size: 13px;
   font-weight: 500;
 }
-.fld input[type="text"],
-.fld select {
+.wpage .fld input[type="text"],
+.wpage .fld select {
   font: 13.5px "IBM Plex Sans";
   height: 34px;
   padding: 0 10px;
@@ -101,7 +101,7 @@
   color: var(--ink);
   min-width: 0;
 }
-.fld input.pathin {
+.wpage .fld input.pathin {
   font-family: var(--mono);
   font-size: 13px;
 }
@@ -118,12 +118,12 @@
   height: 34px;
   flex: none;
 }
-.fld.check {
+.wpage .fld.check {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.fld.check input[type="checkbox"] {
+.wpage .fld.check input[type="checkbox"] {
   width: auto;
   min-height: 0;
   flex: none;
@@ -150,7 +150,7 @@
 .radios legend {
   margin-bottom: 6px;
 }
-.radio {
+.wpage .radio {
   display: inline-flex;
   align-items: center;
   gap: 6px;

@@ -1179,7 +1179,7 @@ function listField<T>(
 
 /** A single input for a text, number or date. */
 function scalarInput(
-  kind: Property["kind"],
+  kind: Property["kind"] | "line",
   id: string,
   value: string,
   set: (text: string) => void,
@@ -1198,7 +1198,7 @@ function scalarInput(
       : h("input", {
           id,
           class: "ed-input",
-          type: kind === "number" ? "number" : "date",
+          type: kind === "line" ? "text" : kind === "number" ? "number" : "date",
           step: kind === "number" ? "any" : null,
           "aria-describedby": describedBy,
           "aria-label": aria ?? null,
@@ -1425,6 +1425,10 @@ function singleField(f: Field): HTMLElement {
   };
   if (f.p?.kind === "text" && f.p.markdown === true) {
     return f.wrap(markdownField(d, id, f.name, () => d.values[key] as string, set, f.help, 4));
+  }
+  // An identifier is one line; only one that already holds a line break needs the text box below.
+  if (f.p?.meaning === "identifier" && !(d.values[key] as string).includes("\n")) {
+    return f.wrap(scalarInput("line", id, d.values[key] as string, set, f.help));
   }
   // A text that is not Markdown is a text box too: an imported text can hold line breaks, which a line field drops.
   return f.wrap(scalarInput(f.p?.kind ?? "text", id, d.values[key] as string, set, f.help));

@@ -485,3 +485,22 @@ test("the finder closes when the browser goes back to another page", async ({ pa
   await expect(finder).toBeHidden();
   await expect(page.getByRole("heading", { level: 1, name: "All elements" })).toBeFocused();
 });
+
+test("on a phone a list opens with its elements, and the facets fold behind a button", async ({
+  page,
+  open,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open("/l/all");
+  await expect(rows(page).first()).toBeInViewport();
+  const box = page.locator("[data-facet]").first();
+  await expect(box).toBeHidden();
+  const fold = page.getByRole("button", { name: "Narrow the list" });
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await box.check();
+  await settle(page);
+  // The choice draws the page again; the facets stay open for the next one.
+  await expect(page.locator("[data-facet]").first()).toBeChecked();
+  await expect(page.locator(".chips .chip")).toHaveCount(1);
+});
