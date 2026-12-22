@@ -10,7 +10,7 @@ import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { copyButton, h, s } from "../dom.js";
 import { addElementTab, elementPage, tabHref } from "../element-tabs.js";
-import { dateText } from "./evidence.js";
+import { dateTimeText } from "../dates.js";
 import { keepFocusOn } from "../focus.js";
 import { errorBox } from "../layout.js";
 import { statusPill, verificationMark } from "../marks.js";
@@ -373,6 +373,19 @@ const subHead = (e: Head, title: string): HTMLElement =>
     h("h1", null, `${title}: `, e.title === undefined || e.title === "" ? e.shortId : e.title),
   );
 
+/** Scrolls a graph wider or higher than its frame to the element it is about. */
+const centreRoot = (page: HTMLElement): void => {
+  const frame = page.querySelector<HTMLElement>(".gscroll");
+  const node = page.querySelector<HTMLElement>(".gscroll .gnode.root");
+  if (frame === null || node === null) {
+    return;
+  }
+  const outer = frame.getBoundingClientRect();
+  const inner = node.getBoundingClientRect();
+  frame.scrollLeft += inner.left + inner.width / 2 - (outer.left + outer.width / 2);
+  frame.scrollTop += inner.top + inner.height / 2 - (outer.top + outer.height / 2);
+};
+
 /** Draws `body` for the element of the route, or the error of its command. */
 async function page<T>(
   root: HTMLElement,
@@ -408,6 +421,7 @@ async function page<T>(
   }
   const { element, body, title } = draw(answer);
   root.replaceChildren(elementPage(element, current, route, body));
+  centreRoot(root);
   document.title = `${title} · ${shownId(element) === "" ? "" : `${shownId(element)} `}${element.title ?? element.shortId} · ReqSeq`;
 }
 
@@ -588,7 +602,7 @@ async function renderImpact(root: HTMLElement, route: Route): Promise<void> {
                     h(
                       "li",
                       null,
-                      `${dateText(r.date)} · ${r.result} · ${r.testCase ?? r.method ?? r.kind} · version ${r.version}`,
+                      `${dateTimeText(r.date)} · ${r.result} · ${r.testCase ?? r.method ?? r.kind} · version ${r.version}`,
                     ),
                   ),
                 ),

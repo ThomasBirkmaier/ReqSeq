@@ -283,3 +283,21 @@ test("the pages of the trace open without errors and have no WCAG 2.1 AA violati
   }
   expect(problems, problems.join("\n")).toEqual([]);
 });
+
+test("on a phone the graph opens at the element it is about, and its depth can be read", async ({
+  page,
+  open,
+  ui,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ref = await busiest(ui.run, "need");
+  await open(`/graph/${ref}`);
+  const node = await page.locator(".gnode.root").boundingBox();
+  const frame = await page.locator(".gscroll").boundingBox();
+  if (node === null || frame === null) {
+    throw new Error("No graph");
+  }
+  expect(node.x).toBeGreaterThanOrEqual(frame.x);
+  expect(node.x + node.width).toBeLessThanOrEqual(frame.x + frame.width);
+  expect((await page.locator('select[name="depth"]').boundingBox())?.width ?? 0).toBeGreaterThan(70);
+});

@@ -136,18 +136,6 @@
 .radio input {
   accent-color: var(--accent);
 }
-.btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-strong);
-}
-.btn.primary:hover {
-  background: var(--accent-ink);
-}
-.btn:is([disabled], [aria-disabled="true"]) {
-  opacity: 0.6;
-  cursor: progress;
-}
 @media (max-width: 720px) {
   .etabs {
     margin-left: 0;

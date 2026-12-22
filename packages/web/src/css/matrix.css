@@ -15,10 +15,7 @@
 .mpage > .note,
 .mpage > .notice,
 .mpage > .empty {
-  padding: 0 28px;
-}
-.mpage > .lead {
-  padding-bottom: 10px;
+  padding: 10px 22px;
 }
 .mctl {
   display: flex;
@@ -92,7 +89,7 @@
   text-decoration: line-through;
   color: var(--faint);
 }
-.chip {
+.matrix .chip {
   display: inline-block;
   margin: 0 6px 4px 0;
   padding: 1px 7px;
@@ -102,18 +99,18 @@
   font-size: 12.5px;
   white-space: nowrap;
 }
-a.chip:hover {
+.matrix a.chip:hover {
   border-color: var(--line-strong);
 }
-.chip.warn {
+.matrix .chip.warn {
   background: var(--warn-soft);
   border-color: var(--warn-border);
 }
-.chip.bad {
+.matrix .chip.bad {
   background: var(--bad-soft);
   border-color: var(--bad-border);
 }
-.chip .why {
+.matrix .chip .why {
   margin-left: 6px;
   font-size: 11.5px;
   color: var(--warn);

@@ -786,54 +786,78 @@ function openFacets(root: HTMLElement, route: Route): ReadonlySet<string> {
   );
 }
 
+/** Whether the facets are unfolded on a phone; a choice in them draws the page again and keeps it. */
+let facetsOpen = false;
+
 /** The facets; those in `open` show all their options. */
 function facetPanel(
   route: Route,
   state: ListState,
   facets: readonly Facet[],
   open: ReadonlySet<string>,
-): HTMLElement {
+): Child {
+  if (facets.length === 0) {
+    return null;
+  }
+  const button = h(
+    "button",
+    {
+      type: "button",
+      class: "fc-toggle",
+      "aria-expanded": String(facetsOpen),
+      "aria-controls": "fc-body",
+    },
+    "Narrow the list",
+  );
+  button.addEventListener("click", () => {
+    facetsOpen = !facetsOpen;
+    button.setAttribute("aria-expanded", String(facetsOpen));
+  });
   return h(
     "aside",
     { class: "fc", "aria-labelledby": "fc-h" },
     h("h2", { id: "fc-h" }, "Narrow the list"),
-    facets.length === 0 ? h("p", { class: "note" }, "Nothing to narrow it by.") : null,
-    facets.map((facet, at) => {
-      const id = `fc-${String(at)}`;
-      const option = (o: Option): HTMLElement => {
-        const box = h("input", {
-          type: "checkbox",
-          checked: isPicked(state, facet.key, o.value),
-          "data-facet": facet.key,
-          "data-value": JSON.stringify(o.value),
-        });
-        box.addEventListener("change", () => {
-          go(
-            route,
-            toggle(state, facet.key, o.value),
-            `[data-facet="${CSS.escape(facet.key)}"][data-value="${CSS.escape(JSON.stringify(o.value))}"]`,
+    button,
+    h(
+      "div",
+      { class: "fc-body", id: "fc-body" },
+      facets.map((facet, at) => {
+        const id = `fc-${String(at)}`;
+        const option = (o: Option): HTMLElement => {
+          const box = h("input", {
+            type: "checkbox",
+            checked: isPicked(state, facet.key, o.value),
+            "data-facet": facet.key,
+            "data-value": JSON.stringify(o.value),
+          });
+          box.addEventListener("change", () => {
+            go(
+              route,
+              toggle(state, facet.key, o.value),
+              `[data-facet="${CSS.escape(facet.key)}"][data-value="${CSS.escape(JSON.stringify(o.value))}"]`,
+            );
+          });
+          return h(
+            "label",
+            { class: `fo${o.value === null ? " none" : ""}` },
+            box,
+            h("span", { class: "fl" }, o.label),
+            h("b", { class: "num" }, o.count),
           );
-        });
+        };
+        const picked = facet.options.filter((o) => isPicked(state, facet.key, o.value));
+        // The head of the options, and every picked one, stay visible; the rest is behind "more".
+        const head = facet.options.filter((o, i) => i < FACET_HEAD || picked.includes(o));
+        const rest = facet.options.filter((o) => !head.includes(o));
         return h(
-          "label",
-          { class: `fo${o.value === null ? " none" : ""}` },
-          box,
-          h("span", { class: "fl" }, o.label),
-          h("b", { class: "num" }, o.count),
+          "fieldset",
+          { class: "ff" },
+          h("legend", { id }, facet.name),
+          head.map(option),
+          rest.length === 0 ? null : moreOptions(facet.key, open.has(facet.key), rest.map(option)),
         );
-      };
-      const picked = facet.options.filter((o) => isPicked(state, facet.key, o.value));
-      // The head of the options, and every picked one, stay visible; the rest is behind "more".
-      const head = facet.options.filter((o, i) => i < FACET_HEAD || picked.includes(o));
-      const rest = facet.options.filter((o) => !head.includes(o));
-      return h(
-        "fieldset",
-        { class: "ff" },
-        h("legend", { id }, facet.name),
-        head.map(option),
-        rest.length === 0 ? null : moreOptions(facet.key, open.has(facet.key), rest.map(option)),
-      );
-    }),
+      }),
+    ),
   );
 }
 
@@ -1191,7 +1215,14 @@ function countText(base: Base, state: ListState, rows: Rows): string {
   return `${words(rows.total, "hit", "hits")}${where}${cut}`;
 }
 
-function listSection(route: Route, base: Base, state: ListState, data: Saved, read: Read): HTMLElement {
+function listSection(
+  route: Route,
+  base: Base,
+  state: ListState,
+  data: Saved,
+  read: Read,
+  open: ReadonlySet<string>,
+): HTMLElement {
   const { rows, facets, problem } = read;
   const noId = rows.rows.length > 0 && rows.rows.every((r) => shownId(el(r.id) ?? r) === "");
   return h(
@@ -1213,6 +1244,7 @@ function listSection(route: Route, base: Base, state: ListState, data: Saved, re
       chips(route, state, facets),
       actions(route, base, state, data),
     ),
+    facetPanel(route, state, facets, open),
     h(
       "div",
       { class: "lscroll" },
@@ -1257,12 +1289,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     root,
     frame(
       base.kind === "filter" || base.kind === "perspective" ? `l:${base.kind}/${base.title}` : railKey(route),
-      h(
-        "div",
-        { class: "lv" },
-        listSection(route, base, state, data, read),
-        facetPanel(route, state, read.facets, openFacets(root, route)),
-      ),
+      h("div", { class: "lv" }, listSection(route, base, state, data, read, openFacets(root, route))),
       { wide: true },
     ),
   );

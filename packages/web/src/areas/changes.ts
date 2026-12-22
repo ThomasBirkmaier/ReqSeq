@@ -266,7 +266,7 @@ function dialog(parts: DialogParts): { readonly fail: (error: unknown) => void; 
   const cancel = h("button", { class: "btn", type: "button" }, "Cancel");
   const box = h(
     "dialog",
-    { class: "dlg", "aria-labelledby": "dlg-h" },
+    { class: "dlg decide", "aria-labelledby": "dlg-h" },
     h("h2", { id: "dlg-h" }, parts.title),
     h("div", { class: "dlg-body" }, parts.body),
     error,

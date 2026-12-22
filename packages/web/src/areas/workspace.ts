@@ -6,6 +6,7 @@ import "../css/workspace.css";
 import type { InputOf, OutputOf } from "../api.js";
 import { ReqSeqError, call, openWorkspace } from "../api.js";
 import { fullOnHover, shortCommits } from "../commits.js";
+import { dateText, dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { announce, h } from "../dom.js";
 import { focusNotice } from "../focus.js";
@@ -575,7 +576,7 @@ function recentWorkspaces(
                   h(
                     "span",
                     { class: "rd" },
-                    w.exists ? `Opened ${new Date(w.opened).toLocaleString()}` : "Not found at this place",
+                    w.exists ? `Opened ${dateTimeText(w.opened)}` : "Not found at this place",
                   ),
                 ),
                 h("span", { class: "racts" }, remove, open),
@@ -1373,10 +1374,10 @@ function agentsCard(
           "p",
           null,
           connected.length > 0
-            ? `Connected now: ${connected.map((c) => `${c.client ?? "an agent"} since ${new Date(c.since).toLocaleString()}`).join(", ")}.`
+            ? `Connected now: ${connected.map((c) => `${c.client ?? "an agent"} since ${dateTimeText(c.since)}`).join(", ")}.`
             : agents.last === null
               ? "No agent was connected to this workspace yet."
-              : `No agent is connected now. Last connected: ${agents.last.client ?? "an agent"}, ${new Date(agents.last.at).toLocaleString()}.`,
+              : `No agent is connected now. Last connected: ${agents.last.client ?? "an agent"}, ${dateTimeText(agents.last.at)}.`,
         ),
     h(
       "p",
@@ -1502,7 +1503,7 @@ function versionCard(info: OutputOf<"tool.info">, pinned: HTMLElement): HTMLElem
   const delivered = info.build.development !== true && info.build.commit !== undefined;
   const build = !delivered
     ? "Built from a checkout"
-    : `Commit ${shortCommits(info.build.commit)}${info.build.date === undefined ? "" : `, ${new Date(info.build.date).toLocaleDateString()}`}`;
+    : `Commit ${shortCommits(info.build.commit)}${info.build.date === undefined ? "" : `, ${dateText(info.build.date)}`}`;
   return card(
     "ReqSeq version",
     h(
