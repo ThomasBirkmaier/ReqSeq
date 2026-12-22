@@ -31,6 +31,21 @@ const TYPED = new Set(["text", "search", "url", "number", "date", "datetime-loca
 const isTextField = (x: Element | null | undefined): x is TextField =>
   x instanceof HTMLTextAreaElement || (x instanceof HTMLInputElement && TYPED.has(x.type));
 
+/**
+ * The fields the person typed into, by their `input` event: `value` and `defaultValue` also differ in a field that
+ * the page filled itself.
+ */
+const typed = new WeakSet<Element>();
+document.addEventListener(
+  "input",
+  (event) => {
+    if (event.target instanceof Element) {
+      typed.add(event.target);
+    }
+  },
+  { capture: true },
+);
+
 const matching = (root: ParentNode, { selector, text }: Omit<Place, "nth">): HTMLElement[] =>
   [...root.querySelectorAll<HTMLElement>(selector)].filter(
     (x) => text === undefined || x.textContent === text,
@@ -89,6 +104,10 @@ let wanted: { readonly hash: string; readonly selectors: readonly string[] } | u
 
 /** The control that changed the address keeps the focus on the page of the route `hash` instead of its heading. */
 export function keepFocusOn(hash: string, ...selectors: readonly string[]): void {
+  // The page shown is that page already: nothing is drawn that could take the wish up.
+  if (document.getElementById("app")?.dataset["route"] === hash) {
+    return;
+  }
   wanted = { hash, selectors };
 }
 
@@ -138,6 +157,8 @@ export function rememberPage(root: HTMLElement): () => void {
   root.addEventListener("focusin", follow);
   const fields = [...root.querySelectorAll("input, textarea")]
     .filter(isTextField)
+    // The form of an element keeps its own draft, and says so when the element changed meanwhile.
+    .filter((field) => field.closest(".ed-host") === null)
     .map((field) => ({ field, place: placeOf(root, field) }));
   return () => {
     root.removeEventListener("focusin", follow);
@@ -147,8 +168,9 @@ export function rememberPage(root: HTMLElement): () => void {
     }
     for (const { field, place: at } of fields) {
       const next = field.isConnected ? undefined : find(root, at);
-      if (field.value !== field.defaultValue && isTextField(next)) {
+      if (typed.has(field) && isTextField(next)) {
         next.value = field.value;
+        typed.add(next);
       }
     }
     // A page that keeps the focus itself, or a dialog over the page, has it already.

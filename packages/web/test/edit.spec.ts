@@ -780,3 +780,23 @@ test("each acceptance criterion is named, and a focused field is clear of the ac
     expect(under).toBeLessThanOrEqual(0);
   }
 });
+
+test("a form nobody typed into shows what changed elsewhere", async ({ page, open, ui }) => {
+  const { type } = await requirementType(ui.run);
+  const { partial = [] } = await ui.run("element.list", {
+    limit: 1,
+    fields: ["title"],
+    selection: { where: { type: [type.key] } },
+  });
+  const { element, fileSha256 } = await ui.run("element.get", { ref: partial[0]?.id ?? "" });
+  await open(`/edit/${element.shortId}`);
+  const title = page.locator("#f-title");
+  await expect(title).toHaveValue(element.title);
+  await ui.run("element.update", {
+    ref: element.id,
+    title: `${element.title} renamed`,
+    expectedFileSha256: fileSha256,
+  });
+  await expect(page.locator("#live")).toHaveText("The workspace changed. The page is up to date.");
+  await expect(title).toHaveValue(`${element.title} renamed`);
+});
