@@ -343,10 +343,13 @@ test("Cancel in the form of a new element leads back to the page it was opened f
   open,
 }) => {
   await open("/l/all?sort=title");
-  await page.getByRole("link", { name: "New element" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "New element" })).toBeVisible();
-  await page.getByRole("link", { name: "Cancel" }).click();
-  await drawn(page, "/l/all?sort=title");
+  // From the rail, and from the button of the list.
+  for (const place of [page.getByRole("navigation", { name: "Workspace" }), page.locator("#main")]) {
+    await place.getByRole("link", { name: "New element" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "New element" })).toBeVisible();
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await drawn(page, "/l/all?sort=title");
+  }
 });
 
 /** A requirement with a choice, a plain text with a line break (where the type has one) and one relation. */

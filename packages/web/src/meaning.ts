@@ -29,6 +29,12 @@ export const typesWith = (mm: Metamodel, meaning: TypeMeaning): string[] =>
 /** The key of the property with `meaning`, if the metamodel has one. */
 export const propKey = (mm: Metamodel, meaning: PropertyMeaning): string | undefined =>
   mm.properties.find((p) => p.meaning === meaning)?.key;
+/** What orders elements where nobody chose an order: their identifier, else their title, if `type` has one. */
+export const listOrder = (mm: Metamodel, type?: string): "identifier" | "title" | undefined =>
+  (["identifier", "title"] as const).find((meaning) => {
+    const key = propKey(mm, meaning);
+    return key !== undefined && (type === undefined || propsOf(mm, type).includes(key));
+  });
 export const isReq = (mm: Metamodel, type: string | undefined): boolean =>
   hasMeaning(mm, type, "requirement");
 export const isNeed = (mm: Metamodel, type: string | undefined): boolean => hasMeaning(mm, type, "need");

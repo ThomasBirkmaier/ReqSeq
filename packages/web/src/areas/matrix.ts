@@ -11,7 +11,7 @@ import { addPlace } from "../element-tabs.js";
 import { keepFocusOn } from "../focus.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
 import { verificationMark } from "../marks.js";
-import { isInvalid, packageWord, typeName, typePlural, typesWith } from "../meaning.js";
+import { isInvalid, packageWord, typeName, typePlural, typesWith, listOrder } from "../meaning.js";
 import type { Route } from "../router.js";
 import { addRoute, fromOf, hashOf, isCurrent, parseHash } from "../router.js";
 import { el, refOf, shownId, store, variantName, viewSelection } from "../store.js";
@@ -258,6 +258,7 @@ function keepClear(root: HTMLElement): void {
 
 async function render(root: HTMLElement, route: Route): Promise<void> {
   const choice = choiceOf(route);
+  const by = listOrder(store.mm, choice.type);
   await prepareRail();
   let body: Child;
   try {
@@ -267,6 +268,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
         ...(choice.pkg === "" ? {} : { package: choice.pkg }),
         where: { type: [choice.type] },
       },
+      ...(by === undefined ? {} : { sort: [{ by, order: "asc" }] }),
       limit: ROWS,
       offset: choice.offset,
     });

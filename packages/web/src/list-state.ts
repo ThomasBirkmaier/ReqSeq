@@ -9,8 +9,10 @@ export type SortKey = NonNullable<InputOf<"element.list">["sort"]>[number];
 /** A value of a facet: what `element.facets` gives, or `null` for the elements without a value. */
 export type FacetValue = string | number | boolean | null;
 
-/** A facet: `type`, `status`, or `p.<property key>`. */
-export type FacetKey = "type" | "status" | `p.${string}`;
+/** A facet: `type`, `status`, `verification` (the verification status), or `p.<property key>`. */
+export type FacetKey = (typeof OWN_FACETS)[number] | `p.${string}`;
+const OWN_FACETS = ["type", "status", "verification"] as const;
+const isOwn = (name: string): boolean => (OWN_FACETS as readonly string[]).includes(name);
 
 export interface ListState {
   /** The values picked per facet; a facet without picks is not in the map. */
@@ -20,14 +22,17 @@ export interface ListState {
   readonly query?: string | undefined;
 }
 
+/** The verification statuses, in the order a list offers them: first what asks for work. */
+export const VERIFICATION_STATUSES = ["failed", "outdated", "open", "indirect", "verified"] as const;
+
 export const EMPTY: ListState = { picks: new Map() };
 
 const isFacetKey = (name: string): name is FacetKey =>
-  name === "type" || name === "status" || (name.startsWith("p.") && name.length > 2);
+  isOwn(name) || (name.startsWith("p.") && name.length > 2);
 
 /** A property value in the address: JSON, so a number stays a number and `null` means "no value". */
 const decodeValue = (key: FacetKey, text: string): FacetValue => {
-  if (key === "type" || key === "status") {
+  if (isOwn(key)) {
     return text;
   }
   try {
@@ -41,7 +46,7 @@ const decodeValue = (key: FacetKey, text: string): FacetValue => {
 };
 
 const encodeValue = (key: FacetKey, value: FacetValue): string =>
-  key === "type" || key === "status" ? String(value) : JSON.stringify(value);
+  isOwn(key) ? String(value) : JSON.stringify(value);
 
 /** The state of the parameters of a route. */
 export function parseState(params: URLSearchParams): ListState {
@@ -122,6 +127,9 @@ function facetCondition(key: FacetKey, values: readonly FacetValue[]): Condition
   }
   if (key === "status") {
     return { status: values.map(String) };
+  }
+  if (key === "verification") {
+    return { verification: VERIFICATION_STATUSES.filter((status) => values.includes(status)) };
   }
   const property = key.slice(2);
   const given = values.filter((v): v is string | number | boolean => v !== null);
