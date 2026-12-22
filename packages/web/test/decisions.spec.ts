@@ -375,3 +375,64 @@ test("Set status leaves superseded elements out and names them", async ({ page, 
   await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(await statusOf(ui.run, superseded[0] ?? "")).toBe(before);
 });
+
+test("a confirm button that does not apply is not shown and writes nothing", async ({ page, open, ui }) => {
+  const mm = await ui.run("metamodel.get", {});
+  // A list property without fixed values, which "Remove" clears when no value is given.
+  const list = mm.properties.find((p) => p.kind === "text" && p.many === true && p.meaning === undefined);
+  const types = mm.types.filter((t) => list !== undefined && t.properties.includes(list.key));
+  const { partial = [] } = await ui.run("element.list", {
+    limit: 1,
+    fields: ["status"],
+    selection: { where: { all: [{ type: types.map((t) => t.key) }, { invalid: false }] } },
+  });
+  const entry = partial[0];
+  if (entry === undefined || list === undefined) {
+    throw new Error("No element with a list property");
+  }
+  // The change puts it among the changes since the baseline.
+  await ui.run("element.update", { ref: entry.id, set: { [list.key]: ["one", "two"] } });
+  await openEntry(page, open, entry.id);
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.locator(".dlg-actions .btn.primary");
+  /** The button is hidden, and a click that reaches it all the same leaves the dialog open. */
+  const outOfReach = async (): Promise<void> => {
+    await expect(confirm).toBeHidden();
+    await confirm.evaluate((b: HTMLButtonElement) => {
+      b.click();
+    });
+    await expect(confirm).toBeEnabled();
+    await expect(dialog).toBeVisible();
+  };
+  const actions = page.locator(".cdetail .cacts");
+
+  await actions.getByRole("button", { name: "Set status" }).click();
+  await outOfReach();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await actions.getByRole("button", { name: "Supersede" }).click();
+  await dialog.getByLabel("Successor").fill("NO-SUCH-ELEMENT");
+  await outOfReach();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(await statusOf(ui.run, entry.id)).toBe(entry.status);
+
+  await open(CHANGES);
+  await page.locator(`input[data-pick="${entry.id}"]`).check();
+  await page.locator(".selbar").getByRole("button", { name: "Change a property" }).click();
+  await dialog.getByLabel("Property").selectOption(list.key);
+  await dialog.locator("#dlg-op").selectOption("remove");
+  await outOfReach();
+  // The preview says that no value means all of them.
+  await dialog.getByRole("button", { name: "Preview" }).click();
+  await expect(dialog.locator("[data-preview]")).toContainText(
+    `All values of ${list.name.toLowerCase()} are removed.`,
+  );
+  await expect(confirm).toBeVisible();
+  await dialog.locator("#dlg-value").fill("one");
+  await outOfReach();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect((await ui.run("element.get", { ref: entry.id })).element.properties[list.key]).toEqual([
+    "one",
+    "two",
+  ]);
+});

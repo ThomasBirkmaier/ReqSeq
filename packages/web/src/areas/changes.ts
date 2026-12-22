@@ -544,6 +544,9 @@ function setStatusDialog(ids: readonly string[]): void {
   const confirmSlot = h("span");
   let targets: StatusTarget[] = [];
   const confirm = actButton("Set status", async () => {
+    if (targets.length === 0) {
+      return;
+    }
     try {
       const problems = await setStatuses(targets);
       d.close();
@@ -618,6 +621,9 @@ function supersedeDialog(id: string): void {
   const summary = h("p", { class: "dlg-summary", "data-summary": true });
   const confirm = actButton("Supersede", async () => {
     const next = successorOf();
+    if (next === undefined && successor.value.trim() !== "") {
+      return;
+    }
     try {
       const out = await call("element.supersede", {
         ref: id,
@@ -724,14 +730,10 @@ function bulkDialog(chosen: readonly string[]): void {
   const apply = actButton("Change", async () => {
     try {
       const given = input();
-      if (given === undefined) {
+      if (given === undefined || plan === undefined) {
         return;
       }
-      const out = await call("element.bulkUpdate", {
-        ...given,
-        confirm: true,
-        ...(plan === undefined ? {} : { plan }),
-      });
+      const out = await call("element.bulkUpdate", { ...given, confirm: true, plan });
       d.close();
       selected.clear();
       written(
@@ -777,7 +779,7 @@ function bulkDialog(chosen: readonly string[]): void {
       try {
         const out = await call("element.bulkUpdate", given);
         plan = out.plan;
-        result.replaceChildren(previewOf(out));
+        result.replaceChildren(previewOf(out, given));
         apply.textContent = `Change ${plural(out.count, "element", "elements")}`;
         apply.hidden = out.count === 0;
       } catch (error) {
@@ -846,7 +848,11 @@ function bulkDialog(chosen: readonly string[]): void {
   }
 }
 
-function previewOf(out: OutputOf<"element.bulkUpdate">): HTMLElement {
+function previewOf(
+  out: OutputOf<"element.bulkUpdate">,
+  given: Pick<ElementBulkUpdateInput, "property" | "operation" | "value">,
+): HTMLElement {
+  const name = sentence(propDef(store.mm, given.property)?.name ?? given.property).toLowerCase();
   return h(
     "div",
     { "data-preview": true },
@@ -862,6 +868,10 @@ function previewOf(out: OutputOf<"element.bulkUpdate">): HTMLElement {
       ),
       out.unchanged > 0 ? ` ${plural(out.unchanged, "element has", "elements have")} the value already.` : "",
     ),
+    // Without a value "Remove" clears the property, which an empty field alone does not say.
+    out.count > 0 && given.operation === "remove" && given.value === undefined
+      ? h("p", { class: "dlg-summary bad" }, `All values of ${name} are removed.`)
+      : null,
     out.affected.length === 0
       ? null
       : h(
