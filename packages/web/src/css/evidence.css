@@ -5,6 +5,7 @@
   color: var(--dim);
 }
 .erow {
+  grid-template-columns: minmax(0, 1fr);
   background: var(--pane);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -23,7 +24,7 @@
   align-items: baseline;
   gap: 6px 14px;
 }
-.eh h3 {
+.eh h2 {
   font-size: 14px;
   font-weight: 600;
 }
@@ -65,6 +66,11 @@
 }
 .case .cn {
   font-weight: 500;
+}
+/* A path has no spaces to break at. */
+.case .cc {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .case .cc,
 .case .cv {
@@ -154,9 +160,6 @@
 .rec .crits .check b {
   font-variant-numeric: tabular-nums;
   min-width: 1.5em;
-}
-.rec [hidden] {
-  display: none;
 }
 .empty p {
   font-size: 13px;

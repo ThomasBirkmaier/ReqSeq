@@ -8,11 +8,12 @@ import type {
   EvidenceListOutput,
   EvidenceRecordInput,
 } from "@reqseq/core";
-import { call } from "../api.js";
+import { ReqSeqError, call, explain } from "../api.js";
 import { fullOnHover, shortCommits } from "../commits.js";
 import type { Child } from "../dom.js";
-import { announce, h } from "../dom.js";
+import { h } from "../dom.js";
 import { addElementTab, elementPage } from "../element-tabs.js";
+import { focusNotice } from "../focus.js";
 import { errorBox } from "../layout.js";
 import { statusPill, verificationMark } from "../marks.js";
 import { cap, isNeed, isReq, propOfType, typeName } from "../meaning.js";
@@ -153,7 +154,7 @@ function rowBlock(row: Row, records: readonly DataExportEvidenceRecord[]): HTMLE
     h(
       "div",
       { class: "eh" },
-      h("h3", null, name),
+      h("h2", null, name),
       row.status === undefined ? null : mark(row.status),
       h("span", { class: "cr" }, tests),
     ),
@@ -237,7 +238,15 @@ const field = (label: string, control: HTMLElement, hint?: string, cls = ""): HT
   h(
     "label",
     { class: `fld${cls === "" ? "" : ` ${cls}`}` },
-    h("span", { class: "fl" }, label),
+    h(
+      "span",
+      { class: "fl" },
+      label,
+      // The control says it itself (`required`).
+      control.hasAttribute("required")
+        ? h("span", { class: "ed-req", "aria-hidden": "true" }, " required")
+        : null,
+    ),
     control,
     hint === undefined ? null : h("span", { class: "fh" }, hint),
   );
@@ -354,8 +363,49 @@ function restore(form: HTMLFormElement, values: Readonly<Record<string, string>>
   }
 }
 
+/** The names of the inputs ReqSeq refused as missing. */
+const missingOf = (error: unknown): string[] => {
+  const details = error instanceof ReqSeqError ? (error.details as { errors?: unknown } | null) : null;
+  return (Array.isArray(details?.errors) ? (details.errors as unknown[]) : []).flatMap((x) => {
+    const { keyword, field: name } = x as { keyword?: unknown; field?: unknown };
+    return keyword === "required" && typeof name === "string" ? [name] : [];
+  });
+};
+
+/** ReqSeq's refusal of a record. A field it misses is named as the form names it, marked, and takes the focus. */
+function refused(form: HTMLFormElement, error: unknown): HTMLElement {
+  const missing = missingOf(error).flatMap((name) => {
+    const control = form.querySelector<HTMLElement>(`.fld [name="${CSS.escape(name)}"]`);
+    const words = control?.closest(".fld")?.querySelector(".fl")?.firstChild?.textContent;
+    return control === null || typeof words !== "string" ? [] : [{ control, words }];
+  });
+  const [first] = missing;
+  if (first === undefined) {
+    return errorBox(error);
+  }
+  for (const { control } of missing) {
+    control.setAttribute("aria-invalid", "true");
+    control.setAttribute("aria-describedby", "rec-status");
+  }
+  first.control.focus();
+  return h(
+    "div",
+    { class: "notice bad", role: "alert" },
+    h("strong", null, `Fill in ${missing.map((x) => x.words).join(", ")}.`),
+    h("details", null, h("summary", null, "Details from ReqSeq"), h("pre", null, explain(error).detail)),
+  );
+}
+
+/** Takes the mark of `refused` from the fields. */
+const unmark = (fields: Iterable<Element>): void => {
+  for (const x of fields) {
+    x.removeAttribute("aria-invalid");
+    x.removeAttribute("aria-describedby");
+  }
+};
+
 /** The form to record a check that is not an automated test. */
-function recordForm(got: ElementGetOutput, rerender: () => void): HTMLElement {
+function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLElement {
   const e = got.element;
   const kinds: (readonly [Kind, string])[] = [
     ...(isReq(store.mm, e.type)
@@ -364,7 +414,7 @@ function recordForm(got: ElementGetOutput, rerender: () => void): HTMLElement {
     ["validation", "Validation: is it what is needed?"],
   ];
   const criteria = criteriaOf(got);
-  const status = h("div", { class: "rec-status", role: "status" });
+  const status = h("div", { class: "rec-status", id: "rec-status", role: "status" });
   const form = h(
     "form",
     { class: "rec", "aria-labelledby": "rec-h", novalidate: true },
@@ -413,7 +463,7 @@ function recordForm(got: ElementGetOutput, rerender: () => void): HTMLElement {
       ),
       field(
         "Item under test",
-        h("input", { name: "item", type: "text", autocomplete: "off" }),
+        h("input", { name: "item", type: "text", autocomplete: "off", required: true }),
         "The build, sample or document that was checked.",
         "v-only",
       ),
@@ -442,7 +492,7 @@ function recordForm(got: ElementGetOutput, rerender: () => void): HTMLElement {
       ),
       field(
         "Reason",
-        h("textarea", { name: "reason", rows: 2 }),
+        h("textarea", { name: "reason", rows: 2, required: true }),
         "Why the validation was inconclusive.",
         "wide r-only",
       ),
@@ -480,13 +530,23 @@ function recordForm(got: ElementGetOutput, rerender: () => void): HTMLElement {
   if (draft?.id === e.id) {
     restore(form, draft.values);
   }
-  form.addEventListener("input", sync);
+  form.addEventListener("input", (event) => {
+    if (event.target instanceof Element && event.target.getAttribute("aria-invalid") === "true") {
+      unmark([event.target]);
+    }
+    sync();
+  });
   form.addEventListener("change", sync);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const button = form.querySelector("button[type=submit]");
-    button?.setAttribute("disabled", "");
+    // Not `disabled`, which would take the focus from the button; a second press while it runs does nothing.
+    if (button?.getAttribute("aria-disabled") === "true") {
+      return;
+    }
+    button?.setAttribute("aria-disabled", "true");
     status.replaceChildren();
+    unmark(form.querySelectorAll("[aria-invalid]"));
     void Promise.resolve()
       .then(() => call("evidence.record", inputOf(form, e.id)))
       .then((out) => {
@@ -495,12 +555,11 @@ function recordForm(got: ElementGetOutput, rerender: () => void): HTMLElement {
           hash: parseHash(location.hash).hash,
           text: `Recorded. ReqSeq wrote ${out.files.join(", ")}.`,
         };
-        announce(recorded.text);
-        rerender();
+        return rerender();
       })
       .catch((error: unknown) => {
-        status.replaceChildren(errorBox(error));
-        button?.removeAttribute("disabled");
+        status.replaceChildren(refused(form, error));
+        button?.removeAttribute("aria-disabled");
       });
   });
   sync();
@@ -557,9 +616,13 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     recorded = undefined;
   }
   const note = recorded?.text;
-  const rerender = (): void => {
+  const rerender = async (): Promise<void> => {
     if (isCurrent(route)) {
-      void render(root, route);
+      await render(root, route);
+      const notice = root.querySelector<HTMLElement>("#recorded");
+      if (notice !== null) {
+        focusNotice(notice);
+      }
     }
   };
   root.replaceChildren(
@@ -568,7 +631,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
       ROUTE,
       route,
       head(got),
-      note === undefined ? null : h("div", { class: "notice ok", role: "status" }, note),
+      note === undefined ? null : h("div", { id: "recorded", class: "notice ok", role: "status" }, note),
       evidenceSection(list),
       list.problems.map((p) => h("p", { class: "note" }, p.message)),
       list.incomplete

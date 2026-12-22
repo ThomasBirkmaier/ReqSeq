@@ -70,6 +70,9 @@ test("a check recorded on the page is written by ReqSeq and shown", async ({ pag
   await form.getByLabel("Test case").fill("review with the team");
   await form.getByRole("button", { name: "Record the check" }).click();
   await expect(page.locator(".notice.ok")).toContainText("Recorded");
+  // The confirmation stands above the form: it takes the focus, so it is in view and read out.
+  await expect(page.locator(".notice.ok")).toBeFocused();
+  await expect(page.locator(".notice.ok")).toBeInViewport();
   const after = await ui.run("evidence.list", { ref: target });
   expect(after.records.length).toBe(before + 1);
   expect(after.records.some((r) => r.testCase === "review with the team")).toBe(true);
@@ -83,5 +86,12 @@ test("ReqSeq's refusal of a record is shown on the form", async ({ page, open, u
   const form = page.getByRole("form", { name: "Record a check" });
   // A verification without the item under test is refused by ReqSeq, not by the page.
   await form.getByRole("button", { name: "Record the check" }).click();
-  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(form.getByRole("alert")).toContainText("Fill in Item under test.");
+  // The field it misses is marked, described by the message and focused, until something is typed.
+  const item = form.getByLabel("Item under test");
+  await expect(item).toBeFocused();
+  await expect(item).toHaveAttribute("aria-invalid", "true");
+  await expect(item).toHaveAccessibleDescription(/Fill in Item under test/);
+  await item.fill("b");
+  await expect(item).not.toHaveAttribute("aria-invalid");
 });

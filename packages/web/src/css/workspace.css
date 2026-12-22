@@ -374,10 +374,6 @@
   padding-left: 12px;
   border-left: 2px solid var(--line-soft);
 }
-.rmattrs[hidden],
-.rmgroup[hidden] {
-  display: none;
-}
 .rmattr {
   display: grid;
   gap: 8px;

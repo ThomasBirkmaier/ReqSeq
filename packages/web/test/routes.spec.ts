@@ -116,3 +116,40 @@ test("the frame pages fit the window, so the window itself does not scroll", asy
     "none",
   );
 });
+
+test("the form, the evidence and the graph need no side scroll at 320 pixels", async ({ page, open, ui }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const mm = await ui.run("metamodel.get", {});
+  const type = mm.types.find((t) => !t.abstract && t.meaning === "requirement")?.key ?? "";
+  const { partial = [] } = await ui.run("element.list", {
+    limit: 1,
+    fields: ["title"],
+    selection: { where: { type: [type] } },
+  });
+  const ref = partial[0]?.shortId ?? "";
+  for (const route of [`/new?type=${type}`, `/evidence/${ref}`, `/graph/${ref}`]) {
+    await open(route);
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(width, route).toBeLessThanOrEqual(320);
+  }
+  // The chosen depth stays readable.
+  const depth = page.getByLabel("Depth");
+  expect(await depth.evaluate((x) => x.scrollWidth - x.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("a forced palette still shows the current page and the active entry of the finder", async ({
+  page,
+  open,
+}) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await open("/l/all");
+  const outlined = (css: string): Promise<string> =>
+    page
+      .locator(css)
+      .first()
+      .evaluate((x) => getComputedStyle(x).outlineStyle);
+  expect(await outlined('.q[aria-current="page"]')).toBe("solid");
+  await page.keyboard.press("Control+k");
+  await expect(page.locator(".finder li.on")).toBeVisible();
+  expect(await outlined(".finder li.on")).toBe("solid");
+});

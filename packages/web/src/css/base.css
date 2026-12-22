@@ -11,7 +11,7 @@
   --line: #e0e3e6;
   --line-soft: #eef0f2;
   --line-strong: #cdd2d7;
-  --field: #8b939a;
+  --field: #80888f;
   --sel: #e8f1ef;
   --accent: #0b6b61;
   --accent-ink: #08544c;
@@ -143,6 +143,10 @@
 * {
   box-sizing: border-box;
   margin: 0;
+}
+/* A `display` of a class would show an element that has the attribute. */
+[hidden] {
+  display: none !important;
 }
 /* The reset above takes the browser's centring from a modal dialog; this gives it back. */
 dialog {
@@ -861,6 +865,17 @@ main:focus {
     inset: 0;
     background: var(--scrim);
     z-index: 29;
+  }
+}
+
+/* A forced palette drops the backgrounds and shadows that mark the current page and the active entry of a list. */
+@media (forced-colors: active) {
+  .q[aria-current="page"],
+  .etabs a[aria-current="page"],
+  .finder li.on,
+  .pick-list [aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
 

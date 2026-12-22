@@ -105,6 +105,7 @@
   min-height: 60px;
 }
 .ed-group {
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 14px 16px 18px;
@@ -327,6 +328,10 @@
 }
 .pick-status:empty {
   display: none;
+}
+/* A focused field scrolls clear of the top bar and of the actions; edit.ts gives their height. */
+html:has(.ed-bar) {
+  scroll-padding: 76px 0 calc(var(--ed-bar, 62px) + 8px);
 }
 .ed-bar {
   position: sticky;

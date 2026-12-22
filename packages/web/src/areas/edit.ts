@@ -846,10 +846,18 @@ function markdownField(
   set: (text: string) => void,
   describedBy: string | null,
   rows = 6,
+  aria?: string,
 ): HTMLElement {
   const field = h(
     "textarea",
-    { id, class: "ed-text", rows, "aria-describedby": describedBy, spellcheck: "true" },
+    {
+      id,
+      class: "ed-text",
+      rows,
+      "aria-describedby": describedBy,
+      "aria-label": aria ?? null,
+      spellcheck: "true",
+    },
     get(),
   );
   field.value = get();
@@ -1314,10 +1322,11 @@ function textListField(f: Field): HTMLElement {
         const set = (text: string): void => {
           item.text = text;
         };
+        const itemName = `${name} ${String(at + 1)}`;
         const field =
           f.p?.markdown === true
-            ? markdownField(d, entryId, `${name} ${String(at + 1)}`, () => item.text, set, help, 3)
-            : scalarInput("text", entryId, item.text, set, help, `${name} ${String(at + 1)}`);
+            ? markdownField(d, entryId, itemName, () => item.text, set, help, 3, itemName)
+            : scalarInput("text", entryId, item.text, set, help, itemName);
         return applies ? h("div", { class: "ed-crit" }, field, appliesField(item, entryId, at + 1)) : field;
       },
       (item) => item.key,
@@ -1725,6 +1734,13 @@ function focusOf(focus: string | undefined): { id?: string; start: number | null
     : { id: active.id, start: null, end: null };
 }
 
+/** Puts the form of `d` into its host, and tells the page how much of its foot the actions cover (edit.css). */
+function drawForm(d: Draft, into: HTMLElement): void {
+  into.replaceChildren(form(d));
+  const bar = into.querySelector<HTMLElement>(".ed-bar");
+  document.documentElement.style.setProperty("--ed-bar", `${String(bar?.offsetHeight ?? 0)}px`);
+}
+
 /** Draws the form of the draft again, keeping focus, caret and scroll. */
 function redraw({ focus }: { focus?: string } = {}): void {
   const d = draft;
@@ -1735,7 +1751,7 @@ function redraw({ focus }: { focus?: string } = {}): void {
   // An open list of hits stays open, with its search, when the form is drawn again around it.
   const open = focus === undefined ? takeOpenPick(document.activeElement) : undefined;
   const scroll = window.scrollY;
-  host.replaceChildren(form(d));
+  drawForm(d, host);
   window.scrollTo({ top: scroll });
   if (kept.id === undefined) {
     return;
@@ -1807,7 +1823,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   } else {
     host = h("div", { class: "ed-host", "data-route": route.hash });
     root.replaceChildren(page(route, d, host));
-    host.replaceChildren(form(d));
+    drawForm(d, host);
   }
   document.title = `${d.mode === "create" ? "New element" : `Edit ${d.title}`} · ReqSeq`;
 }

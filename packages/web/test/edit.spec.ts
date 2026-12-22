@@ -520,12 +520,13 @@ test("an empty relation search lists the possible targets on focus, and typing n
   await text.pressSequentially(" [[");
   await page.waitForTimeout(300);
   await expect(page.locator(`#${(await text.getAttribute("aria-controls")) ?? ""}`)).toBeHidden();
-  await expect(text).toHaveAttribute("aria-expanded", "false");
-  // A change on disk draws the form anew; the new text says just as well that its list is closed.
+  // A change on disk draws the form anew; the list of the new text is closed just as well.
   await mark(page, "#f-text");
   await ui.run("element.create", { type: type.key, title: "Made while a link is typed" });
   await expect.poll(() => text.evaluate((x: HTMLElement) => x.dataset["before"] ?? "")).toBe("");
-  await expect(text).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(`#${(await text.getAttribute("aria-controls")) ?? ""}`)).toBeHidden();
+  // A plain text box may not have the attribute of a combobox.
+  await expect(text).not.toHaveAttribute("aria-expanded");
 });
 
 test("the relation search of a new element lists the possible targets on focus", async ({
@@ -743,4 +744,59 @@ test("the heading of the relations sits inside their box, and a text drawn small
     expect(drawn).not.toBeNull();
     expect(drawn?.height).toBeGreaterThanOrEqual(drawn?.needed ?? 0);
   });
+});
+
+test("each acceptance criterion is named, and a focused field is clear of the actions", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const mm = await ui.run("metamodel.get", {});
+  const p = mm.properties.find((x) => x.meaning === "acceptance-criteria");
+  const type = mm.types.find((t) => !t.abstract && t.properties.includes(p?.key ?? ""));
+  test.skip(p === undefined || type === undefined, "No type has acceptance criteria.");
+  await page.setViewportSize({ width: 1000, height: 500 });
+  await open(`/new?type=${type?.key ?? ""}`);
+  const list = page.locator(`[data-key="${p?.key ?? ""}"]`);
+  const add = list.locator(".ed-list > .btn");
+  await add.click();
+  await add.click();
+  await expect(list.locator("textarea").nth(0)).toHaveAccessibleName(/^\D+ 1$/);
+  await expect(list.locator("textarea").nth(1)).toHaveAccessibleName(/^\D+ 2$/);
+  // Through the form by key: no focused control is under the actions at its foot.
+  await page.locator("#f-title").focus();
+  for (let i = 0; i < 25; i += 1) {
+    await page.keyboard.press("Tab");
+    const under = await page.evaluate(() => {
+      const at = document.activeElement;
+      const foot = document.querySelector(".ed-bar");
+      if (at === null || foot === null || foot.contains(at)) {
+        return 0;
+      }
+      const { top, bottom } = at.getBoundingClientRect();
+      // Of a text area the browser brings only the caret into view, here on its first line.
+      return (at.localName === "textarea" ? top + 24 : bottom) - foot.getBoundingClientRect().top;
+    });
+    expect(under).toBeLessThanOrEqual(0);
+  }
+});
+
+test("a form nobody typed into shows what changed elsewhere", async ({ page, open, ui }) => {
+  const { type } = await requirementType(ui.run);
+  const { partial = [] } = await ui.run("element.list", {
+    limit: 1,
+    fields: ["title"],
+    selection: { where: { type: [type.key] } },
+  });
+  const { element, fileSha256 } = await ui.run("element.get", { ref: partial[0]?.id ?? "" });
+  await open(`/edit/${element.shortId}`);
+  const title = page.locator("#f-title");
+  await expect(title).toHaveValue(element.title);
+  await ui.run("element.update", {
+    ref: element.id,
+    title: `${element.title} renamed`,
+    expectedFileSha256: fileSha256,
+  });
+  await expect(page.locator("#live")).toHaveText("The workspace changed. The page is up to date.");
+  await expect(title).toHaveValue(`${element.title} renamed`);
 });

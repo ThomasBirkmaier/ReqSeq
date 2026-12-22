@@ -8,6 +8,7 @@ import { ReqSeqError, call, openWorkspace } from "../api.js";
 import { fullOnHover, shortCommits } from "../commits.js";
 import type { Child } from "../dom.js";
 import { announce, h } from "../dom.js";
+import { focusNotice } from "../focus.js";
 import { addRailSection, errorBox, frame, prepareRail, showNotMarked } from "../layout.js";
 import { relKind, statusName, typeName } from "../meaning.js";
 import { addQueue } from "../queues.js";
@@ -87,7 +88,7 @@ const result = (answer: string, ...more: Child[]): HTMLElement =>
 
 /**
  * Runs `action` when `button` is pressed: the button waits, and the answer or the error goes into `out`, which
- * is a live region.
+ * is a live region. The answer takes the focus, since `out` can lie outside the view.
  */
 function onPress(
   button: HTMLButtonElement,
@@ -95,19 +96,27 @@ function onPress(
   action: () => Promise<HTMLElement | null>,
 ): void {
   button.addEventListener("click", () => {
+    // Not `disabled`, which would take the focus from the button; a second press while it runs does nothing.
+    if (button.getAttribute("aria-disabled") === "true") {
+      return;
+    }
     void (async () => {
-      button.disabled = true;
+      button.setAttribute("aria-disabled", "true");
       button.setAttribute("aria-busy", "true");
       out.replaceChildren();
       try {
         const shown = await action();
         if (shown !== null) {
           out.replaceChildren(shown);
+          // Unless the action moved the focus itself.
+          if (document.activeElement === button || document.activeElement === document.body) {
+            focusNotice(shown);
+          }
         }
       } catch (error) {
         out.replaceChildren(errorBox(error));
       } finally {
-        button.disabled = false;
+        button.removeAttribute("aria-disabled");
         button.removeAttribute("aria-busy");
       }
     })();

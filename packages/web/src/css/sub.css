@@ -29,6 +29,7 @@
   max-width: 1080px;
   margin: 0 auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-content: start;
 }
@@ -111,6 +112,9 @@
 .fld.inline :is(input, select) {
   width: auto;
 }
+:is(.fld, .field) [aria-invalid="true"] {
+  border-color: var(--bad);
+}
 .fld textarea {
   resize: vertical;
   min-height: max(34px, calc(1.5em + 14px));
@@ -140,7 +144,7 @@
 .btn.primary:hover {
   background: var(--accent-ink);
 }
-.btn[disabled] {
+.btn:is([disabled], [aria-disabled="true"]) {
   opacity: 0.6;
   cursor: progress;
 }

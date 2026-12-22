@@ -8,11 +8,12 @@ import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
 import { addPlace } from "../element-tabs.js";
+import { keepFocusOn } from "../focus.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
 import { verificationMark } from "../marks.js";
 import { isInvalid, packageWord, typeName, typePlural, typesWith } from "../meaning.js";
 import type { Route } from "../router.js";
-import { addRoute, fromOf, hashOf, isCurrent } from "../router.js";
+import { addRoute, fromOf, hashOf, isCurrent, parseHash } from "../router.js";
 import { el, refOf, shownId, store, variantName, viewSelection } from "../store.js";
 
 const MATRIX = "matrix";
@@ -219,6 +220,7 @@ function controls(choice: Choice): HTMLElement {
   );
   types.addEventListener("change", () => {
     location.hash = hrefOf({ ...choice, type: types.value, offset: 0 });
+    keepFocusOn(parseHash(location.hash).hash, "select[name=type]");
   });
   const pkgs = packagesOf();
   const pkg = h(
@@ -229,6 +231,7 @@ function controls(choice: Choice): HTMLElement {
   );
   pkg.addEventListener("change", () => {
     location.hash = hrefOf({ ...choice, pkg: pkg.value, offset: 0 });
+    keepFocusOn(parseHash(location.hash).hash, "select[name=package]");
   });
   return h(
     "div",
@@ -238,6 +241,19 @@ function controls(choice: Choice): HTMLElement {
       ? null
       : h("label", { class: "fld inline" }, h("span", { class: "fl" }, packageWord(store.mm)), pkg),
   );
+}
+
+/** Makes a focused cell scroll clear of the sticky head and first column. */
+function keepClear(root: HTMLElement): void {
+  const corner = root.querySelector<HTMLElement>(".matrix thead .rowh");
+  if (corner !== null) {
+    root
+      .querySelector<HTMLElement>(".mscroll")
+      ?.style.setProperty(
+        "scroll-padding",
+        `${String(corner.offsetHeight)}px 0 0 ${String(corner.offsetWidth)}px`,
+      );
+  }
 }
 
 async function render(root: HTMLElement, route: Route): Promise<void> {
@@ -338,6 +354,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
       { wide: true },
     ),
   );
+  keepClear(root);
   document.title = `Trace matrix · ${typeName(store.mm, choice.type)} · ReqSeq`;
 }
 

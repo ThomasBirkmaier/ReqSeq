@@ -136,6 +136,28 @@ test("the check before a baseline shows what ReqSeq checks before a baseline", a
   await expect(page.getByRole("heading", { level: 2, name: "Create a baseline" })).toBeVisible();
 });
 
+test("the check before a baseline has one main part, no skipped heading, and ties a missing name to its field", async ({
+  page,
+  open,
+}) => {
+  await open("/r");
+  await expect(page.locator("main")).toHaveCount(1);
+  const levels = await page
+    .locator("main :is(h1, h2, h3, h4)")
+    .evaluateAll((xs) => xs.map((x) => Number(x.tagName.slice(1))));
+  levels.forEach((level, at) => {
+    expect(level).toBeLessThanOrEqual((levels[at - 1] ?? 0) + 1);
+  });
+  const name = page.getByLabel("Name");
+  await page.getByRole("button", { name: "Create baseline", exact: true }).click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toHaveAccessibleDescription("Give the baseline a name.");
+  await name.fill("R");
+  await expect(name).toHaveAttribute("aria-invalid", "false");
+  await expect(name).toHaveAccessibleDescription("");
+});
+
 for (const scheme of ["light", "dark"] as const) {
   test(`the review pages have no WCAG 2.1 AA violations (${scheme})`, async ({ page, open, ui }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });

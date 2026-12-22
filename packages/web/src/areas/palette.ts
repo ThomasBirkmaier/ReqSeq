@@ -4,6 +4,7 @@
 import "../css/palette.css";
 import { call } from "../api.js";
 import { h } from "../dom.js";
+import { rememberOpener } from "../focus.js";
 import { typeDef, typeName, typePlural, typesWith } from "../meaning.js";
 import { allQueues } from "../queues.js";
 import { hashOf } from "../router.js";
@@ -59,7 +60,7 @@ function openFinder(): void {
   if (openNow !== undefined) {
     return;
   }
-  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const backToOpener = rememberOpener();
   const input = h("input", {
     type: "search",
     role: "combobox",
@@ -186,8 +187,8 @@ function openFinder(): void {
     dialog.remove();
     openNow = undefined;
     // Going somewhere moves the focus to the new page; closing returns it.
-    if (!leaving && document.contains(opener)) {
-      opener?.focus();
+    if (!leaving) {
+      backToOpener();
     }
   });
   openNow = dialog;
