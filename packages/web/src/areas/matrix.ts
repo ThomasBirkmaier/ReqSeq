@@ -243,6 +243,19 @@ function controls(choice: Choice): HTMLElement {
   );
 }
 
+/** Makes a focused cell scroll clear of the sticky head and first column. */
+function keepClear(root: HTMLElement): void {
+  const corner = root.querySelector<HTMLElement>(".matrix thead .rowh");
+  if (corner !== null) {
+    root
+      .querySelector<HTMLElement>(".mscroll")
+      ?.style.setProperty(
+        "scroll-padding",
+        `${String(corner.offsetHeight)}px 0 0 ${String(corner.offsetWidth)}px`,
+      );
+  }
+}
+
 async function render(root: HTMLElement, route: Route): Promise<void> {
   const choice = choiceOf(route);
   await prepareRail();
@@ -341,6 +354,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
       { wide: true },
     ),
   );
+  keepClear(root);
   document.title = `Trace matrix · ${typeName(store.mm, choice.type)} · ReqSeq`;
 }
 

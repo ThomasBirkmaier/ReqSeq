@@ -29,6 +29,7 @@
   max-width: 1080px;
   margin: 0 auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-content: start;
 }
@@ -110,6 +111,9 @@
 }
 .fld.inline :is(input, select) {
   width: auto;
+}
+:is(.fld, .field) [aria-invalid="true"] {
+  border-color: var(--bad);
 }
 .fld textarea {
   resize: vertical;

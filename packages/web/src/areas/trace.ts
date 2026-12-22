@@ -301,7 +301,7 @@ function graphView(graph: TraceGraphOutput, route: Route, options: GraphOptions)
   );
   canvas.style.setProperty("width", `${px(width)}px`);
   canvas.style.setProperty("height", `${px(height)}px`);
-  return h("div", { class: "gscroll", tabindex: 0, "aria-label": "Trace graph" }, canvas);
+  return h("div", { class: "gscroll", role: "region", tabindex: 0, "aria-label": "Trace graph" }, canvas);
 }
 
 /** The controls of the graph: how far it goes, which links it follows, whether it shows evidence. */

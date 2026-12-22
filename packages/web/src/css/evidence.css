@@ -5,6 +5,7 @@
   color: var(--dim);
 }
 .erow {
+  grid-template-columns: minmax(0, 1fr);
   background: var(--pane);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -23,7 +24,7 @@
   align-items: baseline;
   gap: 6px 14px;
 }
-.eh h3 {
+.eh h2 {
   font-size: 14px;
   font-weight: 600;
 }

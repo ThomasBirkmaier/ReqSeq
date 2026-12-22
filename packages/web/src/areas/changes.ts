@@ -611,6 +611,7 @@ function supersedeDialog(id: string): void {
     list: listId,
     autocomplete: "off",
     placeholder: "ID of the successor, optional",
+    "aria-describedby": "dlg-summary",
   });
   const options = h(
     "datalist",
@@ -619,7 +620,7 @@ function supersedeDialog(id: string): void {
       .filter((x) => x.id !== id && x.type === e?.type && !isInvalid(store.mm, x.status))
       .map((x) => h("option", { value: refOf(x) }, x.title ?? "")),
   );
-  const summary = h("p", { class: "dlg-summary", "data-summary": true });
+  const summary = h("p", { class: "dlg-summary", id: "dlg-summary", "data-summary": true });
   const confirm = actButton("Supersede", async () => {
     const next = successorOf();
     if (next === undefined && successor.value.trim() !== "") {
@@ -653,6 +654,7 @@ function supersedeDialog(id: string): void {
     const unknown = typed !== "" && successorOf() === undefined;
     summary.textContent = unknown ? `${typed} is no element that can follow this one.` : `${summaryText()}.`;
     summary.classList.toggle("bad", unknown);
+    successor.setAttribute("aria-invalid", String(unknown));
     confirm.hidden = unknown;
     confirm.textContent = `Supersede ${e === undefined ? id : refOf(e)}`;
   };
@@ -1513,7 +1515,7 @@ function problemList(problems: readonly Problem[]): HTMLElement[] {
       h(
         "section",
         { class: "dsec" },
-        h("h3", null, `${g.words} `, h("b", null, g.items.length)),
+        h("h2", { class: "sevh" }, `${g.words} `, h("b", null, g.items.length)),
         h(
           "ul",
           { class: "problems" },
@@ -1535,7 +1537,13 @@ function problemList(problems: readonly Problem[]): HTMLElement[] {
 }
 
 function createForm(): HTMLElement {
-  const name = h("input", { id: "bl-name", type: "text", autocomplete: "off", required: true });
+  const name = h("input", {
+    id: "bl-name",
+    type: "text",
+    autocomplete: "off",
+    required: true,
+    "aria-describedby": "bl-name-hint",
+  });
   const packageTypes = typesWith(store.mm, "package");
   const packages = [...store.byId.values()].filter(
     (e) => packageTypes.includes(e.type ?? "") && !isInvalid(store.mm, e.status),
@@ -1557,15 +1565,22 @@ function createForm(): HTMLElement {
     return variant === undefined ? what : `${what}, for ${variantName(variant)}`;
   };
   const start = h("button", { class: "btn primary", type: "button" }, "Create baseline");
-  const hint = h("p", { class: "note", "data-name-hint": true });
+  const hint = h("p", { class: "note", id: "bl-name-hint", "data-name-hint": true });
+  /** Says what is wrong with the name at its field, or nothing. */
+  const complain = (words: string): void => {
+    hint.textContent = words;
+    name.setAttribute("aria-invalid", String(words !== ""));
+  };
+  name.addEventListener("input", () => {
+    complain("");
+  });
   start.addEventListener("click", () => {
     const typed = name.value.trim();
     if (typed === "") {
-      hint.textContent = "Give the baseline a name.";
+      complain("Give the baseline a name.");
       name.focus();
       return;
     }
-    hint.textContent = "";
     const words = `Create baseline ${typed} of ${scopeWords()}`;
     const d = dialog({
       title: "Create baseline",
@@ -1676,7 +1691,7 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
     problemList(problems),
     createForm(),
   );
-  await swap(root, frame(RELEASE, h("main", { class: "release-wrap" }, page), { wide: true }));
+  await swap(root, frame(RELEASE, h("div", { class: "release-wrap" }, page), { wide: true }));
   document.title = "Check before a baseline · ReqSeq";
 }
 

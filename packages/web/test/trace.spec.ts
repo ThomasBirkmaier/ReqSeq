@@ -152,6 +152,23 @@ test("the trace matrix has a row per element and a column per relation, as ReqSe
   }
 });
 
+test("a focused link of the matrix is clear of the sticky first column", async ({ page, open }) => {
+  await page.setViewportSize({ width: 800, height: 700 });
+  await open("/matrix");
+  const link = page.locator(".matrix td:nth-child(2) a").first();
+  test.skip((await link.count()) === 0, "The first column has no link.");
+  await page.locator(".mscroll").evaluate((x) => {
+    x.scrollLeft = x.scrollWidth;
+  });
+  await link.focus();
+  const left = await link.evaluate((x) => x.getBoundingClientRect().left);
+  const column = await page
+    .locator(".matrix tbody .rowh")
+    .first()
+    .evaluate((x) => x.getBoundingClientRect().right);
+  expect(left).toBeGreaterThanOrEqual(column);
+});
+
 test("a variant shows what it adds, replaces and excludes, and a core requirement can be excluded and included again", async ({
   page,
   open,

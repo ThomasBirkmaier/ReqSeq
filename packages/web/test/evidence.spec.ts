@@ -86,5 +86,12 @@ test("ReqSeq's refusal of a record is shown on the form", async ({ page, open, u
   const form = page.getByRole("form", { name: "Record a check" });
   // A verification without the item under test is refused by ReqSeq, not by the page.
   await form.getByRole("button", { name: "Record the check" }).click();
-  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(form.getByRole("alert")).toContainText("Fill in Item under test.");
+  // The field it misses is marked, described by the message and focused, until something is typed.
+  const item = form.getByLabel("Item under test");
+  await expect(item).toBeFocused();
+  await expect(item).toHaveAttribute("aria-invalid", "true");
+  await expect(item).toHaveAccessibleDescription(/Fill in Item under test/);
+  await item.fill("b");
+  await expect(item).not.toHaveAttribute("aria-invalid");
 });

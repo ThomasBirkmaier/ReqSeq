@@ -197,6 +197,8 @@ test("Supersede gives the element its superseded status and points its successor
   await expect(dialog.locator("[data-summary]")).toHaveText(
     "NO-SUCH-ELEMENT is no element that can follow this one.",
   );
+  await expect(dialog.getByLabel("Successor")).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByLabel("Successor")).toHaveAccessibleDescription(/^NO-SUCH-ELEMENT is no element/);
   await dialog.getByLabel("Successor").fill(successorRef);
   await expect(dialog.locator("[data-summary]")).toContainText(`as ${name}, followed by ${successorRef}`);
   await dialog.getByRole("button", { name: /^Supersede / }).click();

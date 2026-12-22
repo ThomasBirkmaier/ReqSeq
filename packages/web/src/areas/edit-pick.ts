@@ -194,8 +194,12 @@ export function picker(options: PickerOptions): Picker {
   let timer: ReturnType<typeof setTimeout> | undefined;
   // One of the two is given: the field of its own, or the text it searches in.
   const owner: HTMLElement = input ?? options.field ?? h("textarea");
-  // Closed from the start: a text drawn anew, after a change on disk, says so before anything is typed into it.
-  owner.setAttribute("aria-expanded", "false");
+  // Only a combobox says whether its list is open. The text, a plain text box, may not have the attribute; its
+  // `aria-activedescendant` names the active hit.
+  const expanded = (open: boolean): void => {
+    input?.setAttribute("aria-expanded", String(open));
+  };
+  expanded(false);
 
   /** Hides the hits. */
   const hide = (): void => {
@@ -206,7 +210,7 @@ export function picker(options: PickerOptions): Picker {
     pop.hidden = true;
     list.replaceChildren();
     moreText.textContent = "";
-    owner.setAttribute("aria-expanded", "false");
+    expanded(false);
     owner.removeAttribute("aria-activedescendant");
   };
   const close = (): void => {
@@ -262,7 +266,7 @@ export function picker(options: PickerOptions): Picker {
     list.hidden = hits.length === 0;
     pop.hidden = list.hidden;
     moreText.textContent = hits.length === 0 ? "" : moreLine(more);
-    owner.setAttribute("aria-expanded", String(hits.length > 0));
+    expanded(hits.length > 0);
     // The possible targets say nothing when there are none: a status there would be read out on every focus.
     status.textContent = hits.length === 0 && query.trim() !== "" ? "Nothing found." : "";
     mark();

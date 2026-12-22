@@ -6,6 +6,9 @@
   gap: 10px 22px;
   align-items: center;
 }
+.gctl select {
+  flex: none;
+}
 .gscroll {
   overflow: auto;
   max-height: calc(100vh - 230px);
