@@ -130,6 +130,19 @@ async function readStream(token: string, deliver: (event: ServerEvent) => void):
   }
 }
 
+let channel: BroadcastChannel | undefined;
+
+/**
+ * Tells the other tabs that this one changed the workspace, as a change of everything: the server sends no `change`
+ * for a write of its own (ADR-0008, File watching). This tab gets no event; it reads again itself.
+ */
+export function tellOtherTabs(): void {
+  channel?.postMessage({
+    kind: "event",
+    event: { type: "change", scope: "workspace", elements: [] },
+  } satisfies Message);
+}
+
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -137,7 +150,8 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  * Locks or BroadcastChannel each tab reads a stream of its own.
  */
 export function listen(token: string, onEvent: (event: ServerEvent) => void): void {
-  const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel(CHANNEL) : undefined;
+  const tabs = typeof BroadcastChannel === "function" ? new BroadcastChannel(CHANNEL) : undefined;
+  channel = tabs;
   let last: ServerEvent | undefined;
   let leading = false;
   const deliver = (event: ServerEvent): void => {
@@ -145,7 +159,7 @@ export function listen(token: string, onEvent: (event: ServerEvent) => void): vo
       last = { type: "workspace", generation: event.generation };
     }
     onEvent(event);
-    channel?.postMessage({ kind: "event", event } satisfies Message);
+    tabs?.postMessage({ kind: "event", event } satisfies Message);
   };
   const lead = async (): Promise<void> => {
     leading = true;
@@ -161,11 +175,11 @@ export function listen(token: string, onEvent: (event: ServerEvent) => void): vo
       await pause(RETRY_MS);
     }
   };
-  if (channel === undefined || typeof navigator.locks === "undefined") {
+  if (tabs === undefined || typeof navigator.locks === "undefined") {
     void lead();
     return;
   }
-  channel.onmessage = (message: MessageEvent<Message>) => {
+  tabs.onmessage = (message: MessageEvent<Message>) => {
     const data = message.data;
     if (data.kind === "event") {
       if (data.event.type === "workspace") {
@@ -173,9 +187,9 @@ export function listen(token: string, onEvent: (event: ServerEvent) => void): vo
       }
       onEvent(data.event);
     } else if (leading && last !== undefined) {
-      channel.postMessage({ kind: "event", event: last } satisfies Message);
+      tabs.postMessage({ kind: "event", event: last } satisfies Message);
     }
   };
   void navigator.locks.request(LOCK, lead);
-  channel.postMessage({ kind: "hello" } satisfies Message);
+  tabs.postMessage({ kind: "hello" } satisfies Message);
 }

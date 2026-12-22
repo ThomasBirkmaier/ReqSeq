@@ -37,7 +37,7 @@ import { dateText } from "../dates.js";
 import type { Route } from "../router.js";
 import { addRoute, hashOf, isCurrent, parseHash, withFrom } from "../router.js";
 import type { ElementPart } from "../store.js";
-import { el, load, refOf, shownId, store, variantName, viewSelection } from "../store.js";
+import { el, loadAfterWrite, refOf, shownId, store, variantName, viewSelection } from "../store.js";
 
 type Entry = OutputOf<"baseline.get">["elements"][number];
 type Changes = OutputOf<"baseline.changes">;
@@ -235,7 +235,7 @@ function written(text: string, problems: readonly Problem[] = []): void {
   flash = { route: parseHash(location.hash).hash, text, notes: problems.map((p) => p.message) };
   announce(text);
   // The store is read again first, so the page never shows the status from before the write.
-  void load()
+  void loadAfterWrite()
     .catch(() => undefined)
     .then(() => {
       window.dispatchEvent(new HashChangeEvent("hashchange"));

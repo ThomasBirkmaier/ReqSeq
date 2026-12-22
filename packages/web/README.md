@@ -11,8 +11,8 @@ pnpm --filter @reqseq/web test:ui    # Playwright; once: pnpm --filter @reqseq/w
 
 1. `token.ts` takes the token from the address (`#token=…`), keeps it in `sessionStorage` and removes it from the address, before the router reads it. Without a token, or when the server refuses it, the page says to open the address `reqseq ui` printed and calls nothing more.
 2. `events.ts` reads `api/events` with `fetch` and the bearer header. One tab per browser holds a Web Lock and reads the stream; it passes every event to the other tabs through a `BroadcastChannel`. The first `workspace` event gives the generation of the open workspace, which every command carries in `X-ReqSeq-Workspace` (`api.ts`).
-3. `store.ts` reads the metamodel, the workspace's name, the variants and every element with its verification, and reads them again after a `change` or `workspace` event, and after a write of the page itself, which no `change` event follows.
-4. `router.ts` draws the page of the hash route.
+3. `store.ts` reads the metamodel, the workspace's name, the variants and every element with its verification, and reads them again after a `change` or `workspace` event, and after a write of the page itself, which no `change` event follows (`loadAfterWrite`); that also tells the other tabs of the browser through the `BroadcastChannel`, so they read again too.
+4. `router.ts` draws the page of the hash route. `places.ts` keeps where each page was left: going back (history, a "Back" link, the route in `?from=`) finds it scrolled as it was with the focus on the row opened, every other way opens a page at its top.
 
 ## Areas
 
@@ -22,7 +22,7 @@ An area is one module in `src/areas/` with a style sheet of its own in `src/css/
 | --- | --- |
 | `overview.ts` | `#/q/overview`, `#/q/<queue>`: the overview with the head of each queue (`queues.ts`, each from what one command returns, such as the hints of `hint.list` of one kind), and each queue |
 | `element.ts` | `#/e/<identifier or short ID>[?from=<route>]`: an element in its trace, with its problems (`element.get`, grouped by `elementProblemGroups`), the verification status of each acceptance criterion in the chosen view (`criterionStatuses` of `evidence.list`, filled in after the page is drawn), the own validity of each criterion and, for one that does not hold in the chosen view, why, without a status (`validity` and `views` of `element.get` `criterionReferences`), a button per criterion and one for all of them that copy each criterion after its reference for a test name (`criteriaCopy` of `element.get` `criterionReferences`), its status version (`element.get` `statusVersion`), and the decisions on its status (Approve, Set status, Supersede; Approve again, which sets the status the element has, only where ReqSeq reports it as changed since its status was set, with that hint dated by `hint.list` after the page is drawn) |
-| `edit.ts` (with `edit-pick.ts` and `picking.ts`) | `#/new[?type=<type>]`, `#/edit/<identifier or short ID>[?from=<route>]`: create and edit an element of any type, its properties and relations, and where each acceptance criterion applies (`only-in`, `not-in`, offering the variants whose status is not marked invalid); an empty relation search lists the possible targets |
+| `edit.ts` (with `edit-pick.ts` and `picking.ts`) | `#/new[?type=<type>&from=<route>]`, `#/edit/<identifier or short ID>[?from=<route>]`: create and edit an element of any type, its properties and relations (an ID another element of the type has is asked about before it is saved), and where each acceptance criterion applies (`only-in`, `not-in`, offering the variants whose status is not marked invalid); an empty relation search lists the possible targets |
 | `evidence.ts` | `#/evidence/<ref>`: an element's evidence per criterion, test case and view, and a form to record a check |
 | `trace.ts` | `#/graph/<ref>[?depth=&chain=&evidence=]`: the trace graph over several levels; `#/impact/<ref>`: what a change can affect |
 | `matrix.ts` | `#/matrix[?type=&package=&offset=]`: the trace matrix of one type |
@@ -36,7 +36,7 @@ An area is one module in `src/areas/` with a style sheet of its own in `src/css/
 
 - Every string from a command output goes into the DOM as text (`dom.ts`, `h`), never as markup. The one exception is the element text and the properties the metamodel marks `markdown`: they go through the renderer of the HTML export, `@reqseq/core/markdown`, whose allowlist writer escapes every text and attribute (`markdown.ts`). The word-level difference of two wordings comes from the same subpath (`wordDiff`); a page takes only its `del` and `ins` marks and the text from it. A `reqseq:` reference becomes a route to its element; an image of the repository is read with `element.readImage` and shown from a `blob:` URL revoked once it has loaded (an image that cannot be read stays its Markdown text), and a diagram stays its source.
 - The UI names no type, property, relation or status key: `meaning.ts` finds them by the meanings of `metamodel.get` and the status marks initial and invalid.
-- Hash routes and relative URLs only. Browser storage holds preferences only, each with a default (`preferences.ts`).
+- Hash routes and relative URLs only. A route names an element by `refOf` of `store.ts`: its identifier, or its short ID where the identifier names several elements. Browser storage holds preferences only, each with a default (`preferences.ts`).
 - No Git and no file reads: what the pages show comes from catalog commands.
 
 ## Tests

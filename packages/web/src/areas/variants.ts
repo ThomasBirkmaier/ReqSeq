@@ -11,7 +11,7 @@ import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
 import { namesOf, reqWords, typeName, typesWith } from "../meaning.js";
 import type { Route } from "../router.js";
 import { addRoute, fromOf, hashOf, isCurrent, parseHash } from "../router.js";
-import { el, hasVariants, load, refOf, shownId, store } from "../store.js";
+import { el, hasVariants, loadAfterWrite, refOf, shownId, store } from "../store.js";
 
 const VARIANT = "variant";
 
@@ -92,7 +92,7 @@ async function exclude(
     redraw();
     // The server's own write is followed by no `change` event: the store is read again here, so the other pages
     // show the variant's view as written. This page draws from `variant.diff` and is not drawn again for it.
-    void load().catch(() => undefined);
+    void loadAfterWrite().catch(() => undefined);
   } catch (error) {
     status.replaceChildren(errorBox(error));
   } finally {

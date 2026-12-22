@@ -336,6 +336,23 @@ test("each export writes into the folder named and shows the path written", asyn
   }
 });
 
+test("an export says that it runs until ReqSeq answers", async ({ page, open }) => {
+  await open("/w/export");
+  const release: (() => void)[] = [];
+  await page.route("**/api/html.export", async (route) => {
+    await new Promise<void>((resolve) => release.push(resolve));
+    await route.fulfill({ status: 500, json: { code: "internal", message: "Stopped by the test" } });
+  });
+  const html = page.getByRole("region", { name: "HTML pages" });
+  await html.getByRole("button", { name: "Export HTML" }).click();
+  await expect(html.getByText("Exporting…")).toBeVisible();
+  release.forEach((go) => {
+    go();
+  });
+  await expect(html.getByRole("alert")).toBeVisible();
+  await expect(html.getByText("Exporting…")).toBeHidden();
+});
+
 test("an export into missing folders of the repository creates them", async ({ page, open, ui }) => {
   try {
     await open("/w/export");
@@ -384,6 +401,10 @@ test("a ReqIF file is checked first and then imported with the delivery named", 
       await page.waitForTimeout(1500);
       await expect(done).toContainText("Files written: ");
       await expect(plan.getByLabel("Name of the delivery")).toHaveValue("First delivery");
+      // The other pages know the imported elements.
+      await openUrl(page, server.url, "/l/all");
+      await expect(page.locator(".count")).toHaveAttribute("data-count", String(list.total));
+      await expect(page.locator('.rail a[href="#/l/all"]')).toContainText(String(list.total));
     } finally {
       await server.close();
     }

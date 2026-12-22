@@ -11,6 +11,7 @@ import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { announce, h } from "../dom.js";
 import { keepFocusOn, rememberOpener } from "../focus.js";
+import { tellOtherTabs } from "../events.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
 import type { Condition, FacetKey, FacetValue, ListState, SortKey } from "../list-state.js";
 import {
@@ -775,7 +776,23 @@ function chips(route: Route, state: ListState, facets: readonly Facet[]): Child 
   return h("div", { class: "chips", role: "group", "aria-label": "Narrowed by" }, items, clear);
 }
 
-function facetPanel(route: Route, state: ListState, facets: readonly Facet[]): HTMLElement {
+/** The facets of the panel on `root` whose options are all shown, where it shows the list of `route`. */
+function openFacets(root: HTMLElement, route: Route): ReadonlySet<string> {
+  const shown = parseHash(root.dataset["route"] ?? "").parts;
+  return new Set(
+    shown.join("/") === route.parts.join("/")
+      ? [...root.querySelectorAll<HTMLElement>(".fc details[open]")].map((d) => d.dataset["openKey"] ?? "")
+      : [],
+  );
+}
+
+/** The facets; those in `open` show all their options. */
+function facetPanel(
+  route: Route,
+  state: ListState,
+  facets: readonly Facet[],
+  open: ReadonlySet<string>,
+): HTMLElement {
   return h(
     "aside",
     { class: "fc", "aria-labelledby": "fc-h" },
@@ -814,16 +831,22 @@ function facetPanel(route: Route, state: ListState, facets: readonly Facet[]): H
         { class: "ff" },
         h("legend", { id }, facet.name),
         head.map(option),
-        rest.length === 0 ? null : moreOptions(rest.length, rest.map(option)),
+        rest.length === 0 ? null : moreOptions(facet.key, open.has(facet.key), rest.map(option)),
       );
     }),
   );
 }
 
 /** The options past the head, behind "N more"; once open, "Show fewer" at their end folds them again. */
-function moreOptions(count: number, options: readonly HTMLElement[]): HTMLElement {
+function moreOptions(key: FacetKey, open: boolean, options: readonly HTMLElement[]): HTMLElement {
   const fewer = h("button", { type: "button", class: "fewer" }, "Show fewer");
-  const details = h("details", null, h("summary", null, `${String(count)} more`), options, fewer);
+  const details = h(
+    "details",
+    { open, "data-open-key": key },
+    h("summary", null, `${String(options.length)} more`),
+    options,
+    fewer,
+  );
   // The open summary hides; the focus it held moves to the first option it showed.
   details.addEventListener("toggle", () => {
     const active = document.activeElement;
@@ -950,6 +973,7 @@ async function savePerspective(
 
 const done = (text: string, href: string): void => {
   forgetSaved();
+  tellOtherTabs();
   announce(text);
   location.hash = href;
 };
@@ -1237,7 +1261,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
         "div",
         { class: "lv" },
         listSection(route, base, state, data, read),
-        facetPanel(route, state, read.facets),
+        facetPanel(route, state, read.facets, openFacets(root, route)),
       ),
       { wide: true },
     ),

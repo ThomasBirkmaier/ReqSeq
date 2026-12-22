@@ -1,4 +1,4 @@
-// Creating and editing elements (`#/new[?type=<type>]`, `#/edit/<identifier or short ID>`): a form built from
+// Creating and editing elements (`#/new[?type=<type>&from=<route>]`, `#/edit/<identifier or short ID>`): a form built from
 // `metamodel.get` for every type and every property kind, the relations `relation.options` offers, links to other
 // elements typed into a text, and images. ReqSeq writes: `element.create` (with the next identifier, SR-245),
 // `element.update` with the file's SHA-256 the form was opened on, both with a dry run to check first (SR-246),
@@ -30,7 +30,8 @@ import {
 import { markdown } from "../markdown.js";
 import type { Route } from "../router.js";
 import { HOME, addRoute, hashOf, isCurrent, parseHash } from "../router.js";
-import { el, load, refOf, store, variantLabel } from "../store.js";
+import { el, loadAfterWrite, namedBy, refOf, store, variantLabel } from "../store.js";
+import type { ElementPart } from "../store.js";
 import type { Target } from "./edit-pick.js";
 import { focusQuietly, picker, reopenPick, takeOpenPick, targetOf } from "./edit-pick.js";
 
@@ -567,15 +568,55 @@ async function check(d: Draft): Promise<void> {
  * on first and does not wait for the read.
  */
 function reread(): void {
-  void load()
+  void loadAfterWrite()
     .then(() => {
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     })
     .catch(() => undefined);
 }
 
+/** The way back from a saved form: where it names the element by an ID that changed, by the new one. */
+function backAfter(d: Draft, saved: { readonly identifier?: string; readonly shortId: string }): string {
+  const { parts } = parseHash(d.back);
+  const before = el(d.id);
+  if (before === undefined || refOf(before) === refOf(saved) || el(parts[1])?.id !== d.id) {
+    return d.back;
+  }
+  const query = d.back.indexOf("?");
+  return `${hashOf(parts[0] ?? "e", refOf(saved), ...parts.slice(2))}${query === -1 ? "" : d.back.slice(query)}`;
+}
+
+/**
+ * The other element of the type that has the identifier typed, if the form sets one. An identifier is unique per
+ * type (D-017), but ReqSeq stores another one and warns (SR-088 AK4), so the form asks and does not refuse.
+ */
+function sameIdentifier(d: Draft): { readonly key: string; readonly other: ElementPart } | undefined {
+  const key = fieldsOf(d.type).find((k) => meaningOf(k) === "identifier");
+  const typed = key === undefined ? undefined : inputValues(d)[key];
+  if (key === undefined || typeof typed !== "string" || typed === el(d.id)?.identifier) {
+    return undefined;
+  }
+  const other = namedBy(typed).find(
+    (e) => e.id !== d.id && e.type === d.type && e.identifier?.toLowerCase() === typed.toLowerCase(),
+  );
+  return other === undefined ? undefined : { key, other };
+}
+
 /** Saves the form and opens the element. */
 async function save(d: Draft): Promise<void> {
+  const same = sameIdentifier(d);
+  if (same !== undefined) {
+    const anyway = await askFirst({
+      title: "Use the same ID twice?",
+      text: `${typeName(store.mm, d.type)} “${same.other.title ?? same.other.shortId}” already has the ID ${same.other.identifier ?? ""}. With two, the ID no longer finds either of them.`,
+      stay: "Change the ID",
+      go: d.mode === "create" ? "Create anyway" : "Save anyway",
+    });
+    if (!anyway) {
+      host?.querySelector<HTMLElement>(`#${CSS.escape(fieldId(same.key))}`)?.focus();
+      return;
+    }
+  }
   d.busy = true;
   redraw();
   try {
@@ -589,7 +630,7 @@ async function save(d: Draft): Promise<void> {
       const out = await call("element.update", updateInput(d, false));
       draft = undefined;
       announce(out.answer);
-      location.hash = d.back;
+      location.hash = backAfter(d, out.element);
       reread();
     }
   } catch (error) {
@@ -604,16 +645,33 @@ async function save(d: Draft): Promise<void> {
 
 // ---------- Leaving with typed text ----------
 
+/** A question of the form: its words, and those of the buttons to stay in the form and to go on. */
+interface Question {
+  readonly title: string;
+  readonly text: string;
+  readonly stay: string;
+  readonly go: string;
+}
+
 /** Asks whether to leave and lose the typed text; resolves true to leave. */
-function askLeave(): Promise<boolean> {
+const askLeave = (): Promise<boolean> =>
+  askFirst({
+    title: "Leave without saving?",
+    text: "What you typed in this form is not saved and will be lost.",
+    stay: "Keep editing",
+    go: "Leave without saving",
+  });
+
+/** Asks `question`; resolves true to go on. */
+function askFirst(question: Question): Promise<boolean> {
   return new Promise((resolve) => {
-    const stay = h("button", { class: "btn", type: "button", autofocus: true }, "Keep editing");
-    const leave = h("button", { class: "btn ed-danger", type: "button" }, "Leave without saving");
+    const stay = h("button", { class: "btn", type: "button", autofocus: true }, question.stay);
+    const leave = h("button", { class: "btn ed-danger", type: "button" }, question.go);
     const dialog = h(
       "dialog",
       { class: "ed-dialog", "aria-labelledby": "ed-leave-h", "aria-describedby": "ed-leave-p" },
-      h("h2", { id: "ed-leave-h" }, "Leave without saving?"),
-      h("p", { id: "ed-leave-p" }, "What you typed in this form is not saved and will be lost."),
+      h("h2", { id: "ed-leave-h" }, question.title),
+      h("p", { id: "ed-leave-p" }, question.text),
       h("div", { class: "ed-dialog-actions" }, stay, leave),
     );
     const done = (answer: boolean): void => {
@@ -1850,5 +1908,12 @@ addRoute("edit", render);
 addRailSection({
   order: 90,
   title: "Write",
-  links: () => [{ href: hashOf("new"), key: "new", name: "New element" }],
+  // The way back of the form leads to the page the rail stands on.
+  links: () => [
+    {
+      href: `${hashOf("new")}?from=${encodeURIComponent(parseHash(location.hash).hash)}`,
+      key: "new",
+      name: "New element",
+    },
+  ],
 });

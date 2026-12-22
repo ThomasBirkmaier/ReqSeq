@@ -11,9 +11,10 @@ import { ReqSeqError, TOKEN_REFUSED, WORKSPACE_CHANGED, setGeneration, useToken 
 import { announce, h } from "./dom.js";
 import type { ServerEvent } from "./events.js";
 import { listen } from "./events.js";
-import { focusHeading, focusKept, rememberPage } from "./focus.js";
+import { focusKept, rememberPage } from "./focus.js";
 import { VIEW_CHANGED, errorBox, messagePage, setMenu, showNotMarked } from "./layout.js";
 import { reveal } from "./motion.js";
+import { arrive, leavePage } from "./places.js";
 import { HOME, parseHash, renderOf } from "./router.js";
 import { markFrame } from "./shell.js";
 import { load } from "./store.js";
@@ -71,6 +72,9 @@ async function route({ keepFocus = false } = {}): Promise<void> {
     location.replace(`#${HOME}`);
     return;
   }
+  if (!keepFocus) {
+    leavePage(root, current);
+  }
   root.setAttribute("aria-busy", "true");
   try {
     await render(root, current);
@@ -90,9 +94,8 @@ async function route({ keepFocus = false } = {}): Promise<void> {
   }
   root.setAttribute("aria-busy", "false");
   root.dataset["route"] = current.hash;
-  if (!focusKept(root, current.hash) && !keepFocus) {
-    focusHeading(root);
-  }
+  // Also after a redraw that overtook a page on its way, which never arrived.
+  arrive(root, () => focusKept(root, current.hash));
 }
 
 /** No workspace is open: the page to open or create one (area `workspace`) is the only one drawn. */
@@ -147,6 +150,7 @@ async function refresh(ids: readonly string[]): Promise<void> {
   reopening = opened;
   setWorkspaceOpen(true);
   const mine = rendering + 1;
+  const { hash } = location;
   const putBack = rememberPage(root);
   await route({ keepFocus: true });
   if (reopening === opened) {
@@ -161,10 +165,13 @@ async function refresh(ids: readonly string[]): Promise<void> {
     }
   }
   putBack();
-  root.querySelectorAll(".lscroll, .trace-wrap, .mscroll, .gscroll").forEach((x, at) => {
-    x.scrollTop = scrolls[at]?.[0] ?? 0;
-    x.scrollLeft = scrolls[at]?.[1] ?? 0;
-  });
+  // The person moved on to another page meanwhile: places.ts says where that one opens.
+  if (location.hash === hash) {
+    root.querySelectorAll(".lscroll, .trace-wrap, .mscroll, .gscroll").forEach((x, at) => {
+      x.scrollTop = scrolls[at]?.[0] ?? 0;
+      x.scrollLeft = scrolls[at]?.[1] ?? 0;
+    });
+  }
   reveal(root, ids);
   announce("The workspace changed. The page is up to date.");
 }
