@@ -332,7 +332,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux' }}
         run: pnpm docs:install
       # `pnpm audit` above sees only the workspace lockfile; the site's dev packages are audited here.
-      # Without `--ignore-workspace`, so that the site's own `pnpm-workspace.yaml` and its audit exceptions apply (#1820).
+      # The site's own `pnpm-workspace.yaml` applies, with its overrides and audit exceptions (#1820).
       - name: Docs - audit the site's dependencies
         if: ${{ !cancelled() && steps.docs-install.outcome == 'success' }}
         run: pnpm audit --dir packages/docs/site --audit-level high

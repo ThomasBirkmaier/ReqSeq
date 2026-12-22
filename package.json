@@ -35,7 +35,7 @@
     "docs:generate": "pnpm --filter \"@reqseq/docs...\" build && node packages/docs/dist/bin.js && node scripts/package/stage.mjs --whats-new packages/docs/site/src/content/docs/whats-new.md",
     "docs:export-theme": "pnpm --filter @reqseq/docs build && node packages/docs/dist/export-theme-bin.js",
     "docs:diagrams": "pnpm --filter @reqseq/docs build && node packages/docs/dist/diagrams-bin.js",
-    "docs:install": "pnpm install --dir packages/docs/site --ignore-workspace --frozen-lockfile --ignore-scripts",
+    "docs:install": "pnpm install --dir packages/docs/site --frozen-lockfile --ignore-scripts",
     "docs:build": "pnpm docs:generate && pnpm docs:install && node packages/docs/site/run.mjs build",
     "docs:dev": "pnpm docs:generate && node packages/docs/site/run.mjs dev",
     "docs:screenshots": "pnpm build && REQSEQ_GUIDE_IMAGES=1 pnpm --filter @reqseq/web exec playwright test --config test/playwright.config.ts --project guide"

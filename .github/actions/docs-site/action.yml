@@ -32,7 +32,7 @@ runs:
       run: |
         pnpm docs:generate
         pnpm docs:install
-        pnpm audit --dir packages/docs/site --ignore-workspace --audit-level high
+        pnpm audit --dir packages/docs/site --audit-level high
     - name: Build the site without network (unshare -rn)
       shell: bash
       env:
