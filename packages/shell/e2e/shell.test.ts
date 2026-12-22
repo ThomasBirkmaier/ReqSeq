@@ -1189,7 +1189,11 @@ describe("SR-253: the desktop shell offers the operating system's dialogs", () =
       return String(
         await shell.evalUntil(
           `the answer for the ${how} target`,
-          `document.querySelector(${jsLiteral(out)}).textContent || null`,
+          // While the export runs, the page says so in the place of the answer.
+          `(() => {
+            const text = document.querySelector(${jsLiteral(out)}).textContent;
+            return text === "" || text === "Exporting…" ? null : text;
+          })()`,
         ),
       );
     };
