@@ -57,11 +57,17 @@ const allowed = (mm: Metamodel, keys: readonly string[] | undefined): string[] =
 /** An element of one of `types`, other than `not`. */
 async function elementOf(run: Run, types: readonly string[], not?: string) {
   const { partial = [] } = await run("element.list", {
-    limit: 50,
+    limit: 5000,
     fields: ["identifier", "title", "type", "status"],
     selection: { where: { type: [...types] } },
   });
-  return partial.find((e) => e.id !== not);
+  // The app names an element by its short ID where another one has the same ID, in any case (an earlier test makes such
+  // a pair), so the tests take one whose ID is its own.
+  const named = (e: (typeof partial)[number]): string | undefined => e.identifier?.toLowerCase();
+  return partial.find(
+    (e) =>
+      e.id !== not && (named(e) === undefined || partial.filter((x) => named(x) === named(e)).length === 1),
+  );
 }
 
 /**
