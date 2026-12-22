@@ -13,7 +13,7 @@ Elements whose status was set before ReqSeq recorded status versions have none, 
 
 ## Web UI
 
-1. **Changed since approved** on the overview lists the elements with this hint, each with its status and the date of its status version. That is the date of the commit that started that version, not the date the status was set.
+1. **Changed since its status was set** on the overview lists the elements with this hint, each with its status and the date of its status version. That is the date of the commit that started that version, not the date the status was set.
 2. On the element's page, the hint names both dates, and **Status version** at the foot of the card shows the status version.
 3. **Approve again** sets the status the element already has, after a confirmation that names it. ReqSeq records the current version as the status version, and the hint ends.
 

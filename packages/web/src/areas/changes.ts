@@ -52,7 +52,7 @@ const STATES = [
   ["changed", "Changed"],
   ["added", "Added"],
   ["superseded", "Superseded"],
-  ["removed", "Left the selection"],
+  ["removed", "No longer in the selection"],
 ] as const;
 type Listed = (typeof STATES)[number][0];
 
@@ -634,7 +634,10 @@ function supersedeDialog(id: string): void {
       });
       d.close();
       selected.delete(id);
-      written(`${summaryText()}.`, out.problems ?? []);
+      written(
+        `${quoted(e, id)} is now ${statusName(store.mm, select.value)}${next === undefined ? "" : `, followed by ${quoted(next, next.id)}`}.`,
+        out.problems ?? [],
+      );
     } catch (error) {
       d.fail(error);
     }
@@ -1094,7 +1097,7 @@ function summary(data: Since, route: Route): HTMLElement {
     [c.changed, "changed"],
     [c.added, "added"],
     [c.superseded, "superseded"],
-    [c.removed, "left the selection"],
+    [c.removed, "no longer in the selection"],
     [c.unchanged, "unchanged"],
     [c.missing, "not found"],
     [c.inaccessible, "in a repository that is not on this machine"],
@@ -1121,7 +1124,7 @@ function summary(data: Since, route: Route): HTMLElement {
       : h(
           "p",
           { class: "note" },
-          "The baseline stores no selection, so no element counts as added or removed.",
+          "The baseline does not store which elements it selected, so ReqSeq cannot tell which were added or are no longer in it.",
         ),
     (data.changes.problems ?? []).length === 0
       ? null
@@ -1137,7 +1140,7 @@ function summary(data: Since, route: Route): HTMLElement {
         ? "No open hints in the workspace."
         : `${plural(data.changes.hintTotal, "open hint", "open hints")} in the workspace.`,
       " ",
-      h("a", { class: "link", href: hashOf("r") }, "Check and create a baseline"),
+      h("a", { class: "link", href: hashOf("r") }, "Check before a baseline"),
     ),
   );
 }
@@ -1428,7 +1431,7 @@ const noBaseline = (): HTMLElement =>
       null,
       "A baseline records every element as it is at one moment. Create one, and this page shows what changes after it.",
     ),
-    h("p", null, h("a", { class: "btn", href: hashOf("r") }, "Check and create a baseline")),
+    h("p", null, h("a", { class: "btn", href: hashOf("r") }, "Check before a baseline")),
   );
 
 /** The panel beside the list: the summary, the difference of the chosen entry, or why there is none. */
@@ -1501,7 +1504,7 @@ async function renderChanges(root: HTMLElement, route: Route): Promise<void> {
 const SEVERITY = [
   ["error", "Errors"],
   ["warning", "Warnings"],
-  ["info", "Notes"],
+  ["info", "Info"],
 ] as const;
 
 function problemList(problems: readonly Problem[]): HTMLElement[] {
@@ -1675,7 +1678,12 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
           `${reqWords(store.mm)} verified${prep.view === "core" ? "" : ` for ${variantName(prep.view)}`}`,
         ),
       ),
-      h("div", null, h("dt", null, String(prep.withoutPassedTest)), h("dd", null, "without a passed test")),
+      h(
+        "div",
+        null,
+        h("dt", null, String(prep.withoutPassedTest)),
+        h("dd", null, `${reqWords(store.mm)} without a passed test`),
+      ),
     ),
     prep.wholeWorkspace === true && selection.view !== undefined
       ? h("p", { class: "note" }, "The problems are those of the whole workspace.")

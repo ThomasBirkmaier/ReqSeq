@@ -27,7 +27,7 @@ test("the list names every element that changed since the newest baseline", asyn
   await open("/c");
   if (since === undefined) {
     await expect(page.getByRole("heading", { level: 1, name: "No baseline yet" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Check and create a baseline" })).toBeVisible();
+    await expect(page.locator("#main").getByRole("link", { name: "Check before a baseline" })).toBeVisible();
     return;
   }
   await expect(page.getByRole("heading", { level: 1, name: `Changes since ${since.name}` })).toBeVisible();
