@@ -88,12 +88,14 @@ const result = (answer: string, ...more: Child[]): HTMLElement =>
 
 /**
  * Runs `action` when `button` is pressed: the button waits, and the answer or the error goes into `out`, which
- * is a live region. The answer takes the focus, since `out` can lie outside the view.
+ * is a live region; until then `waiting` stands there. The answer takes the focus, since `out` can lie outside the
+ * view.
  */
 function onPress(
   button: HTMLButtonElement,
   out: HTMLElement,
   action: () => Promise<HTMLElement | null>,
+  waiting: string | null = null,
 ): void {
   button.addEventListener("click", () => {
     // Not `disabled`, which would take the focus from the button; a second press while it runs does nothing.
@@ -103,7 +105,7 @@ function onPress(
     void (async () => {
       button.setAttribute("aria-disabled", "true");
       button.setAttribute("aria-busy", "true");
-      out.replaceChildren();
+      out.replaceChildren(...(waiting === null ? [] : [h("p", { class: "note" }, waiting)]));
       try {
         const shown = await action();
         if (shown !== null) {
@@ -771,17 +773,27 @@ function exportPage(): HTMLElement {
   });
   const htmlButton = button("Export HTML");
   const htmlOut = h("div", { "aria-live": "polite" });
-  onPress(htmlButton, htmlOut, async () => {
-    const out = await call("html.export", { output: html.input.value.trim() });
-    return result(
-      out.answer,
-      h("p", null, "Written to ", path(out.folder)),
-      !out.incomplete
-        ? null
-        : h("p", null, "A repository of the workspace is not on this machine, so its elements are missing."),
-      problemList(out.problems),
-    );
-  });
+  const exporting = "Exporting…";
+  onPress(
+    htmlButton,
+    htmlOut,
+    async () => {
+      const out = await call("html.export", { output: html.input.value.trim() });
+      return result(
+        out.answer,
+        h("p", null, "Written to ", path(out.folder)),
+        !out.incomplete
+          ? null
+          : h(
+              "p",
+              null,
+              "A repository of the workspace is not on this machine, so its elements are missing.",
+            ),
+        problemList(out.problems),
+      );
+    },
+    exporting,
+  );
 
   const reqif = pathField({
     label: "File",
@@ -792,10 +804,15 @@ function exportPage(): HTMLElement {
   });
   const reqifButton = button("Export ReqIF");
   const reqifOut = h("div", { "aria-live": "polite" });
-  onPress(reqifButton, reqifOut, async () => {
-    const out = await call("reqif.export", { output: reqif.input.value.trim() });
-    return result(out.answer, h("p", null, "Written to ", path(out.file)), problemList(out.problems));
-  });
+  onPress(
+    reqifButton,
+    reqifOut,
+    async () => {
+      const out = await call("reqif.export", { output: reqif.input.value.trim() });
+      return result(out.answer, h("p", null, "Written to ", path(out.file)), problemList(out.problems));
+    },
+    exporting,
+  );
 
   const json = pathField({
     label: "Folder",
@@ -805,19 +822,24 @@ function exportPage(): HTMLElement {
   });
   const jsonButton = button("Export JSON");
   const jsonOut = h("div", { "aria-live": "polite" });
-  onPress(jsonButton, jsonOut, async () => {
-    const out = await call("data.store", { folder: json.input.value.trim() });
-    return result(
-      out.answer,
-      h(
-        "p",
-        null,
-        "Written to ",
-        out.files.map((f, at) => [at === 0 ? null : ", ", path(f)]),
-      ),
-      problemList(out.problems),
-    );
-  });
+  onPress(
+    jsonButton,
+    jsonOut,
+    async () => {
+      const out = await call("data.store", { folder: json.input.value.trim() });
+      return result(
+        out.answer,
+        h(
+          "p",
+          null,
+          "Written to ",
+          out.files.map((f, at) => [at === 0 ? null : ", ", path(f)]),
+        ),
+        problemList(out.problems),
+      );
+    },
+    exporting,
+  );
 
   return page(
     "w-export",

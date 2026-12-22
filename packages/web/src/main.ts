@@ -11,9 +11,10 @@ import { ReqSeqError, TOKEN_REFUSED, WORKSPACE_CHANGED, setGeneration, useToken 
 import { announce, h } from "./dom.js";
 import type { ServerEvent } from "./events.js";
 import { listen } from "./events.js";
-import { focusHeading, focusKept, rememberPage } from "./focus.js";
+import { focusKept, rememberPage } from "./focus.js";
 import { VIEW_CHANGED, errorBox, messagePage, setMenu, showNotMarked } from "./layout.js";
 import { reveal } from "./motion.js";
+import { arrive, leavePage } from "./places.js";
 import { HOME, parseHash, renderOf } from "./router.js";
 import { markFrame } from "./shell.js";
 import { load } from "./store.js";
@@ -71,6 +72,9 @@ async function route({ keepFocus = false } = {}): Promise<void> {
     location.replace(`#${HOME}`);
     return;
   }
+  if (!keepFocus) {
+    leavePage(root, current);
+  }
   root.setAttribute("aria-busy", "true");
   try {
     await render(root, current);
@@ -90,9 +94,8 @@ async function route({ keepFocus = false } = {}): Promise<void> {
   }
   root.setAttribute("aria-busy", "false");
   root.dataset["route"] = current.hash;
-  if (!focusKept(root, current.hash) && !keepFocus) {
-    focusHeading(root);
-  }
+  // Also after a redraw that overtook a page on its way, which never arrived.
+  arrive(root, () => focusKept(root, current.hash));
 }
 
 /** No workspace is open: the page to open or create one (area `workspace`) is the only one drawn. */

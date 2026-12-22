@@ -6,7 +6,7 @@ import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import type { CommandTypes } from "@reqseq/core";
 import type { Ui } from "./fixtures.js";
-import { expect, test as base } from "./fixtures.js";
+import { drawn, expect, test as base } from "./fixtures.js";
 import type { Run } from "./start-ui.js";
 import { createWorkspace, runOn, startUi } from "./start-ui.js";
 
@@ -336,6 +336,17 @@ test("an element saved with another ID is shown under it, with its way back", as
   await expect(page).toHaveURL(/#\/e\/AFTER-1\?from=%2Fl%2Fall$/);
   await expect(page.locator("#card h1")).toHaveText("Changes its ID");
   await expect(page.getByRole("link", { name: "Back to All elements" })).toBeVisible();
+});
+
+test("Cancel in the form of a new element leads back to the page it was opened from", async ({
+  page,
+  open,
+}) => {
+  await open("/l/all?sort=title");
+  await page.getByRole("link", { name: "New element" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "New element" })).toBeVisible();
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await drawn(page, "/l/all?sort=title");
 });
 
 /** A requirement with a choice, a plain text with a line break (where the type has one) and one relation. */

@@ -181,7 +181,18 @@ function openFinder(): void {
       dialog.close();
     }
   });
+  // Another page, by the browser's way back or forward: the finder goes with the page it was opened on. A redraw of
+  // the same page raises the event too and leaves it open.
+  const page = location.hash;
+  const moved = (): void => {
+    if (location.hash !== page) {
+      leaving = true;
+      dialog.close();
+    }
+  };
+  window.addEventListener("hashchange", moved);
   dialog.addEventListener("close", () => {
+    window.removeEventListener("hashchange", moved);
     clearTimeout(timer);
     asked += 1;
     dialog.remove();

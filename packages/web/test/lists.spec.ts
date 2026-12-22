@@ -459,3 +459,29 @@ test("the options past the head of a facet open behind more and fold again with 
   await expect(more).not.toHaveAttribute("open");
   await expect(summary).toBeFocused();
 });
+
+test("the options shown of a facet stay shown while its list is narrowed", async ({ page, open }) => {
+  await open("/l/all");
+  const more = page.locator(".ff details").first();
+  test.skip((await more.count()) === 0, "No facet has more options than its head");
+  await more.locator("summary").click();
+  await more.locator("input").nth(1).check();
+  await settle(page);
+  await expect(page).toHaveURL(/\/l\/all\?/);
+  await expect(page.locator(".ff details[open]")).toHaveCount(1);
+  // Another list starts folded.
+  await open("/l/search?q=the");
+  await expect(page.locator(".ff details[open]")).toHaveCount(0);
+});
+
+test("the finder closes when the browser goes back to another page", async ({ page, open }) => {
+  await open("/l/all");
+  await open("/q/overview");
+  await page.keyboard.press("ControlOrMeta+k");
+  const finder = page.getByRole("dialog", { name: "Find" });
+  await expect(finder).toBeVisible();
+  await page.goBack();
+  await settle(page);
+  await expect(finder).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1, name: "All elements" })).toBeFocused();
+});

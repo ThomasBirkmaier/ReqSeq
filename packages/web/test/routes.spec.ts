@@ -153,3 +153,44 @@ test("a forced palette still shows the current page and the active entry of the 
   await expect(page.locator(".finder li.on")).toBeVisible();
   expect(await outlined(".finder li.on")).toBe("solid");
 });
+
+for (const { name, width } of [
+  { name: "a phone", width: 390 },
+  { name: "a wide window", width: 1280 },
+]) {
+  test(`on ${name} an element opens at its top, and going back finds the list where it was`, async ({
+    page,
+    open,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await open("/l/all");
+    test.skip((await page.locator(".lscroll a.it").count()) <= 40, "The list is too short to scroll");
+    const id = (await page.locator(".lscroll a.it").nth(40).getAttribute("data-id")) ?? "";
+    const row = page.locator(`.lscroll a.it[data-id="${id}"]`);
+    const top = async (): Promise<number> => Math.round((await row.boundingBox())?.y ?? -1);
+    for (const back of ["link", "history"]) {
+      // The row at a place that neither the top of the list nor the focus alone would give.
+      await row.evaluate((x) => {
+        x.scrollIntoView({ block: "center" });
+      });
+      await row.evaluate((x) => {
+        x.addEventListener("click", () => {
+          (window as { clicked?: number }).clicked = Math.round(x.getBoundingClientRect().y);
+        });
+      });
+      await row.click();
+      await expect(page.locator(`#card[data-id="${id}"]`)).toBeVisible();
+      await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+      const before = await page.evaluate(() => (window as { clicked?: number }).clicked ?? -1);
+      expect(before).toBeGreaterThan(100);
+      await (back === "link"
+        ? page.getByRole("link", { name: "Back to All elements" }).click()
+        : page.goBack());
+      await expect(row).toBeFocused();
+      await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThanOrEqual(2);
+    }
+    // A list opened anew starts at its top.
+    await open("/l/search?q=the");
+    expect(await page.evaluate(() => scrollY + (document.querySelector(".lscroll")?.scrollTop ?? 0))).toBe(0);
+  });
+}

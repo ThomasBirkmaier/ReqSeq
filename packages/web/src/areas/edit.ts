@@ -1,4 +1,4 @@
-// Creating and editing elements (`#/new[?type=<type>]`, `#/edit/<identifier or short ID>`): a form built from
+// Creating and editing elements (`#/new[?type=<type>&from=<route>]`, `#/edit/<identifier or short ID>`): a form built from
 // `metamodel.get` for every type and every property kind, the relations `relation.options` offers, links to other
 // elements typed into a text, and images. ReqSeq writes: `element.create` (with the next identifier, SR-245),
 // `element.update` with the file's SHA-256 the form was opened on, both with a dry run to check first (SR-246),
@@ -1908,5 +1908,12 @@ addRoute("edit", render);
 addRailSection({
   order: 90,
   title: "Write",
-  links: () => [{ href: hashOf("new"), key: "new", name: "New element" }],
+  // The way back of the form leads to the page the rail stands on.
+  links: () => [
+    {
+      href: `${hashOf("new")}?from=${encodeURIComponent(parseHash(location.hash).hash)}`,
+      key: "new",
+      name: "New element",
+    },
+  ],
 });
