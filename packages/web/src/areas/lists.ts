@@ -11,6 +11,7 @@ import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { announce, h } from "../dom.js";
 import { keepFocusOn, rememberOpener } from "../focus.js";
+import { tellOtherTabs } from "../events.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
 import type { Condition, FacetKey, FacetValue, ListState, SortKey } from "../list-state.js";
 import {
@@ -972,6 +973,7 @@ async function savePerspective(
 
 const done = (text: string, href: string): void => {
   forgetSaved();
+  tellOtherTabs();
   announce(text);
   location.hash = href;
 };

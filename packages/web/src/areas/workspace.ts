@@ -15,7 +15,7 @@ import { addQueue } from "../queues.js";
 import type { QueueRow } from "../queues.js";
 import type { Route } from "../router.js";
 import { addRoute, hashOf, isCurrent, withFrom } from "../router.js";
-import { el, load, refOf, store } from "../store.js";
+import { el, load, loadAfterWrite, refOf, store } from "../store.js";
 import { absoluteFolder, pathField } from "../shell.js";
 import { mappingFields } from "../reqif-editor.js";
 import type { Mapping } from "../reqif-mapping.js";
@@ -1101,6 +1101,8 @@ function importForm(
       ...(take.length === 0 ? {} : { take }),
       ...(keep.length === 0 ? {} : { keep }),
     });
+    // This page keeps its answer and is not drawn again for the imported elements; the other pages show them.
+    void loadAfterWrite().catch(() => undefined);
     return result(
       done.answer,
       done.files.length === 0

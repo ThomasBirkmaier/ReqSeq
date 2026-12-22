@@ -401,6 +401,10 @@ test("a ReqIF file is checked first and then imported with the delivery named", 
       await page.waitForTimeout(1500);
       await expect(done).toContainText("Files written: ");
       await expect(plan.getByLabel("Name of the delivery")).toHaveValue("First delivery");
+      // The other pages know the imported elements.
+      await openUrl(page, server.url, "/l/all");
+      await expect(page.locator(".count")).toHaveAttribute("data-count", String(list.total));
+      await expect(page.locator('.rail a[href="#/l/all"]')).toContainText(String(list.total));
     } finally {
       await server.close();
     }

@@ -4,6 +4,7 @@
 import type { DataExportElementPart, DataExportRowVerification } from "@reqseq/core";
 import type { InputOf, OutputOf } from "./api.js";
 import { call } from "./api.js";
+import { tellOtherTabs } from "./events.js";
 import { PAGE, allPages } from "./pages.js";
 import type { Metamodel } from "./meaning.js";
 import { isInvalid, propKey, statusName, typesWith } from "./meaning.js";
@@ -105,6 +106,12 @@ export async function load(): Promise<Store> {
 /** An element by UUID, identifier or short ID. */
 export const el = (ref: string | undefined): ElementPart | undefined =>
   ref === undefined ? undefined : (store.byId.get(ref) ?? store.byRef.get(ref.toLowerCase()));
+/** After a write of this page: reads again, and tells the other tabs of the browser to do the same. */
+export function loadAfterWrite(): Promise<Store> {
+  tellOtherTabs();
+  return load();
+}
+
 /** Every element `ref` (an identifier or short ID, in any case) names. */
 export function namedBy(ref: string): readonly ElementPart[] {
   const key = ref.toLowerCase();

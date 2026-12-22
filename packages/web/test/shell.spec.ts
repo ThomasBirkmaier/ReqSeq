@@ -1,6 +1,6 @@
 // The foundation every page stands on: the token from the address, the headers of every call, the one event
 // stream of the browser, and a change of the workspace outside the page.
-import { drawn, expect, test } from "./fixtures.js";
+import { drawn, expect, open as openIn, test } from "./fixtures.js";
 
 test("the page takes the token from the address and keeps it out of every request line", async ({
   page,
@@ -91,6 +91,34 @@ test("a change outside the page shows without a reload", async ({ page, open, ui
       expectedFileSha256: after.fileSha256,
     });
   }
+});
+
+test("a change made in one tab shows in the other tabs, and is read once in its own", async ({
+  page,
+  open,
+  context,
+  ui,
+}) => {
+  const { partial = [] } = await ui.run("element.list", { limit: 1, fields: ["title"] });
+  const { shortId = "", title = "" } = partial[0] ?? {};
+  await open(`/e/${shortId}`);
+  const other = await context.newPage();
+  await openIn(other, ui.server.url, `/e/${shortId}`);
+  let reads = 0;
+  page.on("request", (r) => {
+    reads += new URL(r.url()).pathname === "/api/metamodel.get" ? 1 : 0;
+  });
+  const save = async (text: string): Promise<void> => {
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await page.locator("#f-title").fill(text);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator("#card h1")).toHaveText(text);
+    await expect(other.locator("#card h1")).toHaveText(text);
+  };
+  await save(`${title} (changed in a tab)`);
+  // The other tab waited longer for its read than the first one would for a second read.
+  expect(reads).toBe(1);
+  await save(title);
 });
 
 test("in the desktop shell on macOS a hairline in the colour of the line beside the rail runs under the title bar, and nowhere else", async ({

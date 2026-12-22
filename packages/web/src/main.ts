@@ -150,6 +150,7 @@ async function refresh(ids: readonly string[]): Promise<void> {
   reopening = opened;
   setWorkspaceOpen(true);
   const mine = rendering + 1;
+  const { hash } = location;
   const putBack = rememberPage(root);
   await route({ keepFocus: true });
   if (reopening === opened) {
@@ -164,10 +165,13 @@ async function refresh(ids: readonly string[]): Promise<void> {
     }
   }
   putBack();
-  root.querySelectorAll(".lscroll, .trace-wrap, .mscroll, .gscroll").forEach((x, at) => {
-    x.scrollTop = scrolls[at]?.[0] ?? 0;
-    x.scrollLeft = scrolls[at]?.[1] ?? 0;
-  });
+  // The person moved on to another page meanwhile: places.ts says where that one opens.
+  if (location.hash === hash) {
+    root.querySelectorAll(".lscroll, .trace-wrap, .mscroll, .gscroll").forEach((x, at) => {
+      x.scrollTop = scrolls[at]?.[0] ?? 0;
+      x.scrollLeft = scrolls[at]?.[1] ?? 0;
+    });
+  }
   reveal(root, ids);
   announce("The workspace changed. The page is up to date.");
 }

@@ -30,7 +30,7 @@ import {
 import { markdown } from "../markdown.js";
 import type { Route } from "../router.js";
 import { HOME, addRoute, hashOf, isCurrent, parseHash } from "../router.js";
-import { el, load, namedBy, refOf, store, variantLabel } from "../store.js";
+import { el, loadAfterWrite, namedBy, refOf, store, variantLabel } from "../store.js";
 import type { ElementPart } from "../store.js";
 import type { Target } from "./edit-pick.js";
 import { focusQuietly, picker, reopenPick, takeOpenPick, targetOf } from "./edit-pick.js";
@@ -568,7 +568,7 @@ async function check(d: Draft): Promise<void> {
  * on first and does not wait for the read.
  */
 function reread(): void {
-  void load()
+  void loadAfterWrite()
     .then(() => {
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     })
