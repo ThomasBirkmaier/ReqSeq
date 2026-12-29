@@ -622,6 +622,47 @@ export const currentVersionsOf = async (
   return entriesOf(run, records, known);
 };
 
+/** The records whose entry in kept versions is checked on use (`stale`): with images, or without a version. */
+const checkedOnUse = new WeakMap<CurrentVersions, ReadonlySet<ElementRecord>>();
+
+const toCheck = (versions: CurrentVersions): ReadonlySet<ElementRecord> => {
+  const known = checkedOnUse.get(versions);
+  if (known !== undefined) {
+    return known;
+  }
+  const records = new Set(
+    versions.store.elements.filter((record) => {
+      const entry = versions.byRecord.get(record);
+      return entry?.kind !== "version" || entry.images.length > 0;
+    }),
+  );
+  checkedOnUse.set(versions, records);
+  return records;
+};
+
+/**
+ * `currentVersionsOf` as a look-up, for a sort of many `records` (SR-082 AK4): where the workspace keeps
+ * versions, only the entries checked on use and those of records the versions do not hold (of a store read
+ * before or after) are asked for, and no map of all `records` is built. An unchanged version is the same
+ * object in every call.
+ */
+export const currentVersionLookup = async (
+  workspace: Workspace,
+  records: readonly ElementRecord[],
+): Promise<(record: ElementRecord) => CurrentVersion | undefined> => {
+  const versions = await currentVersionsIfBuilt(workspace);
+  if (versions === undefined) {
+    const read = await currentVersionsOf(workspace, records);
+    return (record) => read.get(record);
+  }
+  const { byRecord } = versions;
+  const check = toCheck(versions);
+  const open = records.filter((record) => check.has(record) || !byRecord.has(record));
+  const checked =
+    open.length === 0 ? new Map<ElementRecord, CurrentVersion>() : await currentVersionsOf(workspace, open);
+  return (record) => checked.get(record) ?? byRecord.get(record);
+};
+
 /**
  * The files elements of `versions` embed, per repository: relative to it with `/`, in NFC; the state files of
  * `repositoryState` (`data.export`, the footer of the HTML export).

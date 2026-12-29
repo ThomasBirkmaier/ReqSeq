@@ -7,7 +7,7 @@
 //   counts as a repository without a commit only where it names a branch, `symbolicHead`, whose Git folder holds
 //   no commit for it, `headFiles`), `shallow` (a shallow clone). A git call that does not answer in time tells no
 //   reason.
-// - A version counts as not committed (AK3) when it is the element's current version (`currentVersionsOf`,
+// - A version counts as not committed (AK3) when it is the element's current version (`currentVersionLookup`,
 //   `sameVersion`) in a repository that is on this machine and that Git reads: with a commit and the whole history,
 //   where `versionTimes` gives `uncommitted` (its content differs from the last commit that changed the file, or no
 //   commit has the file); in a shallow clone, where HEAD has no element file of that path (also one Git ignores),
@@ -41,7 +41,7 @@ import { sameVersion } from "../version/version.js";
 import type { WorkspaceLayout } from "../workspace/index.js";
 import { workspaceLayoutState } from "../workspace/index.js";
 import type { CurrentVersion } from "./current-versions.js";
-import { currentVersionsOf } from "./current-versions.js";
+import { currentVersionLookup } from "./current-versions.js";
 import type { ElementRecord } from "./elements.js";
 import { mapBounded } from "./images.js";
 import type { ElementStore } from "./store.js";
@@ -482,7 +482,7 @@ export const classifyUndated = async (
       list.push(version);
     }
   }
-  const versions = await currentVersionsOf(
+  const versionOf = await currentVersionLookup(
     workspace,
     undated.flatMap((u) => (u.element === undefined ? [] : [u.element])),
   );
@@ -491,7 +491,7 @@ export const classifyUndated = async (
       const dating = await repositoryDating(layout, repository, cache);
       const current = list.flatMap((version): Current[] => {
         const { element } = version;
-        const entry = element === undefined ? undefined : versions.get(element);
+        const entry = element === undefined ? undefined : versionOf(element);
         return element !== undefined && entry?.kind === "version" && sameVersion(version.version, entry.forms)
           ? [{ undated: version, element, entry }]
           : [];

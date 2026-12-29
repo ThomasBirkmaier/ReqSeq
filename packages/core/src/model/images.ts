@@ -203,8 +203,12 @@ const stateOf = (source: ImageSource, link: ImageLink, memo: ImageMemo): Promise
 /** Files opened at the same time, so an element with many images does not exhaust file handles. */
 const CONCURRENCY = 32;
 
-/** `fn` of every item, at most `CONCURRENCY` at a time, in the order of `items`. */
-export const mapBounded = async <T, R>(items: readonly T[], fn: (item: T) => Promise<R>): Promise<R[]> => {
+/** `fn` of every item, at most `limit` at a time, in the order of `items`. */
+export const mapBounded = async <T, R>(
+  items: readonly T[],
+  fn: (item: T) => Promise<R>,
+  limit = CONCURRENCY,
+): Promise<R[]> => {
   const results: R[] = [];
   const queue = items.entries();
   const worker = async (): Promise<void> => {
@@ -212,7 +216,7 @@ export const mapBounded = async <T, R>(items: readonly T[], fn: (item: T) => Pro
       results[index] = await fn(item);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return results;
 };
 
