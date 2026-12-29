@@ -150,10 +150,18 @@ describe("element.list by the time of the version (SR-075)", () => {
     expect((await same()).slice(-2)).toEqual(["b2", "b3"]);
     await fixture.commit();
     await same();
+    // Two elements changed, one of them committed: its kept time is the old one's no more.
+    await edited(F1, "Edit.\n");
+    await edited(B1, "Edit.\n");
+    expect((await same()).slice(-3)).toEqual(["b1", "f1", "b3"]);
+    await fixture.git(["add", F1]);
+    await fixture.git(["commit", "--quiet", "--message", "f1"]);
+    expect((await same()).slice(-3)).toEqual(["f1", "b1", "b3"]);
+    await fixture.commit();
     const before = await fixture.head();
     await edited(B4, "Second edit.\n");
     await fixture.commit();
-    expect((await same()).slice(-3)).toEqual(["b2", "b4", "b3"]);
+    expect((await same()).slice(-3)).toEqual(["b1", "b4", "b3"]);
     // A merge of a branch from the commit before, which changed f1.
     await fixture.git(["switch", "--quiet", "--create", "side", before]);
     await edited(F1, "Side.\n");

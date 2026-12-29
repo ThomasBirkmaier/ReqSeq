@@ -1929,70 +1929,48 @@ describe("values of old versions after a sort (SR-028 AK5, SR-082 AK4)", () => {
   const titles = (values: Awaited<ReturnType<typeof versionValues>>): unknown[] =>
     values.map((v) => v?.["title"] ?? null);
 
-  it("are read again where the sort kept only the versions, and kept from then on", async () => {
+  it("come without Git where only the versions were asked for before", async () => {
     const { repo, old, now } = await dropped();
     const ctx = await context(repo.workspace);
     // The dates of both versions, without their values.
     await versionTimes(ctx, now);
-    await versionDates(ctx, old);
-    vi.clearAllMocks();
+    const starts = await versionDates(ctx, old);
+    expect(starts).not.toContain(null);
+    vi.mocked(openObjectReader).mockImplementation(() => ({
+      info: () => Promise.resolve(BROKEN),
+      read: () => Promise.resolve(BROKEN),
+      close: () => undefined,
+    }));
+    onTestFinished(() => {
+      vi.mocked(openObjectReader).mockImplementation(actual.openObjectReader);
+    });
     expect(titles(await versionValues(ctx, [...old, ...now]))).toEqual([
       "Old title",
       "Old title",
       "Now title",
       "Now title",
     ]);
-    // A git that starts now would answer nothing.
-    vi.mocked(openObjectReader).mockImplementationOnce(() => ({
-      info: () => Promise.resolve(BROKEN),
-      read: () => Promise.resolve(BROKEN),
-      close: () => undefined,
-    }));
-    expect(titles(await versionValues(ctx, [...old, ...now]))).not.toContain(null);
+    expect((await versionDatesAndValues(ctx, old)).map((v) => [v?.date, v?.values["title"]])).toEqual(
+      starts.map((date) => [date, "Old title"]),
+    );
   });
 
-  it("are missing beside the date while Git does not give the text, and come with the next call", async () => {
-    const { repo, old } = await dropped();
-    const ctx = await context(repo.workspace);
-    await versionDates(ctx, old);
-    const failing = (): ObjectReader => ({
-      info: () => Promise.resolve(BROKEN),
-      read: () => Promise.resolve(BROKEN),
-      close: () => undefined,
-    });
-    const starts = await versionDates(ctx, old);
-    expect(starts).not.toContain(null);
-    // The reader of the round, then that of the values.
-    vi.mocked(openObjectReader).mockImplementationOnce(failing).mockImplementationOnce(failing);
-    const now = await versionDatesAndValues(ctx, old);
-    expect(now.map((v) => v?.date)).toEqual(starts);
-    // The text with an image is kept: another image could give it another version.
-    expect(now.map((v) => v?.values?.["title"])).toEqual([undefined, "Old title"]);
-    expect(titles(await versionValues(ctx, old))).toEqual(["Old title", "Old title"]);
-  });
-
-  it("are missing beside the date where the repository no longer has the text", async () => {
-    const { repo, old } = await dropped();
-    const ctx = await context(repo.workspace);
-    const starts = await versionDates(ctx, old);
-    const real = actual.openObjectReader;
-    const gone = (folder: string, options?: Parameters<typeof real>[1]): ObjectReader => {
-      const reader = real(folder, options);
-      return {
-        ...reader,
-        read: (names, open) =>
-          reader.read(
-            names.map(() => "0".repeat(40)),
-            open,
-          ),
-      };
+  it("are the same whether the values or the dates are asked first, also with letters outside ASCII", async () => {
+    const text = element("Windstärke ≥ 5 – „Böe“.", "", ID, "Böenwarnung ⚠");
+    const values = async (sortFirst: boolean): Promise<unknown> => {
+      const repo = await repository([{ name: "base", files: { [FILE]: text } }]);
+      const ctx = await context(repo.workspace);
+      const asked = [
+        { repository: "system", file: FILE, id: ID, version: await versionOf(repo.workspace, text) },
+      ];
+      if (sortFirst) {
+        await versionTimes(ctx, asked);
+      }
+      return versionValues(ctx, asked);
     };
-    vi.mocked(openObjectReader).mockImplementationOnce(gone).mockImplementationOnce(gone);
-    const now = await versionDatesAndValues(ctx, old);
-    expect(now.map((v) => [v?.date, v?.values?.["title"]])).toEqual([
-      [starts[0], undefined],
-      [starts[1], "Old title"],
-    ]);
+    const first = await values(false);
+    expect(first).toMatchObject([{ title: "Böenwarnung ⚠" }]);
+    expect(await values(true)).toEqual(first);
   });
 });
 

@@ -12,7 +12,8 @@
 // for the folders of these paths, which costs far less than one pathspec per file in a deep
 // history; the paths of each walk are picked from its answer. A version is computed only where an answer
 // needs it, newest commit first, until the newest commit that started the version asked for is
-// certain; each text is read and parsed once. Walks, versions and answers are kept per workspace
+// certain; each text is read once, and parsed again only for a call that asks for its values later.
+// Walks, versions and answers are kept per workspace
 // until HEAD of the repository moves or the metamodel or the layout is read again, so many
 // relations to one target cost one walk. All files of one call share the git processes of their
 // repository: one `log` (once more when an old text embeds an image the current one does not) and
@@ -78,15 +79,15 @@ export interface VersionStart {
   readonly commit: string;
 }
 
-/** A version start with the text of the newest commit that has that version (`heldKey`). */
+/** A version start with the text of the newest commit that has that version. */
 interface Started extends VersionStart {
-  readonly text: string;
+  readonly text: Held;
 }
 
-/** What a walked file had at one commit: the version in both normal forms, and its text (`heldKey`). */
+/** What a walked file had at one commit: the version in both normal forms, and its text. */
 interface AtCommit {
   readonly forms: VersionForms;
-  readonly text: string;
+  readonly text: Held;
 }
 
 /** The frontmatter of an element. */
@@ -167,22 +168,25 @@ interface FileWalk {
   sorted: object | undefined;
 }
 
-/** The element at one text blob: its type, values and text, and the image links of that text. */
-interface Parsed {
+/** What a text says of the element in it: its type, values and text. */
+interface ElementText {
   readonly record: { readonly type: string; readonly data: Values };
   readonly body: string;
-  readonly links: readonly ImageLink[];
 }
 
 /**
- * What is kept of a `Parsed`: without its element once the version of a text without images is computed,
- * since `Facts.versions` then answers every commit with that text. The parsed texts of N-036 would
- * be a third of the memory the garbage collector walks (SR-082 AK4).
+ * The element at one text blob. Its values are dropped once its version is known, and parsed again from the
+ * bytes when a call asks for them (`elementOf`): for the garbage collector the bytes are one object, the
+ * values of 50,000 elements a third of all it walks (SR-082 AK4).
  */
-type Held = Parsed | { readonly record?: undefined; readonly links: readonly [] };
-
-/** A text without images whose version is computed. */
-const COMPUTED: Held = Object.freeze({ links: [] as const });
+interface Held {
+  readonly file: string;
+  readonly id: string;
+  /** The bytes of the text, one per character (`latin1`). */
+  readonly bytes: string;
+  readonly links: readonly ImageLink[];
+  element: ElementText | undefined;
+}
 
 /** An object a commit has at a path: its ID and type (`blob` for a file or a link). */
 type Entry = Pick<ObjectInfo, "id" | "type">;
@@ -197,8 +201,6 @@ interface Facts {
   readonly hashes: Map<string, string | null>;
   /** Versions (both normal forms) by the element text and images they were computed from. */
   readonly versions: Map<string, AtCommit | undefined>;
-  /** The values `versionValues` read, by the key of their text in `held`. */
-  readonly values: Map<string, Values>;
   /** The commits whose moves were looked up. */
   readonly movesAsked: Set<string>;
   /** The keys of `held` (`heldKey`) whose text blob Git did not have (a partial clone). */
@@ -311,14 +313,16 @@ export const sameContent = (
 ): boolean => {
   const ignored = ignoredBy(context.layout);
   const [then, current] = [heldElement(file, id, head, ignored), heldElement(file, id, now, ignored)];
-  const paths = (held: Parsed): string => JSON.stringify(held.links.map((link) => link.path));
+  const paths = (held: Held): string => JSON.stringify(held.links.map((link) => link.path));
   if (then === undefined || current === undefined || paths(then) !== paths(current)) {
     return false;
   }
   const files = then.links.map((link) => ({ path: link.path, sha256: null }));
   try {
-    const versionOf = (held: Parsed): string =>
-      elementVersions(held.record, held.body, context.metamodel, files)[NORMAL_FORM];
+    const versionOf = (held: Held): string => {
+      const { record, body } = elementOf(held);
+      return elementVersions(record, body, context.metamodel, files)[NORMAL_FORM];
+    };
     return versionOf(then) === versionOf(current);
   } catch {
     // A value the version cannot take (`.inf`).
@@ -341,12 +345,7 @@ class Unknown extends Error {
 }
 
 /** The element `id` in `bytes` of `file`, or undefined when the file did not hold it or did not parse. */
-const heldElement = (
-  file: string,
-  id: string,
-  bytes: Buffer,
-  ignored: (relativePath: string) => boolean,
-): Parsed | undefined => {
+const elementIn = (file: string, id: string, bytes: Buffer): ElementText | undefined => {
   const parsed = parseFileBytes(file, bytes);
   if (parsed.kind !== "parsed") {
     return undefined;
@@ -355,15 +354,34 @@ const heldElement = (
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return undefined;
   }
-  const record = data as Readonly<Record<string, unknown>>;
+  const record = data as Values;
   const type = record["type"];
   return record["id"] === id && typeof type === "string" && type !== ""
-    ? {
-        record: { type, data: record },
-        body: parsed.content.body,
-        links: imageLinks(file, parsed.content.body, ignored),
-      }
+    ? { record: { type, data: record }, body: parsed.content.body }
     : undefined;
+};
+
+/** `elementIn` as it is kept, with the image links of its text. */
+const heldElement = (
+  file: string,
+  id: string,
+  bytes: Buffer,
+  ignored: (relativePath: string) => boolean,
+): Held | undefined => {
+  const element = elementIn(file, id, bytes);
+  return element === undefined
+    ? undefined
+    : { file, id, bytes: bytes.toString("latin1"), links: imageLinks(file, element.body, ignored), element };
+};
+
+/** The element of `held`, parsed again where it was dropped. */
+const elementOf = (held: Held): ElementText => {
+  held.element ??= elementIn(held.file, held.id, Buffer.from(held.bytes, "latin1"));
+  /* v8 ignore next 3 -- the same bytes held the element before */
+  if (held.element === undefined) {
+    throw new Error(`${held.file} no longer holds ${held.id}`);
+  }
+  return held.element;
 };
 
 /** `commits` with every parent before its children (git's order is by date, which may be wrong). */
@@ -660,7 +678,7 @@ interface Round {
   readonly reader: ObjectReader;
   readonly signal: AbortSignal;
   readonly nested: Map<string, boolean>;
-  /** The call asks for values: those of the texts it reads are kept, so that none is read twice. */
+  /** The call asks for values: those of the texts it reads are kept, so that none is parsed twice. */
   readonly keepValues: boolean;
 }
 
@@ -719,10 +737,6 @@ const blobAt = (facts: Facts, spellings: readonly string[], commit: string): Ent
 /** The key of what a walked file held at `name` in the blob `blob`. */
 const heldKey = (walk: FileWalk, name: string, blob: Entry): string =>
   `${walk.walked.key}\n${name}\n${blob.id}`;
-
-/** The values of the element at the text `text` (`heldKey`), where they are kept. */
-const valuesOf = (facts: Facts, text: string): Values | undefined =>
-  facts.values.get(text) ?? facts.held.get(text)?.record?.data;
 
 /** The text blobs of `walk` at `commit`: one for each of its names the commit has. */
 const textsAt = (facts: Facts, walk: FileWalk, commit: string): { name: string; blob: Entry }[] =>
@@ -938,33 +952,20 @@ const versionAt = (
   }
   // Commits with the same text and images have the same version.
   const key = JSON.stringify([walk.walked.key, name, blob.id, files]);
-  if (held.record !== undefined && !facts.versions.has(key)) {
-    computeVersion(round, key, heldKey(walk, name, blob), held, files);
+  if (!facts.versions.has(key)) {
+    const { record, body } = elementOf(held);
+    try {
+      const forms = elementVersions(record, body, round.context.metamodel, files);
+      facts.versions.set(key, { forms, text: held });
+    } catch {
+      // A value the version cannot take (`.inf`); the element check reports it.
+      facts.versions.set(key, undefined);
+    }
+    if (!round.keepValues) {
+      held.element = undefined;
+    }
   }
   return facts.versions.get(key);
-};
-
-/** Computes the version `key` of the text `text` (`heldKey`) with `files`, and drops what no other answer needs of it. */
-const computeVersion = (
-  { context, walks: { facts }, keepValues }: Round,
-  key: string,
-  text: string,
-  held: Parsed,
-  files: readonly VersionFile[],
-): void => {
-  try {
-    const forms = elementVersions(held.record, held.body, context.metamodel, files);
-    facts.versions.set(key, { forms, text });
-  } catch {
-    // A value the version cannot take (`.inf`); the element check reports it.
-    facts.versions.set(key, undefined);
-  }
-  if (keepValues) {
-    facts.values.set(text, held.record.data);
-  }
-  if (held.links.length === 0) {
-    facts.held.set(text, COMPUTED);
-  }
 };
 
 /**
@@ -1230,7 +1231,6 @@ const noFacts = (): Facts => ({
   held: new Map(),
   hashes: new Map(),
   versions: new Map(),
-  values: new Map(),
   movesAsked: new Set(),
   unreadable: new Set(),
   moves: new Map(),
@@ -1765,7 +1765,7 @@ export const prepareVersionDates = async (
 /** What a lookup found for one request. */
 type Found =
   /** The start of the version; `atHead` when the newest commit that changed the file has that version. */
-  | { readonly start: Started; readonly atHead: boolean; readonly values?: Values | undefined }
+  | { readonly start: Started; readonly atHead: boolean }
   /** Git answered: no commit has the version. */
   | "none"
   /** For a sort only (`sortAnswer`): HEAD's file has another version, or no commit has the file. */
@@ -1898,45 +1898,6 @@ const answerNow = (
 /** What a call asks for: the time a sort reads (`sortAnswer`), the start, or the start with its values. */
 type Wants = "time" | "start" | "values";
 
-/**
- * `answers` with the values of their starts: those not kept are read from their text blobs (one more
- * `cat-file`, so a failure of the one of the round does not count here). A start whose text Git does not
- * give now stays without values.
- */
-const withValues = async (round: Round, answers: readonly Found[]): Promise<Found[]> => {
-  const { facts } = round.walks;
-  const texts = [...new Set(answers.flatMap((a) => (typeof a === "object" ? [a.start.text] : [])))].filter(
-    (text) => valuesOf(facts, text) === undefined,
-  );
-  if (texts.length > 0) {
-    const wanted = texts.map((text) => {
-      // The parts of `heldKey`; no path a walk asks Git for holds a line break (`isGitPath`).
-      const [, id, name, blob] = text.split("\n") as [string, string, string, string];
-      const chunks: Buffer[] = [];
-      return { text, id, name, blob, chunks };
-    });
-    const reader = openObjectReader(round.source.repository.folder, { signal: round.signal });
-    const read = await reader
-      .read(
-        wanted.map(({ blob }) => blob),
-        (_, i) => (chunk) => wanted[i]?.chunks.push(chunk),
-      )
-      .finally(() => {
-        reader.close();
-      });
-    for (const [i, { text, id, name, chunks }] of wanted.entries()) {
-      const held =
-        read.known && read.objects[i]?.type === "blob"
-          ? heldElement(name, id, Buffer.concat(chunks), round.source.ignored)
-          : undefined;
-      if (held !== undefined) {
-        facts.values.set(text, held.record.data);
-      }
-    }
-  }
-  return answers.map((a) => (typeof a === "object" ? { ...a, values: valuesOf(facts, a.start.text) } : a));
-};
-
 /** What was found for each of `requests` in the repository `name`, in their order. */
 const repositoryDates = async (
   context: VersionDateContext,
@@ -2018,7 +1979,7 @@ const repositoryDates = async (
       answers[index] = kept ?? (cut.late ? LATE : "undated");
     }
     // Every request is answered now: before the round, or just above.
-    return wants === "values" ? await withValues(round, answers as Found[]) : (answers as Found[]);
+    return answers as Found[];
   } finally {
     round.reader.close();
   }
@@ -2075,7 +2036,7 @@ export const versionStarts = async (
  * The values of the element in the newest commit that has each requested version, in the order of
  * `requests`: the frontmatter of the text that commit held, such as the acceptance criteria and
  * their keys of an older version (SR-028 AK5, D-072: a key added later in the same version counts);
- * `null` where `versionStarts` gives `null` or Git does not give that text now.
+ * `null` where `versionStarts` gives `null`.
  */
 export const versionValues = async (
   context: VersionDateContext,
@@ -2085,16 +2046,18 @@ export const versionValues = async (
 
 /**
  * The date of each requested version (`versionStarts`) and its values (`versionValues`) from one
- * lookup, in the order of `requests`; `null` where `versionStarts` gives `null`, and no values where Git
- * does not give the text now. For `baseline.get`, which shows the date and counts the acceptance
- * criteria of a baseline's version (SR-031, SR-094).
+ * lookup, in the order of `requests`; `null` where `versionStarts` gives `null`. For
+ * `baseline.get`, which shows the date and counts the acceptance criteria of a baseline's version
+ * (SR-031, SR-094).
  */
 export const versionDatesAndValues = async (
   context: VersionDateContext,
   requests: readonly VersionDateRequest[],
-): Promise<({ readonly date: string; readonly values: Values | undefined } | null)[]> =>
+): Promise<({ readonly date: string; readonly values: Values } | null)[]> =>
   (await foundFor(context, requests, "values")).map((found) =>
-    typeof found === "object" ? { date: found.start.date, values: found.values } : null,
+    typeof found === "object"
+      ? { date: found.start.date, values: elementOf(found.start.text).record.data }
+      : null,
   );
 
 /** The date of each requested version: the date of its start (`versionStarts`), or `null`. */
