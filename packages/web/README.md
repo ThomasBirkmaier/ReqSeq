@@ -1,6 +1,6 @@
 # @reqseq/web
 
-The pages of the web UI that `reqseq ui` serves (ADR-0020, D-083): TypeScript, built with Vite into `dist/`. They hold no program logic (ADR-0002): every page calls catalog commands through the UI server of `packages/api` and shows their outputs. They import only the generated command types of `@reqseq/core` and its browser-safe subpaths `displays` and `markdown` (an ESLint rule holds it).
+The pages of the web UI that `reqseq ui` serves (ADR-0020, D-083): TypeScript, built with Vite into `dist/`. They hold no program logic (ADR-0002): every page calls catalog commands through the UI server of `packages/api` and shows their outputs. They import only the generated command types of `@reqseq/core` and its browser-safe subpaths `displays`, `markdown` and `markdown-edit` (an ESLint rule holds it).
 
 ```sh
 pnpm --filter @reqseq/web build      # dist/: index.html, scripts, styles and the woff2 fonts as files

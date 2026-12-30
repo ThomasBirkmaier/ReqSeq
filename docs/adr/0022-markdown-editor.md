@@ -32,7 +32,7 @@ Core reads a text with its existing parser and formula syntax into blocks, each 
 - **Source blocks:** everything else, shown as source in place. That is tables, code, formulas, diagrams, alerts, HTML, thematic breaks, definitions, footnotes and reference links. A top-level block is source as a whole when anything inside it is.
 - **The full syntax tree decides,** not the editor's blocks: a node type, a set field or a nesting that the lists above do not name, such as a link title, a task checkbox, a list that does not start at 1, a link around an image or a link without text, makes its block source. So nothing is lost that the editor has no field for.
 - A paragraph with an inline formula or inline HTML is source for now. The model leaves room for an inline source piece, which would keep the text around it formatted.
-- A text nested too deeply for the parser is one source block.
+- A block nested too deeply opens as source; the rest of the text stays formatted.
 
 ### What keeps its source
 
@@ -40,7 +40,7 @@ The unit is a block or a list item. Core compares it with the original and copie
 
 Next to a change:
 
-1. **Separators.** The text between two blocks is kept when both are unchanged and were neighbours in this order. Otherwise it is one blank line; between items it is what the list being loose or tight asks for. The separators that are kept decide whether a list is loose; after a join it is loose when one of the two was.
+1. **Separators.** The text between two blocks is kept when both are unchanged and were neighbours in this order. Otherwise it is one blank line. Between two items that were neighbours in this order it is kept also beside an item changed in its place; between other items it is what the list being loose or tight asks for. The separators that are kept decide whether a list is loose; after a join it is loose when one of the two was.
 2. **Containers.** Source is copied only in the same container at the same depth, because its lines carry the container's prefix. Elsewhere the block is written new. An item of an ordered list whose number changes gets a new marker; its blocks are copied while the marker keeps its width.
 3. **Neighbours that would merge.** When a change brings two formatted lists of one kind together, they become one list, as the reader sees them; items with another marker or indentation than the first list's are written new. Any other two blocks stay separate: the later one changes its marker (a list), becomes a fenced block (indented code), or, where its indentation would put it into the last item of a list before it, loses that indentation on each of its lines; nothing else in it changes.
 4. **Definitions.** A definition or an unclosed source block that is changed, moved or deleted can change how other blocks read. Their bytes stay, as when a person edits the file, and the blocks core returns show the new reading.

@@ -172,8 +172,9 @@ export default tseslint.config(
               message: "The web UI imports only types from @reqseq/core (ADR-0020).",
             },
             {
-              regex: String.raw`^@reqseq/(?!core(?:$|/(?:displays|markdown)$))|^node:`,
-              message: "The web UI imports only @reqseq/core types, displays and markdown (ADR-0020).",
+              regex: String.raw`^@reqseq/(?!core(?:$|/(?:displays|markdown|markdown-edit)$))|^node:`,
+              message:
+                "The web UI imports only @reqseq/core types, displays, markdown and markdown-edit (ADR-0020, ADR-0022).",
             },
           ],
         },

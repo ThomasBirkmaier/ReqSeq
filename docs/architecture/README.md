@@ -110,6 +110,7 @@ flowchart TB
       trace[trace<br/>chain, related, affected, cycles, neighbourhood, graph, matrix]
       variants[variants<br/>views, validity]
       baselines[baselines<br/>read baseline files]
+      mdedit[markdown-edit<br/>Markdown of the web UI's editor]
       model[model<br/>element store, indexes, cache, writes, watcher, activity]
       mm[metamodel<br/>types, properties, relation kinds, statuses, meanings]
       ws[workspace<br/>workspace file, repositories, layout, cache folder, recent]
@@ -138,6 +139,7 @@ flowchart TB
   trace --> mm & model & ws
   variants --> mm & model & ws
   baselines --> files & mm & model & ws
+  mdedit --> model
   model --> files & git & mm & version & ws
   mm --> files & ws
   ws --> files & git
@@ -160,6 +162,7 @@ An arrow means that at least one module of the source imports a value (a functio
 | `trace` | metamodel, model, runtime state, workspace | |
 | `variants` | metamodel, model, runtime state, workspace | |
 | `baselines` | files, metamodel, model, runtime state, workspace | |
+| `markdown-edit` | model | |
 | `model` | files, git, metamodel, runtime state, version, workspace | |
 | `metamodel` | files, runtime state, workspace | |
 | `workspace` | files, git, runtime state | |
@@ -169,7 +172,7 @@ An arrow means that at least one module of the source imports a value (a functio
 
 Every block may also import the root modules `catalog.ts`, `product.ts`, `problem-titles.ts` (the title of every problem kind, SR-224 AK6), `hint-order.ts` (which findings are hints and their order, the rule of `hint.list` for one element; it imports nothing), `type-order.ts` (the order of types of `element.facets` and the HTML export; it imports nothing), `build-info.ts` (the build of a delivery, SR-161), `installation.ts` (the installation a process stands for) and `agent-setup.ts` (the setup of a client of an agent, SR-227; it imports only the type `Installation`), `next-steps.ts` (the next steps of SR-226; it imports only generated types) and the generated types and data in `generated/`; `catalog.ts` imports only the type `Workspace` of `runtime/workspace.ts`.
 
-With `runtime` split, the imports have no cycle and form these layers, from the bottom: `files`, `version`, `git`, `docs-site` and runtime state; `workspace`; `metamodel`; `model`; `trace`, `variants`, `baselines`; `evidence`; `hints`, `query`; `graph`; `displays`; `data`, `reqif`, `html-export`; `commands`; runtime entry. Every import points to a lower layer. The test `packages/core/src/block-layers.test.ts` holds these layers and the table below and fails on any relative import of the product code that goes to the same or a higher layer or that the table does not list, naming the file, the import and the rule (ThomasBirkmaier/ReqSeq-archive#635); a new block, runtime module or allowed import is added to this section and to that test.
+With `runtime` split, the imports have no cycle and form these layers, from the bottom: `files`, `version`, `git`, `docs-site` and runtime state; `workspace`; `metamodel`; `model`; `trace`, `variants`, `baselines`, `markdown-edit`; `evidence`; `hints`, `query`; `graph`; `displays`; `data`, `reqif`, `html-export`; `commands`; runtime entry. Every import points to a lower layer. The test `packages/core/src/block-layers.test.ts` holds these layers and the table below and fails on any relative import of the product code that goes to the same or a higher layer or that the table does not list, naming the file, the import and the rule (ThomasBirkmaier/ReqSeq-archive#635); a new block, runtime module or allowed import is added to this section and to that test.
 
 | Block | Responsibility |
 |---|---|
@@ -190,8 +193,9 @@ With `runtime` split, the imports have no cycle and form these layers, from the 
 | `reqif` | ReqIF 1.2 import and export with mapping (SR-052..SR-059, ADR-0013); so far the model and the parser on the XML scanner of `files`, and the mapping files (`mapping`: where they are written, reading and checking them against the metamodel, SR-054) ([block file](../../packages/core/docs/reqif.md)) |
 | `displays` | The display models the web UI and the HTML export share: one pure builder per display, built from command outputs, and the words they share; imports only types and import-free modules (ADR-0019) ([block file](../../packages/core/docs/displays.md)) |
 | `html-export` | The HTML export (SR-231 to SR-235): its pages and the safe rendering of texts, which the web UI loads as the subpath `markdown` (it and the core modules it imports load no `node:*` module and import only each other, the Markdown packages and KaTeX, ADR-0020); the folder it replaces is written by `files` (`export-folder`) ([block file](../../packages/core/docs/html-export.md)) |
+| `markdown-edit` | The Markdown of the editor of the web UI (SR-102; ADR-0022), the subpath `markdown-edit`: a text as blocks, and changed blocks as a text in which the rest keeps its source; it loads no `node:*` module ([block file](../../packages/core/docs/markdown-edit.md)) |
 
-Rules: adapters depend on `@reqseq/core`'s public exports (`index.ts` and the subpaths `os-cache`, `displays`, `markdown`, `docs-site` and `command-error` in `package.json`; the lint rule `no-restricted-imports` in `eslint.config.js` rejects imports of core's source folders), and on no other package, with one exception that reuses a server instead of a second one: the CLI starts the API, the docs server and the UI server of `@reqseq/api` (`reqseq serve api`, `reqseq serve docs`, `reqseq ui`, ADR-0020). Inside `core`, `commands` may use every block; no block imports `commands`, except `runtime/invoke.ts`, which runs them. `git` is the only module that spawns processes (the cold load of `model` uses worker threads, not processes); `files` is the only module that writes to disk.
+Rules: adapters depend on `@reqseq/core`'s public exports (`index.ts` and the subpaths `os-cache`, `displays`, `markdown`, `markdown-edit`, `docs-site` and `command-error` in `package.json`; the lint rule `no-restricted-imports` in `eslint.config.js` rejects imports of core's source folders), and on no other package, with one exception that reuses a server instead of a second one: the CLI starts the API, the docs server and the UI server of `@reqseq/api` (`reqseq serve api`, `reqseq serve docs`, `reqseq ui`, ADR-0020). Inside `core`, `commands` may use every block; no block imports `commands`, except `runtime/invoke.ts`, which runs them. `git` is the only module that spawns processes (the cold load of `model` uses worker threads, not processes); `files` is the only module that writes to disk.
 
 ## 6. Runtime scenarios
 

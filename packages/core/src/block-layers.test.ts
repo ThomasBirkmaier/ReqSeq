@@ -22,6 +22,7 @@ type Unit =
   | "trace"
   | "variants"
   | "baselines"
+  | "markdown-edit"
   | "model"
   | "metamodel"
   | "workspace"
@@ -51,7 +52,7 @@ const LAYERS: readonly (readonly Unit[])[] = [
   ["workspace"],
   ["metamodel"],
   ["model"],
-  ["trace", "variants", "baselines"],
+  ["trace", "variants", "baselines", "markdown-edit"],
   ["evidence"],
   ["hints", "query"],
   ["graph"],
@@ -160,6 +161,7 @@ const TABLE: Readonly<Record<Unit | Shared, Allowed>> = {
   },
   evidence: { values: ["files", "metamodel", "model", "runtime state", "trace", "variants", "workspace"] },
   trace: { values: ["metamodel", "model", "runtime state", "workspace"] },
+  "markdown-edit": { values: ["model"] },
   variants: { values: ["metamodel", "model", "runtime state", "workspace"] },
   baselines: { values: ["files", "metamodel", "model", "runtime state", "workspace"] },
   model: { values: ["files", "git", "metamodel", "runtime state", "version", "workspace"] },
