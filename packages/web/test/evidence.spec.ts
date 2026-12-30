@@ -95,3 +95,63 @@ test("ReqSeq's refusal of a record is shown on the form", async ({ page, open, u
   await item.fill("b");
   await expect(item).not.toHaveAttribute("aria-invalid");
 });
+
+test("[SR-030/AK-x088] a ticked criterion stays ticked by its key when the criteria change before the record is saved", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const mm = await ui.run("metamodel.get", {});
+  const property = mm.properties.find((p) => p.meaning === "acceptance-criteria")?.key ?? "";
+  const types = mm.types.filter(
+    (t) => t.meaning === "requirement" && !t.abstract && t.properties.includes(property),
+  );
+  const { partial = [] } = await ui.run("element.list", {
+    limit: 1,
+    fields: ["type"],
+    // In the core, where the form records unless another view is chosen.
+    selection: { view: "core", where: { type: types.map((t) => t.key) } },
+  });
+  const ref = partial[0]?.id ?? "";
+  test.skip(ref === "", "The workspace has no requirement with acceptance criteria.");
+  interface Item {
+    readonly key?: string;
+    readonly text: string;
+  }
+  const criteria = async (): Promise<Item[]> =>
+    ((await ui.run("element.get", { ref })).criterionReferences?.criteria ?? []).map(({ key, text }) => ({
+      ...(key === undefined ? {} : { key }),
+      text,
+    }));
+  const change = (items: readonly Item[]): Promise<unknown> =>
+    ui.run("element.update", { ref, set: { [property]: items } });
+  await change([{ text: "Red in heat." }, { text: "Sound in smoke." }, { text: "Light on power." }]);
+  const keys = (await criteria()).map((c) => c.key ?? "");
+  await open(`/evidence/${partial[0]?.shortId ?? ""}`);
+  const form = page.getByRole("form", { name: "Record a check" });
+  await form.getByLabel("Item under test").fill("device 7");
+  await form.getByLabel("Sound in smoke.").check();
+
+  // A criterion comes in above: the tick stays with its criterion, whose number is now 3.
+  await change([{ text: "New." }, ...(await criteria())]);
+  await expect(form.getByLabel("New.")).toBeVisible();
+  await expect(form.getByRole("checkbox", { checked: true })).toHaveCount(1);
+  await expect(form.getByLabel("Sound in smoke.")).toBeChecked();
+
+  // The ticked criterion goes: the form says so, and no record for every criterion is written.
+  const before = (await ui.run("evidence.list", { ref })).records.length;
+  await change((await criteria()).filter((c) => c.text !== "Sound in smoke."));
+  await expect(form.getByRole("alert")).toContainText("no longer has the criteria below");
+  await expect(form.getByLabel("Sound in smoke.")).toBeChecked();
+  await form.getByRole("button", { name: "Record the check" }).click();
+  await expect(form.locator("#rec-status")).toContainText("Not recorded.");
+  expect((await ui.run("evidence.list", { ref })).records).toHaveLength(before);
+
+  // Another choice settles it: the record names the key of the criterion ticked now.
+  await form.getByLabel("Sound in smoke.").uncheck();
+  await form.getByLabel("Light on power.").check();
+  await form.getByRole("button", { name: "Record the check" }).click();
+  await expect(page.locator(".notice.ok")).toContainText("Recorded");
+  const { records } = await ui.run("evidence.list", { ref });
+  expect(records.find((r) => r.item === "device 7")?.criteria).toEqual([keys[2]]);
+});
