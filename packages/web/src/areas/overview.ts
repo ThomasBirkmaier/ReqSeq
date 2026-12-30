@@ -113,7 +113,8 @@ function overviewList(degree: DataExportVerificationDegree, changes: Newest): HT
         ),
         h(
           "div",
-          { role: "list" },
+          // Previous and next on the page of an element stay in its queue.
+          { role: "list", "data-walk": true },
           rows.slice(0, queue.head ?? 3).map((r) => item(r, from)),
         ),
         rows.length > (queue.head ?? 3)
@@ -436,6 +437,7 @@ addRoute("q", render);
 
 addRailSection({
   order: 10,
+  key: "inbox",
   title: "Inbox",
   prepare: async () => {
     await queueData();

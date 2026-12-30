@@ -14,7 +14,7 @@ The export writes a package or any selection and can leave out properties; a rel
 
 ## Web UI
 
-1. Open **Import ReqIF** in the rail. Type the workspace-relative paths of the ReqIF file and, for another tool's file, its mapping, then click **Check file** to preview the import.
+1. Open **Import** in the rail. Type the workspace-relative paths of the ReqIF file and, for another tool's file, its mapping, then click **Check file** to preview the import.
 2. Without a mapping file, **Map the file** lets you choose what each part of the file becomes. Each attribute shows its datatype; enumeration values appear once it goes to a property with fixed values. **Leave out everything not named** leaves out types and attributes without a choice, not enumeration values. **Save mapping** saves it and rechecks the file.
 3. Name the delivery, and the source when you map the file, and import. For the next delivery, each conflict offers **Take the delivery** or **Keep mine**.
 4. **Export** in the rail writes the whole workspace as one ReqIF file under **ReqIF**. Exporting a package alone, the statements or the source model needs the CLI, API or MCP.

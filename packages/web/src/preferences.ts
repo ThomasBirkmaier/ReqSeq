@@ -5,7 +5,7 @@ const PREFIX = "reqseq.";
 const kept = new Map<string, string>();
 
 /** The preference `name`, or `fallback` when none is stored. */
-export function preference(name: string, fallback: string): string {
+export function preference<T extends string | undefined>(name: string, fallback: T): string | T {
   try {
     return window.localStorage.getItem(PREFIX + name) ?? kept.get(name) ?? fallback;
   } catch {

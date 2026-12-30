@@ -57,8 +57,9 @@ test("a closed dialog gives the focus to the button drawn in place of the one th
   ui,
 }) => {
   await open("/l/all?group=status");
-  const save = page.getByRole("button", { name: "Save as filter" });
+  const save = page.getByRole("button", { name: "Save…" });
   await save.click();
+  await page.getByRole("button", { name: "Save as filter" }).click();
   const dialog = page.getByRole("dialog");
   await changeOutside(page, ui);
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -90,11 +91,35 @@ test("a control that changes what the page shows keeps the focus", async ({ page
 
 test("a list that was narrowed or searched announces its count", async ({ page, open }) => {
   await open("/l/all");
+  await page.locator('[data-ctl="f-type"]').click();
   await page.locator('[data-facet="type"]').first().press("Space");
   await expect(page.locator("#app")).toHaveAttribute("data-route", /type=/);
-  await expect(page.locator("#live")).toHaveText(await page.locator(".count").innerText());
+  // Beside its name the list shows the number alone; what is read out says of what.
+  const number = /^\d+/.exec(await page.locator(".count").innerText())?.[0] ?? "none";
+  await expect(page.locator("#live")).toHaveText(new RegExp(`^${number} elements?\\b`));
   await open("/l/search");
   await page.getByRole("searchbox", { name: "Search for" }).fill("trace");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.locator("#live")).toHaveText(/^\d+ hits?/);
+});
+
+test("an element opened while its list is drawn again is found on the way back", async ({ page, open }) => {
+  await open("/l/all");
+  const row = page.locator(".lscroll a.it").nth(2);
+  // The redraw waits for its list, and the person goes on.
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/element.list", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("reqseq:redraw")));
+  await expect(page.locator("#app")).toHaveAttribute("aria-busy", "true");
+  await row.click();
+  release();
+  await expect(page.locator("#card")).toBeVisible();
+  await page.goBack();
+  await expect(row).toBeFocused();
 });

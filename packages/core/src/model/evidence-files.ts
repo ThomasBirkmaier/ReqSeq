@@ -7,7 +7,8 @@
 // A file this process wrote into an evidence folder (`evidence.record`, `evidence.enrichJunit`) is
 // registered with the SHA-256 of its bytes (`ownEvidenceWrite`), so its own event does not throw
 // away the read it carried the new record into (#278, N-036). Any other file, a changed one, a
-// folder, a path gone or an overflow resets the read, and forgets the own writes. Temporary files
+// folder or a path gone resets the read, and forgets the own writes; after an overflow the files are
+// compared with the read (`changedEvidence`, #2972). Temporary files
 // of `writeFileAtomic` are not looked at.
 import path from "node:path";
 import { readFileSha256 } from "../files/index.js";
@@ -15,6 +16,24 @@ import type { Workspace } from "../runtime/workspace.js";
 import { defineWorkspaceState } from "../runtime/workspace.js";
 import type { WorkspaceLayout } from "../workspace/index.js";
 import { locate } from "../workspace/index.js";
+
+/**
+ * What changed below the evidence locations since they were read: the paths of the files that came, went or
+ * have another size or time, or `unknown` when more than files may have changed.
+ */
+export type EvidenceCheck = () => Promise<readonly string[] | "unknown">;
+
+/** The check of the evidence read of each workspace, which the evidence block gives when it reads. */
+const checks = new WeakMap<Workspace, EvidenceCheck>();
+
+/** Registers how the watcher compares the evidence files with the read that starts now (#2972). */
+export const registerEvidenceCheck = (workspace: Workspace, check: EvidenceCheck): void => {
+  checks.set(workspace, check);
+};
+
+/** Compares the evidence files with what was read (`EvidenceCheck`); nothing changed for a workspace without a read. */
+export const changedEvidence: (workspace: Workspace) => ReturnType<EvidenceCheck> = async (workspace) =>
+  (await checks.get(workspace)?.()) ?? [];
 
 /** The marker of the evidence files (see the file comment); its value is never read. */
 export const evidenceFilesState = defineWorkspaceState("evidence-files", (): true => true);

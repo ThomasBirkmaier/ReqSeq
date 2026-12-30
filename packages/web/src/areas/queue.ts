@@ -23,6 +23,7 @@ import { el, loadAfterWrite, refOf, shownId, store } from "../store.js";
 import type { StatusTarget, Written } from "./changes.js";
 import { decisions, flashBox, label, linksToReview, problemBox, setFlash, setStatuses } from "./changes.js";
 import type { ElementCard } from "./element.js";
+import { kickLine } from "../element-head.js";
 import { elementCard, incomingOf, targetOf } from "./element.js";
 
 /** Where the list and the element no longer fit beside each other; `queue.css` has the same width. */
@@ -561,6 +562,12 @@ async function panelOf(at: At, done: Child): Promise<Panel> {
         barOf(at, read),
         done,
         whyOf(at),
+        kickLine(read.element),
+        h(
+          "h1",
+          { id: "el-title", "data-vt": refOf(read.element) },
+          read.element.title || read.element.shortId,
+        ),
         read.card,
         await relations(read.element, route),
       ),

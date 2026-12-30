@@ -4,13 +4,21 @@
 import fs from "node:fs/promises";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { changedEvidence } from "../model/evidence-files.js";
 import { Workspace } from "../runtime/workspace.js";
 import { loadWorkspaceLayout } from "../workspace/index.js";
 import { evidenceIndexState } from "./by-element.js";
 import type { EvidenceFile } from "./folders.js";
+import { MARKDOWN_READER } from "./markdown.js";
 import type { EvidenceRecord, SkippedTestCase } from "./record.js";
 import type { EvidenceReader } from "./state.js";
-import { EVIDENCE_READERS, evidenceReadState, evidenceRecordsState, readEvidence } from "./state.js";
+import {
+  EVIDENCE_READERS,
+  evidenceReadState,
+  evidenceRecordsState,
+  readEvidence,
+  stampOwnWrite,
+} from "./state.js";
 
 const SR = "e8df96ea-a168-4d90-8d65-6328cee88fb3";
 
@@ -48,6 +56,27 @@ describe("evidence states", () => {
       problems: [],
       incomplete: false,
     });
+  });
+
+  it("stampOwnWrite leaves a workspace alone whose evidence nobody read (#2972)", async () => {
+    const { root, workspace } = await open();
+    stampOwnWrite(workspace, root, () => true);
+    expect(workspace.peek(evidenceReadState)).toBeUndefined();
+    expect(await changedEvidence(workspace)).toEqual([]);
+  });
+
+  it("changedEvidence compares with nothing when the read that runs fails (#2972)", async () => {
+    const { workspace } = await open();
+    const checks: ReturnType<typeof changedEvidence>[] = [];
+    const read = vi.spyOn(MARKDOWN_READER, "read").mockImplementation(() => {
+      checks.push(changedEvidence(workspace));
+      return Promise.reject(new Error("broken"));
+    });
+    onTestFinished(() => {
+      read.mockRestore();
+    });
+    await expect(workspace.get(evidenceReadState)).rejects.toThrow("broken");
+    expect(await Promise.all(checks)).toEqual([[]]);
   });
 
   it("evidenceRecordsState holds the records the readers of EVIDENCE_READERS give", async () => {

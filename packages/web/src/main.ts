@@ -109,7 +109,7 @@ function noWorkspace(): void {
 }
 
 /** The parts of a page that scroll on their own; a redraw keeps them where they were. */
-const SCROLLED = ".lscroll, .trace-wrap, .mscroll, .gscroll, .qbody";
+const SCROLLED = ".lscroll, .mscroll, .gscroll, .qbody";
 
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 /** The keys of the rows that were open before the redraw that is running, if one is. */
@@ -309,7 +309,12 @@ document.addEventListener("click", (event) => {
   }
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && root.querySelector(".app.menu-open") !== null) {
+  // A dialog over the menu takes its Escape itself.
+  if (
+    event.key === "Escape" &&
+    document.querySelector("dialog[open]") === null &&
+    root.querySelector(".app.menu-open") !== null
+  ) {
     setMenu(root, false);
   }
 });

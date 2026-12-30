@@ -28,22 +28,30 @@
 // An event without a file name means the OS dropped the names of a burst: ReadDirectoryChangesW
 // (Windows) overflows its buffer of about 4 KB on a pull of a few hundred files, and libuv then
 // reports one change without a name, nothing else. Every repository below the watched folder is
-// then checked file by file (size and mtime), the metamodel is read again when its folder lies
-// there, and the layout is read once and compared, so a pull that also changed the workspace file
-// is not missed (SR-007 AK2).
+// then checked file by file (size and mtime), the metamodel is read and compared when its folder lies
+// there, the evidence files are compared with the read (`changedEvidence`), and the layout is read once
+// and compared, so a pull that also changed the workspace file is not missed (SR-007 AK2).
+//
+// Linux drops events without a word when the inotify queue is full, also the event of a new folder. A
+// batch of `OVERFLOW_EVENTS` events or more, whatever files they name, watches every folder anew and then
+// counts as an event without a file name in every repository (SR-007 AK1, #2972); the element files it
+// names are read whatever their size and time.
 import type { FSWatcher } from "node:fs";
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import type { Problem } from "../catalog.js";
 import { isTempFile } from "../files/index.js";
 import type { EvidenceFolders } from "./evidence-files.js";
 import {
+  changedEvidence,
   evidenceFilesState,
   evidenceFolders,
   forgetOwnEvidenceWrites,
   onlyOwnEvidenceWrites,
 } from "./evidence-files.js";
-import { metamodelState } from "../metamodel/index.js";
+import { loadMetamodel, metamodelState } from "../metamodel/index.js";
 import type { Workspace } from "../runtime/workspace.js";
 import { defineWorkspaceState } from "../runtime/workspace.js";
 import type { RepositoryLocation, WorkspaceLayout } from "../workspace/index.js";
@@ -116,6 +124,14 @@ const DEBOUNCE_MS = 100;
 /** What `#update` gives when the store was read in full: every element may have changed. */
 const EVERY_ELEMENT = Symbol("every element");
 const MAX_WAIT_MS = 1000;
+
+/**
+ * From this many events in one batch on, the inotify queue may have overflowed (#2972). An overflow always
+ * lies in one batch: the queue (16,384 events by default, one per process) is delivered in one turn of the
+ * event loop, less the events of watches closed meanwhile. A quarter of it leaves room for those; a checkout
+ * causes about three events per file.
+ */
+export const OVERFLOW_EVENTS = 4096;
 
 /** Folders whose content never counts (as in the element walk, discover.ts). */
 const SKIPPED_NAMES = new Set([".git", "node_modules"]);
@@ -191,6 +207,9 @@ export const counts = (relative: string): boolean =>
 export const gitEntryFolder = (relative: string): string =>
   path.posix.basename(relative) === ".git" && relative !== ".git" ? path.posix.dirname(relative) : relative;
 
+const namesElementFile = (relative: string): boolean =>
+  relative.toLowerCase().endsWith(ELEMENT_FILE_EXTENSION);
+
 /**
  * Whether a path that does not end in `.md` can change the store: a folder (created, moved), a link
  * (it may have replaced a folder, which the walk then leaves out) or a path that is gone (a deleted
@@ -198,7 +217,7 @@ export const gitEntryFolder = (relative: string): string =>
  * carry oracle (#215).
  */
 export const mayHoldElements = async (folder: string, relative: string): Promise<boolean> => {
-  if (relative.toLowerCase().endsWith(ELEMENT_FILE_EXTENSION)) {
+  if (namesElementFile(relative)) {
     return true;
   }
   try {
@@ -244,11 +263,19 @@ const notWatched = (repository: string, folder: string, code: string): Problem =
 
 const errorCode = (error: unknown): string => String((error as NodeJS.ErrnoException).code);
 
+/** The paths the OS named, and whether anything else may have changed too (an overflow). */
+interface ChangedPaths {
+  readonly paths: Set<string>;
+  all: boolean;
+}
+
 /** Changed element paths, seen by the watcher of one layout. */
 interface ElementChanges {
   readonly layout: WorkspaceLayout;
-  /** Changed paths per repository name; `null` when every file has to be checked. */
-  readonly repositories: Map<string, Set<string> | null>;
+  /** Changed paths per repository name. */
+  readonly repositories: Map<string, ChangedPaths>;
+  /** The events of the watches per folder, whatever they name (`OVERFLOW_EVENTS`). */
+  events: number;
 }
 
 interface Batch {
@@ -258,18 +285,22 @@ interface Batch {
    * the missing metamodel folder may have appeared.
    */
   checkLayout: boolean;
+  /** A path of the metamodel folder changed. */
   metamodel: boolean;
+  /** The metamodel is read and compared: an overflow where its folder lies. */
+  checkMetamodel: boolean;
   elements: ElementChanges | undefined;
-  /** Paths that touch an evidence location (#785); `all` after an overflow there. */
-  evidence: Set<string> | "all";
+  /** Paths that touch an evidence location (#785); `all` after an overflow there: the files are compared. */
+  readonly evidence: ChangedPaths;
 }
 
 const emptyBatch = (): Batch => ({
   layout: false,
   checkLayout: false,
   metamodel: false,
+  checkMetamodel: false,
   elements: undefined,
-  evidence: new Set(),
+  evidence: { paths: new Set(), all: false },
 });
 
 /**
@@ -288,11 +319,47 @@ const markMetamodel = (batch: Batch, metamodel: MetamodelFolder, absolute: strin
 };
 
 /** The element changes of a batch for `layout`; changes sorted with another layout are dropped. */
-const elementChanges = (batch: Batch, layout: WorkspaceLayout): Map<string, Set<string> | null> => {
+const elementChanges = (batch: Batch, layout: WorkspaceLayout): ElementChanges => {
   if (batch.elements?.layout !== layout) {
-    batch.elements = { layout, repositories: new Map() };
+    batch.elements = { layout, repositories: new Map(), events: 0 };
   }
-  return batch.elements.repositories;
+  return batch.elements;
+};
+
+/** The changed paths of `repository` in `changes`, to add to. */
+const pathsOf = ({ repositories }: ElementChanges, repository: string): ChangedPaths => {
+  const known = repositories.get(repository);
+  if (known !== undefined) {
+    return known;
+  }
+  const paths: ChangedPaths = { paths: new Set(), all: false };
+  repositories.set(repository, paths);
+  return paths;
+};
+
+/** Marks everything below the watched folder `folder`: the OS dropped the names of its changes (an overflow). */
+const markAllBelow = (
+  batch: Batch,
+  layout: WorkspaceLayout,
+  metamodel: MetamodelFolder,
+  evidence: EvidenceFolders,
+  folder: string,
+): void => {
+  const changes = elementChanges(batch, layout);
+  const below = availableRepositories(layout).filter((r) => within(folder, r.folder));
+  for (const repository of below) {
+    pathsOf(changes, repository.name).all = true;
+  }
+  // Anything below this folder may have changed, the metamodel folder itself too.
+  if (metamodel.holdsMetamodel(folder)) {
+    batch.checkMetamodel ||= metamodel.exists;
+    batch.checkLayout = true;
+  }
+  batch.evidence.all ||= evidence.touches(folder);
+  // The repository folders are real paths; the root is the path the workspace was opened with.
+  if (below.some((r) => r.main)) {
+    batch.checkLayout = true;
+  }
 };
 
 /** Whether a path relative to the main repository is the workspace file or in `.reqseq` (the local file). */
@@ -307,8 +374,9 @@ interface StoreChanges {
 }
 
 /**
- * Updates the element store with what `find` gives for the store the change is applied to; gives the elements that changed, `EVERY_ELEMENT` when the store
- * was read in full, or undefined when no store was replaced.
+ * Updates the element store with what `find` gives for the store the change is applied to; gives the
+ * elements that changed, `EVERY_ELEMENT` when the store was read in full, or undefined when no store was
+ * replaced.
  */
 const updateStore = async (
   workspace: Workspace,
@@ -460,7 +528,6 @@ class Watcher implements WorkspaceWatcher {
     this.#generation += 1;
     const generation = this.#generation;
     this.#closeHandles();
-    this.#batch.elements = undefined;
     let layout: WorkspaceLayout | undefined;
     try {
       this.#layout = this.#workspace.get(workspaceLayoutState);
@@ -499,6 +566,9 @@ class Watcher implements WorkspaceWatcher {
           watch: this.#watch,
           skip: skipIn(layout, metamodel, repository),
           onEvent: onName,
+          onRawEvent: () => {
+            this.#countEvent(watched, metamodel, evidence);
+          },
           onUnwatchable: (folder, code) => {
             this.#report(notWatched(repository.name, folder, code));
           },
@@ -553,6 +623,23 @@ class Watcher implements WorkspaceWatcher {
     }
   }
 
+  /** Counts an event of a watch per folder; the one that makes an overflow possible marks every repository. */
+  #countEvent(layout: WorkspaceLayout, metamodel: MetamodelFolder, evidence: EvidenceFolders): void {
+    if (layout !== this.#watched) {
+      return;
+    }
+    this.#mark((b) => {
+      const changes = elementChanges(b, layout);
+      changes.events += 1;
+      if (changes.events === OVERFLOW_EVENTS) {
+        // The queue is one for all repositories.
+        for (const { folder } of availableRepositories(layout)) {
+          markAllBelow(b, layout, metamodel, evidence, folder);
+        }
+      }
+    });
+  }
+
   /** Sorts one event of a repository watcher into the batch. */
   #onEvent(
     layout: WorkspaceLayout,
@@ -567,24 +654,8 @@ class Watcher implements WorkspaceWatcher {
     }
     const repositories = availableRepositories(layout);
     if (name === null) {
-      // The OS dropped the names (an overflow): anything below this folder may have changed.
       this.#mark((b) => {
-        const changes = elementChanges(b, layout);
-        for (const r of repositories.filter((r) => within(folder, r.folder))) {
-          changes.set(r.name, null);
-        }
-        // Anything below this folder may have changed, the metamodel folder itself too.
-        if (metamodel.holdsMetamodel(folder)) {
-          b.metamodel ||= metamodel.exists;
-          b.checkLayout = true;
-        }
-        if (evidence.touches(folder)) {
-          b.evidence = "all";
-        }
-        // The repository folders are real paths; the root is the path the workspace was opened with.
-        if (repositories.some((r) => r.main && within(folder, r.folder))) {
-          b.checkLayout = true;
-        }
+        markAllBelow(b, layout, metamodel, evidence, folder);
       });
       return;
     }
@@ -600,9 +671,7 @@ class Watcher implements WorkspaceWatcher {
     }
     if (!isTempFile(path.basename(absolute)) && evidence.touches(absolute)) {
       this.#mark((b) => {
-        if (b.evidence !== "all") {
-          b.evidence.add(absolute);
-        }
+        b.evidence.paths.add(absolute);
       });
     }
     // The innermost repository holds the file (a nested repository is read under its own name).
@@ -619,13 +688,7 @@ class Watcher implements WorkspaceWatcher {
     if (owner !== undefined && counts(owner.relative)) {
       const { repository, relative } = owner;
       this.#mark((b) => {
-        const repositories = elementChanges(b, layout);
-        const paths = repositories.get(repository.name);
-        if (paths === undefined) {
-          repositories.set(repository.name, new Set([relative]));
-        } else if (paths !== null) {
-          paths.add(relative);
-        }
+        pathsOf(elementChanges(b, layout), repository.name).paths.add(relative);
       });
     }
   }
@@ -669,22 +732,19 @@ class Watcher implements WorkspaceWatcher {
       return;
     }
     try {
-      if (
-        batch.layout ||
-        this.#workspace.peek(workspaceLayoutState) !== this.#layout ||
-        (batch.checkLayout && (await this.#layoutChanged()))
-      ) {
+      if (await this.#needsLayout(batch)) {
         await this.#workspace.reset(workspaceLayoutState);
         await this.#start();
         this.#emit("workspace", NO_ELEMENTS);
         return;
       }
-      if (batch.metamodel) {
+      const metamodel = await this.#metamodelChanged(batch);
+      if (metamodel) {
         await this.#workspace.reset(metamodelState);
       }
       const evidence = await this.#resetEvidence(batch.evidence);
       const elements = await this.#update(batch.elements);
-      if (batch.metamodel && elements !== EVERY_ELEMENT) {
+      if (metamodel && elements !== EVERY_ELEMENT) {
         this.#emit("metamodel", elements ?? NO_ELEMENTS);
       } else if (elements !== undefined) {
         this.tell(elements);
@@ -702,16 +762,48 @@ class Watcher implements WorkspaceWatcher {
   }
 
   /**
-   * Resets the evidence read when `paths` touch an evidence location other than with this process's
-   * own writes (see the file comment); whether it did.
+   * Whether `batch` changed the metamodel: a path of its folder changed, or after an overflow its files give
+   * another one than the workspace holds; not then when nobody read it.
    */
-  async #resetEvidence(paths: Batch["evidence"]): Promise<boolean> {
-    if (paths !== "all" && (paths.size === 0 || (await onlyOwnEvidenceWrites(this.#workspace, [...paths])))) {
+  async #metamodelChanged({ metamodel, checkMetamodel }: Batch): Promise<boolean> {
+    const kept = this.#workspace.peek(metamodelState);
+    const layout = this.#watched;
+    if (metamodel || !checkMetamodel || kept === undefined || layout === undefined) {
+      return metamodel;
+    }
+    return !isDeepStrictEqual(await loadMetamodel(layout), await kept);
+  }
+
+  /**
+   * Resets the evidence read when a path that touches an evidence location changed, or after an overflow a file
+   * there differs from what was read, other than by this process's own writes (see the file comment); whether
+   * it did.
+   */
+  async #resetEvidence({ paths, all }: ChangedPaths): Promise<boolean> {
+    const found = all ? await changedEvidence(this.#workspace) : [];
+    if (found !== "unknown" && (await onlyOwnEvidenceWrites(this.#workspace, [...paths, ...found]))) {
       return false;
     }
     forgetOwnEvidenceWrites(this.#workspace);
     await this.#workspace.reset(evidenceFilesState);
     return true;
+  }
+
+  /**
+   * Whether `batch` needs the layout read again. After a possible overflow with the same layout, every folder
+   * is watched anew first: the event of a new or replaced folder may be lost too. That is before anything is
+   * read, so a change from then on gives an event.
+   */
+  async #needsLayout(batch: Batch): Promise<boolean> {
+    if (batch.layout || this.#workspace.peek(workspaceLayoutState) !== this.#layout) {
+      return true;
+    }
+    if (batch.elements !== undefined && batch.elements.events >= OVERFLOW_EVENTS) {
+      // The events that wait are read first: closing the watches drops them, with the files they name.
+      await nextTurn();
+      await this.#start();
+    }
+    return batch.checkLayout && (await this.#layoutChanged());
   }
 
   /** Whether the workspace and local files now give another layout than the watched one. */
@@ -743,10 +835,11 @@ class Watcher implements WorkspaceWatcher {
     const { layout, repositories } = elements;
     const changes = new Map<string, RepositoryChanges>();
     for (const repository of availableRepositories(layout)) {
-      const paths = repositories.get(repository.name);
-      if (paths === null) {
-        changes.set(repository.name, { paths: [], all: true });
-      } else if (paths !== undefined) {
+      const { paths, all } = repositories.get(repository.name) ?? { paths: [], all: false };
+      if (all) {
+        // A named file is read again also with the same size and time.
+        changes.set(repository.name, { paths: [...paths].filter(namesElementFile), all });
+      } else {
         const relevant: string[] = [];
         for (const relative of paths) {
           if (await mayHoldElements(repository.folder, relative)) {
