@@ -1,6 +1,8 @@
 // Review since a baseline, read only: the changes since a baseline as `baseline.get` gives them, the difference of
 // one element word by word as `baseline.compare` gives it, and the check before a baseline of `baseline.prepare`. Runs on
 // each workspace: with several baselines, with a metamodel of two settled statuses, and without a baseline.
+import fs from "node:fs/promises";
+import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Run } from "./start-ui.js";
 import { expect, test } from "./fixtures.js";
@@ -175,6 +177,29 @@ test("the check before a baseline says in four lines what ReqSeq checks before a
   }
 });
 
+/** `text` with the identifier of each element in place of its short ID, as a person reads a message. */
+async function withIdentifiers(run: Run): Promise<(text: string) => string> {
+  const parts: { readonly shortId: string; readonly identifier?: string | undefined }[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { partial = [] } = await run("element.list", { fields: ["identifier"], limit: 500, offset });
+    parts.push(...partial);
+    if (partial.length < 500) {
+      break;
+    }
+  }
+  const named = parts.flatMap(({ shortId, identifier }) =>
+    identifier === undefined || parts.filter((x) => x.identifier === identifier).length > 1
+      ? []
+      : [{ shortId, identifier }],
+  );
+  return (text) =>
+    named.reduce(
+      (out, { shortId, identifier }) =>
+        out.replaceAll(`${shortId} (${identifier})`, identifier).replaceAll(shortId, identifier),
+      text,
+    );
+}
+
 test("the check before a baseline shows each element once, with its messages and the way to it", async ({
   page,
   open,
@@ -183,6 +208,7 @@ test("the check before a baseline shows each element once, with its messages and
   const prep = await ui.run("baseline.prepare", {});
   const loud = prep.problems.filter((p) => p.severity !== "info");
   const ids = new Set(loud.flatMap((p) => p.elementId ?? []));
+  const read = await withIdentifiers(ui.run);
   await open("/r");
   const list = page.locator(".rmsgs").first();
   for (const id of [...ids].slice(0, 10)) {
@@ -190,6 +216,13 @@ test("the check before a baseline shows each element once, with its messages and
     const group = list.locator(`:scope > .pgroups > .pgroup[data-id="${id}"]`);
     await expect(group).toHaveCount(1);
     await expect(group.locator(".msgs > li")).toHaveCount(own.length);
+    for (const p of own) {
+      const word = p.severity === "error" ? "Error" : "Warning";
+      await expect(
+        group.locator(".msgs > li").filter({ hasText: `${word} ${read(p.message)}` }),
+        p.message,
+      ).not.toHaveCount(0);
+    }
     const { element } = await ui.run("element.get", { ref: id });
     if (element.identifier !== undefined) {
       await expect(group).toContainText(element.identifier);
@@ -197,14 +230,48 @@ test("the check before a baseline shows each element once, with its messages and
     }
     await expect(group.getByRole("link", { name: /^Open/ })).toHaveAttribute("href", /\?from=%2Fr$/);
   }
-  // An info is there, folded.
-  const infos = prep.problems.filter((p) => p.severity === "info" && !p.code.startsWith("workspace.pinned-"));
+  // A message about no element is there too, with its text.
+  for (const p of loud.filter((x) => x.elementId === undefined).slice(0, 10)) {
+    await expect(list.locator(".msgs > li").filter({ hasText: read(p.message) })).not.toHaveCount(0);
+  }
+  // An info that asks for nothing is there, folded.
+  const infos = prep.problems.filter(
+    (p) =>
+      p.severity === "info" && ["metamodel.optional-status", "evidence.open-requirements"].includes(p.code),
+  );
   if (infos.length > 0) {
     const notes = list.locator(".pnotes");
     await expect(notes.locator(".msgs > li")).toHaveCount(infos.length);
     await expect(notes.locator(".msgs > li").first()).toBeHidden();
     await notes.locator("summary").click();
     await expect(notes.locator(".msgs > li").first()).toBeVisible();
+  }
+});
+
+test("a baseline file that cannot be read shows in the four lines, apart from the errors of the check", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const file = path.join(ui.root, "baselines", "broken.yaml");
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, "name: [\n");
+  try {
+    const prep = await ui.run("baseline.prepare", {});
+    const errors = (prep.baselineFiles?.problems ?? []).filter((p) => p.severity === "error");
+    expect(errors).toHaveLength(1);
+    await open("/r");
+    const lines = page.locator(".rlines > ul > li");
+    if (!prep.problems.some((p) => p.severity === "error")) {
+      await expect(lines.nth(0)).toContainText("No errors");
+    }
+    await expect(lines.nth(3)).toHaveAttribute("data-mark", "bad");
+    const note = lines.nth(3).locator("small.error");
+    await expect(note).toContainText("1 error about the baselines.");
+    await note.getByRole("button", { name: "Show the error" }).click();
+    await expect(page.locator('[data-part="baselines"] .pgroup:focus')).toContainText("broken.yaml");
+  } finally {
+    await fs.rm(file);
   }
 });
 

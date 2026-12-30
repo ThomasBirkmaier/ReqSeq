@@ -54,6 +54,12 @@
 .rlines .link {
   font-size: 13px;
 }
+.rlines small .link {
+  font-size: inherit;
+}
+.rlines small.error {
+  color: var(--bad);
+}
 .rmark {
   font-weight: 600;
   color: var(--dim);

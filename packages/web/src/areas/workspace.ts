@@ -248,7 +248,7 @@ const SHOWN = 500;
 
 /** The findings on the pinned ReqSeq version (SR-255 AK2, AK3), which the settings show next to it and
  * the page Problems links to the settings, where they are pinned. */
-const PIN_FINDINGS: readonly string[] = [
+export const PIN_FINDINGS: readonly string[] = [
   "workspace.pinned-version-mismatch",
   "workspace.pinned-version-missing",
 ];
@@ -264,6 +264,7 @@ function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
       : groupedProblems(out.problems, {
           from: [AREA, "problems"],
           places: true,
+          pinned: PIN_FINDINGS,
           // "Pin ReqSeq version" as the next step of a finding on the pinned ReqSeq version (SR-255 AK2, AK3).
           pinStep: (out.next ?? []).some((step) => step.command === "workspace.pinVersion"),
         }),

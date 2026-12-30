@@ -15,7 +15,8 @@ import { addRoute, isCurrent } from "../router.js";
 import { el, store, variantName, viewSelection } from "../store.js";
 import { RELEASE, actButton, changesHref, dialog, flashBox, plural, written } from "./changes.js";
 import { verificationList } from "./overview.js";
-import { countSentence, problemList } from "./problems.js";
+import { countSentence, isNote, problemList } from "./problems.js";
+import { PIN_FINDINGS } from "./workspace.js";
 
 type Prepared = OutputOf<"baseline.prepare">;
 
@@ -31,23 +32,35 @@ const line = (mark: keyof typeof MARKS, words: Child, way: Child = null): HTMLEl
     way,
   );
 
-/** The line on the errors or the warnings of the check, with a button that goes to the first one. */
-function problemLine(problems: Prepared["problems"], severity: "error" | "warning"): HTMLElement {
-  const own = problems.filter((p) => p.severity === severity);
-  if (own.length === 0) {
-    return line("ok", countSentence(own, severity));
-  }
-  const show = h("button", { class: "link", type: "button" }, `Show ${severity}s`);
+/** The part of the page with the messages about the baselines. */
+const BASELINES = "baselines";
+
+/** A button that goes to the first message of `severity` in the part of the page `within`. */
+function showButton(words: string, severity: "error" | "warning", within: string): HTMLButtonElement {
+  const show = h("button", { class: "link", type: "button" }, words);
   show.addEventListener("click", () => {
     const first = document
-      .querySelector(`.release .msgs[data-severity="${severity}"]`)
+      .querySelector(`.release ${within} .msgs[data-severity="${severity}"]`)
       ?.closest<HTMLElement>(".pgroup");
     if (first !== null && first !== undefined) {
       first.tabIndex = -1;
       first.focus();
     }
   });
-  return line(severity === "error" ? "bad" : "warn", countSentence(own, severity), show);
+  return show;
+}
+
+/** The line on the errors or the warnings of the check, with a button that goes to the first one. */
+function problemLine(problems: Prepared["problems"], severity: "error" | "warning"): HTMLElement {
+  const own = problems.filter((p) => p.severity === severity);
+  if (own.length === 0) {
+    return line("ok", countSentence(own, severity));
+  }
+  return line(
+    severity === "error" ? "bad" : "warn",
+    countSentence(own, severity),
+    showButton(`Show ${severity}s`, severity, '[data-part="check"]'),
+  );
 }
 
 /** The line on the requirements that are not verified, with the list of them. */
@@ -71,10 +84,28 @@ function verifiedLine(prep: Prepared): HTMLElement {
       );
 }
 
+/** What ReqSeq says about the baselines, which no line counts: how many errors and warnings, with the way to them. */
+const baselinesNote = (problems: Prepared["problems"]): readonly HTMLElement[] =>
+  (["error", "warning"] as const).flatMap((severity) => {
+    const n = problems.filter((p) => p.severity === severity).length;
+    return n === 0
+      ? []
+      : [
+          h(
+            "small",
+            { class: severity },
+            `${plural(n, severity, `${severity}s`)} about the baselines. `,
+            showButton(`Show the ${severity}${n === 1 ? "" : "s"}`, severity, `[data-part="${BASELINES}"]`),
+          ),
+        ];
+  });
+
 /** The line on what changed since the newest baseline, with the way to review it. */
-function changesLine(b: Prepared["baseline"]): HTMLElement {
+function changesLine(b: Prepared["baseline"], problems: Prepared["problems"]): HTMLElement {
+  const about = baselinesNote(problems);
+  const broken = problems.some((p) => p.severity === "error");
   if (b === undefined) {
-    return line("fact", "The workspace has no baseline yet");
+    return line(broken ? "bad" : "fact", ["The workspace has no baseline yet", about]);
   }
   const c = b.counts;
   const parts = (
@@ -96,16 +127,16 @@ function changesLine(b: Prepared["baseline"]): HTMLElement {
         "ReqSeq cannot tell which elements were added: the baseline does not store its selection.",
       );
   return parts.length === 0
-    ? line(b.selectionKnown ? "ok" : "fact", [`Nothing changed ${since}`, unknown])
+    ? line(broken ? "bad" : b.selectionKnown ? "ok" : "fact", [`Nothing changed ${since}`, unknown, about])
     : line(
-        "fact",
-        [`${parts.join(", ")} ${since}`, unknown],
+        broken ? "bad" : "fact",
+        [`${parts.join(", ")} ${since}`, unknown, about],
         h("a", { class: "link", href: changesHref(b.name) }, "Review the changes"),
       );
 }
 
-const section = (title: string, ...body: Child[]): HTMLElement =>
-  h("section", { class: "rmsgs" }, h("h2", null, title), body);
+const section = (part: string, title: string, ...body: Child[]): HTMLElement =>
+  h("section", { class: "rmsgs", "data-part": part }, h("h2", null, title), body);
 
 function createForm(): HTMLElement {
   const name = h("input", {
@@ -211,7 +242,7 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
   if (!isCurrent(route)) {
     return;
   }
-  const view = { from: ["r"] };
+  const view = { from: ["r"], pinned: PIN_FINDINGS };
   // ReqSeq keeps what it says about the baselines apart from what the check of the workspace found (SR-242 AK3).
   const onBaselines = [...(prep.baseline?.problems ?? []), ...(prep.baselineFiles?.problems ?? [])];
   const page = h(
@@ -228,7 +259,7 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
         problemLine(prep.problems, "error"),
         problemLine(prep.problems, "warning"),
         verifiedLine(prep),
-        changesLine(prep.baseline),
+        changesLine(prep.baseline, onBaselines),
       ),
       prep.incomplete === true
         ? h(
@@ -248,10 +279,13 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
       prep.problems.length === 0
         ? null
         : section(
-            prep.problems.some((p) => p.severity !== "info") ? "Worth a look first" : "From the check",
+            "check",
+            prep.problems.some((p) => !isNote(p)) ? "Worth a look first" : "From the check",
             problemList(prep.problems, view),
           ),
-      onBaselines.length === 0 ? null : section("About the baselines", problemList(onBaselines, view)),
+      onBaselines.length === 0
+        ? null
+        : section(BASELINES, "About the baselines", problemList(onBaselines, view)),
     ),
   );
   await swap(root, frame(RELEASE, h("div", { class: "release-wrap" }, page), { wide: true }));

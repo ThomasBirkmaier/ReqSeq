@@ -35,7 +35,8 @@ export function readable(p: Problem): string {
   const used = new Set<string>();
   const text = p.message.replace(SHORT_ID, (short) => {
     const e = el(short);
-    const shown = e === undefined ? own.get(short) : refOf(e);
+    // An identifier can have the form of a short ID: it stays, and only the element's own short ID is replaced.
+    const shown = e === undefined ? own.get(short) : e.shortId === short ? refOf(e) : short;
     if (shown === undefined || shown === short) {
       return short;
     }
@@ -103,19 +104,31 @@ export function countSentence(problems: readonly Problem[], one: string): string
       : `${about}, and ${some(others)} ${others === 1 ? "is" : "are"} not about an element`;
 }
 
-/** The finding on the pinned ReqSeq version (SR-255 AK2, AK3): a person settles it in the settings. */
-const isPinned = (p: Problem): boolean => p.code.startsWith("workspace.pinned-version-");
+/**
+ * The infos that ask for nothing: a type and a requirement that can be meant so, and the number of requirements that
+ * are open, which ReqSeq gives as long as there is one. Every other info names something to do, so it is not folded.
+ */
+const NOTES: readonly string[] = [
+  "metamodel.optional-status",
+  "element.criteria-hold-nowhere-in-views",
+  "evidence.open-requirements",
+];
+
+/** Whether a message is folded below the others. */
+export const isNote = (p: Problem): boolean => p.severity === "info" && NOTES.includes(p.code);
 
 export interface ProblemView {
   /** The route of the page, for the way back from an element. */
   readonly from: readonly string[];
   /** Whether a message about an element names its file too; one about none always does. */
   readonly places?: boolean;
+  /** The codes of the findings on the pinned ReqSeq version, which a person settles in the settings. */
+  readonly pinned: readonly string[];
   /** Whether ReqSeq names "Pin ReqSeq version" as the next step. */
   readonly pinStep?: boolean;
 }
 
-function message(p: Problem, word: string, { places, pinStep }: ProblemView): HTMLElement {
+function message(p: Problem, word: string, { places, pinned, pinStep }: ProblemView): HTMLElement {
   const place = places === true || p.elementId === undefined ? where(p) : "";
   return h(
     "li",
@@ -123,7 +136,7 @@ function message(p: Problem, word: string, { places, pinStep }: ProblemView): HT
     h("span", { class: "sev" }, word),
     " ",
     readable(p),
-    isPinned(p)
+    pinned.includes(p.code)
       ? h(
           "span",
           { class: "step" },
@@ -216,9 +229,8 @@ export function problemList(problems: readonly Problem[], view: ProblemView): Ch
     return { words, own: own.slice(0, SHOWN), more: Math.max(0, own.length - SHOWN) };
   });
   const all = cut.flatMap((c) => c.own);
-  const folds = (p: Problem): boolean => p.severity === "info" && !isPinned(p);
-  const open = all.filter((p) => !folds(p));
-  const folded = all.filter(folds);
+  const open = all.filter((p) => !isNote(p));
+  const folded = all.filter(isNote);
   const page = view.from.join("/");
   const rest = (words: string, more: number): HTMLElement | null =>
     more === 0 ? null : h("p", { class: "pmore" }, `${String(more)} more ${words} not shown.`);
@@ -227,7 +239,6 @@ export function problemList(problems: readonly Problem[], view: ProblemView): Ch
     { class: "pnotes", open: opened.has(page) },
     h("summary", null, folded.length === 1 ? "1 note (info)" : `${String(folded.length)} notes (info)`),
     groupList(folded, view),
-    cut.filter((c) => c.words === "info").map((c) => rest(c.words, c.more)),
   );
   notes.addEventListener("toggle", () => {
     if (notes.open) {
@@ -238,7 +249,7 @@ export function problemList(problems: readonly Problem[], view: ProblemView): Ch
   });
   return [
     open.length === 0 ? null : groupList(open, view),
-    cut.filter((c) => c.words !== "info").map((c) => rest(c.words, c.more)),
+    cut.map((c) => rest(c.words, c.more)),
     folded.length === 0 ? null : notes,
   ];
 }

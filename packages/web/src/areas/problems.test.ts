@@ -2,7 +2,7 @@ import type { Problem } from "@reqseq/core";
 import { describe, expect, it } from "vitest";
 import type { ElementPart } from "../store.js";
 import { store } from "../store.js";
-import { countSentence, groupsOf, readable } from "./problems.js";
+import { countSentence, groupsOf, isNote, readable } from "./problems.js";
 
 const problem = (message: string, more: Partial<Problem> = {}): Problem => ({
   code: "element.invalid",
@@ -11,12 +11,18 @@ const problem = (message: string, more: Partial<Problem> = {}): Problem => ({
   ...more,
 });
 
-/** Fills the store with elements by short ID and identifier. */
+/** Fills the store with elements by short ID and identifier, as `load` does: the first one of a name is in `byRef`. */
 const known = (...elements: readonly (readonly [string, string?])[]): void => {
   const parts = elements.map(
     ([shortId, identifier]) => ({ id: shortId, shortId, identifier }) as unknown as ElementPart,
   );
-  store.byRef = new Map(parts.map((e) => [e.shortId.toLowerCase(), e]));
+  const byRef = new Map<string, ElementPart>();
+  for (const e of parts) {
+    for (const ref of [e.shortId, e.identifier ?? e.shortId]) {
+      byRef.set(ref.toLowerCase(), byRef.get(ref.toLowerCase()) ?? e);
+    }
+  }
+  store.byRef = byRef;
   store.shared = new Map(
     parts.flatMap((e) => {
       const same = parts.filter((x) => x.identifier !== undefined && x.identifier === e.identifier);
@@ -41,6 +47,13 @@ describe("readable", () => {
     const text =
       "Type (Type) of N-111111: TWICE is also on N-222222, N-333333, in 2026-12-01-SR-c6d88e-test.md and SR-c6d88e.md";
     expect(readable(problem(text))).toBe(text);
+  });
+
+  it("leaves an identifier that has the form of a short ID as it is, shared or not", () => {
+    known(["SR-896ace", "REQ-000123"], ["SR-111111", "REQ-000123"], ["SR-222222", "REQ-000124"]);
+    expect(readable(problem("The identifier REQ-000123 is also on SR-111111; REQ-000124 is SR-222222"))).toBe(
+      "The identifier REQ-000123 is also on SR-111111; REQ-000124 is REQ-000124",
+    );
   });
 
   it("takes the identifier the problem names for an element the store does not have", () => {
@@ -69,6 +82,25 @@ describe("groupsOf", () => {
       { id: "A", problems: [a] },
       { id: undefined, problems: [none] },
     ]);
+  });
+});
+
+describe("isNote", () => {
+  it("folds an info that asks for nothing, not one that names something to do", () => {
+    const info = (code: Problem["code"]): boolean => isNote(problem("m", { code, severity: "info" }));
+    expect(info("metamodel.optional-status")).toBe(true);
+    expect(info("evidence.open-requirements")).toBe(true);
+    for (const code of [
+      "workspace.repository-missing",
+      "workspace.skill-missing",
+      "workspace.skill-older-version",
+      "workspace.pinned-version-missing",
+      "evidence.folder-missing",
+      "git.unavailable",
+    ] as const) {
+      expect(info(code), code).toBe(false);
+    }
+    expect(isNote(problem("a warning", { code: "metamodel.optional-status" }))).toBe(false);
   });
 });
 
