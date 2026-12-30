@@ -5940,7 +5940,7 @@ export interface ReqifAnalyzeOutput {
   /** Changed elements that were also changed locally since their import; reqif.import needs take or keep for each (SR-056 AK4). */
   readonly conflicts: readonly ReqifObject[];
   readonly losses: readonly ReqifLoss[];
-  /** Warnings: a title, property or relation the import writes over another value (reqif.replaces-local), a repository not on this machine, an element file that cannot be read. */
+  /** Warnings: a title, property or relation the import writes over another value, for a conflict only when the delivery is taken (reqif.replaces-local), a repository not on this machine, an element file that cannot be read. */
   readonly problems?: readonly Problem[];
 }
 
