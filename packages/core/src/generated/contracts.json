@@ -7070,7 +7070,7 @@
       {
         "name": "workspace.recent",
         "title": "List recent workspaces",
-        "summary": "The workspaces opened last, the most recent first (at most 20): the root of each, when it was opened, and whether the root still holds reqseq-workspace.yaml. The list belongs to the user, not to a workspace, so every access gives the same list from any folder.",
+        "summary": "The workspaces opened last, the most recent first (at most 20): the root and the name of each, when it was opened, and whether the root still holds reqseq-workspace.yaml. The list belongs to the user, not to a workspace, so every access gives the same list from any folder.",
         "effect": "read",
         "stage": 3,
         "implements": [
@@ -7099,6 +7099,11 @@
                     "title": "Workspace root",
                     "$ref": "../common.schema.json#/$defs/outputPath",
                     "description": "The absolute path of the workspace root as it was opened last (the folder that holds reqseq-workspace.yaml)."
+                  },
+                  "name": {
+                    "title": "Name",
+                    "type": "string",
+                    "description": "The name `<root>/reqseq-workspace.yaml` gives the workspace now. Absent when the root holds no such file (`exists`), or when the file gives no answer within 1 s, is larger than 64 KiB or names none."
                   },
                   "opened": {
                     "title": "Opened",
@@ -7141,6 +7146,10 @@
             "path": "workspaces[].root",
             "title": "Workspace root",
             "technical": true
+          },
+          {
+            "path": "workspaces[].name",
+            "title": "Name"
           },
           {
             "path": "workspaces[].opened",

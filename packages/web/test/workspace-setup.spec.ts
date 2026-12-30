@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { CommandTypes } from "@reqseq/core";
 import { Workspace, invoke } from "@reqseq/core";
 import { drawn, expect, open, test } from "./fixtures.js";
@@ -51,6 +51,14 @@ async function violations(page: Page): Promise<string[]> {
   return result.violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
 }
 
+/** Opens what the card "Create a workspace" folds. */
+async function moreOptions(card: Locator): Promise<void> {
+  const fold = card.locator("details.wmore");
+  if ((await fold.getAttribute("open")) === null) {
+    await fold.locator("summary").click();
+  }
+}
+
 /** Fills the card "Create a workspace" and presses its button. */
 async function create(
   page: Page,
@@ -66,6 +74,7 @@ async function create(
   const card = page.getByRole("region", { name: "Create a workspace" });
   await card.getByLabel("Folder", { exact: true }).fill(fields.folder);
   await card.getByLabel("Name", { exact: true }).fill(fields.name);
+  await moreOptions(card);
   if (fields.repository !== undefined) {
     await card.getByLabel("Metamodel repository").fill(fields.repository);
   }
@@ -416,6 +425,7 @@ test("[SR-270/AK-b4sq] [SR-270/AK-vv1p] the practices are offered unchecked, wri
     await page.goto(server.url);
     await drawn(page, "/w/open");
     const card = page.getByRole("region", { name: "Create a workspace" });
+    await moreOptions(card);
     const box = card.getByLabel("Write the practices for requirements work");
     await expect(box).not.toBeChecked();
     await expect(box).toHaveAccessibleDescription(

@@ -90,6 +90,30 @@ describe("workspace.recent (SR-131)", () => {
     expect(await recent(path.join(top, "not-there"))).toEqual(expected);
   });
 
+  it("names each workspace as its workspace file does, and leaves the name out where the file gives none", async () => {
+    const files: readonly (readonly [string, string])[] = [
+      ["named", "reqseq-workspace: 1\nname: Weather station\n"],
+      ["timeout", "name: timeout\n"],
+      ["nameless", "reqseq-workspace: 1\n"],
+      ["number", "name: 7\n"],
+      ["empty", 'name: ""\n'],
+      ["blank", ""],
+      ["faulty", "name: [\n"],
+      ["large", `name: Large\n#${"x".repeat(64 * 1024)}\n`],
+    ];
+    for (const [minute, [name, text]] of files.toReversed().entries()) {
+      const root = await folder(name);
+      await fs.writeFile(path.join(root, WORKSPACE_FILE), text);
+      await rememberWorkspace(root, { now: at(minute) });
+    }
+    const { workspaces } = await recent(top);
+    expect(workspaces.map(({ root, name, exists }) => [path.basename(root), name, exists])).toEqual([
+      ["named", "Weather station", true],
+      ["timeout", "timeout", true],
+      ...["nameless", "number", "empty", "blank", "faulty", "large"].map((root) => [root, undefined, true]),
+    ]);
+  });
+
   it("is the empty list when the app recorded none", async () => {
     expect(await recent(await folder("wind"))).toEqual({
       answer: "The list of recent workspaces holds 0 workspaces.",
