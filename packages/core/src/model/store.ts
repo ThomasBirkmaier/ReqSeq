@@ -3,8 +3,10 @@
 // their target by UUID only, so moving a file to another folder changes nothing for them (SR-003 AK3).
 // The watcher keeps it current file by file (`updateElements`, SR-007), and so does a write of
 // ReqSeq itself (`withWrittenFiles`, `recordWrites`, ThomasBirkmaier/ReqSeq-archive#166).
+import nodeFs from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import type { Problem } from "../catalog.js";
 import type { FileSnapshot, ParsedFile } from "../files/index.js";
 import type { StateChange, Workspace } from "../runtime/workspace.js";
@@ -507,17 +509,20 @@ const atOrBelow = (file: string, paths: ReadonlySet<string>): boolean => {
   return false;
 };
 
+/** Files `walkedChanges` looks at before the event loop gets a turn, so a server keeps answering (SR-082). */
+const STAT_SLICE = 500;
+
 /**
  * Whether a file found below a changed folder (or with `all`) may have changed: its size or
  * modification time differs from the snapshot, a cheap `stat` before reading it again. A file the
  * watcher named itself is always read again.
  */
-const statChanged = async (folder: string, file: string, before: Contribution): Promise<boolean> => {
+const statChanged = (folder: string, file: string, before: Contribution): boolean => {
   if (before.snapshot === undefined) {
     return true;
   }
   try {
-    const stat = await fs.lstat(path.join(folder, file));
+    const stat = nodeFs.lstatSync(path.join(folder, file));
     return stat.size !== before.snapshot.size || stat.mtimeMs !== before.snapshot.mtimeMs;
   } catch {
     // Gone since the walk, or not readable: reading it tells which.
@@ -627,15 +632,15 @@ const walkedChanges = async (
   // checked once more.
   const named = new Set(changes.paths.map((p) => p.normalize("NFC")));
   const read: string[] = [];
-  for (const file of listed.files) {
+  for (const [at, file] of listed.files.entries()) {
+    // Blocking `lstat`s, as `fs.promises` took about ten times as long for 50,000 files (N-036, #2973).
+    if (at % STAT_SLICE === STAT_SLICE - 1) {
+      await nextTurn();
+    }
     const old = before.files.get(file);
     const key = file.normalize("NFC");
     const touched = changes.all === true || atOrBelow(key, named);
-    if (
-      old === undefined ||
-      named.has(key) ||
-      (touched && (await statChanged(before.location.folder, file, old)))
-    ) {
+    if (old === undefined || named.has(key) || (touched && statChanged(before.location.folder, file, old))) {
       read.push(file);
     }
   }

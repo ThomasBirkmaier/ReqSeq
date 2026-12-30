@@ -108,6 +108,10 @@
           "description": "Copied image or saved mapping file, relative to the workspace root."
         }
       },
+      "incomplete": {
+        "$ref": "../common.schema.json#/$defs/incomplete",
+        "description": "A repository of the workspace is not on this machine, so the file lacks its elements (SR-006 AK2)."
+      },
       "problems": {
         "title": "Problems",
         "type": "array",
@@ -118,6 +122,14 @@
       }
     },
     "additionalProperties": false,
-    "required": ["answer", "file", "elements", "relations", "exportedElements", "elementsWithoutStatement"]
+    "required": [
+      "answer",
+      "file",
+      "elements",
+      "relations",
+      "exportedElements",
+      "elementsWithoutStatement",
+      "incomplete"
+    ]
   }
 }

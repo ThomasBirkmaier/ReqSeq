@@ -3,8 +3,8 @@ name: following-practices
 description: "Keeps the ways of working of a practices workspace in reqseq-practices/. Use before every act in the Git repository, such as writing or changing code or adding a dependency, when the Git repository has a folder reqseq-practices/ with a reqseq-workspace.yaml."
 metadata:
   generator: "ReqSeq"
-  reqseq-version: "0.21.1"
-  reqseq-checksum: "sha256:13a6e8df36da1c68df48c7c6f8c9e2c17827a757cefd94597dcb8cb2d52b27e6"
+  reqseq-version: "0.21.2"
+  reqseq-checksum: "sha256:74148596967da01a9ec58ef891e74569bb0fd1e8deec485d38e320cf00a8dd04"
 ---
 
 # Following practices

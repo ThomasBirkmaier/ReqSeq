@@ -1,9 +1,10 @@
 // How-to pages (SR-140 AK3): each shows its task in the CLI, the API and MCP, in a section `## CLI`, `## API` and
 // `## MCP`; where the task is not possible in an access, its section says so. A page may have a section `## Web UI`
 // before them, where the web UI offers the task. The names a section uses must exist in this build: API paths with their
-// body fields (`http` blocks in `## API`) and MCP tools with their arguments (`json` blocks with a `name` in `## MCP`).
+// body fields (`http` blocks in `## API`) and MCP tools with their arguments (`json` blocks with a `name` in `## MCP`),
+// and the input of each call must match the input schema of its command, so a reader's call is not refused for its form.
 import { COMMANDS_PATH } from "@reqseq/api";
-import type { CatalogEntry } from "@reqseq/core";
+import type { CatalogEntry, Contracts } from "@reqseq/core";
 import { toolName } from "@reqseq/mcp";
 import type { GeneratedContracts } from "./access.js";
 import { ACCESSES } from "./access-tabs.js";
@@ -22,10 +23,25 @@ export const REQUIRED_ACCESSES: readonly string[] = ACCESSES.filter((access) => 
 export interface AccessNames {
   /** Command name to the fields of its input (the MCP tool's input schema). */
   readonly inputs: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Why the input schema of a command refuses `input`, one text per error; none when it takes it. */
+  readonly violations: (command: string, input: unknown) => readonly string[];
 }
 
+type InputError = NonNullable<ReturnType<Contracts["validator"]>["errors"]>[number];
+
+/** `<fileSha256 of the answer>`: a page's stand-in for a value of an earlier answer, which no pattern takes. */
+const isPlaceholder = ({ keyword, data }: InputError): boolean =>
+  keyword === "pattern" && /<[^<>]+>/.test(String(data));
+
+/** The part of the contracts of core that checks an input (`Contracts.validator`). */
+export type InputValidators = Pick<Contracts, "validator">;
+
 /** The names of the accesses: the commands with an API path and an MCP tool. */
-export function accessNames(commands: readonly CatalogEntry[], generated: GeneratedContracts): AccessNames {
+export function accessNames(
+  commands: readonly CatalogEntry[],
+  generated: GeneratedContracts,
+  contracts: InputValidators,
+): AccessNames {
   const inputs = new Map<string, ReadonlySet<string>>();
   for (const { name } of commands) {
     const tool = generated.mcpTools.tools.find((candidate) => candidate.name === toolName(name));
@@ -33,7 +49,17 @@ export function accessNames(commands: readonly CatalogEntry[], generated: Genera
       inputs.set(name, new Set(Object.keys(tool.inputSchema?.properties ?? {})));
     }
   }
-  return { inputs };
+  return {
+    inputs,
+    violations: (command, input) => {
+      const valid = contracts.validator(command, "input");
+      // A copy: the validator fills defaults in.
+      valid(structuredClone(input));
+      return (valid.errors ?? [])
+        .filter((error) => !isPlaceholder(error))
+        .map((error) => `${error.instancePath} ${String(error.message)}`.trim());
+    },
+  };
 }
 
 /** The level-2 sections of a page by heading, each with its lines (fenced blocks included). */
@@ -88,14 +114,17 @@ function parseJson(where: string, text: string): { value: unknown } | { problem:
   }
 }
 
-/** The problems of the fields of an input object for `command`. */
+/** The problems of an input for `command`: fields it does not have, else what its input schema refuses. */
 function fieldProblems(where: string, command: string, input: unknown, names: AccessNames): string[] {
   const fields = names.inputs.get(command);
   if (fields === undefined) {
     return [`${where}: no command ${command} in the API and MCP`];
   }
-  const keys = input !== null && typeof input === "object" ? Object.keys(input) : [];
-  return keys.filter((key) => !fields.has(key)).map((key) => `${where}: ${command} has no input ${key}`);
+  const given = input ?? {};
+  const unknown = Object.keys(given).filter((key) => !fields.has(key));
+  return unknown.length > 0
+    ? unknown.map((key) => `${where}: ${command} has no input ${key}`)
+    : names.violations(command, given).map((text) => `${where}: ${command} refuses its input: ${text}`);
 }
 
 /** The problems of an `http` block of `## API`: a request line `POST /v1/commands/<name>`, then an optional body. */

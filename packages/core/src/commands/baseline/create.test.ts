@@ -127,6 +127,27 @@ describe("baseline.create", () => {
     expect(await ws.git(["status", "--porcelain"], "system")).toBe(`?? ${file}\n`);
   });
 
+  it("[SR-050/AK-cvrg] a server that holds versions writes those of the commit it names, right after files changed, came and went", async () => {
+    const ws = await fixture();
+    const server = new Workspace(ws.path("system"));
+    onTestFinished(() => server.close());
+    // Reads the store and every version, which the server then keeps; no watcher tells it of the change.
+    await invoke("workspace.check", {}, { workspace: server });
+    const b1 = "requirements/SR-0000000000b1.md";
+    await fs.promises.appendFile(ws.path(`system/${b1}`), "\nChanged by a pull.\n");
+    await fs.promises.writeFile(
+      ws.path("system/requirements/SR-0000000000b9.md"),
+      read(ws, b1).replace(`id: ${ID}b1`, `id: ${ID}b9`),
+    );
+    await fs.promises.rm(ws.path("system/requirements/SR-0000000000b2.md"));
+    await ws.commit("system", "pull");
+    const kept = (await invoke("baseline.create", { name: "Kept" }, { workspace: server })) as Output;
+    const fresh = await create(ws, "Fresh");
+    expect(bodyOf(ws, kept)).toBe(bodyOf(ws, fresh));
+    const ids = kept.baseline.entries.map((entry) => entry.id);
+    expect([ids.includes(`${ID}b9`), ids.includes(`${ID}b2`)]).toEqual([true, false]);
+  });
+
   it("[SR-050/AK-dw8y] uncommitted or never committed files of the selection, embedded files, metamodel or workspace file refuse the baseline; evidence records do not", async () => {
     const ws = await fixture();
     const b1 = { id: `${ID}b1`, repository: "system", file: "requirements/SR-0000000000b1.md" };

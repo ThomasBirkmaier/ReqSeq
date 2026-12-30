@@ -172,6 +172,7 @@ describe("reqif.export (SR-052)", () => {
       })),
       elementsWithoutStatement: [],
       files: ["s6-images/SR-0000000052a1/anemometer.png"],
+      incomplete: false,
       problems: [],
     });
     expect(await fs.readFile(fixture.path("s6-images/SR-0000000052a1/anemometer.png"))).toEqual(

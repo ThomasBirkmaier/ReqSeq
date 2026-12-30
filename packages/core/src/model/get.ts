@@ -94,6 +94,11 @@ export interface ShowContext {
   readonly metamodel: Metamodel;
   readonly store: ElementStore;
   readonly shortIds: ShortIds;
+  /**
+   * Set when the element shown is the result of a write or of a dry run (SR-246 AK3), which neither
+   * `store` nor a state built from it knows yet: its versions, undefined for none.
+   */
+  readonly written?: { readonly forms: VersionForms | undefined };
 }
 
 /**

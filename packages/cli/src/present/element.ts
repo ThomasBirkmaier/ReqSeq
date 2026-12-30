@@ -13,6 +13,7 @@ import {
   nameOn,
   namerOf,
   reasonText,
+  targetStateText,
   text,
   withIdentifier,
   withNames,
@@ -168,15 +169,13 @@ export const elementLine = (
 };
 
 /** One relation of an element: `-> kind  SHORT-ID  title`, the target state when it is not available. */
-const relationLine = (r: Rec): string => {
-  const state = text(r["targetState"]);
-  return join(
+const relationLine = (r: Rec): string =>
+  join(
     `${r["direction"] === "in" ? "<-" : "->"} ${text(r["kind"])}`,
     text(r["shortId"]) === "" ? text(r["id"]) : withIdentifier(text(r["shortId"]), r["identifier"]),
     text(r["title"]),
-    state === "available" || state === "" ? "" : `[${state}]`,
+    targetStateText(r),
   );
-};
 
 /** A criterion as `element get` lists it: `AK1 (k7f3) [SR-036/AK-k7f3]` (SR-205 AK1), `AK2` without key. */
 export const criterionEntryLabel = (entry: Rec): string =>

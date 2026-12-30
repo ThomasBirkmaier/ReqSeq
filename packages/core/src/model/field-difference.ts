@@ -18,6 +18,8 @@
 //   empty list alike, as ADR-0005 writes them).
 // - Relations: the targets of every relation kind and relation property, by kind, UUID and stored repository; the
 //   stored version and title of a target never count, so a target that only got a newer version is no difference.
+// - The stored version of an inline reference (`version=`) never counts either, in the text, a criterion or a
+//   property, as in the version (`withoutReferenceVersions`, ADR-0005 "Normal form 2"); a wording listed is as written.
 import type { ChangedRelation, FieldDifference as GeneratedFieldDifference } from "../generated/types.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { findType, keyDefinition } from "../metamodel/index.js";
@@ -34,6 +36,7 @@ import {
 import { relationKeysOf } from "./incoming.js";
 import { hasId, relationItems } from "./relation-keys.js";
 import { versionDefinitions } from "./loaded-version.js";
+import { withoutReferenceVersions } from "./version-input.js";
 
 /** An element's values and text, as one of its files holds them. */
 export interface ElementContent {
@@ -60,10 +63,10 @@ const sides = (before: string | undefined, after: string | undefined) => ({
 const isAbsent = (value: unknown): boolean =>
   value === undefined || value === null || (Array.isArray(value) && value.length === 0);
 
-/** A value in the form it is compared in: strings normalised, object keys sorted. */
+/** A value in the form it is compared in: strings normalised without the versions of their references, object keys sorted. */
 const comparable = (value: unknown): unknown => {
   if (typeof value === "string") {
-    return normalizeText(value);
+    return normalizeText(withoutReferenceVersions(value));
   }
   if (Array.isArray(value)) {
     return value.map(comparable);
@@ -213,9 +216,7 @@ export const fieldDifference = (
   const old = relationsOf(metamodel, before.data);
   const now = relationsOf(metamodel, after.data);
   return {
-    ...(normalizeText(before.text) === normalizeText(after.text)
-      ? {}
-      : { text: { before: before.text, after: after.text } }),
+    ...(same(before.text, after.text) ? {} : { text: { before: before.text, after: after.text } }),
     criteria:
       criteriaKey !== undefined && findType(metamodel, after.type)?.properties.includes(criteriaKey) === true
         ? criteriaDifference(criteriaOf(before.data, criteriaKey), criteriaOf(after.data, criteriaKey))

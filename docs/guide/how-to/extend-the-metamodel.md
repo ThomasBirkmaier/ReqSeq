@@ -11,7 +11,7 @@ This page adds the type `component`, a property `component-id` with the meaning 
 
 ## Web UI
 
-Not possible in the web UI: the metamodel is a file you edit in a text editor. The web UI reads the change when you save it: **Settings** shows the metamodel, and **Problems** lists what does not fit the new model. Then create a component with **New element** and relate it in its form.
+Not possible in the web UI: the metamodel is a file you edit in a text editor. The web UI reads the change when you save it: **Settings** shows it, and **Problems** lists what does not fit the new model. Then create a component with **New element** and relate it in its form.
 
 ## CLI
 
