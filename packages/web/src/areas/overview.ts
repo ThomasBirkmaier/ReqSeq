@@ -1,6 +1,7 @@
 // The overview and the queues (`#/q/overview`, `#/q/<queue>`): what needs a look or a decision, as ReqSeq reports
-// it. The overview lists the head of each queue next to the verification degree of the workspace and the changes
-// since the newest baseline; a queue lists all its elements. A row opens the element page.
+// it. The overview lists the head of each queue next to the verification degree of the workspace, the packages with
+// something open and the changes since the newest baseline; a queue lists all its elements. A row opens the
+// element page.
 import "../css/overview.css";
 import type { DataExportVerificationDegree } from "@reqseq/core";
 import { call } from "../api.js";
@@ -8,7 +9,18 @@ import type { Child } from "../dom.js";
 import { h } from "../dom.js";
 import { addRailSection, frame, prepareRail } from "../layout.js";
 import { VERIFICATION } from "../marks.js";
-import { isInvalid, needWords, packageWord, propKey, reqWords, typeDef, typesWith } from "../meaning.js";
+import {
+  initialStatus,
+  isInitial,
+  isInvalid,
+  packageWord,
+  propKey,
+  reqWords,
+  statusName,
+  typeDef,
+  typesWith,
+} from "../meaning.js";
+import { dateText } from "../dates.js";
 import { animateValues, swap } from "../motion.js";
 import type { Newest } from "./changes.js";
 import { newestChanges } from "./changes.js";
@@ -16,7 +28,16 @@ import type { Queue, QueueRow } from "../queues.js";
 import { allQueues, countOf, degreeOf, queueData, queueOf, rowsOf } from "../queues.js";
 import type { Route } from "../router.js";
 import { HOME, addRoute, hashOf, isCurrent, withFrom } from "../router.js";
-import { el, hasVariants, refOf, shownId, store, variantName, viewSelection } from "../store.js";
+import {
+  el,
+  hasVariants,
+  refOf,
+  shownId,
+  store,
+  variantName,
+  verificationOf,
+  viewSelection,
+} from "../store.js";
 
 const OVERVIEW = "overview";
 
@@ -61,7 +82,7 @@ function overviewList(degree: DataExportVerificationDegree, changes: Newest): HT
     { class: `list${noId ? " noid" : ""}`, "aria-labelledby": "list-h" },
     listHead(
       "Overview",
-      "What needs a look or a decision, as ReqSeq reports it.",
+      "What needs a look or a decision.",
       h(
         "p",
         { class: "ov-mini" },
@@ -151,147 +172,186 @@ const swatch = (colour: string, cls: string): HTMLElement => {
   return i;
 };
 
-/** The list of the requirements the degree counts with `status`: it leaves the retired ones out. */
-function verificationList(status: string): string {
+/** What the degree counts neither as verified nor as verified through children. */
+const OPEN = ["failed", "outdated", "open"] as const;
+const openOf = (d: DataExportVerificationDegree): number =>
+  OPEN.reduce((sum, status) => sum + d.counts[status], 0);
+
+/**
+ * The list of the requirements the degree counts with one of `verification`, in the whole workspace or in one
+ * package: it leaves the retired ones out.
+ */
+function verificationList(verification: readonly string[], packageId?: string): string {
   const types = typesWith(store.mm, "requirement");
   const only = types.length === 1 ? types[0] : undefined;
   const statuses = new Set(types.flatMap((type) => typeDef(store.mm, type)?.statuses ?? []));
+  const byType = packageId === undefined && only !== undefined;
   const params = new URLSearchParams([
-    ...(only === undefined ? types.map((key) => ["type", key]) : []),
+    ...(byType ? [] : types.map((key) => ["type", key])),
     ...[...statuses].filter((key) => !isInvalid(store.mm, key)).map((key) => ["status", key]),
-    ["verification", status],
+    ...verification.map((status) => ["verification", status]),
   ]);
-  return `${only === undefined ? hashOf("l", "all") : hashOf("l", "type", only)}?${params.toString()}`;
+  const list =
+    packageId !== undefined
+      ? hashOf("l", "package", packageId)
+      : byType
+        ? hashOf("l", "type", only)
+        : hashOf("l", "all");
+  return `${list}?${params.toString()}`;
 }
 
-/** The panel of the overview: the verification degree in one sentence, as a bar, and by package. */
-function overviewPanel(
-  degree: DataExportVerificationDegree,
-  packages: readonly PackageDegree[],
-  changes: Newest,
-): HTMLElement {
+/** Whether the `open` requirements all have the status new elements get: then nothing settled is missing evidence. */
+function onlyInitialOpen(open: number): boolean {
+  const types = typesWith(store.mm, "requirement");
+  const left = [...store.byId.values()].filter(
+    (e) =>
+      types.includes(e.type ?? "") &&
+      !isInvalid(store.mm, e.status) &&
+      (OPEN as readonly string[]).includes(verificationOf(e.id)?.status ?? ""),
+  );
+  return left.length === open && left.every((e) => isInitial(store.mm, e.status));
+}
+
+/** The verification degree as a sentence and a bar, and what the bar shows besides the verified ones. */
+function degreePart(degree: DataExportVerificationDegree): Child {
   const c = degree.counts;
   const segments = SEGMENTS.map(([status, colour]) => ({ status, colour, n: c[status] })).filter(
     (x) => x.n > 0,
   );
-  const bar = h(
-    "div",
-    {
-      class: "bar",
-      role: "img",
-      "aria-label": segments.map((x) => `${String(x.n)} ${segmentWord(x.status)}`).join(", "),
-    },
-    segments.map((x) => {
-      const i = swatch(x.colour, "");
-      i.dataset["bar"] = `deg:${x.status}`;
-      i.dataset["prop"] = "flex-grow";
-      i.style.setProperty("flex-grow", String(x.n));
-      return i;
-    }),
-  );
-  const drafts = queueOf("drafts");
-  const draftCount = drafts === undefined ? 0 : countOf(drafts);
-  const needTypes = typesWith(store.mm, "need");
-  const needCount = [...store.byId.values()].filter((e) => needTypes.includes(e.type ?? "")).length;
-  return h(
-    "div",
-    { class: "ov" },
+  const open = openOf(degree);
+  return [
+    h(
+      "h2",
+      { class: "headline" },
+      h("span", { "data-num": "deg:v" }, c.verified + c.indirect),
+      " of ",
+      h("span", { "data-num": "deg:t" }, degree.total),
+      ` ${reqWords(store.mm)} are verified.`,
+    ),
     h(
       "div",
-      { class: "ov-main" },
-      h(
-        "h2",
-        { class: "headline" },
-        h("span", { "data-num": "deg:v" }, c.verified + c.indirect),
-        " of ",
-        h("span", { "data-num": "deg:t" }, degree.total),
-        ` ${reqWords(store.mm)} are verified.`,
-      ),
-      bar,
-      h(
-        "div",
-        { class: "legend" },
-        segments.map((x) =>
+      {
+        class: "bar",
+        role: "img",
+        "aria-label": segments.map((x) => `${String(x.n)} ${segmentWord(x.status)}`).join(", "),
+      },
+      segments.map((x) => {
+        const i = swatch(x.colour, "");
+        i.dataset["bar"] = `deg:${x.status}`;
+        i.dataset["prop"] = "flex-grow";
+        i.style.setProperty("flex-grow", String(x.n));
+        return i;
+      }),
+    ),
+    h(
+      "p",
+      { class: "legend" },
+      segments
+        .filter((x) => x.status !== "verified")
+        .map((x) =>
           h(
             "a",
-            { href: verificationList(x.status) },
+            { href: verificationList([x.status]) },
             swatch(x.colour, ""),
             h("b", { "data-num": `leg:${x.status}` }, x.n),
             segmentWord(x.status),
           ),
         ),
-      ),
-      h(
-        "div",
-        { class: "facts" },
-        changes.count === undefined || changes.name === undefined
-          ? null
-          : h(
-              "a",
-              { href: hashOf("c") },
-              h("b", { "data-num": "f:changes" }, changes.count),
-              `${changes.count === 1 ? "change" : "changes"} since ${changes.name}`,
-            ),
-        draftCount > 0 && drafts !== undefined
-          ? h(
-              "a",
-              { href: hashOf("q", "drafts") },
-              h("b", { "data-num": "f:drafts" }, draftCount),
-              drafts.title().toLowerCase(),
-            )
-          : null,
-        needTypes.length > 0
-          ? h("div", null, h("b", null, needCount), `${needWords(store.mm)} in the specification`)
-          : null,
-      ),
-      hasVariants() && store.variants.length > 0
+      open > 0 && onlyInitialOpen(open)
         ? h(
-            "p",
-            { class: "note" },
-            `Counted for ${variantName(store.view)}. Choose another one under View to count it there.`,
+            "span",
+            null,
+            `${open === 1 ? "It is" : "All"} still ${statusName(store.mm, initialStatus(store.mm))}.`,
           )
         : null,
     ),
-    packages.length === 0
+    hasVariants() && store.view !== "core"
+      ? h("p", { class: "note" }, `Counted for ${variantName(store.view)}.`)
+      : null,
+  ];
+}
+
+/** The packages with something open, most open first, each a link to exactly these elements. */
+function openPart(packages: readonly PackageDegree[]): Child {
+  if (packages.length === 0) {
+    return null;
+  }
+  const rows = packages
+    .map((p) => ({ ...p, open: openOf(p.degree), total: p.degree.total }))
+    .sort((a, b) => b.open - a.open || b.open / b.total - a.open / a.total || a.title.localeCompare(b.title));
+  const open = rows.filter((p) => p.open > 0);
+  const complete = rows.filter((p) => p.open === 0).sort((a, b) => a.title.localeCompare(b.title));
+  const word = packageWord(store.mm).toLowerCase();
+  return h(
+    "section",
+    { class: "ov-open", "aria-labelledby": "open-h" },
+    h("h3", { id: "open-h" }, open.length === 0 ? `Verified, by ${word}` : "Where something is open"),
+    open.length === 0
       ? null
       : h(
-          "aside",
-          { class: "ov-pk", "aria-labelledby": "pk-h" },
-          h("h3", { id: "pk-h" }, `Verified, by ${packageWord(store.mm).toLowerCase()}`),
-          h(
-            "ul",
-            null,
-            packages.map((p) => {
-              const share = p.degree.share ?? 0;
-              const fillBar = h("i", { "data-bar": `pk:${p.id}` });
-              fillBar.style.setProperty("width", `${(share * 100).toFixed(1)}%`);
-              return h(
-                "li",
-                { "data-id": p.id },
+          "ul",
+          null,
+          open.map((p) => {
+            const fill = h("i", { "data-bar": `pk:${p.id}` });
+            fill.style.setProperty("width", `${(((p.total - p.open) / p.total) * 100).toFixed(1)}%`);
+            return h(
+              "li",
+              null,
+              h(
+                "a",
+                { href: verificationList(OPEN, p.id), "data-id": p.id },
                 h("span", { class: "pn" }, p.title),
+                h("span", { class: "pb", "aria-hidden": "true" }, fill),
                 h(
                   "span",
                   { class: "pv num" },
-                  h("span", { "data-num": `pkv:${p.id}` }, Math.round(share * 100)),
-                  " %",
+                  h("span", { "data-num": `pko:${p.id}` }, p.open),
+                  ` of ${String(p.total)} open`,
                 ),
-                h("span", { class: "pb", "aria-hidden": "true" }, fillBar),
-                h(
-                  "span",
-                  { class: "sr" },
-                  `${String(p.degree.counts.verified + p.degree.counts.indirect)} of ${String(p.degree.total)} ${reqWords(store.mm)} verified`,
-                ),
-              );
-            }),
-          ),
-          h(
-            "p",
-            { class: "note" },
-            `Share of ${reqWords(store.mm)} in each ${packageWord(store.mm).toLowerCase()} that are verified, directly or through their children.`,
-          ),
+              ),
+            );
+          }),
         ),
+    complete.length === 0
+      ? null
+      : h("p", { class: "note" }, `Complete: ${complete.map((p) => p.title).join(", ")}.`),
   );
 }
+
+/** One line on the changes since the newest baseline. */
+function sincePart(changes: Newest): Child {
+  if (changes.count === undefined || changes.name === undefined) {
+    return null;
+  }
+  const when = changes.date === undefined ? "" : ` of ${dateText(changes.date)}`;
+  return h(
+    "section",
+    { class: "ov-since", "aria-labelledby": "since-h" },
+    h("h3", { id: "since-h" }, `Since baseline ${changes.name}`),
+    h(
+      "p",
+      { class: "note" },
+      changes.count === 0
+        ? [`Nothing has changed since the baseline${when}. `, h("a", { href: hashOf("c") }, "Compare")]
+        : [
+            h(
+              "a",
+              { href: hashOf("c") },
+              h("span", { "data-num": "f:changes" }, changes.count),
+              changes.count === 1 ? " change" : " changes",
+            ),
+            ` since the baseline${when}.`,
+          ],
+    ),
+  );
+}
+
+/** The panel of the overview: how much is verified, where something is open, and what changed. */
+const overviewPanel = (
+  degree: DataExportVerificationDegree,
+  packages: readonly PackageDegree[],
+  changes: Newest,
+): HTMLElement => h("div", { class: "ov" }, degreePart(degree), openPart(packages), sincePart(changes));
 
 /** The page of one queue: all its elements, in groups where it has them. */
 function queueList(queue: Queue): HTMLElement {

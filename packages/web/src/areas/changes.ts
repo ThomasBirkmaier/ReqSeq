@@ -128,6 +128,7 @@ function readSince(name: string | undefined): Promise<Since> {
 export interface Newest {
   readonly count: number | undefined;
   readonly name?: string;
+  readonly date?: string;
 }
 
 /** The newest baseline's counts, read once per load of the store. */
@@ -145,7 +146,7 @@ export async function newestChanges(): Promise<Newest> {
       railCounts = {
         key,
         count: out.baseline === undefined ? undefined : listedCount(out.baseline.counts),
-        ...(out.baseline === undefined ? {} : { name: out.baseline.name }),
+        ...(out.baseline === undefined ? {} : { name: out.baseline.name, date: out.baseline.date }),
       };
     } catch {
       railCounts = { key, count: undefined };
