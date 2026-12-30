@@ -42,11 +42,11 @@ test("[SR-248/AK-xgr3] a status is set only by a confirmation that names the ele
   await open(`/new?type=${type.key}`);
   await page.locator("#f-title").fill("Made in the contract test");
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(page.locator("#card h1")).toHaveText("Made in the contract test");
+  await expect(page.locator(".ehead h1")).toHaveText("Made in the contract test");
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.locator("#f-title").fill("Changed in the contract test");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator("#card h1")).toHaveText("Changed in the contract test");
+  await expect(page.locator(".ehead h1")).toHaveText("Changed in the contract test");
   const { partial = [] } = await ui.run("element.list", {
     limit: 100,
     fields: ["identifier", "title", "type", "status"],

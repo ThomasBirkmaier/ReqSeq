@@ -98,6 +98,19 @@ export const copyButton = (label: string, name: string, text: string, done: stri
 
 /** The icons the pages use, drawn with `s`. */
 export const icon = {
+  forward: (): SVGElement =>
+    s(
+      "svg",
+      { width: 16, height: 16, viewBox: "0 0 16 16", "aria-hidden": "true" },
+      s("path", {
+        d: "M6 3l5 5-5 5",
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": 1.6,
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+      }),
+    ),
   back: (): SVGElement =>
     s(
       "svg",

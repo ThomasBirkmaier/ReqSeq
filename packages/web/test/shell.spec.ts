@@ -112,8 +112,8 @@ test("a change made in one tab shows in the other tabs, and is read once in its 
     await page.getByRole("link", { name: "Edit", exact: true }).click();
     await page.locator("#f-title").fill(text);
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.locator("#card h1")).toHaveText(text);
-    await expect(other.locator("#card h1")).toHaveText(text);
+    await expect(page.locator(".ehead h1")).toHaveText(text);
+    await expect(other.locator(".ehead h1")).toHaveText(text);
   };
   await save(`${title} (changed in a tab)`);
   // The other tab waited longer for its read than the first one would for a second read.

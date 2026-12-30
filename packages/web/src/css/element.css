@@ -31,7 +31,6 @@
   font-size: 13px;
   color: var(--faint);
 }
-.trace-wrap,
 .form-wrap {
   padding: 28px 28px 64px;
   min-height: calc(100vh - 60px);
@@ -46,9 +45,6 @@
 .el-acts .edit-link {
   margin-left: 0;
 }
-.trace-wrap > .notice {
-  margin-bottom: 18px;
-}
 .form {
   max-width: 760px;
   margin: 0 auto;
@@ -58,8 +54,6 @@
   grid-template-columns: minmax(220px, 290px) minmax(0, 1fr) minmax(240px, 310px);
   gap: 56px;
   position: relative;
-  max-width: 1480px;
-  margin: 0 auto;
   align-items: start;
 }
 /* A missing side column gives its space to the card instead of leaving a hole. */
@@ -71,9 +65,9 @@
 }
 .trace.noleft.noright {
   grid-template-columns: minmax(0, 1fr);
+  row-gap: 0;
 }
 .trace.noleft.noright > .card {
-  margin: 0 auto;
   width: min(760px, 100%);
 }
 .trace .col-left,
@@ -172,13 +166,6 @@ a.node:hover {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.card h1 {
-  font-size: 28px;
-  font-weight: 500;
-  line-height: 1.22;
-  letter-spacing: -0.016em;
-  overflow-wrap: anywhere;
-}
 .prose {
   font-size: 15.5px;
   line-height: 1.6;
@@ -251,6 +238,9 @@ a.node:hover {
   display: flex;
   gap: 8px;
   align-items: center;
+}
+.card > :first-child {
+  margin-top: 0;
 }
 .card .sect::after {
   content: "";
@@ -470,7 +460,6 @@ svg.links path.warn {
   .crumb {
     display: none;
   }
-  .trace-wrap,
   .form-wrap {
     padding: 20px 16px 64px;
   }
