@@ -1152,6 +1152,8 @@ describe("SR-253: the desktop shell offers the operating system's dialogs", () =
 
     // The folder of a workspace to open is the exception of SR-248 AK4: chosen in the dialog, it opens.
     await showRoute(shell, "#/w/open");
+    // The field is folded while there are other recent workspaces to choose.
+    await shell.eval(`(() => { document.querySelector("details.wother").open = true; return true; })()`);
     shell.send({ dialog: ws.root });
     await click(shell, 'button[aria-label="Choose… Folder of the workspace"]');
     await shell.evalUntil(
