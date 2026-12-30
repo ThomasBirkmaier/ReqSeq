@@ -35,7 +35,7 @@ checkCitations(
 );
 const examples = await checkExamples(guide, runReqseq);
 const generated = await readGeneratedContracts(paths.repoRoot);
-checkHowTos(guide, accessNames(runtime.contracts.commands, generated));
+checkHowTos(guide, accessNames(runtime.contracts.commands, generated, runtime.contracts));
 const sources = {
   runtime,
   schemas: runtime.contracts.schemas,

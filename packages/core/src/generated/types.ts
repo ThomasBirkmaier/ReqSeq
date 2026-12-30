@@ -697,6 +697,7 @@ export interface ReqifLoss {
     | "omitted-attribute"
     | "omitted-value"
     | "unused-title-attribute"
+    | "unused-attribute"
     | "hierarchy"
     | "relation-group"
     | "relation-end-not-imported"
@@ -2732,10 +2733,19 @@ export interface WorkspaceConnectAgentOutput {
     /** The absolute path of the client's configuration file on this system that the JSON block belongs in (Claude Desktop, Cursor). ReqSeq neither reads nor writes it. */
     readonly file?: string;
   };
+  /** What to mind when entering the setup, such as the folder to run the command in. Only with a client. */
+  readonly note?: string;
+  /** What to do after entering the setup, in order. Left out when ReqSeq names none for the client. */
+  readonly steps?: readonly string[];
   /** That the setup holds as long as ReqSeq stays where it is, with that place. Only with a client. */
   readonly valid?: string;
-  /** How to go on after pasting the setup; for every client but Claude Desktop also the command-line call, with the program of the setup, that writes the skill files, as a command for the terminal (PowerShell on Windows). Only with a client. */
-  readonly next?: string;
+  /** The command for the terminal (PowerShell on Windows) that writes the skill files. For every client but Claude Desktop. */
+  readonly skillFiles?: {
+    /** What the command is for and where to run it. */
+    readonly note: string;
+    /** The call of `tool guide --skill --write` for the workspace, with the program of the setup. */
+    readonly command: string;
+  };
   /** The entry for the file `.mcp.json` of the Git repository, without absolute paths. Only for Claude Code. */
   readonly mcpJson?: {
     /** The absolute path of the folder the file `.mcp.json` belongs in: the root of the Git repository the workspace folder lies in, else the workspace folder. ReqSeq neither reads nor writes the file. */
@@ -5940,7 +5950,7 @@ export interface ReqifAnalyzeOutput {
   /** Changed elements that were also changed locally since their import; reqif.import needs take or keep for each (SR-056 AK4). */
   readonly conflicts: readonly ReqifObject[];
   readonly losses: readonly ReqifLoss[];
-  /** Warnings: a title, property or relation the import writes over another value (reqif.replaces-local), a repository not on this machine, an element file that cannot be read. */
+  /** Warnings: a title, property or relation the import writes over another value, for a conflict only when the delivery is taken (reqif.replaces-local), a repository not on this machine, an element file that cannot be read. */
   readonly problems?: readonly Problem[];
 }
 
@@ -6125,6 +6135,8 @@ export interface ReqifExportOutput {
   /** With statements: the exported elements without a statement, in the order of the file; empty without statements. */
   readonly elementsWithoutStatement: readonly CountedElement[];
   readonly files?: readonly OutputPath[];
+  /** A repository of the workspace is not on this machine, so the file lacks its elements (SR-006 AK2). */
+  readonly incomplete: Incomplete;
   readonly problems?: readonly Problem[];
 }
 

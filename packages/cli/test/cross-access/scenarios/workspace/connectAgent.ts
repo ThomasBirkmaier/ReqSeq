@@ -9,7 +9,7 @@ import type { Result } from "../../scenario.js";
 import { scenariosOf } from "../../scenario.js";
 
 interface Setup {
-  readonly next: string;
+  readonly skillFiles?: { readonly command: string };
   readonly server: { readonly command: string; readonly args: readonly string[] };
   readonly setup: {
     readonly form: string;
@@ -30,8 +30,10 @@ const COMMANDS: Readonly<Record<string, string>> = {
 };
 
 /** Checks the form of the setup for `client` (SR-227 AK2), and that all but Claude Desktop's name the call writing the skill file. */
-const formOf = (client: string, { setup, next }: Setup): void => {
-  expect(next.includes(" tool guide --skill --write --workspace ")).toBe(client !== "claude-desktop");
+const formOf = (client: string, { setup, skillFiles }: Setup): void => {
+  expect(skillFiles?.command.includes(" tool guide --skill --write --workspace ") ?? false).toBe(
+    client !== "claude-desktop",
+  );
   const command = COMMANDS[client];
   if (command !== undefined) {
     expect(setup.form).toBe("command");

@@ -50,6 +50,9 @@ export const railLink = (link: RailLink, current: string): HTMLAnchorElement =>
     link.count === undefined ? null : h("b", { "data-num": `q:${link.key}` }, link.count),
   );
 
+/** Raised on the window when the page shown is to be drawn again from the store, with the focus and the typed text. */
+export const REDRAW = "reqseq:redraw";
+
 /** Raised on the window when the person chose another view. */
 export const VIEW_CHANGED = "reqseq:view-changed";
 
@@ -214,11 +217,14 @@ const mobileNav = (): HTMLElement =>
     ),
   );
 
-/** A workspace page: rail, phone bar and `main`. `wide` gives the main area the room of the list and the panel. */
-export function frame(current: string, main: Child, { wide = false } = {}): HTMLElement {
+/**
+ * A workspace page: rail, phone bar and `main`. `wide` gives the main area the room of the list and the panel;
+ * `look` is a class of the page's own columns.
+ */
+export function frame(current: string, main: Child, { wide = false, look = "" } = {}): HTMLElement {
   return h(
     "div",
-    { class: `app${wide ? " wide" : ""}` },
+    { class: `app${wide ? " wide" : ""}${look === "" ? "" : ` ${look}`}` },
     mobileNav(),
     rail(current),
     h("div", { class: "menu-backdrop", "aria-hidden": "true" }),

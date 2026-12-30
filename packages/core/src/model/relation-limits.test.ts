@@ -137,6 +137,27 @@ describe("relation limits (SR-152)", () => {
     expect(await countsOf("not a list")).toEqual([["relation.too-few", 0]]);
   });
 
+  it("[SR-152/AK-xq7c] counts targets of a type that inherits from the target type, for the maximum and the minimum", async () => {
+    const { fixture } = await open();
+    const model = await fs.readFile(fixture.path(MODEL), "utf8");
+    const { workspace } = await open({
+      [MODEL]: model.replace(
+        "  - key: system-requirement\n",
+        "  - { key: abuse-case, name: Abuse Case, prefix: AC, extends: use-case }\n  - { key: safety-need, name: Safety Need, prefix: SN, extends: need }\n$&",
+      ),
+      "use-cases/AC-000000b00003.md": `---\nid: ${ID}b00003\ntype: abuse-case\nstatus: draft\ntitle: Abuse\n---\n`,
+      "needs/SN-000000a00002.md": `---\nid: ${ID}a00002\ntype: safety-need\nstatus: draft\ntitle: Safety\n---\n`,
+    });
+    const context = await contextOf(workspace);
+    const record = recordOf(context, SR1);
+    const items = [to(UC1), to(`${ID}b00003`), to(`${ID}a00002`)];
+    expect(
+      relationLimitFindings({ ...record, data: { ...record.data, "derives-from": items } }, context).map(
+        (f) => [f.problem.code, f.problem.targetType, f.problem.count],
+      ),
+    ).toEqual([["relation.too-many", "use-case", 2]]);
+  });
+
   it("[SR-152/AK-xq7c] gives no too-few while a target lies in a repository that is not here", async () => {
     expect(await countsOf([to(UC1, { repository: "elsewhere" })])).toEqual([]);
     const layout = {

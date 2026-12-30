@@ -9,9 +9,10 @@ import type { CommandRunner } from "@reqseq/api";
 import type { InvokeContext, MetamodelGetOutput } from "@reqseq/core";
 import { getCommandRuntime, rememberWorkspace } from "@reqseq/core";
 import { drawn, expect, open as openUrl, test } from "./fixtures.js";
-import { createWorkspace, runOn, startUi, withOsCache } from "./start-ui.js";
+import { createWorkspace, runOn, runner, startUi, withOsCache } from "./start-ui.js";
 
-const AREA = ["/w/open", "/w/problems", "/w/export", "/w/import", "/w/settings"];
+const SETTINGS = ["workspace", "agents", "metamodel", "appearance", "about"].map((a) => `/w/settings/${a}`);
+const AREA = ["/w/open", "/w/problems", "/w/export", "/w/import", "/w/settings", ...SETTINGS];
 
 /** A folder of its own for a test, removed by `done`. */
 async function scratch(): Promise<{ readonly dir: string; readonly done: () => Promise<void> }> {
@@ -243,6 +244,18 @@ test("a workspace whose metamodel repository is missing opens read only and its 
       page.getByText("The workspace opens read only: its metamodel is missing or faulty."),
     ).toBeVisible();
     await expect(page.getByText(invalid?.message ?? "")).toBeVisible();
+    await expect(settingsMenu(page).getByRole("link", { name: /^Workspace/ })).toContainText(
+      "Opens read only",
+    );
+    await expect(settingsMenu(page).getByRole("link", { name: /^Metamodel/ })).toContainText(
+      "Missing or faulty",
+    );
+    await settingsMenu(page)
+      .getByRole("link", { name: /^Metamodel/ })
+      .click();
+    await drawn(page, "/w/settings/metamodel");
+    await expect(page.locator(".sarea .notice.bad")).toContainText("The metamodel is missing or faulty");
+    await expect(page.getByText("The metamodel has no types.")).toHaveCount(0);
   } finally {
     await server.close();
     await folder.done();
@@ -699,42 +712,306 @@ test("a mapping file this page did not build is not changed here", async ({ page
   }
 });
 
-test("the settings show the workspace, its metamodel, the agent setup and the version", async ({
+const settingsMenu = (page: Page) => page.getByRole("navigation", { name: "Settings" });
+
+test("the settings are a menu of areas with their state, each with an address of its own", async ({
   page,
   open,
   ui,
 }) => {
-  const [status, mm, info, setup] = await Promise.all([
+  const [status, mm, info] = await Promise.all([
     ui.run("workspace.status"),
     ui.run("metamodel.get"),
     ui.run("tool.info"),
-    ui.run("workspace.connectAgent", { client: "claude-code" }),
   ]);
   await open("/w/settings");
-  const workspace = page.getByRole("region", { name: "Workspace", exact: true });
-  await expect(workspace).toContainText(status.name);
-  await expect(workspace).toContainText(info.workspace.path);
-  const types = page.getByRole("region", { name: "Metamodel" }).locator("table").first();
-  await expect(types.locator("tbody tr")).toHaveCount(mm.types.filter((t) => !t.abstract).length);
-  await expect(page.getByRole("region", { name: "ReqSeq version" })).toContainText(info.versions.cli);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+  const menu = settingsMenu(page);
+  const count = mm.types.filter((t) => !t.abstract).length;
+  await expect(menu.getByRole("link")).toHaveText([
+    /^Workspace ./,
+    /^AI agents ./,
+    `Metamodel ${String(count)} types of elements`,
+    "Appearance As the system",
+    `About ReqSeq Version ${info.versions.cli}`,
+  ]);
+  // Without an area in the address the first one shows.
+  await expect(menu.getByRole("link", { name: /^Workspace/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("region", { name: status.name, exact: true })).toContainText(
+    info.workspace.path,
+  );
+  const sources = page.getByRole("region", { name: "What ReqSeq reads" });
+  await expect(sources.getByRole("listitem")).toHaveCount(
+    status.repositories.length + 1 + status.evidence.length,
+  );
 
-  const agents = page.getByRole("region", { name: "AI agents" });
-  await agents.getByLabel("Program").selectOption("claude-code");
-  await agents.getByRole("button", { name: "Show setup" }).click();
-  await expect(agents.locator("[data-setup]")).toHaveText(setup.setup?.text ?? "");
-  // Claude Code also gets the .mcp.json entry, per system, with its folder (SR-227 AK7).
-  const mcpJson = agents.locator("[data-mcp-json]");
-  await expect(mcpJson).toContainText(setup.mcpJson?.folder ?? "");
-  for (const entry of setup.mcpJson?.entries ?? []) {
-    await expect(mcpJson.locator(`[data-systems="${entry.systems}"] pre`)).toHaveText(entry.text);
-    await expect(mcpJson.getByRole("button", { name: `Copy for ${entry.title}` })).toBeVisible();
+  await menu.getByRole("link", { name: /^About ReqSeq/ }).click();
+  await drawn(page, "/w/settings/about");
+  await expect(page).toHaveTitle("About ReqSeq · Settings · ReqSeq");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("About ReqSeq");
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  await expect(menu.getByRole("link", { name: /^About ReqSeq/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("region", { name: "ReqSeq", exact: true })).toContainText(
+    `ReqSeq ${info.versions.cli}`,
+  );
+  const more = page.getByRole("region", { name: "Read more" });
+  await expect(more).toContainText(info.documentation.online);
+  await expect(more).toContainText(info.documentation.releases);
+  await page.getByText("Details for a bug report").click();
+  await expect(page.getByRole("region", { name: "Details" }).locator("pre")).toContainText(
+    `Node: ${info.runtime.node}`,
+  );
+  await expect(page.getByRole("region", { name: "License" })).toContainText(info.license.notice[0] ?? "");
+
+  // An unknown area leads to the menu.
+  await page.evaluate(() => {
+    location.hash = "/w/settings/nothing";
+  });
+  await expect(page).toHaveURL(/#\/w\/settings$/);
+});
+
+test("a narrow window shows the menu of the settings or one area with the way back", async ({
+  page,
+  open,
+}) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await open("/w/settings");
+  const menu = settingsMenu(page);
+  await expect(menu).toBeVisible();
+  await expect(page.locator(".sarea")).toBeHidden();
+  await menu.getByRole("link", { name: /^Appearance/ }).click();
+  await drawn(page, "/w/settings/appearance");
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeFocused();
+  await page.locator(".sarea").getByRole("link", { name: "Settings" }).click();
+  await drawn(page, "/w/settings");
+  await expect(menu).toBeVisible();
+});
+
+test("the settings show the setup of the chosen agent step by step", async ({ page, open, ui }) => {
+  const { clients = [] } = await ui.run("workspace.connectAgent");
+  await open("/w/settings/agents");
+  const programs = page.getByRole("group", { name: "Program" });
+  await expect(programs.getByRole("radio")).toHaveCount(clients.length);
+  const plain = (text: string): string => text.replaceAll("`", "");
+  for (const { value, title } of clients) {
+    const setup = await ui.run("workspace.connectAgent", { client: value });
+    await programs.getByRole("radio", { name: title, exact: true }).click();
+    await expect(page.locator("[data-setup]")).toHaveText(setup.setup?.text ?? "");
+    await expect(programs.getByRole("radio", { name: title, exact: true })).toBeFocused();
+    const steps = page.locator(".ssteps > li");
+    await expect(steps.first()).toContainText(setup.answer);
+    await expect(steps.first()).toContainText(plain(setup.note ?? ""));
+    expect((await steps.allTextContents()).slice(1)).toEqual((setup.steps ?? []).map(plain));
+    expect(await page.locator("[data-skill]").allTextContents()).toEqual(
+      setup.skillFiles === undefined ? [] : [setup.skillFiles.command],
+    );
   }
-  await expect(mcpJson).toContainText(setup.mcpJson?.note ?? "");
+});
 
-  await page.getByLabel("Dark").check();
+test("the settings show Claude Code's entry for .mcp.json, per system and with its folder (SR-227 AK7)", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { mcpJson } = await ui.run("workspace.connectAgent", { client: "claude-code" });
+  const entries = mcpJson?.entries ?? [];
+  expect(entries.length).toBeGreaterThan(1);
+  await open("/w/settings/agents");
+  await page.getByRole("radio", { name: "Claude Code" }).check();
+  await page.getByText("Share the connection with your team").click();
+  const team = page.locator("[data-mcp-json]");
+  await expect(team).toContainText(mcpJson?.folder ?? "");
+  await expect(team).toContainText(mcpJson?.note ?? "");
+  for (const entry of entries) {
+    await team.getByRole("radio", { name: entry.title }).check();
+    await expect(team.locator("pre:visible")).toHaveText(entry.text);
+    await expect(team.getByRole("button", { name: `Copy the entry for ${entry.title}` })).toBeVisible();
+  }
+});
+
+test("the settings show each type of the metamodel with what it carries", async ({ page, open, ui }) => {
+  const mm = await ui.run("metamodel.get");
+  await open("/w/settings/metamodel");
+  const types = mm.types.filter((t) => !t.abstract);
+  await expect(page.locator("[data-type]")).toHaveCount(types.length);
+  // The type with the meaning requirement is open at once.
+  const requirement = types.find((t) => t.meaning === "requirement");
+  await expect(page.locator("[data-type][open]")).toHaveAttribute("data-type", requirement?.key ?? "");
+  for (const type of types) {
+    const row = page.locator(`[data-type="${type.key}"]`);
+    if ((await row.getAttribute("open")) === null) {
+      await row.locator("summary").click();
+    }
+    for (const key of type.properties) {
+      const name = mm.properties.find((p) => p.key === key)?.name ?? "";
+      await expect(
+        row
+          .locator("dt")
+          .getByText(new RegExp(`^${name}$`, "i"))
+          .first(),
+        key,
+      ).toBeVisible();
+    }
+    for (const { kind } of mm.relationKinds[type.key] ?? []) {
+      const relation = mm.relations.find((r) => r.key === kind);
+      const place = relation?.["source-types"] === undefined ? page.locator("body") : row;
+      await expect(
+        place
+          .locator(".srels")
+          .getByText(relation?.name ?? "")
+          .first(),
+        kind,
+      ).toBeVisible();
+    }
+  }
+});
+
+test("the settings name the evidence folder in its repository, and a repository that is not here", async ({
+  page,
+}) => {
+  const folder = await scratch();
+  const root = path.join(folder.dir, "own");
+  await runOn(folder.dir)("workspace.init", { path: root, name: "Own", skill: false });
+  await fs.mkdir(path.join(folder.dir, "tests", "results"), { recursive: true });
+  const file = path.join(root, "reqseq-workspace.yaml");
+  const text = await fs.readFile(file, "utf8");
+  await fs.writeFile(
+    file,
+    text
+      .replace(
+        /^repositories:\n/m,
+        "repositories:\n  - { name: tests, url: https://example.com/tests.git, path: ../tests }\n",
+      )
+      .replace(/^evidence:\n(?: .*\n)+/m, "evidence:\n  - { repository: tests, path: results }\n"),
+  );
+  const server = await startUi(root);
+  try {
+    await openUrl(page, server.url, "/w/settings/workspace");
+    const row = page
+      .getByRole("region", { name: "What ReqSeq reads" })
+      .getByRole("listitem")
+      .filter({ hasText: "Evidence" });
+    await expect(row.locator("code")).toHaveText("tests/results");
+    // The area follows a change of the workspace, and so does its state.
+    await fs.rename(path.join(folder.dir, "tests"), path.join(folder.dir, "gone"));
+    await fs.appendFile(file, "# changed\n");
+    await expect(settingsMenu(page).getByRole("link", { name: /^Workspace/ })).toHaveText(
+      "Workspace 1 repository missing",
+    );
+    await expect(page.getByText("Not on this computer")).toBeVisible();
+  } finally {
+    await server.close();
+    await folder.done();
+  }
+});
+
+test("the metamodel keeps its place and its open rows when the workspace changes", async ({ page }) => {
+  const folder = await scratch();
+  const root = path.join(folder.dir, "own");
+  await runOn(folder.dir)("workspace.init", { path: root, name: "Own", skill: false });
+  const server = await startUi(root);
+  try {
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await openUrl(page, server.url, "/w/settings/metamodel");
+    const rows = page.locator("[data-type]");
+    const count = await rows.count();
+    await page.locator("[data-type][open] summary").click();
+    await rows.first().locator("summary").click();
+    await expect(page.locator("[data-type][open]")).toHaveCount(1);
+    const area = page.locator(".wbody");
+    await area.evaluate((x) => {
+      x.scrollTop = 120;
+    });
+    await runOn(root)("metamodel.addType", { key: "hazard", name: "Hazard", prefix: "HZ" });
+    await expect(rows).toHaveCount(count + 1);
+    await expect(settingsMenu(page).getByRole("link", { name: /^Metamodel/ })).toHaveText(
+      `Metamodel ${String(count + 1)} types of elements`,
+    );
+    await expect(page.locator("[data-type][open]")).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute("open", "");
+    expect(await area.evaluate((x) => x.scrollTop)).toBe(120);
+  } finally {
+    await server.close();
+    await folder.done();
+  }
+});
+
+for (const [answer, state, text] of [
+  [{ recorded: false, connected: [], last: null }, "Connections not known", "Connections not known"],
+  [{ recorded: true, connected: [], last: null }, "None connected yet", "No agent has connected"],
+  [
+    { recorded: true, connected: [], last: { client: "claude-code", at: "2026-01-02T03:04:05Z" } },
+    "None connected now",
+    "Last connected: claude-code",
+  ],
+  [
+    { recorded: true, connected: [{ client: "cursor", since: "2026-01-02T03:04:05Z" }], last: null },
+    "cursor connected",
+    "cursor is connected",
+  ],
+] as const) {
+  test(`the settings show the connections of agents: ${state}`, async ({ page, ui }) => {
+    const server = await startUi(ui.root, {
+      contracts: runner.contracts,
+      invoke: (name: string, input: unknown, ctx: InvokeContext): Promise<unknown> =>
+        name === "workspace.agents"
+          ? Promise.resolve({ answer: "Agents.", ...answer })
+          : runner.invoke(name, input, ctx),
+    });
+    try {
+      await openUrl(page, server.url, "/w/settings/agents");
+      await expect(settingsMenu(page).getByRole("link", { name: /^AI agents/ })).toHaveText(
+        `AI agents ${state}`,
+      );
+      await expect(page.getByRole("region", { name: "Connection" })).toContainText(text);
+    } finally {
+      await server.close();
+    }
+  });
+}
+
+test("an agent that connects while its setup is shown appears there, and the setup stays", async ({
+  page,
+}) => {
+  const folder = await scratch();
+  const root = path.join(folder.dir, "own");
+  await runOn(folder.dir)("workspace.init", { path: root, name: "Own", skill: false });
+  let connected: readonly { readonly client: string; readonly since: string }[] = [];
+  const server = await startUi(root, {
+    contracts: runner.contracts,
+    invoke: (name: string, input: unknown, ctx: InvokeContext): Promise<unknown> =>
+      name === "workspace.agents"
+        ? Promise.resolve({ answer: "Agents.", recorded: true, connected, last: null })
+        : runner.invoke(name, input, ctx),
+  });
+  try {
+    await openUrl(page, server.url, "/w/settings/agents");
+    const connection = page.getByRole("region", { name: "Connection" });
+    await expect(connection).toContainText("No agent has connected");
+    await page.getByRole("radio", { name: "Cursor" }).check();
+    await expect(page.locator("[data-setup]")).toContainText("mcpServers");
+    connected = [{ client: "cursor", since: "2026-01-02T03:04:05Z" }];
+    await runOn(root)("element.create", { type: "need", title: "Brake softly" });
+    await expect(connection).toContainText("cursor is connected");
+    await expect(page.getByRole("region", { name: "Connect another agent" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Cursor" })).toBeChecked();
+    await expect(page.locator("[data-setup]")).toContainText("mcpServers");
+  } finally {
+    await server.close();
+    await folder.done();
+  }
+});
+
+test("the settings change the colours at once, and the menu says so", async ({ page, open }) => {
+  await open("/w/settings/appearance");
+  const state = settingsMenu(page).getByRole("link", { name: /^Appearance/ });
+  await page.getByRole("radio", { name: "Dark" }).check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByLabel("As the system").check();
+  await expect(state).toHaveText("Appearance Dark");
+  await page.getByRole("radio", { name: "As the system" }).check();
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
+  await expect(state).toHaveText("Appearance As the system");
 });
 
 for (const scheme of ["light", "dark"] as const) {

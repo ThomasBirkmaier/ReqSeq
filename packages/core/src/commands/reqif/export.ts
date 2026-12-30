@@ -34,6 +34,8 @@
 //   statements, refused the same way, written in the source's model (reqif/source-export.ts), with
 //   or without statements; no images. Refused before anything is written: no `mapping`, a mapping
 //   without `source-model` (`input.invalid`). `omitProperties` is saved in the mapping as above.
+// - `incomplete` (SR-006 AK2): a repository of the workspace is not on this machine, in every kind of
+//   export.
 // - Not yet: `profile` (SR-101 profiles of a mapping); `omitProperties` with `statements`, which carry
 //   no properties. Each refuses with `input.invalid` naming itself.
 import { randomUUID } from "node:crypto";
@@ -81,7 +83,7 @@ import { planStatements } from "../../reqif/statements.js";
 import { planSourceExport } from "../../reqif/source-export.js";
 import type { RepositoryLocation, WorkspaceLayout } from "../../workspace/index.js";
 import { refuseGitAt, workspaceLayoutState } from "../../workspace/index.js";
-import { counted, problemsNote, sentence } from "../answer.js";
+import { counted, incompleteNote, problemsNote, sentence } from "../answer.js";
 
 /**
  * The warnings of the order of a stored sort (`sort.incomplete`), without those on missing version dates, which only
@@ -335,6 +337,8 @@ interface PlannedStatements {
   readonly exported: readonly ElementRecord[];
   readonly without: readonly ElementRecord[];
   readonly shortIds: ShortIds;
+  /** Whether a repository of the workspace is not on this machine. */
+  readonly incomplete: boolean;
   readonly sortProblems: readonly Problem[];
 }
 
@@ -372,6 +376,7 @@ const statementsOf = async (
     exported: records,
     without: records.filter((_, index) => elements[index]?.statement === undefined),
     shortIds: selected.shortIds,
+    incomplete: selected.incomplete,
     sortProblems,
   };
 };
@@ -478,6 +483,7 @@ const sourceModelExport = async (
     ),
     elementsWithoutStatement: listedElements(selected.shortIds, plan.withoutStatement),
     files: saved,
+    incomplete: selected.incomplete,
     problems: [...plan.problems, ...sortProblems],
   };
 };
@@ -580,6 +586,7 @@ export default defineCommand({
       output.withoutStatement === undefined || output.withoutStatement === 0
         ? ""
         : `${counted(output.withoutStatement, "element")} without a statement`,
+      incompleteNote(output.incomplete),
       problemsNote(output.problems),
     ),
   run: async (ctx, input): Promise<CommandOutput<"reqif.export">> => {
@@ -613,7 +620,7 @@ export default defineCommand({
           { command, fields: ["mapping"] },
         );
       }
-      const { plan, exported, without, shortIds, sortProblems } = await statementsOf(
+      const { plan, exported, without, shortIds, incomplete, sortProblems } = await statementsOf(
         ctx,
         layout,
         input,
@@ -628,6 +635,7 @@ export default defineCommand({
         exportedElements: listedElements(shortIds, exported),
         elementsWithoutStatement: listedElements(shortIds, without),
         files: [],
+        incomplete,
         problems: [...sortProblems],
       };
     }
@@ -689,6 +697,7 @@ export default defineCommand({
       ),
       elementsWithoutStatement: [],
       files: [...copies.map((copy) => shown(workspace.root, path.join(outputFolder, copy.target))), ...saved],
+      incomplete: selected.incomplete,
       problems: [...sortProblemsOf(values)],
     };
   },
