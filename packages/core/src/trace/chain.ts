@@ -54,6 +54,7 @@ import { meaningUnassignedMessage, typesWithMeaning } from "../metamodel/index.j
 import { isUuid } from "../model/elements.js";
 import type { ElementRecord, ShortIds } from "../model/index.js";
 import { UNKNOWN_TYPE_PREFIX, elementLabel, identifierField, titleKeyOf } from "../model/index.js";
+import { targetRepository } from "../model/relations.js";
 import type { DerivationGraph, DerivationLink } from "./graph.js";
 import { cycleNames } from "./cycles.js";
 import { childrenOf, namesParent, parentsOf } from "./graph.js";
@@ -455,6 +456,7 @@ const addUnresolvedOf = (
         fromRepository: from.repository,
         kind: link.key,
         id: link.source.id,
+        repository: link.source.repository,
         shortId: shortIds.of(link.source),
         ...identifierField(shortIds, link.source),
         title: titleOf(link.source),
@@ -462,12 +464,14 @@ const addUnresolvedOf = (
       });
     } else if (isUuid(link.item.id)) {
       // A target that is no UUID is a finding of its own (SR-085).
+      const repository = targetRepository(state);
       unresolved.push({
         direction,
         from: from.id,
         fromRepository: from.repository,
         kind: link.key,
         id: link.item.id,
+        ...(repository === undefined ? {} : { repository }),
         ...(state.kind === "inaccessible"
           ? { shortId: `${UNKNOWN_TYPE_PREFIX}-${shortIds.tail(link.item.id)}` }
           : {}),
