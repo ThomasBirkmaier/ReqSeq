@@ -416,28 +416,40 @@ describe("reqseq mcp", () => {
       { parent: before, message: "upstream" },
     );
     await changed.git(["reset", "--quiet", "--hard", before]);
-    const { client, exit, end } = await session(undefined, getCommandRuntime(), changed.root);
-    onTestFinished(async () => {
-      end();
-      await exit;
-      await client.close();
-    });
+    const open = () => session(undefined, getCommandRuntime(), changed.root);
+    let server = await open();
+    const stop = async (): Promise<void> => {
+      server.end();
+      await server.exit;
+      await server.client.close();
+    };
+    onTestFinished(stop);
     const total = async (name: string, input: Record<string, unknown>): Promise<unknown> =>
       (
-        (await client.callTool({ name, arguments: { ...input, limit: 1 } })).structuredContent as
+        (await server.client.callTool({ name, arguments: { ...input, limit: 1 } })).structuredContent as
           { total?: number } | undefined
       )?.total;
     const approved = { selection: { where: { status: ["approved"] } } };
     const old = await total("element_list", approved);
     expect(await total("element_search", { query: "pulled" })).toBe(0);
     // A probe first: FSEvents (macOS) starts asynchronously and may miss the first change.
+    // Each probe has a word of its own, since a server started anew reads the last one without its watch.
+    let probe = "";
     await untilWatching({
-      probe: (attempt) =>
-        changed.write(
+      probe: async (attempt) => {
+        probe = `probe${String(attempt)}`;
+        await changed.write(
           "needs/N-0f1e2d3c4b5a.md",
-          `---\nid: 0f1e2d3c-4b5a-4968-8776-0f1e2d3c4b5a\ntype: need\nstatus: draft\ntitle: Probe ${String(attempt)}\n---\n`,
-        ),
-      seen: async () => (await total("element_search", { query: "probe" })) === 1,
+          `---\nid: 0f1e2d3c-4b5a-4968-8776-0f1e2d3c4b5a\ntype: need\nstatus: draft\ntitle: ${probe}\n---\n`,
+        );
+      },
+      seen: async () => (await total("element_search", { query: probe })) === 1,
+      // A recursive watch on macOS can stay silent for good (#2906): only a new server hears changes again.
+      restart: async () => {
+        await stop();
+        server = await open();
+        await total("element_search", { query: "pulled" });
+      },
     });
 
     await changed.git(["merge", "--quiet", "--ff-only", upstream]);
@@ -450,11 +462,14 @@ describe("reqseq mcp", () => {
     ];
     const expected = [count, count, Number(old) + count];
     let seen = await current();
-    while (!isDeepStrictEqual(seen, expected) && performance.now() - start < 10_000) {
+    let elapsed = performance.now() - start;
+    while (!isDeepStrictEqual(seen, expected) && elapsed <= 10_000) {
       await new Promise((resolve) => setTimeout(resolve, 20));
       seen = await current();
+      elapsed = performance.now() - start;
     }
     expect(seen).toEqual(expected);
+    expect(elapsed).toBeLessThanOrEqual(10_000);
   }, 60_000);
 
   it("stops at the signal", async () => {
