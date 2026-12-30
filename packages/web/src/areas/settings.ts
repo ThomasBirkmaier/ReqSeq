@@ -46,6 +46,8 @@ interface Area {
   readonly draw: (facts: Facts) => Promise<Child> | Child;
   /** Whether the body drawn holds a choice or an answer of the person, which a change of the workspace leaves. */
   readonly keeps?: (body: HTMLElement) => boolean;
+  /** Writes what such a body still says of the workspace. */
+  readonly update?: (body: HTMLElement, facts: Facts) => void;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -214,13 +216,6 @@ function pinned({ status, info }: Facts): HTMLElement {
   onPress(ok, out, async () => {
     const answer = await call("workspace.pinVersion");
     box.replaceChildren(now(answer.pinnedVersion), out);
-    // The menu says what holds now; without an answer it keeps what it says.
-    await Promise.all([call("workspace.status"), call("tool.info")]).then(
-      ([newStatus, newInfo]) => {
-        showState("workspace", workspaceState({ status: newStatus, info: newInfo, agents: undefined }));
-      },
-      () => undefined,
-    );
     return result(answer.answer, h("p", null, path(answer.file)));
   });
 
@@ -386,6 +381,17 @@ const setupSteps = (setup: Setup, windows: boolean): Child => [
   ),
 ];
 
+const connectTitle = (agents: Agents | undefined): string =>
+  (agents?.connected.length ?? 0) > 0 ? "Connect another agent" : "Connect an agent";
+
+/** The connection and the title below it; the program chosen and its setup stay. */
+function updateConnection(body: HTMLElement, { agents }: Facts): void {
+  if (agents !== undefined) {
+    body.querySelector("[data-connection]")?.replaceChildren(h("div", null, connection(agents)));
+  }
+  body.querySelector("#sp-connect")?.replaceChildren(connectTitle(agents));
+}
+
 async function agentsArea({ agents, info }: Facts): Promise<Child> {
   const clients = (await call("workspace.connectAgent")).clients ?? [];
   const out = h("div", { class: "ssetup" });
@@ -416,8 +422,15 @@ async function agentsArea({ agents, info }: Facts): Promise<Child> {
     await show(first.value, { say: false });
   }
   return [
-    agents === undefined ? null : part("connection", "Connection", connection(agents), { quiet: true }),
-    part("connect", (agents?.connected.length ?? 0) > 0 ? "Connect another agent" : "Connect an agent", [
+    agents === undefined
+      ? null
+      : part(
+          "connection",
+          "Connection",
+          h("div", { "data-connection": true }, h("div", null, connection(agents))),
+          { quiet: true },
+        ),
+    part("connect", connectTitle(agents), [
       h(
         "fieldset",
         { class: "sprogs" },
@@ -799,6 +812,7 @@ const GROUPS: readonly { readonly title: string; readonly areas: readonly Area[]
         state: agentsState,
         draw: agentsArea,
         keeps: () => true,
+        update: updateConnection,
       },
       {
         key: "metamodel",
@@ -891,6 +905,7 @@ export async function refreshSettings(route: Route, page: HTMLElement): Promise<
     showState(a.key, a.state(facts));
   }
   if (drawnAnew === undefined || keeps()) {
+    area.update?.(body, facts);
     return;
   }
   const rows = (root: HTMLElement): HTMLDetailsElement[] => [...root.querySelectorAll("details")];

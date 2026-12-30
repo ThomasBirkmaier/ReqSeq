@@ -971,6 +971,38 @@ for (const [answer, state, text] of [
   });
 }
 
+test("an agent that connects while its setup is shown appears there, and the setup stays", async ({
+  page,
+}) => {
+  const folder = await scratch();
+  const root = path.join(folder.dir, "own");
+  await runOn(folder.dir)("workspace.init", { path: root, name: "Own", skill: false });
+  let connected: readonly { readonly client: string; readonly since: string }[] = [];
+  const server = await startUi(root, {
+    contracts: runner.contracts,
+    invoke: (name: string, input: unknown, ctx: InvokeContext): Promise<unknown> =>
+      name === "workspace.agents"
+        ? Promise.resolve({ answer: "Agents.", recorded: true, connected, last: null })
+        : runner.invoke(name, input, ctx),
+  });
+  try {
+    await openUrl(page, server.url, "/w/settings/agents");
+    const connection = page.getByRole("region", { name: "Connection" });
+    await expect(connection).toContainText("No agent has connected");
+    await page.getByRole("radio", { name: "Cursor" }).check();
+    await expect(page.locator("[data-setup]")).toContainText("mcpServers");
+    connected = [{ client: "cursor", since: "2026-01-02T03:04:05Z" }];
+    await runOn(root)("element.create", { type: "need", title: "Brake softly" });
+    await expect(connection).toContainText("cursor is connected");
+    await expect(page.getByRole("region", { name: "Connect another agent" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Cursor" })).toBeChecked();
+    await expect(page.locator("[data-setup]")).toContainText("mcpServers");
+  } finally {
+    await server.close();
+    await folder.done();
+  }
+});
+
 test("the settings change the colours at once, and the menu says so", async ({ page, open }) => {
   await open("/w/settings/appearance");
   const state = settingsMenu(page).getByRole("link", { name: /^Appearance/ });

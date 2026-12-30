@@ -162,6 +162,10 @@
 .sstate.warn::before {
   background: var(--warn-line);
 }
+[data-connection] > div {
+  display: grid;
+  gap: 6px;
+}
 .sfolder {
   display: flex;
   flex-wrap: wrap;
