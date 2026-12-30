@@ -25,7 +25,7 @@ At the top, **View**, in a workspace with variants, chooses whether lists and co
 
 At the foot: **Workspaces**, **Settings**, **Export** and **Import** (ReqIF).
 
-Workspaces open on the overview: queue heads, how much is verified, and how much changed since the newest baseline.
+Workspaces open on the overview: queues, how much is verified, where something is open, changes since the newest baseline.
 
 ![The overview: the rail, the drafts to decide, and how many system requirements are verified.](../images/ui-overview.png)
 
