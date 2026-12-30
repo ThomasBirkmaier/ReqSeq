@@ -12,6 +12,10 @@
 //   criteria, so one criterion with records of older versions only and the others verified is
 //   outdated too (SR-031 AK8), and `recordStatusOf` for validation. A newer record of an older
 //   version next to one of the current version gives no hint when the status follows the current one.
+//   A requirement has no verification status in the view of a variant with an invalid status (SR-047
+//   AK6), nor in a view that does not hold it (SR-047 AK3: its own validity, an exclusion, a
+//   replacement), so no hint there either (`statusViewsOf`, the views of `verificationOf`). A variant
+//   that is not in the store has no such view to ask: its records keep their hint (#2527).
 // - The hint names the newest record (by `date`) of an older version (`sameVersion`, so a record of
 //   the current version is never named, also an inconclusive one) among the records of the kind that
 //   count in the view (`holdsIn`). When none of them is of the current version (`ofVersion`, as the
@@ -71,12 +75,14 @@ import {
   currentVersionsOf,
   currentVersionsState,
   elementLabel,
+  invalidStatuses,
   sameVersion,
   shortIdState,
   NORMAL_FORM,
 } from "../model/index.js";
 import { settledValue } from "../runtime/settled.js";
 import type { View } from "../variants/index.js";
+import { variantTypes, viewRuleIn, viewRuleIndexOf, viewRuleIndexState } from "../variants/index.js";
 import type { Workspace } from "../runtime/workspace.js";
 import { defineWorkspaceState } from "../runtime/workspace.js";
 import type { WorkspaceLayout } from "../workspace/index.js";
@@ -121,6 +127,36 @@ const newestOf = (records: readonly EvidenceRecord[]): EvidenceRecord | undefine
   );
 
 const CORE: View = { kind: "core" };
+
+/** Whether an element has a verification status in the view of a variant by its UUID (undefined: the core). */
+type HasStatusIn = (element: ElementRecord, variant: string | undefined) => boolean;
+
+/**
+ * The views in which the elements of `store` have a verification status, as `verificationOf` gives them (see the
+ * file comment); true for a variant the store does not hold.
+ */
+const statusViewsOf = (
+  workspace: Workspace,
+  { store, metamodel }: { readonly store: ElementStore; readonly metamodel: Metamodel },
+): HasStatusIn => {
+  const rules = viewRuleIndexOf(workspace, store, metamodel);
+  const invalid = invalidStatuses(metamodel);
+  const types = variantTypes(metamodel);
+  const holds = (view: View, element: ElementRecord): boolean => viewRuleIn(rules, view).includes(element);
+  return (element, id) => {
+    if (id === undefined) {
+      return holds(CORE, element);
+    }
+    const known = (store.byId.get(id) ?? []).filter((record) => types.has(record.type));
+    return (
+      known.length === 0 ||
+      known.some(
+        (variant) =>
+          !invalid.has(String(variant.data["status"])) && holds({ kind: "variant", variant }, element),
+      )
+    );
+  };
+};
 
 /**
  * How the message names a variant by its UUID: by the short ID of its first element in store order,
@@ -191,6 +227,14 @@ const outdatedProblem = (
   ...(names === undefined || names.length === 0 ? {} : { criteria: [...names] }),
 });
 
+/** The groups of `element` whose view gives it a status; a validation status is asked in none (SR-038). */
+const groupsWithStatus = (
+  groups: readonly RecordGroup[],
+  element: ElementRecord,
+  hasStatusIn: HasStatusIn = () => true,
+): readonly RecordGroup[] =>
+  groups.filter(({ kind, variant }) => kind !== "verification" || hasStatusIn(element, variant));
+
 /**
  * The outdated evidence of `elements` (SR-025 AK4): for each element in the given order, per kind
  * and variant of its records whose status in that view is `outdated` against the version `currentOf`
@@ -198,7 +242,8 @@ const outdatedProblem = (
  * group of an older version. `independent` names the elements whose repository is marked
  * `variant-independent` (SR-173), `criteriaOf` gives an element's acceptance criteria (SR-031 AK5
  * to AK8, AK11, AK12; none without), `variantLabel` names a variant by its UUID in the message
- * (`variantLabelOf`; the UUID itself without).
+ * (`variantLabelOf`; the UUID itself without), `hasStatusIn` says in which views an element has a
+ * verification status (`statusViewsOf`; in every one without).
  */
 export const outdatedEvidenceFindings = (
   elements: readonly ElementRecord[],
@@ -208,6 +253,7 @@ export const outdatedEvidenceFindings = (
   independent: (element: ElementRecord) => boolean,
   criteriaOf: (element: ElementRecord) => ElementCriteria = () => plainCriteria(0),
   variantLabel: (id: string) => string = (id) => id,
+  hasStatusIn?: HasStatusIn,
 ): Problem[] => {
   const byElement = recordGroups(records);
   const problems: Problem[] = [];
@@ -219,7 +265,7 @@ export const outdatedEvidenceFindings = (
     }
     const pooled = independent(element);
     const criteriaOfElement = criteriaOf(element);
-    for (const group of own.groups) {
+    for (const group of groupsWithStatus(own.groups, element, hasStatusIn)) {
       const view: View =
         group.variant === undefined
           ? CORE
@@ -302,6 +348,7 @@ export const outdatedEvidenceProblemsState = defineWorkspaceState(
           targetOf(element),
         ),
       variantLabelOf(versions.store, shortIds),
+      statusViewsOf(workspace, { store: versions.store, metamodel }),
     );
   },
   {
@@ -312,6 +359,7 @@ export const outdatedEvidenceProblemsState = defineWorkspaceState(
       currentVersionsState,
       workspaceLayoutState,
       olderCriteriaState,
+      viewRuleIndexState,
     ],
   },
 );
@@ -386,5 +434,6 @@ export const elementEvidenceFindings = async (
         criterionEntryTargetFor({ layout, store, metamodel })(r),
       ),
     variantLabelOf(store, shortIds),
+    statusViewsOf(workspace, context),
   ).map(toFinding);
 };
