@@ -5,6 +5,8 @@ import { createWorkspace, startUi } from "./start-ui.js";
 
 type DegreeInput = InputOf<"evidence.degree">;
 
+type DegreeInput = InputOf<"evidence.degree">;
+
 const elementsWith = (hints: readonly { code: string; elementId?: string }[], code: string): number =>
   new Set(hints.filter((h) => h.code === code).map((h) => h.elementId)).size;
 
