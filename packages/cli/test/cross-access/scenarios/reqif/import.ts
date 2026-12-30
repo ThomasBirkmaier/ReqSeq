@@ -369,6 +369,48 @@ scenariosOf("reqif.import", [
     },
   },
   {
+    tag: "[SR-053/AK-fkgr]",
+    name: "a mapping with two text attributes takes the text from the first one with a value, the other as a loss",
+    fixture: {
+      ...TITLES,
+      files: {
+        ...TITLES.files,
+        "reqif/strictdoc.yaml": String(TITLES.files?.["reqif/strictdoc.yaml"]).replaceAll(
+          "property: title",
+          "property: text",
+        ),
+      },
+    },
+    input: { file: "in/sample2.reqif", mapping: "reqif/strictdoc.yaml", delivery: "Lieferung 1" },
+    expect: "output",
+    newElement: true,
+    check: (results) => {
+      const out = coreOutput(results) as {
+        files: readonly string[];
+        losses: readonly { identifier: string; code: string }[];
+      };
+      expect(out.losses.map((l) => [l.identifier, l.code])).toEqual([
+        ["REQ-1", "unused-attribute"],
+        ["REQ-2", "unused-attribute"],
+        ["REQ-2", "unused-attribute"],
+        ["REQ-3", "unused-attribute"],
+      ]);
+      for (const { files } of Object.values(results)) {
+        const texts = out.files
+          .filter((file) => file.endsWith(".md"))
+          .map((file) => String(files[file]).split("\n---\n")[1]?.trim());
+        expect(texts).toEqual([
+          "Wind",
+          "Measure the wind",
+          "Display",
+          "Store the wind",
+          "Values are kept for a year.",
+          "Old values are removed.",
+        ]);
+      }
+    },
+  },
+  {
     tag: "[SR-167/AK-g34p]",
     name: "a mapping with two title attributes takes the title from the first one with a value, the other as a loss",
     fixture: TITLES,

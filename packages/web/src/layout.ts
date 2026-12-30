@@ -50,6 +50,9 @@ export const railLink = (link: RailLink, current: string): HTMLAnchorElement =>
     link.count === undefined ? null : h("b", { "data-num": `q:${link.key}` }, link.count),
   );
 
+/** Raised on the window when the page shown is to be drawn again from the store, with the focus and the typed text. */
+export const REDRAW = "reqseq:redraw";
+
 /** Raised on the window when the person chose another view. */
 export const VIEW_CHANGED = "reqseq:view-changed";
 
