@@ -738,7 +738,7 @@ class Watcher implements WorkspaceWatcher {
         this.#emit("workspace", NO_ELEMENTS);
         return;
       }
-      const metamodel = batch.metamodel || (batch.checkMetamodel && (await this.#metamodelChanged()));
+      const metamodel = await this.#metamodelChanged(batch);
       if (metamodel) {
         await this.#workspace.reset(metamodelState);
       }
@@ -761,12 +761,15 @@ class Watcher implements WorkspaceWatcher {
     }
   }
 
-  /** Whether the files of the metamodel give another one than the workspace holds; not when nobody read it. */
-  async #metamodelChanged(): Promise<boolean> {
+  /**
+   * Whether `batch` changed the metamodel: a path of its folder changed, or after an overflow its files give
+   * another one than the workspace holds; not then when nobody read it.
+   */
+  async #metamodelChanged({ metamodel, checkMetamodel }: Batch): Promise<boolean> {
     const kept = this.#workspace.peek(metamodelState);
     const layout = this.#watched;
-    if (kept === undefined || layout === undefined) {
-      return false;
+    if (metamodel || !checkMetamodel || kept === undefined || layout === undefined) {
+      return metamodel;
     }
     return !isDeepStrictEqual(await loadMetamodel(layout), await kept);
   }
