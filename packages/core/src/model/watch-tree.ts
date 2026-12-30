@@ -24,6 +24,11 @@ export interface FolderTreeOptions {
   readonly skip: (relative: string) => boolean;
   /** A name changed in a watched folder (relative to the root, `/`), or null when the OS gave none. */
   readonly onEvent: (relative: string | null) => void;
+  /**
+   * The OS gave an event to a watch of the tree, also to one dropped in this turn of the event loop: the
+   * events of a closed watch that still wait are lost, and the watcher counts them (`OVERFLOW_EVENTS`).
+   */
+  readonly onRawEvent: () => void;
   /** A folder that exists could not be watched, with the error code (e.g. `ENOSPC`, the OS limit). */
   readonly onUnwatchable: (relative: string, code: string) => void;
   /** The root folder is gone (deleted, moved away): the layout has to be read again. */
@@ -56,6 +61,8 @@ export class FolderTree {
   readonly #root: string;
   readonly #options: FolderTreeOptions;
   readonly #watches = new Map<string, FolderWatch>();
+  /** Watches dropped in this turn of the event loop, which still count their events. */
+  readonly #dropped = new Set<Handle>();
   /** All walks run one after the other on this chain; `settled` waits for them. */
   #walks: Promise<void> = Promise.resolve();
   #closed = false;
@@ -86,6 +93,14 @@ export class FolderTree {
       handle.close();
     }
     this.#watches.clear();
+    this.#closeDropped();
+  }
+
+  #closeDropped(): void {
+    for (const handle of this.#dropped) {
+      handle.close();
+    }
+    this.#dropped.clear();
   }
 
   #isClosed(): boolean {
@@ -154,7 +169,10 @@ export class FolderTree {
     this.#drop(relative);
     const watch: FolderWatch = {
       handle: this.#options.watch(folder, { recursive: false }, (event, name) => {
-        this.#onName(relative, event, name);
+        this.#options.onRawEvent();
+        if (!this.#dropped.has(watch.handle)) {
+          this.#onName(relative, event, name);
+        }
       }),
       id: "",
     };
@@ -170,7 +188,7 @@ export class FolderTree {
     this.#watches.set(relative, watch);
     const stats = await fs.lstat(folder);
     if (this.#watches.get(relative) !== watch) {
-      // Dropped (and closed) meanwhile; a walk queued by that drop takes over.
+      // Dropped meanwhile; a walk queued by that drop takes over.
       return false;
     }
     if (!stats.isDirectory()) {
@@ -180,11 +198,19 @@ export class FolderTree {
     return true;
   }
 
-  /** Closes the watches of `relative` and of every folder below it. */
+  /**
+   * Drops the watches of `relative` and of every folder below it. They close once the waiting events of this
+   * turn of the event loop are counted.
+   */
   #drop(relative: string): void {
     for (const [folder, { handle }] of this.#watches) {
       if (atOrBelow(folder, relative)) {
-        handle.close();
+        if (this.#dropped.size === 0) {
+          setImmediate(() => {
+            this.#closeDropped();
+          });
+        }
+        this.#dropped.add(handle);
         this.#watches.delete(folder);
       }
     }

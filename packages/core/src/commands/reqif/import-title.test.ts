@@ -120,6 +120,27 @@ describe("reqif.import: the title from several attributes (SR-167)", () => {
     ]);
   });
 
+  it("[SR-167/AK-krcd] [SR-167/AK-ybgb] follows the order of the mapping where the delivery has the attributes in another one", async () => {
+    // The type and REQ-2 have ReqIF.ChapterName first.
+    const { out, titles: got } = await titles(
+      await open(
+        mapping(
+          "{ source: ReqIF.Name, property: title }",
+          "{ source: ReqIF.ChapterName, property: title }",
+          "{ source: ReqIF.Text, property: text }",
+        ),
+      ),
+    );
+    expect([got["SEC-1"], got["REQ-1"], got["REQ-2"]]).toEqual(["Wind", "Measure the wind", "Show the wind"]);
+    expect(out.losses.map((l) => [l.identifier, l.code, l.reason])).toEqual([
+      [
+        "REQ-2",
+        "unused-title-attribute",
+        "ReqIF.ChapterName has a value, but the title is taken from ReqIF.Name",
+      ],
+    ]);
+  });
+
   it("[SR-167/AK-ybgb] counts a DEFAULT-VALUE, and reports an unused XHTML attribute without the losses of its conversion", async () => {
     // ReqIF.ChapterName has a DEFAULT-VALUE; texts with an element a plain text cannot hold.
     const span = '<xhtml:span class="x">wind</xhtml:span>';

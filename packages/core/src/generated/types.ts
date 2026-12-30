@@ -697,6 +697,7 @@ export interface ReqifLoss {
     | "omitted-attribute"
     | "omitted-value"
     | "unused-title-attribute"
+    | "unused-attribute"
     | "hierarchy"
     | "relation-group"
     | "relation-end-not-imported"
