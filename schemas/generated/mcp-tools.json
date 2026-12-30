@@ -16116,7 +16116,7 @@
           "problems": {
             "title": "Problems",
             "type": "array",
-            "description": "Warnings: a title, property or relation the import writes over another value (reqif.replaces-local), a repository not on this machine, an element file that cannot be read.",
+            "description": "Warnings: a title, property or relation the import writes over another value, for a conflict only when the delivery is taken (reqif.replaces-local), a repository not on this machine, an element file that cannot be read.",
             "items": {
               "$ref": "#/$defs/common/$defs/problem"
             },
