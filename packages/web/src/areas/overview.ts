@@ -202,7 +202,7 @@ const openOf = (d: DataExportVerificationDegree): number =>
  * The list of the requirements the degree counts with one of `verification`, in the whole workspace, in one package
  * or in none (`null`): it leaves the retired ones out.
  */
-function verificationList(verification: readonly string[], packageId?: string | null): string {
+export function verificationList(verification: readonly string[], packageId?: string | null): string {
   const types = typesWith(store.mm, "requirement");
   const only = types.length === 1 ? types[0] : undefined;
   const statuses = new Set(types.flatMap((type) => typeDef(store.mm, type)?.statuses ?? []));

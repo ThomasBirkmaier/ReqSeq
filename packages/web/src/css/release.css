@@ -1,0 +1,143 @@
+/* The check before a baseline (areas/release.ts): the four lines, the form beside them, the messages below. */
+.release-wrap {
+  overflow-y: auto;
+  min-height: 0;
+  height: 100vh;
+}
+.release {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-rows: auto auto 1fr;
+  gap: 0 40px;
+  max-width: 1100px;
+  padding: 36px 40px 72px;
+}
+.release h1 {
+  grid-column: 1 / -1;
+  margin-bottom: 16px;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.rlines,
+.rbody {
+  grid-column: 1;
+  min-width: 0;
+}
+.rlines .notice {
+  margin-bottom: 16px;
+}
+.rlines > ul {
+  list-style: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--pane);
+}
+.rlines > ul > li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 14px;
+}
+.rlines > ul > li:last-child {
+  border-bottom: 0;
+}
+.rlines small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.rlines .link {
+  font-size: 13px;
+}
+.rlines small .link {
+  font-size: inherit;
+}
+.rlines small.error {
+  color: var(--bad);
+}
+.rmark {
+  font-weight: 600;
+  color: var(--dim);
+}
+[data-mark="ok"] > .rmark {
+  color: var(--ok);
+}
+[data-mark="warn"] > .rmark {
+  color: var(--warn);
+}
+[data-mark="bad"] > .rmark {
+  color: var(--bad);
+}
+.rmsgs {
+  margin-top: 30px;
+}
+.rmsgs h2 {
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.release .create {
+  position: sticky;
+  top: 36px;
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  align-self: start;
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--pane);
+}
+.release .create h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.release .create :is(.field, .note) {
+  margin: 0;
+}
+.release .create .btn {
+  max-width: 460px;
+}
+.release .create [data-name-hint]:empty {
+  display: none;
+}
+.release .create [data-name-hint] {
+  color: var(--bad);
+}
+
+/* On a narrow window the form stands below the four lines and before the messages, as in the document. */
+@media (max-width: 1180px) {
+  .release {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    max-width: 780px;
+  }
+  .release .create {
+    position: static;
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 20px;
+  }
+}
+@media (max-width: 720px) {
+  .release {
+    padding: 22px 16px 48px;
+  }
+  .release-wrap {
+    height: auto;
+  }
+  .rlines > ul > li {
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 4px 6px;
+  }
+  .rlines > ul > li > .link {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

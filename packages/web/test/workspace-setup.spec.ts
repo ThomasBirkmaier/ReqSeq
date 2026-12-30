@@ -359,7 +359,7 @@ test("[SR-255/AK-dt1j] a pinned ReqSeq version newer than the running one is a w
     await expect(card.getByRole("button", { name: /^Pin ReqSeq/ })).toHaveCount(0);
 
     await open(page, server.url, "/w/problems");
-    const row = page.locator('.plist[data-severity="warning"] li', { hasText: warning?.message ?? "" });
+    const row = page.locator('.msgs[data-severity="warning"] li', { hasText: warning?.message ?? "" });
     await expect(row).toHaveCount(1);
     await expect(row.getByRole("link", { name: "Pin ReqSeq version" })).toHaveCount(0);
   } finally {
@@ -381,7 +381,7 @@ test("[SR-255/AK-g2kw] a workspace without a pinned ReqSeq version shows the inf
     expect(check.next?.[0]?.command).toBe("workspace.pinVersion");
 
     await open(page, server.url, "/w/problems");
-    const row = page.locator('.plist[data-severity="info"] li', { hasText: info?.message ?? "" });
+    const row = page.locator('.msgs[data-severity="info"] li', { hasText: info?.message ?? "" });
     await expect(row).toContainText("reqseq-workspace.yaml");
     await row.getByRole("link", { name: "Pin ReqSeq version" }).click();
     await drawn(page, "/w/settings/workspace");
