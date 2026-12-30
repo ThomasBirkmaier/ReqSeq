@@ -239,7 +239,8 @@ a.node:hover {
   gap: 8px;
   align-items: center;
 }
-.card > :first-child {
+.card > :first-child,
+.card > .probs:first-child > .sect {
   margin-top: 0;
 }
 .card .sect::after {
