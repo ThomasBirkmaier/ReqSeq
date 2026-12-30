@@ -35,6 +35,9 @@
 // words, and a row of their own expands a German word of three words and searches a designation
 // with a word.
 //
+// Named elements (SR-068 AK6, AK7): the start and the number of identifiers, and a title and a synonym
+// with letters appended.
+//
 // Word parts (SR-221): every text ends with a sentence of 6 compounds (compounds.test-helper.ts), so the index
 // holds about 83,000 distinct compounds; the rows of word parts search the 4-letter part
 // that stands inside the most of them and the most frequent tail, neither a word nor a word start.
@@ -592,6 +595,61 @@ describe("search with 50,000 elements and 200,000 relations (SR-098, N-036)", ()
     // The German word finds every element whose title holds the noun, though none holds the word.
     const german = await search("Ladestand der Batterie");
     expect(german.total).toBe((await search('"battery level"')).total);
+    for (const measurement of measurements) {
+      expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(SEARCH_MS));
+    }
+  });
+
+  it("[SR-098/AK-pqx4] [SR-260/AK-ggjc] [SR-264/AK-k1vx] shows the first hits of a named element or the start of an identifier within the bound of SR-098 AK1 (SR-068 AK6, AK7, median of 7 runs)", async () => {
+    // `SR-1` begins the identifiers of more than 10,000 elements, all ordered by identifier before the other
+    // hits; grouped, every hit is sorted. A title and a synonym of about 100 elements, letters appended.
+    if (workspace === undefined) {
+      throw new Error("no workspace");
+    }
+    const open = workspace;
+    const inflected = (text: string): string => text.replace(/\p{L}+/gu, "$&s");
+    const record = store.elements[Math.floor(ELEMENTS / 2)];
+    const runs: { readonly result: Search; readonly named: (record: ElementRecord) => boolean }[] = [];
+    const measurements = [];
+    for (const [name, input, named] of [
+      [
+        "the start of identifiers",
+        { query: "SR-1" },
+        (one) => String(one.data["spec-id"]).startsWith("SR-1"),
+      ],
+      [
+        "the start of identifiers, grouped by status",
+        { query: "SR-1", group: "status" },
+        (one) => String(one.data["spec-id"]).startsWith("SR-1"),
+      ],
+      ["the number of an identifier", { query: "008" }, (one) => /-0*8$/u.test(String(one.data["spec-id"]))],
+      [
+        "a title with letters appended",
+        { query: inflected(String(record?.data["title"])) },
+        (one) => one.id === record?.id,
+      ],
+      [
+        "a synonym with letters appended",
+        { query: inflected("battery level") },
+        (one) => Array.isArray(one.data["synonyms"]) && one.data["synonyms"].includes("battery level"),
+      ],
+    ] as const satisfies readonly (readonly [
+      string,
+      Record<string, unknown>,
+      (record: ElementRecord) => boolean,
+    ])[]) {
+      const { result, measurement } = await measureMedian(
+        `element.search: ${name} (${JSON.stringify(input.query)}), the first 50 hits`,
+        async () => (await invoke("element.search", input, { workspace: open })) as Search,
+        { basis, thresholdMs: SEARCH_MS, runs: RUNS },
+      );
+      runs.push({ result, named });
+      measurements.push(measurement);
+    }
+    for (const { result, named } of runs) {
+      const first = store.elements.find((one) => one.id === result.hits[0]?.id);
+      expect(first !== undefined && named(first)).toBe(true);
+    }
     for (const measurement of measurements) {
       expect(measurement.ms, thresholdMessage(measurement)).toBeLessThanOrEqual(thresholdLimit(SEARCH_MS));
     }

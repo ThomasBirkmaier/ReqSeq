@@ -820,6 +820,31 @@ export const nextShortId = (mini: MiniSearch): number => internals(mini)._nextId
 export const shortIdOfDocument = (mini: MiniSearch, key: string): number | undefined =>
   internals(mini)._idToShortId.get(key);
 
+/** MiniSearch's ID of the field `field`, its place in `Lengths`. */
+export const fieldIdOf = (mini: MiniSearch, field: string): number =>
+  Number(internals(mini)._fieldIds[field]);
+
+/**
+ * The short IDs of the documents of `mini` that hold, in the field `field`, one word of each list of
+ * `alternatives` (at least one list), each once: the documents of the list with the fewest are gone
+ * through, so a list of common words costs a look-up per document only (SR-098).
+ */
+export const documentsWithEach = (
+  mini: MiniSearch,
+  alternatives: readonly (readonly string[])[],
+  field: string,
+): number[] => {
+  const inner = internals(mini);
+  const fieldId = fieldIdOf(mini, field);
+  const lists = alternatives
+    .map((words) => words.flatMap((word) => inner._index.get(word)?.get(fieldId) ?? []))
+    .map((sets) => ({ sets, size: sets.reduce((sum, set) => sum + set.size, 0) }))
+    .sort((a, b) => a.size - b.size);
+  const [fewest, ...others] = lists;
+  const docs = new Set(fewest?.sets.flatMap((set) => [...set.keys()]));
+  return [...docs].filter((doc) => others.every(({ sets }) => sets.some((set) => set.has(doc))));
+};
+
 /**
  * The short IDs of the documents of `mini` that hold every word of `phrase` in the field `field` as
  * a word, the last one also as a word start when its `prefix` says so: the documents a phrase may

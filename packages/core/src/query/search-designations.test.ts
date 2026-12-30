@@ -218,9 +218,10 @@ describe("other designations (SR-220)", () => {
   it("[SR-220/AK-z3ht] orders literal hits first, then hits through another designation, then those through a type or status name; ID matches stay first", async () => {
     const { workspace } = await open();
     const index = await searchIndex(workspace);
+    // d1 first: "Package" is its whole translation (SR-068 AK6).
     expect(ranked(index, "package")).toEqual([
-      "c3",
       "d1",
+      "c3",
       "c1 other",
       "c7 other",
       "c9 other",
@@ -272,7 +273,7 @@ describe("other designations (SR-220)", () => {
     // A word that can match nothing in the fields searched still finds nothing.
     expect(ranked(index, "package", { fields: ["id"] })).toEqual([]);
     // The page and the grouped search keep the order.
-    expect(await order(workspace, "package", { limit: 3 })).toEqual(["c3", "d1", "c1"]);
+    expect(await order(workspace, "package", { limit: 3 })).toEqual(["d1", "c3", "c1"]);
     const grouped = await search(workspace, "package", { group: "type" });
     expect(grouped.hits.map((hit) => hit.id.slice(-2))).toEqual(["d1", "c3", "c1", "c7", "c9", "c2", "c8"]);
   });
@@ -368,8 +369,11 @@ describe("other designations (SR-220)", () => {
     });
     const index = await searchIndex(plain.workspace);
     expect(found(index, "package")).toEqual(["c3", "d1"]);
-    // Literal hits keep their scores and order: the designations change nothing for them.
-    const before = searchElements(await searchIndex(mapped.workspace), "package").hits.slice(0, 2);
+    // Literal hits keep their scores: the designations change nothing for them. d1 comes first only with
+    // the meanings, by its translation (SR-068 AK6).
+    const before = searchElements(await searchIndex(mapped.workspace), "package")
+      .hits.slice(0, 2)
+      .reverse();
     const after = searchElements(index, "package").hits;
     expect(after.map((hit) => [hit.element.id, hit.score])).toEqual(
       before.map((hit) => [hit.element.id, hit.score]),

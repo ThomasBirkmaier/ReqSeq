@@ -887,7 +887,7 @@ const SEEDS = ((): readonly {
   }));
 })();
 
-const QUERIES = ["gust wind", "storm", "REQ-1", "sensor coast alarm"];
+const QUERIES = ["gust wind", "storm", "REQ-1", "sensor coast alarm", "REQ-", "1"];
 const STEPS = 30;
 
 describe("the carry over a change of the store equals a fresh build (#215 oracle)", () => {
