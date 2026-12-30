@@ -34,6 +34,15 @@ test("the pages of an element share one head, in the same place", async ({ page,
     await expect(page.locator(".ehead .kick")).toHaveText(kick ?? "");
     await expect(page.locator(".el-acts").getByRole("link", { name: "Edit" })).toBeVisible();
   }
+  // Its package leads to the list as the rail does, which marks it.
+  const [pack] = await page.locator(".ehead .pks a").all();
+  if (pack !== undefined) {
+    const name = (await pack.textContent()) ?? "";
+    await pack.click();
+    await expect(
+      page.getByRole("navigation", { name: "Workspace" }).locator('[aria-current="page"]'),
+    ).toContainText(name);
+  }
 });
 
 test("an element opened from a list leads to the previous and the next one of that list", async ({
@@ -66,4 +75,42 @@ test("an element opened from a list leads to the previous and the next one of th
   await page.reload();
   await expect(page.locator(".ehead h1")).toBeVisible();
   await expect(walk).toHaveCount(0);
+});
+
+test("an element keeps its place in the list when its ID changes", async ({ page, open, ui }) => {
+  const mm = await ui.run("metamodel.get", {});
+  const key = mm.properties.find((p) => p.meaning === "identifier")?.key;
+  test.skip(key === undefined, "The elements have no identifiers.");
+  await open("/l/all");
+  const row = page.locator("#main a.it").nth(1);
+  const id = (await row.getAttribute("data-id")) ?? "";
+  const { element } = await ui.run("element.get", { ref: id });
+  const before = element.identifier ?? "";
+  test.skip(before === "", "The element has no identifier.");
+  await row.click();
+  const place = page.locator(".topbar .walk .pos");
+  await expect(place).toHaveText(/^2 of /);
+  await page
+    .locator(".topbar .walk")
+    .getByRole("link", { name: /^Next: / })
+    .click();
+  await expect(place).toHaveText(/^3 of /);
+  await ui.run("element.update", { ref: id, set: { [key ?? ""]: `${before}9` } });
+  try {
+    const previous = page.locator(".topbar .walk").getByRole("link", { name: /^Previous: / });
+    await expect(previous).toHaveAccessibleName(new RegExp(`${before}9`));
+    await previous.click();
+    await expect(place).toHaveText(/^2 of /);
+  } finally {
+    await ui.run("element.update", { ref: id, set: { [key ?? ""]: before } });
+  }
+});
+
+test("from the overview, previous and next stay in the queue of the element", async ({ page, open }) => {
+  await open();
+  const list = page.locator("#main [data-walk]").first();
+  const total = await list.locator("a.it").count();
+  await list.locator("a.it").first().click();
+  await expect(page.locator(".ehead h1")).toBeVisible();
+  await expect(page.locator(".topbar .walk .pos")).toHaveText(total < 2 ? [] : [`1 of ${String(total)}`]);
 });

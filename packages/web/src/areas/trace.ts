@@ -426,7 +426,7 @@ async function renderGraph(root: HTMLElement, route: Route): Promise<void> {
   );
 }
 
-const PAGE_AFFECTED = 200;
+const PAGE_AFFECTED = 5000;
 
 /** How an affected element points at the one before it on its path. */
 const viaWords = (via: TraceAffectedOutput["affected"][number]["via"]): string => {
@@ -478,8 +478,11 @@ function affectedRow(a: Affected, from: string): HTMLElement {
 const stepsText = (distance: number): string =>
   distance === 1 ? "Directly" : `${String(distance)} steps away`;
 
-/** The elements in force by their distance, then those with a status the metamodel marks invalid, folded. */
-function affectedList(affected: readonly Affected[], from: string): Child {
+/**
+ * The elements in force by their distance, then those with a status the metamodel marks invalid, folded; `part`
+ * says that they are one page of several.
+ */
+function affectedList(affected: readonly Affected[], from: string, part: boolean): Child {
   const by = new Map<number, Affected[]>();
   for (const a of affected.filter((x) => !isObsolete(x))) {
     by.set(a.distance, [...(by.get(a.distance) ?? []), a]);
@@ -507,7 +510,12 @@ function affectedList(affected: readonly Affected[], from: string): Child {
           "details",
           // Kept open across a redraw (`refresh` in main.ts), and open where there is nothing else.
           { class: "dist gone", "data-open-key": "impact:obsolete", open: by.size === 0 },
-          h("summary", { class: "group" }, words.join(" or "), h("b", null, obsolete.length)),
+          h(
+            "summary",
+            { class: "group" },
+            `${words.join(" or ")}${part ? " on this page" : ""}`,
+            h("b", null, obsolete.length),
+          ),
           rows(obsolete),
         ),
   ];
@@ -538,7 +546,7 @@ async function renderImpact(root: HTMLElement, route: Route): Promise<void> {
             ? "Nothing points at it, so a change of it affects no other element."
             : `${String(answer.total)} ${answer.total === 1 ? "element points" : "elements point"} at it, directly or through others. A change of it can affect ${answer.total === 1 ? "it" : "them"}.`,
         ),
-        affectedList(answer.affected, fromOf(...route.parts)),
+        affectedList(answer.affected, fromOf(...route.parts), answer.total > PAGE_AFFECTED),
         answer.total > PAGE_AFFECTED
           ? h(
               "div",

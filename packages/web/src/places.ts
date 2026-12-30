@@ -1,7 +1,7 @@
 // Where each page was left: how far it was scrolled and which row was opened from it, by the hash of its route and
 // only while the tab lives. Going back (the browser's history, or a link or button that leads back) puts a page there
 // again, with the focus on the row; every other way opens a page at its top.
-import { focusHeading } from "./focus.js";
+import { focusHeading, unfold } from "./focus.js";
 import type { Route } from "./router.js";
 import { parseHash } from "./router.js";
 
@@ -118,6 +118,10 @@ export function arrive(root: HTMLElement, keep: () => boolean): void {
   const { place, stay } = coming;
   coming = undefined;
   const row = place === undefined ? undefined : rowOf(root, place.row);
+  // A folded group is drawn folded again; the row opened from it shows.
+  if (row !== undefined) {
+    unfold(row);
+  }
   if (place !== undefined) {
     put(root, place, row);
   } else if (!stay) {

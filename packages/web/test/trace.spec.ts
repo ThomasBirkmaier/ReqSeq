@@ -114,7 +114,7 @@ test("the impact page lists what a change can affect: those in force nearest fir
   ui,
 }) => {
   const ref = await busiest(ui.run, "need");
-  const affected = await ui.run("trace.affected", { ref, limit: 200 });
+  const affected = await ui.run("trace.affected", { ref, limit: 5000 });
   await open(`/impact/${ref}`);
   await expect(page.locator(".lead")).toContainText(String(affected.total));
   await expect(page.locator(".dist .it")).toHaveCount(affected.affected.length);
@@ -132,6 +132,14 @@ test("the impact page lists what a change can affect: those in force nearest fir
   await expect(folded).toHaveCount(inForce.length === affected.affected.length ? 0 : 1);
   if (inForce.length < affected.affected.length) {
     await expect(folded.locator("summary")).toContainText(String(affected.affected.length - inForce.length));
+    // Going back to a row of the group finds the group open and the row focused.
+    await folded.locator("summary").click();
+    const row = folded.locator(".it").last();
+    await row.click();
+    await expect(page.locator("#card")).toBeVisible();
+    await page.goBack();
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
   }
   const first = inForce[0];
   if (first !== undefined) {

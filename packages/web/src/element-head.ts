@@ -61,7 +61,11 @@ const packageLinks = (e: DataExportElement): HTMLElement | null => {
         { class: "pks" },
         packages.map((p, at) => [
           at === 0 ? null : ", ",
-          h("a", { href: hashOf("l", "package", p.id) }, el(p.id)?.title ?? p.title ?? p.id),
+          h(
+            "a",
+            { href: hashOf("l", "package", el(p.id)?.shortId ?? p.id) },
+            el(p.id)?.title ?? p.title ?? p.id,
+          ),
         ]),
       );
 };

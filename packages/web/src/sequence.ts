@@ -1,6 +1,7 @@
 // The order of the elements in the list a person opened one from, so that its pages offer the previous and the next
 // one. It is taken from the links of the list at the click that opens an element, by the way back these links carry
-// (`?from=`), so every list, queue and group has it without doing anything. It lives as long as the tab.
+// (`?from=`), so every list and queue has it without doing anything; where a page shows the heads of several queues,
+// each marks its own rows (`data-walk`). It is lost when the page is loaded again.
 import { parseHash } from "./router.js";
 import type { ElementPart } from "./store.js";
 import { el } from "./store.js";
@@ -8,7 +9,7 @@ import { el } from "./store.js";
 /** How many lists are remembered; the oldest goes first. */
 const KEPT = 10;
 
-/** The refs of the links of a list, in its order, by the route the links lead back to. */
+/** The elements of the links of a list by their UUID, which stays when an ID changes, in its order, by the route the links lead back to. */
 const lists = new Map<string, readonly string[]>();
 
 const ELEMENT = "#/e/";
@@ -33,10 +34,11 @@ document.addEventListener(
       return;
     }
     const refs = new Set<string>();
-    for (const row of document.querySelectorAll("#main a.it")) {
+    const list = link?.closest("[data-walk]") ?? document;
+    for (const row of list.querySelectorAll("#main a.it")) {
       const other = linkOf(row);
       if (other?.from === opened.from) {
-        refs.add(other.ref);
+        refs.add(el(other.ref)?.id ?? other.ref);
       }
     }
     lists.delete(opened.from);
