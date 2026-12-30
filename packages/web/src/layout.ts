@@ -21,7 +21,8 @@ export interface RailLink {
 export interface RailSection {
   /** Sections stand in this order. */
   readonly order: number;
-  /** What several areas add under the same title is one section. */
+  /** What several areas add under the same key is one section. The stored folds name it, whatever its title is. */
+  readonly key: string;
   readonly title: string;
   /** Names these links within their section. */
   readonly caption?: string;
@@ -77,16 +78,13 @@ const viewPicker = (): Child => {
     setView(select.value);
     window.dispatchEvent(new Event(VIEW_CHANGED));
   });
-  // The help shows as a label under the picker while the pointer is on it or it has focus.
+  // Without hover (touch) the help is a line under the picker, else its title, so it covers nothing.
+  const help = `Core is what all ${namesOf(store.mm, typesWith(store.mm, "variant"), "variants")} share.`;
   return h(
     "div",
-    { class: "viewbox" },
+    { class: "viewbox", title: help },
     h("label", { class: "viewpick" }, h("span", null, "View"), select),
-    h(
-      "p",
-      { class: "viewhelp", id: "view-help" },
-      `Core is what all ${namesOf(store.mm, typesWith(store.mm, "variant"), "variants")} share.`,
-    ),
+    h("p", { class: "viewhelp", id: "view-help" }, help),
   );
 };
 
@@ -95,14 +93,21 @@ const finderKey = (): { readonly text: string; readonly keys: string } =>
   navigator.platform.includes("Mac") ? { text: "⌘K", keys: "Meta+K" } : { text: "Ctrl+K", keys: "Control+K" };
 
 /** The search field, which opens the finder, and the new element, whose form leads back to the page shown. */
-const railFind = (): HTMLElement => {
+const railFind = (current: string): HTMLElement => {
   const key = finderKey();
   return h(
     "div",
     { class: "rail-find" },
     h(
       "button",
-      { type: "button", "data-find": true, "aria-haspopup": "dialog", "aria-keyshortcuts": key.keys },
+      {
+        type: "button",
+        "data-find": true,
+        "aria-haspopup": "dialog",
+        "aria-keyshortcuts": key.keys,
+        // The page of a search has no link of its own.
+        "aria-current": current === "l:search" ? "page" : null,
+      },
       icon.search(),
       h("span", null, "Search"),
       " ",
@@ -120,22 +125,36 @@ const railFind = (): HTMLElement => {
   );
 };
 
-/** The titles of the folded rail sections, one per line; a preference, so a fold lasts across pages. */
-const FOLDED = "rail.folded";
+/** The sections the person folded or unfolded, one `<key>=folded` or `<key>=open` per line; a preference. */
+const FOLDS = "rail.folds";
+/** What earlier versions stored: the titles of all folded sections, one per line; every other section was open. */
+const FOLDED_TITLES = "rail.folded";
 
-/** The folded sections: what the person folded, or before the first fold the sections that start folded. */
-const foldedSections = (): Set<string> =>
-  new Set(
-    preference(
-      FOLDED,
-      sections
-        .filter((section) => section.folded === true)
-        .map((section) => section.title)
-        .join("\n"),
-    )
+const readFolds = (): Map<string, string> =>
+  new Map(
+    preference(FOLDS, "")
       .split("\n")
-      .filter((t) => t !== ""),
+      .filter((line) => line !== "")
+      .map((line) => {
+        const at = line.lastIndexOf("=");
+        return [line.slice(0, at), line.slice(at + 1)];
+      }),
   );
+
+/** Whether the person left `section` folded; one never folded or unfolded is as it starts. */
+const isFolded = ({ key, title, startsFolded }: DrawnSection): boolean => {
+  const own = readFolds().get(key);
+  if (own !== undefined) {
+    return own === "folded";
+  }
+  return preference(FOLDED_TITLES, undefined)?.split("\n").includes(title) ?? startsFolded;
+};
+
+const storeFolds = (changed: readonly DrawnSection[], folded: boolean): void => {
+  const folds = readFolds();
+  changed.forEach(({ key }) => folds.set(key, folded ? "folded" : "open"));
+  setPreference(FOLDS, [...folds].map(([key, state]) => `${key}=${state}`).join("\n"));
+};
 
 /** Links of one section that belong together, under their caption when they have one. */
 interface RailPart {
@@ -144,31 +163,33 @@ interface RailPart {
 }
 
 interface DrawnSection {
+  readonly key: string;
   readonly title: string;
-  readonly counted: boolean;
+  readonly startsFolded: boolean;
   readonly parts: RailPart[];
 }
 
-/** The sections that have links, each with what all areas add under its title. */
+/** The sections that have links, each with what all areas add under its key. */
 const drawnSections = (): DrawnSection[] => {
-  const byTitle = new Map<string, DrawnSection>();
-  for (const { title, caption, folded = false, foot = false, links: read } of sections) {
+  const byKey = new Map<string, DrawnSection>();
+  for (const { key, title, caption, folded = false, foot = false, links: read } of sections) {
     const links = foot ? [] : read();
     if (links.length > 0) {
-      const section = byTitle.get(title) ?? { title, counted: folded, parts: [] };
+      const section = byKey.get(key) ?? { key, title, startsFolded: folded, parts: [] };
       section.parts.push({ caption, links });
-      byTitle.set(title, section);
+      byKey.set(key, section);
     }
   }
-  return [...byTitle.values()];
+  return [...byKey.values()];
 };
 
 /**
  * One rail section: its heading folds and unfolds its links. Folded, it keeps the link of the page shown, so the
  * rail still says where the person is.
  */
-const railSection = (section: DrawnSection, at: number, current: string, folded: boolean): Child => {
+const railSection = (section: DrawnSection, at: number, current: string): Child => {
   const id = `rs-${String(at)}`;
+  const folded = isFolded(section);
   return h(
     "div",
     { class: "rsec" },
@@ -181,11 +202,11 @@ const railSection = (section: DrawnSection, at: number, current: string, folded:
           type: "button",
           "aria-expanded": String(!folded),
           "aria-controls": `${id}-g`,
-          "data-fold": section.title,
+          "data-fold": section.key,
         },
         section.title,
         // Shown while the section is folded.
-        section.counted
+        section.startsFolded
           ? h("b", null, " ", String(section.parts.reduce((sum, part) => sum + part.links.length, 0)))
           : null,
       ),
@@ -209,8 +230,9 @@ const railSection = (section: DrawnSection, at: number, current: string, folded:
   );
 };
 
-/** Shows each section of `rail` folded as `folded` says, and names what the toggle does next. */
-const showFolds = (rail: HTMLElement, folded: ReadonlySet<string>): void => {
+/** Shows each of the sections `drawn` in `rail` folded or open, and names what the toggle does next. */
+const showFolds = (rail: HTMLElement, drawn: readonly DrawnSection[]): void => {
+  const folded = new Set(drawn.filter(isFolded).map((section) => section.key));
   let anyFolded = false;
   for (const button of rail.querySelectorAll<HTMLButtonElement>("button[data-fold]")) {
     const fold = folded.has(button.getAttribute("data-fold") ?? "");
@@ -227,7 +249,6 @@ const showFolds = (rail: HTMLElement, folded: ReadonlySet<string>): void => {
 
 /** The rail; `current` is the key of the page shown. */
 export function rail(current: string): HTMLElement {
-  const folded = foldedSections();
   const drawn = drawnSections();
   const nav = h(
     "nav",
@@ -241,11 +262,11 @@ export function rail(current: string): HTMLElement {
       h("button", { type: "button", class: "rail-all", "data-fold-all": true }, icon.fold()),
     ),
     viewPicker(),
-    railFind(),
+    railFind(current),
     h(
       "div",
       { class: "rail-scroll" },
-      drawn.map((section, at) => railSection(section, at, current, folded.has(section.title))),
+      drawn.map((section, at) => railSection(section, at, current)),
       store.view === "core"
         ? null
         : h("p", { class: "viewnote" }, `Verification shown for ${variantName(store.view)}.`),
@@ -265,23 +286,18 @@ export function rail(current: string): HTMLElement {
     if (button === null) {
       return;
     }
-    const now = foldedSections();
-    const title = button.getAttribute("data-fold");
-    if (title !== null) {
-      if (now.has(title)) {
-        now.delete(title);
-      } else {
-        now.add(title);
-      }
-    } else if (button.getAttribute("data-mode") === "fold") {
-      drawn.forEach((section) => now.add(section.title));
+    const key = button.getAttribute("data-fold");
+    if (key === null) {
+      storeFolds(drawn, button.getAttribute("data-mode") === "fold");
     } else {
-      now.clear();
+      storeFolds(
+        drawn.filter((section) => section.key === key),
+        button.getAttribute("aria-expanded") === "true",
+      );
     }
-    setPreference(FOLDED, [...now].join("\n"));
-    showFolds(nav, now);
+    showFolds(nav, drawn);
   });
-  showFolds(nav, folded);
+  showFolds(nav, drawn);
   return nav;
 }
 

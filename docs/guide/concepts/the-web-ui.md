@@ -15,11 +15,12 @@ A change to the files reaches every open page without a reload.
 
 ## The rail
 
-At the top, **View** chooses whether lists and counts show the core or one variant, **Search** finds (below), and **+** creates an element. The sections below fold on a click on their name:
+At the top, **View**, in a workspace with variants, chooses whether lists and counts show the core or one variant; **Search** finds (below), and **+** creates an element. The sections below fold on a click:
 
 - **Inbox:** the overview and its queues, such as the drafts to decide or the links to review.
 - **Lists:** all elements, each type, saved filters and perspectives.
-- **Packages** and **Variants:** one page each; folded at first, with their count.
+- **Packages:** the elements of each; folded at first.
+- **Variants:** each compared with the core, in a workspace with variants; folded at first.
 - **Review:** the changes since a baseline, the check before a baseline, the trace matrix and the problems.
 
 At the foot: **Workspaces**, **Settings**, **Export** and **Import** (ReqIF).

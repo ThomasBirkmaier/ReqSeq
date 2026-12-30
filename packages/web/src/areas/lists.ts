@@ -1402,6 +1402,7 @@ addPlace("l", titleOfList);
 
 addRailSection({
   order: 20,
+  key: "lists",
   title: "Lists",
   // A refused read leaves these sections empty; the list pages show the refusal.
   prepare: async () => {
@@ -1423,6 +1424,7 @@ addRailSection({
 
 addRailSection({
   order: 30,
+  key: "packages",
   folded: true,
   // A getter: the rail reads it when it is drawn, in the words of the workspace's metamodel.
   get title() {
@@ -1442,6 +1444,7 @@ addRailSection({
 
 addRailSection({
   order: 22,
+  key: "lists",
   title: "Lists",
   caption: "Saved filters",
   links: () =>
@@ -1454,6 +1457,7 @@ addRailSection({
 
 addRailSection({
   order: 24,
+  key: "lists",
   title: "Lists",
   caption: "Perspectives",
   links: () =>

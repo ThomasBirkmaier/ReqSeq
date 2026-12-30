@@ -1708,6 +1708,7 @@ addRoute("r", renderRelease);
 
 addRailSection({
   order: 50,
+  key: "review",
   title: "Review",
   prepare: async () => {
     await newestChanges();

@@ -346,9 +346,12 @@ main:focus {
 .rail-all[data-mode="fold"] .c2 {
   transform: translateY(1.5px) rotate(180deg);
 }
-.rail-all::after,
-.viewhelp {
+.rail-all::after {
+  content: attr(aria-label);
   position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  white-space: nowrap;
   z-index: 5;
   padding: 3px 8px;
   border-radius: 6px;
@@ -361,29 +364,20 @@ main:focus {
   pointer-events: none;
   transition: opacity 120ms;
 }
-.rail-all::after {
-  content: attr(aria-label);
-  right: 0;
-  top: calc(100% + 6px);
-  white-space: nowrap;
-}
 .rail-all:hover::after,
-.rail-all:focus-visible::after,
-.viewbox:hover .viewhelp,
-.viewbox:has(:focus-visible) .viewhelp {
+.rail-all:focus-visible::after {
   opacity: 1;
 }
-/* Without hover (touch) the help stays a line under the picker. */
+/* The help of the view picker: a line under it without hover (touch), else read out only. */
+.viewhelp {
+  display: none;
+}
 @media (hover: none) {
   .viewhelp {
-    position: static;
+    display: block;
     margin: -8px 4px 12px 10px;
-    padding: 0;
-    background: none;
     color: var(--dim);
     font-size: 11.5px;
-    font-weight: 400;
-    opacity: 1;
   }
 }
 /* The search field, which opens the finder, and the new element. */
@@ -415,8 +409,12 @@ main:focus {
 .rail-find > :hover {
   border-color: var(--ink);
 }
-.rail-find > button:hover {
+.rail-find > button:hover,
+.rail-find > [aria-current="page"] {
   color: var(--ink);
+}
+.rail-find > [aria-current="page"] {
+  font-weight: 500;
 }
 .rail-find kbd {
   margin-left: auto;
@@ -590,16 +588,6 @@ main:focus {
   background: var(--pane);
   padding: 0 8px;
   font-size: 13px;
-}
-.viewbox {
-  position: relative;
-}
-.viewhelp {
-  left: 42px;
-  right: 2px;
-  top: calc(100% + 6px);
-  margin: 0;
-  padding: 6px 9px;
 }
 .viewnote {
   font-size: 12px;
@@ -985,6 +973,7 @@ main:focus {
 /* A forced palette drops the backgrounds and shadows that mark the current page and the active entry of a list. */
 @media (forced-colors: active) {
   .q[aria-current="page"],
+  .rail-find > [aria-current="page"],
   .etabs a[aria-current="page"],
   .finder li.on,
   .pick-list [aria-selected="true"] {

@@ -364,6 +364,7 @@ addRoute(MATRIX, render);
 addPlace(MATRIX, () => "Trace matrix");
 addRailSection({
   order: 52,
+  key: "review",
   title: "Review",
   links: () => [{ href: hashOf(MATRIX), key: MATRIX, name: "Trace matrix" }],
 });

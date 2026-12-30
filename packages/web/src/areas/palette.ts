@@ -1,6 +1,6 @@
-// The quick finder: ⌘K (Ctrl+K) on every workspace page, or the search field of the rail, opens a box that finds a list (a queue, a type, a
-// package, a saved filter, a perspective) by its name and an element by `element.search`; Enter opens it, and the
-// last entry opens the whole search.
+// The quick finder: ⌘K (Ctrl+K) on every workspace page, or the search field of the rail, opens a box that finds a
+// list (a queue, a type, a package, a saved filter, a perspective) by its name and an element by `element.search`;
+// Enter opens it, and the last entry opens the whole search.
 import "../css/palette.css";
 import { call } from "../api.js";
 import { h } from "../dom.js";
