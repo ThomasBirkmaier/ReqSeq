@@ -1,13 +1,12 @@
-/* The overview: the head of each queue on the left, the verification degree as a sentence, a bar and by package
-   on the right. */
+/* The overview: the head of each queue on the left, the verification degree as a sentence and a bar, the packages
+   with something open and the changes since the baseline on the right. */
 .ov {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 250px;
-  gap: 48px;
-  max-width: 1060px;
   padding: 44px 40px 56px;
-  align-content: start;
   overflow-y: auto;
+}
+/* The width is that of the content, so the whole area scrolls. */
+.ov > * {
+  max-width: 640px;
 }
 .headline {
   font-size: 34px;
@@ -58,62 +57,52 @@
   border-radius: 3px;
   display: inline-block;
 }
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 18px 28px;
-  margin-top: 34px;
-  padding-top: 22px;
-  border-top: 1px solid var(--line);
-}
-.facts > * {
-  font-size: 13px;
-  color: var(--dim);
-}
-.facts b {
-  display: block;
-  font-size: 22px;
-  font-weight: 500;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-.facts a:hover b {
-  color: var(--accent);
-}
-.ov-pk h3 {
+.ov h3 {
   font-size: 13px;
   font-weight: 600;
-  margin: 6px 0 12px;
+  margin: 38px 0 8px;
 }
-.ov-pk ul {
+.ov .note a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ov-open ul {
   list-style: none;
   padding: 0;
-  display: grid;
-  gap: 2px;
+  margin-bottom: 14px;
+  border-top: 1px solid var(--line);
 }
-.ov-pk li {
+.ov-open li a {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 10px;
-  padding: 6px 0 8px;
-  font-size: 13px;
+  grid-template-columns: minmax(0, 1fr) 150px 92px;
+  gap: 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
 }
-.ov-pk .pn {
+.ov-open a:hover .pn {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ov-open .pn {
   overflow-wrap: anywhere;
 }
-.ov-pk .pv {
+.ov-open .pv {
+  font-size: 13px;
+  font-weight: 500;
   color: var(--dim);
+  text-align: right;
 }
-.ov-pk .pb {
-  grid-column: 1 / 3;
-  height: 3px;
-  background: var(--line-soft);
+.ov-open .pb {
+  height: 4px;
+  background: var(--line-strong);
   border-radius: 2px;
-  margin-top: 5px;
   overflow: hidden;
 }
-.ov-pk .pb i {
+.ov-open .pb i {
   display: block;
   height: 100%;
   background: var(--ok);
@@ -123,11 +112,6 @@
 /* Where the panel is hidden, its headline and the changes since the baseline sit in the list header. */
 .ov-mini {
   display: none;
-}
-@media (max-width: 1380px) {
-  .ov {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 @media (max-width: 1180px) {
   .app:not(.wide) .ov {

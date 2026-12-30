@@ -9,13 +9,17 @@
 //   with the rest of the page inert while it is open), and the diagrams. It draws only the blocks the export marked
 //   (`pre[data-rq-diagram]`) with the bundled Mermaid (`assets/mermaid.js`, the global `mermaid`), reading the
 //   source with `textContent`, in the colours of the docs' tokens, and shows each drawing as a `data:` URL in an
-//   `<img>`, so nothing in it can run; it draws again when the theme changes. A diagram Mermaid cannot draw keeps its
+//   `<img>`, so nothing in it can run; it draws again when the theme changes. While Mermaid draws, a diagram is part
+//   of the page, so what it names could load: once the page has loaded with its own images, and before the first
+//   drawing, the page adds a policy that lets nothing load but `data:` (SR-235 AK4). Without it nothing is drawn. A diagram Mermaid cannot draw keeps its
 //   source, and the error follows it. Without scripts every diagram stays code.
 
 /** What `pageScript` needs to draw diagrams: Mermaid's settings, and the docs' token of each colour role. */
 export interface PageScriptSettings {
   readonly mermaid: Readonly<Record<string, unknown>>;
   readonly secure: readonly string[];
+  /** The policy the page adds before the first drawing (`DRAWING_POLICY`). */
+  readonly policy: string;
   /** Each colour variable of Mermaid's theme and its role (`DIAGRAM_COLOURS`). */
   readonly colours: Readonly<Record<string, string>>;
   /** Each role and the CSS variable of the docs that gives its colour. */
@@ -55,7 +59,9 @@ interface Element extends Node {
 interface Browser {
   readonly document: {
     readonly documentElement: Element;
+    readonly head: Element;
     readonly body: Element;
+    readonly readyState: string;
     createElement: (name: string) => Element;
     createTextNode: (text: string) => Node;
     getElementById: (id: string) => Element | null;
@@ -70,6 +76,7 @@ interface Browser {
     addEventListener: (type: string, listener: () => void) => void;
   };
   getComputedStyle: (element: Element) => { color: string; fontFamily: string };
+  addEventListener: (type: string, listener: () => void) => void;
   readonly mermaid?: MermaidApi;
 }
 
@@ -88,6 +95,7 @@ export function themeScript(): void {
 }
 
 interface MermaidApi {
+  startOnLoad: boolean;
   initialize: (config: Record<string, unknown>) => void;
   parse: (source: string) => Promise<unknown>;
   render: (id: string, source: string, into: Element) => Promise<{ svg: string }>;
@@ -210,12 +218,35 @@ export function pageScript(settings: PageScriptSettings): Promise<void> {
     }
     into.remove();
   };
+  // The guard of the drawings (see the file comment), once for the page: a policy a script adds to the head counts
+  // from then on, besides the page's own, and what the page has loaded stays.
+  let guarded = false;
+  const guard = async (): Promise<void> => {
+    if (guarded) {
+      return;
+    }
+    if (document.readyState !== "complete") {
+      await new Promise<void>((resolve) => {
+        browser.addEventListener("load", resolve);
+      });
+    }
+    const policy = document.createElement("meta");
+    policy.setAttribute("http-equiv", "Content-Security-Policy");
+    policy.setAttribute("content", settings.policy);
+    document.head.append(policy);
+    guarded = true;
+  };
   const redraw = (): Promise<void> => {
     if (mermaid === undefined || blocks.length === 0) {
       return queue;
     }
+    // Mermaid would look for diagrams of its own when the page has loaded, before `draw` configures it.
+    mermaid.startOnLoad = false;
     // A failed drawing leaves the page as it is and never stops the drawings of later theme changes.
-    queue = queue.then(() => draw(mermaid)).catch(() => undefined);
+    queue = queue
+      .then(guard)
+      .then(() => draw(mermaid))
+      .catch(() => undefined);
     return queue;
   };
 

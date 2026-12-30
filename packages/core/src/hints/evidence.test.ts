@@ -101,8 +101,8 @@ const keyedCriteria = (n: number) => {
 describe("outdated evidence (SR-025 AK4)", () => {
   it("[SR-025/AK-tmds] reports the evidence of a requirement whose records all belong to older versions, naming the newest", async () => {
     const workspace = await withRecords([
-      record(A, OLD, "2026-01-01T10:00:00Z"),
-      record(A, OLD, "2026-01-02T10:00:00Z", { repository: "system", file: "evidence/results.xml", line: 7 }),
+      record(B, OLD, "2026-01-01T10:00:00Z"),
+      record(B, OLD, "2026-01-02T10:00:00Z", { repository: "system", file: "evidence/results.xml", line: 7 }),
     ]);
     const out = await check(workspace);
     // A warning: the check is ok by default and fails with failOn warning (ThomasBirkmaier/ReqSeq-archive#304).
@@ -113,17 +113,17 @@ describe("outdated evidence (SR-025 AK4)", () => {
         code: "evidence.outdated",
         severity: "warning",
         message:
-          "The newest verification record of System Requirement SR-b0000000001, from 2026-01-02T10:00:00Z, is for an older version",
+          "The newest verification record of System Requirement SR-000002, from 2026-01-02T10:00:00Z, is for an older version",
         repository: "system",
         file: "evidence/results.xml",
         line: 7,
-        elementId: A,
-        elementShortId: "SR-b0000000001",
+        elementId: B,
+        elementShortId: "SR-000002",
         elementRepository: "system",
-        elementFile: "requirements/SR-0b0000000001.md",
+        elementFile: "requirements/SR-0b0000000002.md",
         view: "core",
         storedVersion: OLD,
-        currentVersion: await currentOf(workspace, A),
+        currentVersion: await currentOf(workspace, B),
       },
     ]);
   });
@@ -496,7 +496,7 @@ describe("outdated evidence (SR-025 AK4)", () => {
       extension: "xml",
       read: (file) => ({
         records: [
-          record(A, OLD, "2026-01-01T00:00:00Z", { repository: file.repository, file: file.file, line: 1 }),
+          record(B, OLD, "2026-01-01T00:00:00Z", { repository: file.repository, file: file.file, line: 1 }),
         ],
       }),
     };
@@ -508,7 +508,7 @@ describe("outdated evidence (SR-025 AK4)", () => {
       readEvidence(await loadWorkspaceLayout(fixture.root), [reader]),
     );
     expect((await check(workspace)).problems.map((p) => [p.code, p.elementId, p.file, p.line])).toEqual([
-      ["evidence.outdated", A, "evidence/results.xml", 1],
+      ["evidence.outdated", B, "evidence/results.xml", 1],
     ]);
   });
 
@@ -535,8 +535,11 @@ describe("outdated evidence (SR-025 AK4)", () => {
       ((await invoke("element.get", { ref: id }, { workspace })) as Shown).element.version ?? "";
 
     /** The hints `element.get` shows for each element before the state is built, then those of the state. */
-    const both = async (records: readonly EvidenceRecord[]): Promise<[unknown[][], unknown[][]]> => {
-      const workspace = await withRecords(records);
+    const both = async (
+      records: readonly EvidenceRecord[],
+      files: Readonly<Record<string, string>> = {},
+    ): Promise<[unknown[][], unknown[][]]> => {
+      const workspace = await withRecords(records, files);
       const alone: unknown[][] = [];
       for (const id of [N, A, B]) {
         alone.push(...(await hintsAt(workspace, id)));
@@ -559,13 +562,53 @@ describe("outdated evidence (SR-025 AK4)", () => {
       expect(alone).toEqual(state);
     });
 
+    it("[SR-025/AK-tmds] [SR-047/AK-qncz] [SR-047/AK-kp30] gives none in a view without a verification status, the same in both paths", async () => {
+      const records = [
+        record(A, OLD, "2026-01-01T00:00:00Z"),
+        record(A, OLD, "2026-01-01T00:00:00Z", { variant: V }),
+        record(B, OLD, "2026-01-01T00:00:00Z"),
+        record(B, OLD, "2026-01-01T00:00:00Z", { variant: V }),
+      ];
+      /** The element and view of each hint, with `variant` as the file of the variant. */
+      const viewsOf = async (variant: string): Promise<unknown[]> => {
+        const files = {
+          "variants/V-0c0000000001.md": `---\nid: ${V}\ntype: variant\n${variant}---\n\nText.\n`,
+        };
+        const [alone, state] = await both(records, files);
+        expect(alone).toEqual(state);
+        const workspace = await withRecords(records, files);
+        const kept = await workspace.get(outdatedEvidenceProblemsState);
+        const statuses = (
+          (await invoke("evidence.status", {}, { workspace })) as CommandOutput<"evidence.status">
+        ).elements.flatMap((e) => (e.verification ?? []).map((v) => [e.id, v.view]));
+        const hints = kept.map((p) => [p.elementId, p.view]);
+        // A hint only where the status is shown.
+        for (const hint of hints) {
+          expect(statuses).toContainEqual(hint);
+        }
+        return hints;
+      };
+      // A applies in the variant only.
+      expect(await viewsOf("status: draft\ntitle: Pro\n")).toEqual([
+        [A, V],
+        [B, "core"],
+        [B, V],
+      ]);
+      expect(await viewsOf("status: obsolete\ntitle: Pro\n")).toEqual([[B, "core"]]);
+      // The variant excludes B.
+      expect(await viewsOf(`status: draft\ntitle: Pro\nexcludes:\n  - { id: ${B} }\n`)).toEqual([
+        [A, V],
+        [B, "core"],
+      ]);
+    });
+
     it("[SR-026/AK-w590] [SR-025/AK-tmds] names the first record of a tie in the order of the records, not of the index", async () => {
       // Two locations whose repositories are not in name order: the index sorts a tie by repository
       // name, the records (and so the state) keep the order of the workspace file (review of ThomasBirkmaier/ReqSeq-archive#698, S1).
       const at = "2026-01-02T10:00:00Z";
       const [alone, state] = await both([
-        record(A, OLD, at, { repository: "zeta", file: "evidence/a.md", line: 1 }),
-        record(A, "n1:1111111111111111", at, { repository: "alpha", file: "evidence/b.md", line: 1 }),
+        record(B, OLD, at, { repository: "zeta", file: "evidence/a.md", line: 1 }),
+        record(B, "n1:1111111111111111", at, { repository: "alpha", file: "evidence/b.md", line: 1 }),
       ]);
       expect(state.map((p) => p[2])).toEqual(["zeta"]);
       expect(alone).toEqual(state);
@@ -610,7 +653,7 @@ describe("outdated evidence (SR-025 AK4)", () => {
 
     it("looks up only the records of the element shown", async () => {
       const workspace = await withRecords([
-        record(A, OLD, "2026-01-02T10:00:00Z"),
+        record(A, OLD, "2026-01-02T10:00:00Z", { variant: V }),
         record(B, OLD, "2026-01-02T10:00:00Z"),
       ]);
       const before = workspace.get(evidenceIndexState);
