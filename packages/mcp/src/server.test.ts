@@ -638,10 +638,11 @@ describe("workspace_switch (SR-271)", () => {
     const started = new Promise<void>((resolve) => {
       waitStarted = resolve;
     });
+    // Sent without waiting for the first call: the order the calls arrive in decides.
     const waiting = client.callTool({ name: "test_wait", arguments: {} });
-    await started;
     const switching = client.callTool({ name: "workspace_switch", arguments: {} });
     const meanwhile = client.callTool({ name: "test_echo", arguments: { text: "b" } });
+    await started;
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(source.workspace).toBe(workspace);
     waitRelease?.();
