@@ -1,0 +1,71 @@
+/* What all pages of one element share: the frame, previous and next in the top bar, and the head. The top bar itself
+   and its actions are element.css's. */
+.epage {
+  padding: 24px 28px 64px;
+  min-height: calc(100vh - 60px);
+}
+/* One width for all of them, so nothing moves from page to page. */
+.epage > * {
+  max-width: 1480px;
+  margin-inline: auto;
+}
+.epage > .notice {
+  margin-bottom: 18px;
+}
+.ehead {
+  margin-bottom: 22px;
+}
+.ehead h1 {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.22;
+  letter-spacing: -0.016em;
+  max-width: 36em;
+  overflow-wrap: anywhere;
+}
+.ehead .pks a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.walk {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.walk .steps {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--pane);
+}
+.walk .step {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  color: var(--dim);
+}
+.walk .step + .step {
+  border-left: 1px solid var(--line-strong);
+}
+.walk a.step:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.walk span.step {
+  opacity: 0.35;
+}
+.walk .pos {
+  font-size: 13px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .epage {
+    padding: 18px 16px 64px;
+  }
+  .ehead h1 {
+    font-size: 24px;
+  }
+}

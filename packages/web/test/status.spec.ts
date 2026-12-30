@@ -53,7 +53,7 @@ test("a draft from the overview is approved on its page before the first baselin
   await expect(page.locator("[data-flash]")).toContainText(`Set 1 element to ${name}.`);
   expect((await ui.run("element.get", { ref: id })).element.status).toBe(settled[0]);
   // The page shows the new status, and Approve is no longer offered.
-  await expect(page.locator(".card .kick")).toContainText(name);
+  await expect(page.locator(".ehead .kick")).toContainText(name);
   await expect(page.locator(".topbar").getByRole("button", { name: "Approve" })).toHaveCount(0);
 });
 

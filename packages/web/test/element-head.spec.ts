@@ -1,0 +1,69 @@
+// What the pages of one element share: the head and the actions in one place, and the way to the previous and the next
+// element of the list it was opened from.
+import { expect, test } from "./fixtures.js";
+
+const refOf = (e: { identifier?: string; shortId?: string; id: string }): string =>
+  e.identifier ?? e.shortId ?? e.id;
+
+test("the pages of an element share one head, in the same place", async ({ page, open, ui }) => {
+  const mm = await ui.run("metamodel.get", {});
+  const type = mm.types.filter((t) => t.meaning === "requirement" && !t.abstract).map((t) => t.key);
+  const { partial = [] } = await ui.run("element.list", {
+    limit: 1,
+    fields: ["identifier", "title"],
+    selection: { where: { type } },
+  });
+  const [e] = partial;
+  if (e === undefined) {
+    throw new Error("The workspace has no requirement");
+  }
+  await open(`/e/${refOf(e)}`);
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).toHaveText(e.title ?? "");
+  const place = await title.boundingBox();
+  const kick = await page.locator(".ehead .kick").textContent();
+  for (const [tab, name] of [
+    ["Evidence", "Evidence"],
+    ["Trace graph", "Trace graph"],
+    ["Impact", "Impact of a change"],
+  ] as const) {
+    await page.locator(".etabs").getByRole("link", { name: tab }).click();
+    // The page's own name is there for a screen reader.
+    await expect(title).toHaveText(`${name}: ${e.title ?? ""}`);
+    expect(await title.boundingBox()).toEqual(place);
+    await expect(page.locator(".ehead .kick")).toHaveText(kick ?? "");
+    await expect(page.locator(".el-acts").getByRole("link", { name: "Edit" })).toBeVisible();
+  }
+});
+
+test("an element opened from a list leads to the previous and the next one of that list", async ({
+  page,
+  open,
+}) => {
+  await open("/l/all");
+  const rows = page.locator("#main a.it");
+  await expect(rows.nth(2)).toBeVisible();
+  const total = await rows.count();
+  const ids = await rows.evaluateAll((links) => links.map((x) => x.getAttribute("href")));
+  await rows.nth(1).click();
+  const walk = page.locator(".topbar .walk");
+  await expect(walk.locator(".pos")).toHaveText(`2 of ${String(total)}`);
+  // The focus stays on the button, so that the keyboard walks on.
+  const next = walk.getByRole("link", { name: /^Next: / });
+  await next.press("Enter");
+  await expect(walk.locator(".pos")).toHaveText(`3 of ${String(total)}`);
+  await expect(page).toHaveURL(new RegExp(`${(ids[2] ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+  await expect(next).toBeFocused();
+  // Every page of the element keeps the way: the evidence of the next element follows its evidence.
+  await page.locator(".etabs").getByRole("link", { name: "Impact" }).click();
+  await walk.getByRole("link", { name: /^Previous: / }).click();
+  await expect(walk.locator(".pos")).toHaveText(`2 of ${String(total)}`);
+  await expect(page).toHaveURL(/#\/impact\//);
+  // The first element has no previous one.
+  await walk.getByRole("link", { name: /^Previous: / }).click();
+  await expect(walk.getByRole("link", { name: /^Previous: / })).toHaveCount(0);
+  // Without a list there is nothing to walk along.
+  await page.reload();
+  await expect(page.locator(".ehead h1")).toBeVisible();
+  await expect(walk).toHaveCount(0);
+});
