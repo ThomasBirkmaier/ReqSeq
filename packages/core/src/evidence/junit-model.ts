@@ -14,7 +14,10 @@ import type { NameMatch } from "./name-pattern.js";
  */
 export const CRITERION_PROPERTY = "reqseq:criterion";
 
-/** passed unless the test case has `<error>`, `<failure>` or `<skipped>` (ADR-0012). */
+/**
+ * passed unless the test case has `<error>`, `<failure>` or `<skipped>`, or its attributes say that the test
+ * did not run (`NOT_RUN`, ADR-0012).
+ */
 export type JunitOutcome = "passed" | "failed" | "error" | "skipped";
 
 /** A `<property>` of a test case. Offsets are byte offsets into the file. */
@@ -109,8 +112,21 @@ const OUTCOMES: readonly (readonly [string, JunitOutcome])[] = [
   ["skipped", "skipped"],
 ];
 
+/**
+ * The attribute values with which a tool marks a test that did not run, also without `<skipped>`: CTest a test
+ * with `DISABLED` (`status="disabled"`), GoogleTest a `DISABLED_` test (`status="notrun" result="suppressed"`).
+ */
+const NOT_RUN: readonly (readonly [attribute: string, values: readonly string[]])[] = [
+  ["status", ["disabled", "notrun"]],
+  ["result", ["suppressed", "skipped"]],
+];
+
+const didNotRun = (testCase: XmlElement): boolean =>
+  NOT_RUN.some(([attribute, values]) => values.includes(xmlAttribute(testCase, attribute)?.value ?? ""));
+
 const outcomeOf = (testCase: XmlElement): JunitOutcome =>
-  OUTCOMES.find(([child]) => testCase.children.some((element) => element.name === child))?.[1] ?? "passed";
+  OUTCOMES.find(([child]) => testCase.children.some((element) => element.name === child))?.[1] ??
+  (didNotRun(testCase) ? "skipped" : "passed");
 
 const valueAt = (element: XmlElement, attribute: XmlAttribute | undefined): JunitProperty["valueAt"] => {
   if (attribute !== undefined) {

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="3"
+	failures="0"
+	disabled="1"
+	skipped="1"
+	hostname=""
+	time="0"
+	timestamp="2026-12-30T12:21:27"
+	>
+	<testcase name="[SR-46fb54] accepts a valid password" classname="[SR-46fb54] accepts a valid password" time="0.00661025" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="[SR-0b0036] reports a failure" classname="[SR-0b0036] reports a failure" time="0" status="disabled">
+		<properties/>
+		<system-out>Disabled</system-out>
+	</testcase>
+	<testcase name="[SR-0c0037] writes the log" classname="[SR-0c0037] writes the log" time="0" status="notrun">
+		<skipped message="Unable to find executable"/>
+		<properties/>
+		<system-out>Unable to find executable: no-such-program</system-out>
+	</testcase>
+</testsuite>
