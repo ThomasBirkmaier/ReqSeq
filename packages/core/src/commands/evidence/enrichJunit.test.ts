@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { createFixtureWorkspace, withoutVerificationGaps } from "@reqseq/testkit";
 import type { FixtureWorkspace } from "@reqseq/testkit";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { CommandOutput } from "../../catalog.js";
 import { CommandError } from "../../catalog.js";
 import { evidenceReadState, evidenceRecordsState, readJunitRecords } from "../../evidence/index.js";
@@ -293,6 +293,45 @@ describe("evidence.enrichJunit (SR-029)", () => {
     for (const date of dates) {
       expect(Math.abs(Date.parse(date.slice("reqseq:date=".length)) - Date.now())).toBeLessThan(60_000);
     }
+  });
+
+  it("[SR-031/AK-cffh] gives every test case without a date the same time of the call, so a passed one after a failed one does not hide it", async () => {
+    // As the Node test runner writes it: no timestamp anywhere.
+    const { fixture, workspace } = await open({
+      "results/node.xml":
+        "<testsuites>\n" +
+        '<testcase name="[SR-46fb54] locks in the API" classname="test"><failure message="1 == 2"/></testcase>\n' +
+        '<testcase name="[SR-46fb54] locks in the page" classname="test"/>\n' +
+        "</testsuites>\n",
+    });
+    // A clock that moves on each time it is read.
+    const RealDate = Date;
+    let time = RealDate.parse(DATE);
+    vi.stubGlobal(
+      "Date",
+      class extends RealDate {
+        constructor(...given: [] | [number | string]) {
+          super(given[0] ?? (time += 1000));
+        }
+      },
+    );
+    try {
+      await enrich(workspace, { file: "results/node.xml", output: "evidence/node.xml", date: undefined });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const dates = properties(await bytesOf(fixture, "evidence/node.xml")).map(([, list]) =>
+      list.find((p) => p.startsWith("reqseq:date=")),
+    );
+    expect(dates).toHaveLength(2);
+    expect(new Set(dates).size).toBe(1);
+    await workspace.reset(evidenceReadState);
+    const status = (await invoke(
+      "evidence.status",
+      { selection: { ids: [LOGIN] } },
+      { workspace },
+    )) as CommandOutput<"evidence.status">;
+    expect(status.elements[0]?.verification?.[0]?.status).toBe("failed");
   });
 
   it("refuses an in-place enrich when the input changed after it was read, and keeps the change (N5 of the PR ThomasBirkmaier/ReqSeq-archive#584 review)", async () => {

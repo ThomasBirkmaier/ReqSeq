@@ -66,8 +66,11 @@ export interface EnrichOptions {
   readonly item: string;
   /** The given date; else the fallback (`dateFor`). */
   readonly date?: string | undefined;
-  /** The time of the call, for the last fallback of the date. */
-  readonly now: () => Date;
+  /**
+   * The time of the call, for the last fallback of the date: one for every test case of the file, so that a
+   * failed one is never older than a passed one after it (SR-031 AK10).
+   */
+  readonly calledAt: Date;
   /** The base name of the file, for error messages (ADR-0009). */
   readonly name: string;
   /** The file as problems name it (relative to the workspace root, or absolute). */
