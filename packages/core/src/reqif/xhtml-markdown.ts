@@ -21,6 +21,7 @@ import { toHast } from "mdast-util-to-hast";
 import { toMarkdown } from "mdast-util-to-markdown";
 import { gfm } from "micromark-extension-gfm";
 import type { ReqifLoss } from "../generated/types.js";
+import { linkHandlers } from "../model/link-destination.js";
 import type { XhtmlElement, XhtmlNode } from "./model.js";
 import { XHTML_NAMESPACE } from "./model.js";
 
@@ -626,6 +627,7 @@ export const prepareMarkdown = (value: readonly XhtmlNode[]): PreparedMarkdown =
     joinAttention(mdast);
     const text = toMarkdown(mdast, {
       extensions: [gfmToMarkdown()],
+      handlers: linkHandlers,
       bullet: "-",
       emphasis: "*",
       strong: "*",

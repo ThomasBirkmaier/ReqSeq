@@ -364,6 +364,17 @@ describe("markdownToXhtml", () => {
     expect(code).toMatchObject({ name: "pre", children: [{ name: "code", children: [] }] });
   });
 
+  it("[SR-005/AK-spnq] keeps the address of links, references into another repository and images as written", () => {
+    const id = "0b7f0b0e-0000-4000-8000-000000000001";
+    for (const text of [
+      `[x](reqseq:${id}?version=n2:0123456789abcdef&repository=lib)`,
+      "[a_b](https://a.b/c_d_e*f*(g)~~h~~?i&j)",
+      "[x](a?b\\&amp;c&d) and ![y](e_f&g(1).png)",
+    ]) {
+      expect(xhtmlToMarkdown([markdownToXhtml(text).value]).markdown).toBe(text);
+    }
+  });
+
   it("writes images as object with data and type, through the image option", () => {
     expect(exported("![Start](images/start.png) ![](plain)")).toMatchInlineSnapshot(
       `"<div><p><object data="images/start.png" type="image/png">Start</object> <object data="plain"></object></p></div>"`,
