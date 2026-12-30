@@ -351,7 +351,7 @@ test("with variants, each criterion names its views, the summary counts what fai
     await test1.locator("summary").click();
     const box = test1.getByRole("region", { name: "Records" });
     await expect(box).toBeVisible();
-    expect(await box.evaluate((x) => x.scrollWidth > x.clientWidth)).toBe(true);
+    await expect.poll(() => box.evaluate((x) => x.scrollWidth > x.clientWidth)).toBe(true);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
     ).toBe(true);
