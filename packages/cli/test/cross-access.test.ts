@@ -1,6 +1,7 @@
 // Cross-access test (ADR-0002 rule 8, ADR-0011, SR-080): every catalog command runs through core `invoke`,
 // the CLI, the local API and the MCP server on the same fixture workspace, and all four give the same
-// result: the same output or the same error object, and the same files on disk afterwards. New catalog
+// result: the same output or the same error object, and the same files on disk afterwards, and none of them
+// tries to reach another machine (SR-078 AK1). New catalog
 // commands join automatically with a default scenario (input `{}`); when a command is implemented, add its
 // explicit scenarios in a module of its own, cross-access/scenarios/<group>/<command>.ts (#527). Fixtures
 // that more than one command uses are in cross-access/fixtures.ts.
@@ -258,7 +259,18 @@ beforeEach(() => {
   for (const name of ["HOME", "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA"]) {
     vi.stubEnv(name, cacheHome);
   }
+  vi.stubEnv("REQSEQ_NETWORK_LOG", networkLog());
 });
+
+/** Where `block-network.mjs` writes each attempt to reach another machine, also one the code under test caught. */
+const networkLog = (): string => path.join(cacheHome, "network-attempts.log");
+
+/** The attempts written since the last call. */
+const networkAttempts = async (): Promise<string> => {
+  const attempts = await fs.readFile(networkLog(), "utf8").catch(() => "");
+  await fs.rm(networkLog(), { force: true });
+  return attempts;
+};
 
 /** The command that marks a workspace in the list of recent workspaces (SR-250). */
 const MARK_OPENED = "workspace.markOpened";
@@ -532,6 +544,7 @@ const runAll = async (
     const start = Date.now();
     const called = await via(access, root, entry, input);
     const end = Date.now();
+    expect([access, entry.name, await networkAttempts()]).toEqual([access, entry.name, ""]);
     if (!LIST_WRITERS.has(entry.name)) {
       expect([access, entry.name, await listText()]).toEqual([access, entry.name, list]);
     }
@@ -641,7 +654,7 @@ describe("cross-access: same result through core, CLI, API and MCP", { timeout: 
     for (const scenario of [DEFAULT, ...explicit]) {
       // Every call but those of workspace.markOpened and workspace.forget also shows that the list of recent
       // workspaces stays as it is (`runAccess`, SR-250 AK4).
-      it(`${scenario.tag ?? "[SR-080/AK-bb1t]"}${LIST_WRITERS.has(entry.name) ? "" : " [SR-250/AK-vp6h]"} ${entry.name}, ${scenario.name}`, async () => {
+      it(`${scenario.tag ?? "[SR-080/AK-bb1t]"}${LIST_WRITERS.has(entry.name) ? "" : " [SR-250/AK-vp6h]"} [SR-078/AK-tnbh] ${entry.name}, ${scenario.name}`, async () => {
         const results = await runAll(entry, scenario, ACCESSES);
         const core = results["core"];
         if (scenario !== DEFAULT) {
