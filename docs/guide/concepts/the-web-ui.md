@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-The web UI shows a workspace in your browser. It runs the same commands as the CLI, the API and MCP and shows their results; it has no logic of its own, and it never writes to Git.
+The web UI shows a workspace in your browser. It runs the same commands as the CLI, the API and MCP and shows their results; it never writes to Git.
 
 ## Start it
 
@@ -25,7 +25,7 @@ The left side lists where to go, with a count where there is one:
 - **Write:** a new element.
 - **Workspace:** its problems, export, the ReqIF import, the workspaces to open or create, and the settings.
 
-Workspaces open on the overview: queue heads, how much is verified, and how much changed since the newest baseline.
+Workspaces open on the overview: queues, how much is verified, where something is open, changes since the newest baseline.
 
 ![The overview: the rail, the drafts to decide, and how many system requirements are verified.](../images/ui-overview.png)
 
@@ -35,7 +35,7 @@ Ctrl+K (⌘K on macOS) finds a list or an element by name, short ID or title wor
 
 ![The search over the overview, with "wind" typed: the need "See the wind speed" and the search for the word.](../images/ui-search.png)
 
-A list narrows by the values on its right, sorts and groups. **Save as filter** and **Save as perspective** keep it for the rail ([Find and filter elements](/how-to/find-and-filter-elements/)).
+Buttons narrow and group a list; its column heads sort it. **Save as filter** and **Save as perspective** keep it for the rail ([Find and filter elements](/how-to/find-and-filter-elements/)).
 
 ## An element
 
@@ -47,7 +47,7 @@ An element's page shows its text, properties and acceptance criteria (**Copy** a
 
 ## Decide
 
-Only people set a status. An element's page has **Approve**, **Set status** and **Supersede**. **Changes since** (with the name of the baseline) lists what changed since a baseline, word by word, with the same buttons; there you also decide on several at once and change a property of many. Each writes after a confirmation that names what is written ([Review and approve a requirement](/how-to/review-and-approve-a-requirement/)). **Check before a baseline** shows what ReqSeq reports before a baseline, and creates one.
+Only people set a status. An element's page has **Approve**, **Set status** and **Supersede**. A queue shows each element beside its list; after **Approve** the next one follows. **Changes since** (with the baseline's name) lists what changed since a baseline, word by word, with the same buttons; there you also decide on several and change a property of many. Each writes after a confirmation that names what is written ([Review and approve a requirement](/how-to/review-and-approve-a-requirement/)). **Check before a baseline** shows what ReqSeq reports, and creates one.
 
 ## Settings
 

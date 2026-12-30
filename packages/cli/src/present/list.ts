@@ -32,6 +32,7 @@ import {
   listedElementDetails,
   markedText,
   marksOf,
+  placeText,
   snippetLines,
   viewNamerOf,
 } from "./element.js";
@@ -282,16 +283,12 @@ interface Columns {
 }
 
 /**
- * The name of an element on a terminal (#988, `nameOn`), the tree lines and the distance in front
+ * The name of an element on a terminal (#988, `nameOn`), the tree lines and the distance or level in front
  * when it has them.
  */
 const terminalName = (row: Row, style: Style): string => {
   const { element } = row;
-  const distance = element["distance"];
-  return `${row.lead}${join(
-    typeof distance === "number" ? String(distance) : "",
-    nameOn(style, element.shortId, element["identifier"]),
-  )}`;
+  return `${row.lead}${join(placeText(element), nameOn(style, element.shortId, element["identifier"]))}`;
 };
 
 const columnsOf = (rows: readonly Row[], style: Style): Columns => ({

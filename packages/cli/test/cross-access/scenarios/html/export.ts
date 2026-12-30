@@ -215,15 +215,29 @@ scenariosOf("html.export", [
   },
   {
     tag: "[SR-235/AK-f3tk]",
-    name: "raw HTML, a script link, a network image and a Mermaid click action are shown as text and reported",
+    name: "raw HTML, a script link, a network image, a Mermaid click action and a Mermaid image are shown as text and reported",
     fixture: withText(
-      '<script>alert(1)</script> [run](javascript:alert(2)) ![net](https://example.org/x.png)\n\n```mermaid\nflowchart LR\n  click A "https://example.org"\n```',
+      '<script>alert(1)</script> [run](javascript:alert(2)) ![net](https://example.org/x.png)\n\n```mermaid\nflowchart LR\n  click A "https://example.org"\n```\n\n```mermaid\nflowchart LR\n  A@{ img: "https://example.org/x.png" }\n```',
     ),
     input: { output: "site" },
     expect: "output",
     check: (results) => {
-      for (const { files } of Object.values(results)) {
+      for (const { outcome, files } of Object.values(results)) {
         const page = String(files[PAGE]);
+        expect(outcome).toMatchObject({
+          output: {
+            problems: [
+              // The line starts with a tag, so all of it is raw HTML.
+              "raw HTML",
+              "a Mermaid diagram with a click action",
+              "a Mermaid diagram with an image",
+            ].map((what) => ({
+              code: "html.unsafe-content",
+              message: expect.stringContaining(`${what} is shown as text`) as unknown,
+            })),
+          },
+        });
+        expect(page).not.toContain("data-rq-diagram");
         expect(page).toContain("&lt;script&gt;alert(1)&lt;/script&gt; [run](javascript:alert(2))");
         expect(page).toContain("![net](https://example.org/x.png)");
         expect(contentOf(page)).not.toMatch(/<script|<img/u);

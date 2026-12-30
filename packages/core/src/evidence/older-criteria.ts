@@ -15,8 +15,9 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Metamodel } from "../metamodel/index.js";
 import { metamodelState } from "../metamodel/index.js";
-import type { CriterionRef, ElementRecord, ElementStore } from "../model/index.js";
+import type { CriterionRef, ElementRecord, ElementStore, VersionForms } from "../model/index.js";
 import {
+  PatchedMap,
   acceptanceCriteriaKeyOf,
   criteriaItemsOf,
   criterionKey,
@@ -93,7 +94,7 @@ const needsOlder = (refs: readonly CriterionRef[], items: readonly unknown[]): b
 /** The element of each verification record that `needsOlder`, with one copy in `store`. */
 const candidates = (
   records: readonly EvidenceRecord[],
-  store: ElementStore,
+  store: Pick<ElementStore, "byId">,
   key: string | undefined,
 ): { readonly record: EvidenceRecord; readonly element: ElementRecord }[] =>
   records.flatMap((record) => {
@@ -109,12 +110,16 @@ const candidates = (
       : [{ record, element }];
   });
 
-/** The lookup of older criteria for `records` (see the file comment). */
+/**
+ * The lookup of older criteria for `records` (see the file comment). `written` gives the versions of elements of
+ * `store` that are written or planned and that no state holds yet (SR-246 AK3); the others are read.
+ */
 export const olderCriteriaOf = async (
   workspace: Workspace,
   metamodel: Metamodel,
-  store: ElementStore,
+  store: Pick<ElementStore, "byId">,
   records: readonly EvidenceRecord[],
+  written: ReadonlyMap<ElementRecord, VersionForms | undefined> = new Map(),
 ): Promise<OlderCriteria> => {
   const key = acceptanceCriteriaKeyOf(metamodel);
   const found = metamodel.valid && key !== undefined ? candidates(records, store, key) : [];
@@ -123,10 +128,10 @@ export const olderCriteriaOf = async (
   }
   const versions = await currentVersionsOf(
     workspace,
-    found.map(({ element }) => element),
+    found.map(({ element }) => element).filter((element) => !written.has(element)),
   );
   const older = found.filter(({ record, element }) => {
-    const current = formsOfEntry(versions.get(element));
+    const current = written.has(element) ? written.get(element) : formsOfEntry(versions.get(element));
     return current === undefined || !sameVersion(record.version, current);
   });
   const asked = new Map<string, (typeof older)[number]>();
@@ -160,6 +165,24 @@ export const olderCriteriaOf = async (
   const lookup: OlderCriteria = (id, version) => items.get(lookupKey(id, version));
   entriesOf.set(lookup, items);
   return lookup;
+};
+
+/**
+ * The lookup of older criteria for `records` as it is once `element`, written or planned with the versions
+ * `forms`, takes the place of its record in `store` (SR-246 AK3): the version it had until now is an older one.
+ */
+export const olderCriteriaWith = (
+  workspace: Workspace,
+  { metamodel, store }: { readonly metamodel: Metamodel; readonly store: Pick<ElementStore, "byId"> },
+  records: readonly EvidenceRecord[],
+  element: ElementRecord,
+  forms: VersionForms | undefined,
+): Promise<OlderCriteria> => {
+  const copies = (store.byId.get(element.id) ?? []).map((record) =>
+    record.repository === element.repository && record.file === element.file ? element : record,
+  );
+  const byId = PatchedMap.patch(store.byId, [[element.id, copies]]);
+  return olderCriteriaOf(workspace, metamodel, { byId }, records, new Map([[element, forms]]));
 };
 
 /** `olderCriteriaOf` of the workspace's states. */

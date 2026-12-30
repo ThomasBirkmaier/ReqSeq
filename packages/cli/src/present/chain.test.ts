@@ -127,6 +127,37 @@ describe("renderHuman: a chain", () => {
     );
   });
 
+  it("[SR-107/AK-b9c5] marks an outdated edge of a neighbourhood wherever the edge is shown", () => {
+    const outdated = { link: "relation", meaning: "derivation", outdated: true };
+    const output = chain({
+      nodes: [
+        node("r", "SR-r", 0),
+        node("p", "N-p", 1, "up"),
+        node("q", "N-q", 1, "up"),
+        node("z", "N-z", 2, "up"),
+      ],
+      total: 4,
+      edges: [
+        { ...edge("r", "p", "up"), ...outdated },
+        { ...edge("r", "q", "up"), ...outdated, outdated: false },
+        { ...edge("p", "q", "up"), ...outdated },
+        { ...edge("away", "z", "up"), ...outdated },
+      ],
+    });
+    expect(renderHuman(output)).toBe(
+      lines(
+        "SR-r  draft  Title SR-r",
+        "parents:",
+        "  1  N-p  draft  Title N-p  [outdated]",
+        "  2    N-q  [listed elsewhere]  [outdated]",
+        "  1  N-q  draft  Title N-q",
+        "  2  N-z  draft  Title N-z  [under away]  [outdated]",
+        "total: 4",
+        "No problems.",
+      ),
+    );
+  });
+
   it("shows the incoming groups of a neighbourhood with their counts, and how many a group lists of its count", () => {
     const element = (id: string) => ({
       id,

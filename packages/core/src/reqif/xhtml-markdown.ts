@@ -575,6 +575,8 @@ export interface PreparedMarkdown {
   readonly images: readonly XhtmlImage[];
   /** One per code and reason. */
   readonly losses: readonly XhtmlLoss[];
+  /** Whether it holds text other than white space, apart from the alt texts of its images. */
+  readonly hasText: boolean;
   /**
    * The Markdown, with the link `image` gives for each entry of `images` (as written by default).
    * Where it gives none, the image becomes its alt text, else its file name, without a link (an
@@ -583,6 +585,14 @@ export interface PreparedMarkdown {
   readonly markdown: (image?: (image: XhtmlImage, at: number) => string | undefined) => string;
 }
 
+/** Whether `nodes` hold text other than Unicode white space (SR-167 AK2) at any depth (`MAX_DEPTH`). */
+const holdsText = (nodes: HastRoot["children"]): boolean =>
+  nodes.some((node) =>
+    node.type === "text"
+      ? /\P{White_Space}/u.test(node.value)
+      : node.type === "element" && holdsText(node.children),
+  );
+
 /**
  * Converts an XHTML value (`THE-VALUE` of `ATTRIBUTE-VALUE-XHTML`) once: the images and losses are
  * known before the links are chosen, so the import reads the images first (SR-095 AK2).
@@ -590,6 +600,7 @@ export interface PreparedMarkdown {
 export const prepareMarkdown = (value: readonly XhtmlNode[]): PreparedMarkdown => {
   const converter = new ToHast();
   const hast = converter.convert(value);
+  const hasText = holdsText(hast.children);
   const markdown = (image: (image: XhtmlImage, at: number) => string | undefined = (i) => i.data): string => {
     converter.imageNodes.forEach(({ image: entry, node, alt }, at) => {
       const link = image(entry, at);
@@ -623,7 +634,7 @@ export const prepareMarkdown = (value: readonly XhtmlNode[]): PreparedMarkdown =
     });
     return text.replace(/\n$/, "");
   };
-  return { images: converter.images, losses: converter.allLosses(), markdown };
+  return { images: converter.images, losses: converter.allLosses(), hasText, markdown };
 };
 
 /** The Markdown of an XHTML value with its images (linked as written) and losses (`prepareMarkdown`). */
