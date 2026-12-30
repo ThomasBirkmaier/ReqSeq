@@ -300,19 +300,25 @@ const isWorkspaceFile = (relative: string | undefined): boolean =>
   relative !== undefined &&
   (relative === WORKSPACE_FILE || atOrBelow(relative, path.posix.dirname(LOCAL_FILE)));
 
+/** The changed files of each repository, for a store of `layout`. */
+interface StoreChanges {
+  readonly layout: WorkspaceLayout;
+  readonly changes: ReadonlyMap<string, RepositoryChanges>;
+}
+
 /**
- * Updates the element store with `changes`; gives the elements that changed, `EVERY_ELEMENT` when the store
+ * Updates the element store with what `find` gives for the store the change is applied to; gives the elements that changed, `EVERY_ELEMENT` when the store
  * was read in full, or undefined when no store was replaced.
  */
 const updateStore = async (
   workspace: Workspace,
-  layout: WorkspaceLayout,
-  changes: ReadonlyMap<string, RepositoryChanges>,
+  find: () => StoreChanges | Promise<StoreChanges>,
   signal?: AbortSignal,
 ): Promise<ChangedElements | typeof EVERY_ELEMENT | undefined> => {
   // Computed for the store the change is applied to; a retry on a newer store computes it again.
   let changed: ChangedElements | undefined;
   const installed = await applyStoreChange(workspace, async (store) => {
+    const { layout, changes } = await find();
     // A store read in full has every record anew: nothing names what changed.
     const full = readsInFull(store, layout);
     // The versions as read of the files read again follow the metamodel as it is now (#439).
@@ -755,7 +761,7 @@ class Watcher implements WorkspaceWatcher {
     if (changes.size === 0) {
       return undefined;
     }
-    return updateStore(this.#workspace, layout, changes, this.#abort.signal);
+    return updateStore(this.#workspace, () => ({ layout, changes }), this.#abort.signal);
   }
 }
 
@@ -795,21 +801,32 @@ export const restartWatcher = async (workspace: Workspace): Promise<WorkspaceWat
  * a server learns of a pull only with the watcher's next batch. Without a store there is nothing to compare:
  * the next read finds the files as they are, so a command line call costs nothing more. The watcher's
  * listeners hear what it found, since the batch then finds nothing new. For write commands, which run one
- * after the other (`runCommand`): no other one is writing files meanwhile (#432).
+ * after the other (`runCommand`): no other one is writing files meanwhile (#432). A failure resets the store
+ * and is passed on, so the next command reads the files in full.
  */
 export const compareElementFiles = async (workspace: Workspace): Promise<void> => {
   if (workspace.peek(elementStoreState) === undefined) {
     return;
   }
-  const layout = await workspace.get(workspaceLayoutState);
   const all: RepositoryChanges = { paths: [], all: true };
-  const changed = await updateStore(
-    workspace,
-    layout,
-    new Map(availableRepositories(layout).map(({ name }) => [name, all])),
-  );
-  if (changed !== undefined) {
+  const tell = (changed: ChangedElements | typeof EVERY_ELEMENT): void => {
     workspace.peek(watcherState)?.tell(changed);
+  };
+  try {
+    const changed = await updateStore(workspace, async () => {
+      // Read for each store the change is applied to: a watcher batch may read the layout again meanwhile,
+      // which resets the store too, and a store of the layout before must not take its place.
+      const layout = await workspace.get(workspaceLayoutState);
+      return { layout, changes: new Map(availableRepositories(layout).map(({ name }) => [name, all])) };
+    });
+    if (changed !== undefined) {
+      tell(changed);
+    }
+  } catch (error) {
+    // As for a batch of the watcher; a failing disposal of dependent state is that state's to report.
+    await workspace.reset(elementStoreState).catch(() => undefined);
+    tell(EVERY_ELEMENT);
+    throw error;
   }
 };
 

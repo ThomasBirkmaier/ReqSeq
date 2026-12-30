@@ -15,7 +15,7 @@ import { resolveId } from "./duplicates.js";
 import type { ElementRecord } from "./elements.js";
 import { shortIdState } from "./short-id.js";
 import type { ElementStore } from "./store.js";
-import { elementStoreState } from "./store.js";
+import { applyStoreChange, elementStoreState } from "./store.js";
 import type { WatchFunction, WatcherOptions, WorkspaceChange, WorkspaceWatcher } from "./watch.js";
 import {
   compareElementFiles,
@@ -2097,6 +2097,60 @@ describe("the watcher tells its listeners what changed (ThomasBirkmaier/ReqSeq-a
     expect(heard).toEqual([{ scope: "elements", elements: { added: [], changed: [NEED], removed: [] } }]);
     await watcher.settled();
     expect(heard).toHaveLength(1);
+  });
+
+  it("compares with the layout of the store it updates when the layout is read again meanwhile (#2973)", async () => {
+    const { fixture, workspace } = await opened();
+    await workspace.get(elementStoreState);
+    let release = (): void => undefined;
+    const busy = applyStoreChange(workspace, async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return undefined;
+    });
+    // Waits behind the change that runs.
+    const comparing = compareElementFiles(workspace);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const text = await fs.readFile(fixture.path("reqseq-workspace.yaml"), "utf8");
+    await fixture.write("reqseq-workspace.yaml", `${text}ignore: ["needs/**"]\n`);
+    await workspace.reset(workspaceLayoutState);
+    expect(await title(workspace, NEED)).toBeUndefined();
+    await fixture.write(REQUIREMENT_FILE, requirement(REQUIREMENT, "Pulled with the layout"));
+    release();
+    await Promise.all([busy, comparing]);
+    expect(await title(workspace, NEED)).toBeUndefined();
+    expect(await title(workspace, REQUIREMENT)).toBe("Pulled with the layout");
+  });
+
+  it("resets the store and tells it when a comparison fails, so that the next use reads the files in full (#2973)", async () => {
+    const { fixture, workspace } = await opened();
+    await workspace.get(elementStoreState);
+    workspace.get(fragile);
+    const watcher = watchWorkspace(workspace);
+    await watcher.ready;
+    const changes = changesOf(watcher);
+    await fixture.write(REQUIREMENT_FILE, requirement(REQUIREMENT, "After the failure"));
+    await expect(compareElementFiles(workspace)).rejects.toThrow();
+    expect(workspace.peek(elementStoreState)).toBeUndefined();
+    expect(changes).toEqual([{ scope: "workspace", elements: elements() }]);
+    expect(await title(workspace, REQUIREMENT)).toBe("After the failure");
+  });
+
+  it("passes on why a comparison failed when the reset of the store fails as well (#2973)", async () => {
+    const { workspace } = await opened();
+    const store = workspace.get(elementStoreState);
+    await store;
+    let fail: (reason: Error) => void = () => undefined;
+    const failing = new Promise<ElementStore>((_resolve, reject) => {
+      fail = reject;
+    });
+    expect(await workspace.replace(elementStoreState, store, failing)).toBe(true);
+    workspace.get(fragile);
+    const compared = expect(compareElementFiles(workspace)).rejects.toThrow("read failed");
+    fail(new Error("read failed"));
+    await compared;
+    expect(workspace.peek(fragile)).toBeUndefined();
   });
 
   it("tells nobody about ReqSeq's own writes when it sees their files (ThomasBirkmaier/ReqSeq-archive#166)", async () => {
