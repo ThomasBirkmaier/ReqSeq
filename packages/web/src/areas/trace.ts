@@ -488,7 +488,9 @@ function affectedList(affected: readonly Affected[], from: string, part: boolean
     by.set(a.distance, [...(by.get(a.distance) ?? []), a]);
   }
   const obsolete = affected.filter(isObsolete);
-  const words = [...new Set(obsolete.map((a) => statusName(store.mm, el(a.id)?.status).toLowerCase()))];
+  const words = [...new Set(obsolete.map((a) => statusName(store.mm, el(a.id)?.status)))].map((name, at) =>
+    at === 0 ? name : name.toLowerCase(),
+  );
   const rows = (list: readonly Affected[]): HTMLElement =>
     h(
       "div",
