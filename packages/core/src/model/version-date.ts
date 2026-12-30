@@ -12,7 +12,8 @@
 // for the folders of these paths, which costs far less than one pathspec per file in a deep
 // history; the paths of each walk are picked from its answer. A version is computed only where an answer
 // needs it, newest commit first, until the newest commit that started the version asked for is
-// certain; each text is read and parsed once. Walks, versions and answers are kept per workspace
+// certain; each text is read once, and parsed again only for a call that asks for its values later.
+// Walks, versions and answers are kept per workspace
 // until HEAD of the repository moves or the metamodel or the layout is read again, so many
 // relations to one target cost one walk. All files of one call share the git processes of their
 // repository: one `log` (once more when an old text embeds an image the current one does not) and
@@ -49,7 +50,7 @@ import { NORMAL_FORM, sameVersion } from "../version/version.js";
 import type { WorkspaceLayout } from "../workspace/index.js";
 import { workspaceLayoutState } from "../workspace/index.js";
 import type { ImageLink, ImageSource } from "./images.js";
-import { imageLinks, imageMemo, inNestedRepository } from "./images.js";
+import { imageLinks, imageMemo, inNestedRepository, mapBounded } from "./images.js";
 import { ignoredBy } from "./store.js";
 import { isKnownVersion } from "./is-version.js";
 import { elementVersions } from "./view.js";
@@ -78,19 +79,19 @@ export interface VersionStart {
   readonly commit: string;
 }
 
-/**
- * A version start with the values the element had in the newest commit that has that version: its
- * frontmatter there, such as the criterion keys of an older version (SR-028 AK5, D-072).
- */
+/** A version start with the text of the newest commit that has that version. */
 interface Started extends VersionStart {
-  readonly values: Readonly<Record<string, unknown>>;
+  readonly text: Held;
 }
 
-/** What a walked file had at one commit: the version in both normal forms and the element's values. */
+/** What a walked file had at one commit: the version in both normal forms, and its text. */
 interface AtCommit {
   readonly forms: VersionForms;
-  readonly values: Readonly<Record<string, unknown>>;
+  readonly text: Held;
 }
+
+/** The frontmatter of an element. */
+type Values = Readonly<Record<string, unknown>>;
 
 /** The workspace states a lookup works on. */
 export interface VersionDateContext {
@@ -163,13 +164,28 @@ interface FileWalk {
    * tracked paths grown waits for it before it reads the history itself (`fitWalks`).
    */
   reading: Promise<void>;
+  /** What the version stands for whose time is kept for the next sort (`RepositoryWalks.times`). */
+  sorted: object | undefined;
 }
 
-/** The element at one text blob: its type, values and text, and the image links of that text. */
-interface Held {
-  readonly record: { readonly type: string; readonly data: Readonly<Record<string, unknown>> };
+/** What a text says of the element in it: its type, values and text. */
+interface ElementText {
+  readonly record: { readonly type: string; readonly data: Values };
   readonly body: string;
+}
+
+/**
+ * The element at one text blob. Its values are dropped once its version is known, and parsed again from the
+ * bytes when a call asks for them (`elementOf`): for the garbage collector the bytes are one object, the
+ * values of 50,000 elements a third of all it walks (SR-082 AK4).
+ */
+interface Held {
+  readonly file: string;
+  readonly id: string;
+  /** The bytes of the text, one per character (`latin1`). */
+  readonly bytes: string;
   readonly links: readonly ImageLink[];
+  element: ElementText | undefined;
 }
 
 /** An object a commit has at a path: its ID and type (`blob` for a file or a link). */
@@ -184,13 +200,21 @@ interface Facts {
   /** SHA-256 by blob ID; null for a blob Git did not have. */
   readonly hashes: Map<string, string | null>;
   /** Versions (both normal forms) by the element text and images they were computed from. */
-  readonly versions: Map<string, VersionForms | undefined>;
+  readonly versions: Map<string, AtCommit | undefined>;
   /** The commits whose moves were looked up. */
   readonly movesAsked: Set<string>;
   /** The keys of `held` (`heldKey`) whose text blob Git did not have (a partial clone). */
   readonly unreadable: Set<string>;
   /** The old paths of the files each of them moved, by NFC of the new path; where it moved any. */
   readonly moves: Map<string, Map<string, string[]>>;
+}
+
+/** What a merge changed against its first parent (`firstParentChanges`). */
+interface FirstParent {
+  /** The number of its real parents. */
+  readonly parents: number;
+  /** The changed paths in NFC. */
+  readonly paths: ReadonlySet<string>;
 }
 
 /** The walks of one repository at one HEAD, by `walkKey`. */
@@ -207,6 +231,13 @@ interface RepositoryWalks {
   readonly walked: Map<string, FileWalk>;
   /** True at any HEAD: kept when HEAD moves, so a new HEAD reads only the objects it adds. */
   readonly facts: Facts;
+  /** The merges compared with their first parent (`compareMerges`); null for one git left out. */
+  readonly firstParents: Map<string, FirstParent | null>;
+  /**
+   * The time (`VersionTimes`) of the version the last sort asked each walk for, by what that version stands
+   * for (`FileWalk.sorted`): at most one per walk, so sorts of versions read anew each time add nothing.
+   */
+  readonly times: Map<object | undefined, number>;
 }
 
 interface VersionDateCache {
@@ -288,8 +319,10 @@ export const sameContent = (
   }
   const files = then.links.map((link) => ({ path: link.path, sha256: null }));
   try {
-    const versionOf = (held: Held): string =>
-      elementVersions(held.record, held.body, context.metamodel, files)[NORMAL_FORM];
+    const versionOf = (held: Held): string => {
+      const { record, body } = elementOf(held);
+      return elementVersions(record, body, context.metamodel, files)[NORMAL_FORM];
+    };
     return versionOf(then) === versionOf(current);
   } catch {
     // A value the version cannot take (`.inf`).
@@ -312,12 +345,7 @@ class Unknown extends Error {
 }
 
 /** The element `id` in `bytes` of `file`, or undefined when the file did not hold it or did not parse. */
-const heldElement = (
-  file: string,
-  id: string,
-  bytes: Buffer,
-  ignored: (relativePath: string) => boolean,
-): Held | undefined => {
+const elementIn = (file: string, id: string, bytes: Buffer): ElementText | undefined => {
   const parsed = parseFileBytes(file, bytes);
   if (parsed.kind !== "parsed") {
     return undefined;
@@ -326,15 +354,34 @@ const heldElement = (
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return undefined;
   }
-  const record = data as Readonly<Record<string, unknown>>;
+  const record = data as Values;
   const type = record["type"];
   return record["id"] === id && typeof type === "string" && type !== ""
-    ? {
-        record: { type, data: record },
-        body: parsed.content.body,
-        links: imageLinks(file, parsed.content.body, ignored),
-      }
+    ? { record: { type, data: record }, body: parsed.content.body }
     : undefined;
+};
+
+/** `elementIn` as it is kept, with the image links of its text. */
+const heldElement = (
+  file: string,
+  id: string,
+  bytes: Buffer,
+  ignored: (relativePath: string) => boolean,
+): Held | undefined => {
+  const element = elementIn(file, id, bytes);
+  return element === undefined
+    ? undefined
+    : { file, id, bytes: bytes.toString("latin1"), links: imageLinks(file, element.body, ignored), element };
+};
+
+/** The element of `held`, parsed again where it was dropped. */
+const elementOf = (held: Held): ElementText => {
+  held.element ??= elementIn(held.file, held.id, Buffer.from(held.bytes, "latin1"));
+  /* v8 ignore next 3 -- the same bytes held the element before */
+  if (held.element === undefined) {
+    throw new Error(`${held.file} no longer holds ${held.id}`);
+  }
+  return held.element;
 };
 
 /** `commits` with every parent before its children (git's order is by date, which may be wrong). */
@@ -605,7 +652,7 @@ const decide = (
     need.push(...unknown.map((p) => p.commit));
     // A start only counts when no newer commit is still open.
     if (need.length === 0) {
-      return { start: { date: commit.date, commit: commit.commit, values: newest.values } };
+      return { start: { date: commit.date, commit: commit.commit, text: newest.text } };
     }
     // It is the start unless a newer open commit is: no older commit is needed for that (a merge or
     // an amend on top, whose own version is open, SR-082 AK4).
@@ -631,6 +678,8 @@ interface Round {
   readonly reader: ObjectReader;
   readonly signal: AbortSignal;
   readonly nested: Map<string, boolean>;
+  /** The call asks for values: those of the texts it reads are kept, so that none is parsed twice. */
+  readonly keepValues: boolean;
 }
 
 /** Asks Git for the info of the names not known yet. */
@@ -904,15 +953,19 @@ const versionAt = (
   // Commits with the same text and images have the same version.
   const key = JSON.stringify([walk.walked.key, name, blob.id, files]);
   if (!facts.versions.has(key)) {
+    const { record, body } = elementOf(held);
     try {
-      facts.versions.set(key, elementVersions(held.record, held.body, round.context.metamodel, files));
+      const forms = elementVersions(record, body, round.context.metamodel, files);
+      facts.versions.set(key, { forms, text: held });
     } catch {
       // A value the version cannot take (`.inf`); the element check reports it.
       facts.versions.set(key, undefined);
     }
+    if (!round.keepValues) {
+      held.element = undefined;
+    }
   }
-  const forms = facts.versions.get(key);
-  return forms === undefined ? undefined : { forms, values: held.record.data };
+  return facts.versions.get(key);
 };
 
 /**
@@ -922,6 +975,9 @@ const versionAt = (
  * process costs about what reading this many texts does.
  */
 const MERGES_FROM = 100;
+
+/** The lists of commits (`commitsBetween`) a carry reads at the same time, one git process each. */
+const LISTS_AT_ONCE = 4;
 
 /** The evaluated commits of each list by object name, built once per list (lists are replaced, never changed). */
 const evaluatedIndex = new WeakMap<readonly Evaluated[], ReadonlyMap<string, Evaluated>>();
@@ -956,6 +1012,36 @@ const firstParentSource = (
 };
 
 /**
+ * Compares the merges of `commits` not compared at this HEAD yet with their first parents (one `log`).
+ * Gives what kept git from it, and keeps nothing then.
+ */
+const compareMerges = async (
+  { firstParents }: RepositoryWalks,
+  folder: string,
+  commits: readonly string[],
+  signal: AbortSignal,
+): Promise<GitUnknown | undefined> => {
+  const open = commits.filter((c) => !firstParents.has(c));
+  if (open.length === 0) {
+    return undefined;
+  }
+  const listed = await firstParentChanges(folder, open, { signal });
+  if (!listed.known) {
+    return listed;
+  }
+  for (const commit of open) {
+    const changed = listed.changes.get(commit);
+    firstParents.set(
+      commit,
+      changed === undefined
+        ? null
+        : { parents: changed.parents.length, paths: new Set(changed.paths.map((p) => p.normalize("NFC"))) },
+    );
+  }
+  return undefined;
+};
+
+/**
  * Sets the version of each walk of `at` at a merge that changed none of the walk's tracked paths
  * against its first parent: the version of the walk's source on that side, or none where that side
  * has no file. The merge has the same text and images there, so nothing is read. Only where the
@@ -984,29 +1070,30 @@ const firstParentVersions = async (
   if (merges.length === 0) {
     return at;
   }
-  const listed = await firstParentChanges(
+  const unknown = await compareMerges(
+    round.walks,
     round.source.repository.folder,
     merges.map(([merge]) => merge),
-    { signal: round.signal },
+    round.signal,
   );
-  if (!listed.known) {
-    if (listed.reason === "timeout") {
-      throw new Unknown(listed);
+  if (unknown !== undefined) {
+    if (unknown.reason === "timeout") {
+      throw new Unknown(unknown);
     }
     return at;
   }
   const done = new Set<{ walk: FileWalk; commit: string }>();
   for (const [merge, items] of merges) {
-    const changed = listed.changes.get(merge);
-    // A merge git did not print is read.
-    if (changed === undefined) {
+    const changed = round.walks.firstParents.get(merge);
+    // A merge git left out is read.
+    if (changed === undefined || changed === null) {
       continue;
     }
-    const paths = new Set(changed.paths.map((p) => p.normalize("NFC")));
+    const { paths } = changed;
     for (const { item, source, parents } of items) {
       const { tracked } = item.walk.walked;
       // Where the history dropped a parent (`--parents` rewrites them), its first may be another one.
-      if (parents === changed.parents.length && ![...tracked].some((p) => paths.has(p))) {
+      if (parents === changed.parents && ![...tracked].some((p) => paths.has(p))) {
         item.walk.versions.set(merge, source === null ? undefined : item.walk.versions.get(source.commit));
         done.add(item);
       }
@@ -1128,6 +1215,8 @@ const headWalks = async (
     walked: new Map(),
     // What objects are is true at any HEAD: a new HEAD reads only what it adds (SR-082 AK4).
     facts: known?.facts ?? noFacts(),
+    firstParents: new Map(),
+    times: new Map(),
   };
   if (known === undefined || known.shallow || head.shallow) {
     cache.repositories.set(folder, current);
@@ -1189,6 +1278,7 @@ const copyWalk = (walk: FileWalk): FileWalk => ({
   unknown: new Set(walk.unknown),
   busy: 0,
   reading: Promise.resolve(),
+  sorted: undefined,
 });
 
 /** Where a HEAD move leaves the old history: what `carryWalk` needs of it. */
@@ -1279,6 +1369,44 @@ const carryWalk = (walk: FileWalk, move: Move): FileWalk | undefined => {
   return walk;
 };
 
+/** `Move.boundary` of the range `commits` to `head`. */
+const boundaryOf = (commits: readonly HistoryCommit[], head: string): string[] => {
+  const listed = new Set(commits.map((c) => c.commit));
+  return commits.length === 0
+    ? [head]
+    : [...new Set(commits.flatMap((c) => c.parents.filter((p) => !listed.has(p))))];
+};
+
+/**
+ * For each of `forks`, the commits `head` reaches and it does not (`Move.between`), `LISTS_AT_ONCE` at a
+ * time; undefined where one has more than `RANGE_LIMIT` or Git cannot tell now, and then no other one starts.
+ */
+const listsBetween = async (
+  folder: string,
+  head: string,
+  forks: readonly string[],
+  signal: AbortSignal,
+): Promise<ReadonlyMap<string, ReadonlySet<string>> | undefined> => {
+  const between = new Map<string, ReadonlySet<string>>();
+  const failed: string[] = [];
+  await mapBounded(
+    forks,
+    async (x) => {
+      if (failed.length > 0) {
+        return;
+      }
+      const list = await commitsBetween(folder, head, x, { signal });
+      if (list.known && !list.more) {
+        between.set(x, new Set(list.commits));
+      } else {
+        failed.push(x);
+      }
+    },
+    LISTS_AT_ONCE,
+  );
+  return failed.length > 0 ? undefined : between;
+};
+
 /**
  * Carries the settled walks of `known` to `current` after HEAD moved (SR-082 AK4), with one range
  * `log` for their folders and one list per boundary commit other than the old HEAD. A walk still
@@ -1316,18 +1444,21 @@ const carryWalks = async (
     paths: c.paths.map((p) => p.normalize("NFC")),
   }));
   const changing = commits.filter((c) => c.paths.length > 0);
-  const listed = new Set(commits.map((c) => c.commit));
-  const boundary =
-    commits.length === 0
-      ? [current.head]
-      : [...new Set(commits.flatMap((c) => c.parents.filter((p) => !listed.has(p))))];
-  const between = new Map<string, ReadonlySet<string>>();
-  for (const x of boundary.filter((b) => b !== known.head)) {
-    const list = await commitsBetween(folder, known.head, x, { signal });
-    if (!list.known || list.more) {
-      return;
-    }
-    between.set(x, new Set(list.commits));
+  const boundary = boundaryOf(commits, current.head);
+  // Beside the lists, the newest merge: the one most walks are open at next (`firstParentVersions`, which
+  // asks again where git does not compare it now).
+  const merge = settled.length < MERGES_FROM ? undefined : commits.findLast((c) => c.parents.length > 1);
+  const [between] = await Promise.all([
+    listsBetween(
+      folder,
+      known.head,
+      boundary.filter((b) => b !== known.head),
+      signal,
+    ),
+    compareMerges(current, folder, merge === undefined ? [] : [merge.commit], signal),
+  ]);
+  if (between === undefined) {
+    return;
   }
   const move: Move = { to: current.head, range: commits, boundary, between };
   const carried = settled.flatMap((walk) => {
@@ -1355,11 +1486,23 @@ const carryWalks = async (
   }
   for (const walk of carried) {
     if (!addOldNames(walk, renamed(walk), current.facts)) {
+      const before = known.walked.get(walk.walked.key);
+      // What a sort found on a walk that stayed as it was holds at the new HEAD.
+      if (before?.sorted !== undefined && before.evaluated === walk.evaluated) {
+        keepTime(current, walk, before.sorted, Number(known.times.get(before.sorted)));
+      }
       putSettled(current, walk.walked.key, walk);
       current.walked.set(walk.walked.key, walk);
     }
   }
   return undefined;
+};
+
+/** Keeps `time` for `of` as the one time of `walk` (`RepositoryWalks.times`). */
+const keepTime = ({ times }: RepositoryWalks, walk: FileWalk, of: object, time: number): void => {
+  times.delete(walk.sorted);
+  walk.sorted = of;
+  times.set(of, time);
 };
 
 /** The requests of each repository, by workspace name. */
@@ -1566,6 +1709,7 @@ const startWalks = (
       unknown: new Set(),
       busy: 1,
       reading: Promise.resolve(),
+      sorted: undefined,
     });
   }
   if (fresh.size === 0) {
@@ -1751,15 +1895,18 @@ const answerNow = (
   return headFirst ? byHead(walk, version) : undefined;
 };
 
+/** What a call asks for: the time a sort reads (`sortAnswer`), the start, or the start with its values. */
+type Wants = "time" | "start" | "values";
+
 /** What was found for each of `requests` in the repository `name`, in their order. */
 const repositoryDates = async (
   context: VersionDateContext,
   cache: VersionDateCache,
-  name: string,
+  found: Awaited<ReturnType<typeof repositoryWalks>>,
   requests: readonly VersionDateRequest[],
-  headFirst: boolean,
+  wants: Wants,
 ): Promise<Found[]> => {
-  const found = await repositoryWalks(context, cache, name);
+  const headFirst = wants === "time";
   if (found === undefined || found === LATE) {
     const all: Found = found ?? "undated";
     return requests.map(() => all);
@@ -1773,6 +1920,7 @@ const repositoryDates = async (
     reader: openObjectReader(source.repository.folder, { signal }),
     signal,
     nested: new Map(),
+    keepValues: wants === "values",
   };
   try {
     const keys = requests.map((r) => walkKey(r.file, r.id));
@@ -1841,7 +1989,7 @@ const repositoryDates = async (
 const foundFor = async (
   context: VersionDateContext,
   requests: readonly VersionDateRequest[],
-  headFirst = false,
+  wants: Wants,
 ): Promise<Found[]> => {
   const cache = context.workspace.get(versionDateState);
   const found: Found[] = [];
@@ -1854,20 +2002,15 @@ const foundFor = async (
   }
   await Promise.all(
     [...byName].map(async ([name, { asked, at }]) => {
-      for (const [i, answer] of (await repositoryDates(context, cache, name, asked, headFirst)).entries()) {
+      for (const [i, answer] of (
+        await repositoryDates(context, cache, await repositoryWalks(context, cache, name), asked, wants)
+      ).entries()) {
         found[Number(at[i])] = answer;
       }
     }),
   );
   return found;
 };
-
-/** `versionStarts` with the values at each start. */
-const startsWithValues = async (
-  context: VersionDateContext,
-  requests: readonly VersionDateRequest[],
-): Promise<(Started | null)[]> =>
-  (await foundFor(context, requests)).map((found) => (typeof found === "object" ? found.start : null));
 
 /**
  * The start of each requested version (ADR-0005 "Version date"), in the order of `requests`: the
@@ -1885,8 +2028,8 @@ export const versionStarts = async (
   context: VersionDateContext,
   requests: readonly VersionDateRequest[],
 ): Promise<(VersionStart | null)[]> =>
-  (await startsWithValues(context, requests)).map((start) =>
-    start === null ? null : { date: start.date, commit: start.commit },
+  (await foundFor(context, requests, "start")).map((found) =>
+    typeof found === "object" ? { date: found.start.date, commit: found.start.commit } : null,
   );
 
 /**
@@ -1898,8 +2041,8 @@ export const versionStarts = async (
 export const versionValues = async (
   context: VersionDateContext,
   requests: readonly VersionDateRequest[],
-): Promise<(Readonly<Record<string, unknown>> | null)[]> =>
-  (await startsWithValues(context, requests)).map((start) => start?.values ?? null);
+): Promise<(Values | null)[]> =>
+  (await versionDatesAndValues(context, requests)).map((start) => start?.values ?? null);
 
 /**
  * The date of each requested version (`versionStarts`) and its values (`versionValues`) from one
@@ -1910,9 +2053,11 @@ export const versionValues = async (
 export const versionDatesAndValues = async (
   context: VersionDateContext,
   requests: readonly VersionDateRequest[],
-): Promise<({ readonly date: string; readonly values: Readonly<Record<string, unknown>> } | null)[]> =>
-  (await startsWithValues(context, requests)).map((start) =>
-    start === null ? null : { date: start.date, values: start.values },
+): Promise<({ readonly date: string; readonly values: Values } | null)[]> =>
+  (await foundFor(context, requests, "values")).map((found) =>
+    typeof found === "object"
+      ? { date: found.start.date, values: elementOf(found.start.text).record.data }
+      : null,
   );
 
 /** The date of each requested version: the date of its start (`versionStarts`), or `null`. */
@@ -1937,11 +2082,63 @@ export type VersionTime =
 export const versionTimes = async (
   context: VersionDateContext,
   requests: readonly VersionDateRequest[],
-): Promise<VersionTime[]> =>
-  (await foundFor(context, requests, true)).map((found): VersionTime => {
-    // A sort gets a start only where HEAD has the version (`sortAnswer`).
-    if (typeof found === "object") {
-      return { kind: "dated", date: found.start.date };
-    }
-    return { kind: found === "none" || found === "newer" ? "uncommitted" : found };
-  });
+): Promise<VersionTime[]> => (await foundFor(context, requests, "time")).map(timeOf);
+
+const timeOf = (found: Found): VersionTime => {
+  // A sort gets a start only where HEAD has the version (`sortAnswer`).
+  if (typeof found === "object") {
+    return { kind: "dated", date: found.start.date };
+  }
+  return { kind: found === "none" || found === "newer" ? "uncommitted" : found };
+};
+
+/** A version a sort asks for, and what it stands for: the same object always means the same request. */
+export interface SortedVersion {
+  readonly of: object;
+  readonly request: VersionDateRequest;
+}
+
+/** The times of the versions of one repository at the HEAD it had when they were opened (`openVersionTimes`). */
+export interface VersionTimes {
+  /** The time a sort found for `of` at this HEAD, in ms, `Infinity` for `uncommitted`; undefined where none is kept. */
+  readonly kept: (of: object) => number | undefined;
+  /**
+   * `versionTimes` of `asked` at this HEAD, in their order. What it finds is kept for the sorts after it, one
+   * time per element, while the history of HEAD gives the same.
+   */
+  readonly find: (asked: readonly SortedVersion[]) => Promise<VersionTime[]>;
+}
+
+/** The times a sort reads of the versions of the repository `name` (SR-082 AK4). */
+export const openVersionTimes = async (context: VersionDateContext, name: string): Promise<VersionTimes> => {
+  const cache = context.workspace.get(versionDateState);
+  const found = await repositoryWalks(context, cache, name);
+  if (found === undefined || found === LATE) {
+    const kind = found ?? "undated";
+    return { kept: () => undefined, find: (asked) => Promise.resolve(asked.map(() => ({ kind }))) };
+  }
+  const { walks } = found;
+  return {
+    kept: (of) => walks.times.get(of),
+    find: async (asked) => {
+      const requests = asked.map(({ request }) => request);
+      const answers = (await repositoryDates(context, cache, found, requests, "time")).map(timeOf);
+      for (const [i, { of, request }] of asked.entries()) {
+        const time = msOf(answers[i]);
+        const walk = walks.walked.get(walkKey(request.file, request.id));
+        if (time !== undefined && walk !== undefined) {
+          keepTime(walks, walk, of, time);
+        }
+      }
+      return answers;
+    },
+  };
+};
+
+/** The time a sort compares, in ms; undefined for a version without one. */
+export const msOf = (time: VersionTime | undefined): number | undefined => {
+  if (time?.kind === "dated") {
+    return Date.parse(time.date);
+  }
+  return time?.kind === "uncommitted" ? Number.POSITIVE_INFINITY : undefined;
+};

@@ -13,6 +13,8 @@ import { fileHistory } from "../../git/reader.js";
 import { resolveSelection, sortElements } from "../../query/index.js";
 import { invoke } from "../../runtime/invoke.js";
 import { Workspace } from "../../runtime/workspace.js";
+import { metamodelState } from "../../metamodel/index.js";
+import { elementStoreState } from "../../model/store.js";
 import type { FullList } from "../list.test-helper.js";
 
 vi.mock("../../git/reader.js", async (importOriginal) => {
@@ -125,6 +127,76 @@ describe("element.list by the time of the version (SR-075)", () => {
       "b3",
     ]);
     expect(grouped).not.toHaveProperty("problems");
+  });
+
+  it("[SR-075/AK-qr2j] sorts as a fresh start does after each edit, commit, merge, amend, reset, switch and metamodel change", async () => {
+    const { fixture, workspace } = await open({ fixture: "SR-075/sort", git: true, files: ENDLESS });
+    const same = async (): Promise<string[]> => {
+      const fresh = new Workspace(fixture.root);
+      onTestFinished(() => fresh.close());
+      const sort = [{ by: "versionDate" }];
+      const sorted = await order(workspace, sort);
+      expect(sorted).toEqual(await order(fresh, sort));
+      // Asked again, from the times the sort before kept.
+      expect(await order(workspace, sort)).toEqual(sorted);
+      return sorted;
+    };
+    const edited = async (file: string, text: string): Promise<void> => {
+      await append(fixture, file, text);
+      await workspace.reset(elementStoreState);
+    };
+    await same();
+    await edited(B2, "Edit.\n");
+    expect((await same()).slice(-2)).toEqual(["b2", "b3"]);
+    await fixture.commit();
+    await same();
+    // Two elements changed, one of them committed: its kept time is the old one's no more.
+    await edited(F1, "Edit.\n");
+    await edited(B1, "Edit.\n");
+    expect((await same()).slice(-3)).toEqual(["b1", "f1", "b3"]);
+    await fixture.git(["add", F1]);
+    await fixture.git(["commit", "--quiet", "--message", "f1"]);
+    expect((await same()).slice(-3)).toEqual(["f1", "b1", "b3"]);
+    await fixture.commit();
+    const before = await fixture.head();
+    await edited(B4, "Second edit.\n");
+    await fixture.commit();
+    expect((await same()).slice(-3)).toEqual(["b1", "b4", "b3"]);
+    // A merge of a branch from the commit before, which changed f1.
+    await fixture.git(["switch", "--quiet", "--create", "side", before]);
+    await edited(F1, "Side.\n");
+    await fixture.commit();
+    expect((await same()).slice(-2)).toEqual(["f1", "b3"]);
+    await fixture.git(["switch", "--quiet", "-"]);
+    await workspace.reset(elementStoreState);
+    expect((await same()).slice(-2)).toEqual(["b4", "b3"]);
+    await fixture.git(["merge", "--quiet", "--no-ff", "--message", "merged", "side"]);
+    await workspace.reset(elementStoreState);
+    await same();
+    await fixture.git(["commit", "--quiet", "--amend", "--allow-empty", "--message", "amended"]);
+    await same();
+    // Back to the commit before, with b4 and f1 changed in the working copy.
+    await fixture.git(["reset", "--quiet", "--mixed", before]);
+    expect((await same()).slice(-3)).toEqual(["b4", "f1", "b3"]);
+    const model = await fs.readFile(fixture.path("metamodel/standard-model.yaml"), "utf8");
+    await fixture.write("metamodel/standard-model.yaml", model.replace("    content: true\n", ""));
+    await workspace.reset(metamodelState);
+    await same();
+  });
+
+  it("[SR-075/AK-qr2j] gives two sorts at the same time the same order, also where no version is kept", async () => {
+    const workspace = await history();
+    const sorted = await order(workspace, [{ by: "versionDate" }]);
+    // One element of a new store: its version is read anew in each call.
+    await workspace.reset(elementStoreState);
+    const one = { selection: { ids: [`${P}b2`, `${P}b4`] }, sort: [{ by: "versionDate", order: "desc" }] };
+    const both = await Promise.all([list(workspace, one), list(workspace, one)]);
+    expect(both.map((l) => l.elements.map((e) => name(e.id)))).toEqual([
+      ["b4", "b2"],
+      ["b4", "b2"],
+    ]);
+    const all = [{ by: "versionDate" }];
+    expect(await Promise.all([order(workspace, all), order(workspace, all)])).toEqual([sorted, sorted]);
   });
 
   it("[SR-075/AK-qr2j] puts every element last without Git, ordered as AK1 orders equal values, and says why on each page", async () => {

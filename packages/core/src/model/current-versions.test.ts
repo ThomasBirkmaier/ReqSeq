@@ -22,6 +22,7 @@ import {
   currentVersions,
   currentVersionsOf,
   currentVersionsState,
+  currentVersionLookup,
   currentVersionOf,
 } from "./current-versions.js";
 import type { ElementRecord } from "./elements.js";
@@ -479,6 +480,52 @@ describe("images checked on use (the watcher does not report them, ADR-0008)", (
     );
     expect([...versions.byRecord.values()].some((v) => v.kind === "unknown")).toBe(true);
     expect(await checkImages(versions)).toBe(versions);
+  });
+});
+
+describe("currentVersionLookup (SR-082 AK4)", () => {
+  it("gives what currentVersionsOf gives: from the kept versions, with the entries checked on use checked again", async () => {
+    const { fixture, workspace } = await open();
+    const store = await workspace.get(elementStoreState);
+    const pictured = await recordOf(workspace, "pictures/N-c00000000001.md");
+    const plain = store.elements.filter((e) => e !== pictured);
+    /** The look-up of `records`, after comparing it with `currentVersionsOf`. */
+    const lookup = async (records: readonly ElementRecord[]): ReturnType<typeof currentVersionLookup> => {
+      const look = await currentVersionLookup(workspace, records);
+      const read = await currentVersionsOf(workspace, records);
+      expect(records.map((r) => look(r))).toEqual(records.map((r) => read.get(r)));
+      return look;
+    };
+    // Nothing is kept yet: only the asked records are read.
+    expect(workspace.peek(currentVersionsState)).toBeUndefined();
+    await lookup([pictured]);
+    const kept = await currentVersions(workspace);
+    const first = await lookup(store.elements);
+    for (const record of plain) {
+      expect(first(record)).toBe(kept.byRecord.get(record));
+    }
+    // The watcher does not report an image: the look-up sees it for the element that embeds it.
+    await fixture.write("pictures/img/a.png", "AA");
+    await lookup(plain);
+    expect((await lookup([pictured]))(pictured)).not.toEqual(first(pictured));
+    await lookup(store.elements);
+  });
+
+  it("gives the version of a record of another store read than the kept versions", async () => {
+    const { workspace } = await open();
+    const versions = await currentVersions(workspace);
+    const record = await recordOf(workspace, "needs/N-a00000000001.md");
+    const other: ElementRecord = { ...record };
+    const look = await currentVersionLookup(workspace, [record, other]);
+    expect(look(other)).toEqual(versions.byRecord.get(record));
+  });
+
+  it("checks nothing where every version is kept and none has an image", async () => {
+    const { workspace } = await open({});
+    const versions = await currentVersions(workspace);
+    const known = versions.store.elements.filter((e) => versions.byRecord.get(e)?.kind === "version");
+    const look = await currentVersionLookup(workspace, known);
+    expect(known.map((record) => look(record))).toEqual(known.map((record) => versions.byRecord.get(record)));
   });
 });
 

@@ -36,9 +36,12 @@ import {
   prepareVersionDates,
   sameContent,
   undatedCause,
+  openVersionTimes,
   versionDates,
+  versionDatesAndValues,
   versionStarts,
   versionTimes,
+  versionValues,
 } from "./version-date.js";
 import { elementVersion, elementVersions } from "./view.js";
 
@@ -1869,20 +1872,168 @@ describe("version date at a merge, against its first parent (SR-082 AK4)", () =>
   });
 
   it("reads the merge where git refuses the list or leaves the merge out, and is late where it does not answer in time", async () => {
-    for (const answer of [BROKEN, { known: true, changes: new Map() }] as const) {
+    // The carry asks first; the round asks again only where git gave no answer.
+    for (const [answer, calls] of [
+      [BROKEN, 2],
+      [{ known: true, changes: new Map() }, 1],
+    ] as const) {
       const { repo, asked } = await merged({}, {});
       vi.mocked(firstParentChanges).mockResolvedValueOnce(answer);
+      if (calls === 2) {
+        vi.mocked(firstParentChanges).mockResolvedValueOnce(answer);
+      }
       await sameAsFresh(repo, asked);
-      expect(firstParentChanges).toHaveBeenCalledTimes(1);
+      expect(firstParentChanges).toHaveBeenCalledTimes(calls);
     }
     const { repo, asked } = await merged({}, {});
-    vi.mocked(firstParentChanges).mockResolvedValueOnce(TIMEOUT);
+    // Asked with the lists of the carry, and again by the round that needs it.
+    vi.mocked(firstParentChanges).mockResolvedValueOnce(TIMEOUT).mockResolvedValueOnce(TIMEOUT);
     expect(new Set((await versionTimes(await context(repo.workspace), asked)).map((t) => t.kind))).toContain(
       "late",
     );
     // The next call asks again.
     const [times] = (await sameAsFresh(repo, asked)) as [{ kind: string }[]];
     expect(times.map((t) => t.kind)).not.toContain("late");
+  });
+});
+
+describe("values of old versions after a sort (SR-028 AK5, SR-082 AK4)", () => {
+  /** An old and a current text of two elements, the second with an image; and the versions of the old ones. */
+  const dropped = async (): Promise<{
+    readonly repo: Repository;
+    readonly old: VersionDateRequest[];
+    readonly now: VersionDateRequest[];
+  }> => {
+    const other = "25425425-0000-4000-8000-00000000f009";
+    const pictured = "requirements/pictured.md";
+    const files = (text: string): Record<string, string> => ({
+      [FILE]: element(text, "", ID, `${text} title`),
+      [pictured]: element(`${text} ![Map](img.png)`, "", other, `${text} title`),
+      "requirements/img.png": "1",
+    });
+    const repo = await repository([
+      { name: "old", files: files("Old") },
+      { name: "now", files: files("Now") },
+    ]);
+    const asked = async (text: string): Promise<VersionDateRequest[]> => [
+      { repository: "system", file: FILE, id: ID, version: await versionOf(repo.workspace, element(text)) },
+      {
+        repository: "system",
+        file: pictured,
+        id: other,
+        version: await versionOf(repo.workspace, element(`${text} ![Map](img.png)`), { "img.png": "1" }),
+      },
+    ];
+    return { repo, old: await asked("Old"), now: await asked("Now") };
+  };
+  const titles = (values: Awaited<ReturnType<typeof versionValues>>): unknown[] =>
+    values.map((v) => v?.["title"] ?? null);
+
+  it("come without Git where only the versions were asked for before", async () => {
+    const { repo, old, now } = await dropped();
+    const ctx = await context(repo.workspace);
+    // The dates of both versions, without their values.
+    await versionTimes(ctx, now);
+    const starts = await versionDates(ctx, old);
+    expect(starts).not.toContain(null);
+    vi.mocked(openObjectReader).mockImplementation(() => ({
+      info: () => Promise.resolve(BROKEN),
+      read: () => Promise.resolve(BROKEN),
+      close: () => undefined,
+    }));
+    onTestFinished(() => {
+      vi.mocked(openObjectReader).mockImplementation(actual.openObjectReader);
+    });
+    expect(titles(await versionValues(ctx, [...old, ...now]))).toEqual([
+      "Old title",
+      "Old title",
+      "Now title",
+      "Now title",
+    ]);
+    expect((await versionDatesAndValues(ctx, old)).map((v) => [v?.date, v?.values["title"]])).toEqual(
+      starts.map((date) => [date, "Old title"]),
+    );
+  });
+
+  it("are the same whether the values or the dates are asked first, also with letters outside ASCII", async () => {
+    const text = element("Windstärke ≥ 5 – „Böe“.", "", ID, "Böenwarnung ⚠");
+    const values = async (sortFirst: boolean): Promise<unknown> => {
+      const repo = await repository([{ name: "base", files: { [FILE]: text } }]);
+      const ctx = await context(repo.workspace);
+      const asked = [
+        { repository: "system", file: FILE, id: ID, version: await versionOf(repo.workspace, text) },
+      ];
+      if (sortFirst) {
+        await versionTimes(ctx, asked);
+      }
+      return versionValues(ctx, asked);
+    };
+    const first = await values(false);
+    expect(first).toMatchObject([{ title: "Böenwarnung ⚠" }]);
+    expect(await values(true)).toEqual(first);
+  });
+});
+
+describe("the times kept for the next sort (SR-082 AK4)", () => {
+  it("are one per element, for what the last sort asked", async () => {
+    const repo = await repository([{ name: "base", files: { [FILE]: element("Base.") } }]);
+    const request = {
+      repository: "system",
+      file: FILE,
+      id: ID,
+      version: await versionOf(repo.workspace, element("Base.")),
+    };
+    const times = await openVersionTimes(await context(repo.workspace), "system");
+    const [first, second] = [{}, {}];
+    const dated = [{ kind: "dated", date: at(repo, "base") }];
+    expect(await times.find([{ of: first, request }])).toEqual(dated);
+    expect(times.kept(first)).toBe(Date.parse(at(repo, "base")));
+    expect(await times.find([{ of: second, request }])).toEqual(dated);
+    expect([times.kept(first), times.kept(second)]).toEqual([undefined, Date.parse(at(repo, "base"))]);
+  });
+});
+
+describe("a move to a history with many forks (SR-082 AK4)", () => {
+  it("lists the commits at each fork, and walks again where git does not list one", async () => {
+    const FORKS = 7;
+    const history: HistoryCommitSpec[] = Array.from({ length: FORKS }, (_, i) => ({
+      name: `c${String(i)}`,
+      files: { [FILE]: element(`Text ${String(i)}.`) },
+    }));
+    for (const failing of [undefined, 2]) {
+      const repo = await repository(history);
+      const request = {
+        repository: "system",
+        file: FILE,
+        id: ID,
+        version: await versionOf(repo.workspace, element(`Text ${String(FORKS - 1)}.`)),
+      };
+      const ctx = await context(repo.workspace);
+      const before = await versionTimes(ctx, [request]);
+      // Merges of a side from each commit.
+      const head = await repo.fixture.head();
+      const sides = Array.from({ length: FORKS - 1 }, (_, i): HistoryCommitSpec[] => [
+        {
+          name: `s${String(i)}`,
+          parents: [String(repo.made[`c${String(i)}`]?.id)],
+          files: { [`side-${String(i)}.txt`]: "s\n" },
+        },
+        {
+          name: `m${String(i)}`,
+          parents: [i === 0 ? head : `m${String(i - 1)}`, `s${String(i)}`],
+          files: { [`side-${String(i)}.txt`]: "s\n" },
+        },
+      ]).flat();
+      const made = await repo.fixture.commitHistory(sides);
+      await repo.fixture.git(["update-ref", "refs/heads/main", String(made[`m${String(FORKS - 2)}`]?.id)]);
+      vi.clearAllMocks();
+      if (failing !== undefined) {
+        vi.mocked(commitsBetween).mockResolvedValueOnce(BROKEN);
+      }
+      expect(await versionTimes(ctx, [request])).toEqual(before);
+      // Carried: no history read again.
+      expect(fileHistory).toHaveBeenCalledTimes(failing === undefined ? 0 : 1);
+    }
   });
 });
 
