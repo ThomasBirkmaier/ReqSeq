@@ -8,7 +8,7 @@ The text of an element is Markdown (CommonMark with the GitHub extensions) in it
 ## Web UI
 
 1. Open the element and click **Edit**. The text is a field of plain Markdown; **Save** writes it.
-2. Type `[[` and a word of a title, or click **Link element**, for a reference to another element, and pick it in the list that opens. The link shows the title of its target, or its short ID when the target lies in another repository, so that no title leaves its repository. The reference keeps the version of its target, so it is marked outdated when the target changes. On the element's page a click on it opens the target.
+2. Type `[[` and a word of a title, or click **Link element**, for a reference to another element, and pick it in the list that opens. The link shows the title of its target, or its short ID when the target lies in another repository, so that no title leaves its repository. Mark words before you click **Link element**, and they are searched for and stay the text of the link. The reference keeps the version of its target, so it is marked outdated when the target changes. On the element's page a click on it opens the target.
 3. Paste or drop an image file, or click **Add image**. ReqSeq copies the file into a folder next to the element file, named like that file without its extension, and writes a relative Markdown link. The image counts to the version too. An image from the network is never loaded.
 4. **Preview** shows the text formatted, as the element's page does.
 

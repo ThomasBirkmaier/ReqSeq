@@ -932,19 +932,25 @@ function markdownField(
   // The `[[` and the query typed after it, before the caret.
   const typedLink = (): RegExpExecArray | null =>
     /\[\[([^\]\n]{0,60})$/.exec(field.value.slice(0, field.selectionStart));
+  // The words "Link element" was pressed on, and where their `[[` stands: they stay the text of the link.
+  let marked: { readonly at: number; readonly text: string } | null = null;
   const linking = picker({
     label: `Link an element in ${name}`,
     taken: () => (d.id === undefined ? [] : [d.id]),
     field,
     onPick: (t) => {
-      const at = field.selectionStart;
-      insertAt(field, typedLink()?.index ?? at, at, `[${linkText(d, t)}](reqseq:${t.ref})`);
+      const to = field.selectionStart;
+      const from = typedLink()?.index ?? to;
+      const text = marked?.at === from ? escapeLinkText(marked.text) : linkText(d, t);
+      marked = null;
+      insertAt(field, from, to, `[${text}](reqseq:${t.ref})`);
     },
   });
   field.setAttribute("aria-controls", linking.root.querySelector("[role=listbox]")?.id ?? "");
   // The caret left the `[[` and its query (a click, Home, an arrow key): the list closes.
   const recheck = (): void => {
     if (typedLink() === null) {
+      marked = null;
       linking.close();
     }
   };
@@ -955,6 +961,7 @@ function markdownField(
     touch();
     const typed = typedLink();
     if (typed === null) {
+      marked = null;
       linking.close();
       return;
     }
@@ -963,7 +970,16 @@ function markdownField(
   const linkButton = h("button", { class: "btn sm", type: "button" }, "Link element");
   linkButton.addEventListener("click", () => {
     field.focus();
-    insertAt(field, field.selectionStart, field.selectionEnd, "[[");
+    const selected = field.value.slice(field.selectionStart, field.selectionEnd);
+    const text = selected.trim();
+    const from = field.selectionStart + selected.indexOf(text);
+    if (text !== "" && /^[^\]\n]{1,60}$/.test(text)) {
+      marked = { at: from, text };
+      insertAt(field, from, from + text.length, `[[${text}`);
+      return;
+    }
+    // Nothing marked, or more than a search can take: what is marked stays, and the link comes after it.
+    insertAt(field, field.selectionEnd, field.selectionEnd, "[[");
   });
   const files = h("input", { type: "file", accept: IMAGES, multiple: true, hidden: true });
   files.addEventListener("change", () => {

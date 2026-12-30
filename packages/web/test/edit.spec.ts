@@ -690,6 +690,41 @@ test("leaving a form with typed text asks first", async ({ page, open, ui }) => 
   });
 });
 
+test("Link element makes the marked words the link and removes no text (#3008)", async ({
+  page,
+  open,
+  ui,
+}) => {
+  await withRequirement(ui.run, async (ref, id) => {
+    const { type } = await requirementType(ui.run);
+    const other = await elementOf(ui.run, [type.key], id);
+    if (other === undefined) {
+      throw new Error("No other requirement");
+    }
+    await open(`/edit/${ref}`);
+    const text = page.locator("#f-text");
+    const option = page.locator(`[role=option][data-id="${other.id}"]`).first();
+    const link = page.locator(".ed-field", { has: text }).getByRole("button", { name: "Link element" });
+    const press = async (value: string, marked: string): Promise<void> => {
+      await text.fill(value);
+      await text.evaluate((x: HTMLTextAreaElement, words) => {
+        x.setSelectionRange(x.value.indexOf(words), x.value.indexOf(words) + words.length);
+      }, marked);
+      await link.click();
+    };
+    // The marked words, here with the space a double click marks on Windows, are searched for and stay the text.
+    const words = refOf(other).toLowerCase();
+    await press(`See ${words} here.`, `${words} `);
+    await expect(text).toHaveValue(`See [[${words} here.`);
+    await expect(option).toBeVisible();
+    await text.press("Enter");
+    await expect(text).toHaveValue(`See [${words}](reqseq:${refOf(other)}) here.`);
+    // More than a search can take: the text stays, and the link comes after it.
+    await press("One line\nand another.", "line\nand");
+    await expect(text).toHaveValue("One line\nand[[ another.");
+  });
+});
+
 test("typing [[ in a text links an element, and an added image goes into the text and the workspace", async ({
   page,
   open,
