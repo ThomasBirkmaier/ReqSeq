@@ -34,9 +34,18 @@ async function withRecords(run: Run): Promise<{ readonly ref: string; readonly n
 
 /** The line of `row`, and opened every test case of it, each file once. */
 async function checkRow(block: Locator, row: Row): Promise<void> {
-  await expect(block.locator("> summary")).toContainText(
-    `${String(row.cases.length)} test ${row.cases.length === 1 ? "case" : "cases"}`,
-  );
+  const named = row.cases.filter((c) => c.testCase !== undefined).length;
+  const others = row.cases.length - named;
+  if (named > 0 || others === 0) {
+    await expect(block.locator("> summary")).toContainText(
+      `${String(named)} test ${named === 1 ? "case" : "cases"}`,
+    );
+  }
+  if (others > 0) {
+    await expect(block.locator("> summary")).toContainText(
+      `${String(others)} ${others === 1 ? "record" : "records"}`,
+    );
+  }
   // What is not verified stands open; a verified criterion opens to its test cases.
   if (row.status !== undefined && row.status !== "verified" && row.status !== "validated") {
     await expect(block).toHaveAttribute("open");
@@ -342,7 +351,7 @@ test("with variants, each criterion names its views, the summary counts what fai
     await test1.locator("summary").click();
     const box = test1.getByRole("region", { name: "Records" });
     await expect(box).toBeVisible();
-    expect(await box.evaluate((x) => x.scrollWidth > x.clientWidth)).toBe(true);
+    await expect.poll(() => box.evaluate((x) => x.scrollWidth > x.clientWidth)).toBe(true);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
     ).toBe(true);
