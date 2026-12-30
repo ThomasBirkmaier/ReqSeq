@@ -13,14 +13,16 @@
 //
 // The readers are registered in `EVIDENCE_READERS`, one per extension: the Markdown reader of SR-028
 // (ThomasBirkmaier/ReqSeq-archive#40, `markdown.ts`) and the JUnit reader of SR-093 (ThomasBirkmaier/ReqSeq-archive#105, `junit.ts`).
+import nodeFs from "node:fs";
 import fs from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import type { Problem } from "../catalog.js";
 import type { StateChange } from "../runtime/workspace.js";
-import { evidenceFilesState } from "../model/index.js";
+import { evidenceFilesState, registerEvidenceCheck } from "../model/index.js";
 import { defineWorkspaceState } from "../runtime/workspace.js";
 import type { WorkspaceLayout } from "../workspace/index.js";
 import { workspaceLayoutState } from "../workspace/index.js";
-import type { EvidenceExtension, EvidenceFile } from "./folders.js";
+import type { EvidenceExtension, EvidenceFile, EvidenceFiles } from "./folders.js";
 import { evidenceFiles } from "./folders.js";
 import { JUNIT_READER } from "./junit.js";
 import { MARKDOWN_READER } from "./markdown.js";
@@ -65,6 +67,36 @@ export interface EvidenceRead {
 /** Files read at a time. */
 const PARALLEL_READS = 16;
 
+/** Size and time of a file, or undefined for one that is not there or cannot be looked at. */
+const stampOf = (absolute: string): string | undefined => {
+  try {
+    const { size, mtimeMs } = nodeFs.lstatSync(absolute);
+    return `${String(size)} ${String(mtimeMs)}`;
+  } catch {
+    return undefined;
+  }
+};
+
+/** What was listed for a read, and size and time of each file from before it was read, by its absolute path. */
+export interface EvidenceStamps {
+  listed?: EvidenceFiles;
+  readonly files: Map<string, string | undefined>;
+}
+
+/** What changed below the evidence locations of `layout` since the read that filled `stamps` (`EvidenceCheck`). */
+const changedSince = async (
+  layout: WorkspaceLayout,
+  { listed, files }: EvidenceStamps,
+): Promise<readonly string[] | "unknown"> => {
+  const now = await evidenceFiles(layout);
+  // Another folder missing, unreadable or skipped, or a read that failed before it listed.
+  if (!isDeepStrictEqual(now.problems, listed?.problems)) {
+    return "unknown";
+  }
+  const all = new Set([...files.keys(), ...now.files.map((file) => file.absolute)]);
+  return [...all].filter((file) => !files.has(file) || files.get(file) !== stampOf(file));
+};
+
 /** The bytes of one file, or `file.unreadable` when it cannot be read. */
 const bytesOf = async (file: EvidenceFile): Promise<Uint8Array | Problem> => {
   try {
@@ -84,13 +116,18 @@ const bytesOf = async (file: EvidenceFile): Promise<Uint8Array | Problem> => {
  * The records of the evidence folders of `layout`: each file of `evidenceFiles` given to the reader
  * of its extension in `readers` (default `EVIDENCE_READERS`); a file without a reader is not read.
  * The bytes are read `PARALLEL_READS` files at a time, and the readers are called one file after the
- * other in the order of `evidenceFiles`, so the result and the calls are the same on every run.
+ * other in the order of `evidenceFiles`, so the result and the calls are the same on every run. Fills
+ * `stamps`, when given.
  */
 export const readEvidence = async (
   layout: WorkspaceLayout,
   readers: readonly EvidenceReader[] = EVIDENCE_READERS,
+  stamps?: EvidenceStamps,
 ): Promise<EvidenceRead> => {
   const listed = await evidenceFiles(layout);
+  if (stamps !== undefined) {
+    stamps.listed = listed;
+  }
   const byExtension = new Map(readers.map((r) => [r.extension, r]));
   const jobs = listed.files.flatMap((file) => {
     const reader = byExtension.get(file.ext);
@@ -99,6 +136,10 @@ export const readEvidence = async (
   const reads: EvidenceFileRead[] = [];
   for (let start = 0; start < jobs.length; start += PARALLEL_READS) {
     const batch = jobs.slice(start, start + PARALLEL_READS);
+    // Before the read, so a change during it counts as one.
+    for (const { file } of batch) {
+      stamps?.files.set(file.absolute, stampOf(file.absolute));
+    }
     const loaded = await Promise.all(batch.map(async (job) => ({ ...job, bytes: await bytesOf(job.file) })));
     for (const { file, reader, bytes } of loaded) {
       reads.push(
@@ -117,7 +158,17 @@ export const readEvidence = async (
 /** The evidence folders of the workspace, read (see the file comment). Reset with the workspace layout and by the watcher. */
 export const evidenceReadState = defineWorkspaceState(
   "evidence-read",
-  async (workspace): Promise<EvidenceRead> => readEvidence(await workspace.get(workspaceLayoutState)),
+  async (workspace): Promise<EvidenceRead> => {
+    const layout = await workspace.get(workspaceLayoutState);
+    const stamps: EvidenceStamps = { files: new Map() };
+    const read = readEvidence(layout, EVIDENCE_READERS, stamps);
+    registerEvidenceCheck(workspace, async () => {
+      // A failed read is dropped by the workspace; what it did not come to counts as changed.
+      await read.catch(() => undefined);
+      return changedSince(layout, stamps);
+    });
+    return read;
+  },
   // The watcher resets `evidenceFilesState` when a file of an evidence folder changed outside (#785).
   { dependsOn: [workspaceLayoutState, evidenceFilesState] },
 );

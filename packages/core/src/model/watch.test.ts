@@ -209,9 +209,9 @@ describe("watching a workspace with the file system (SR-007)", () => {
     expect(await titleShown(workspace, OTHER, "Moved")).toBeLessThanOrEqual(SAVE_LIMIT_MS);
   });
 
-  it.runIf(process.platform === "linux")(
-    "[SR-007/AK-p383] shows an element saved, and one in a folder created, after the inotify queue overflowed (#2972)",
-    async () => {
+  it.runIf(process.platform === "linux").each([false, true])(
+    "[SR-007/AK-p383] shows an element saved, and one in a folder created, after the inotify queue overflowed, the busy folder moved first: %s (#2972)",
+    async (moved) => {
       const { fixture, workspace } = await opened();
       await fixture.write("code/a.ts", "");
       await fixture.write("code/b.ts", "");
@@ -219,9 +219,14 @@ describe("watching a workspace with the file system (SR-007)", () => {
       const limit = Number(await fs.readFile("/proc/sys/fs/inotify/max_queued_events", "utf8"));
       // Without a turn of the event loop nobody reads the queue, so it is full before the last two changes.
       // In turns, because Linux merges equal events in a row.
+      const code = moved ? "moved" : "code";
+      if (moved) {
+        // Its watch goes along, and is dropped with the first event.
+        nodeFs.renameSync(fixture.path("code"), fixture.path(code));
+      }
       for (let i = 0; i <= limit / 2; i += 1) {
-        nodeFs.appendFileSync(fixture.path("code/a.ts"), "x");
-        nodeFs.appendFileSync(fixture.path("code/b.ts"), "x");
+        nodeFs.appendFileSync(fixture.path(`${code}/a.ts`), "x");
+        nodeFs.appendFileSync(fixture.path(`${code}/b.ts`), "x");
       }
       nodeFs.writeFileSync(fixture.path(NEED_FILE), need(NEED, "Saved in the overflow"));
       nodeFs.mkdirSync(fixture.path("needs/new"));
@@ -483,9 +488,9 @@ class FakeWatch {
     return this.handles.filter((h) => !h.closed);
   }
 
-  /** The open handle of `folder`. */
+  /** The open handle of `folder`, the newest one while a dropped one still counts its events. */
   of(folder: string): FakeWatch["handles"][number] {
-    const handle = this.open().find((h) => h.folder === folder);
+    const handle = this.open().findLast((h) => h.folder === folder);
     if (handle === undefined) {
       throw new Error(`${folder} is not watched`);
     }
@@ -535,6 +540,16 @@ const fragile = defineWorkspaceState("fragile", () => 1, {
     throw new Error("dispose failed");
   },
 });
+
+/** Adds a status to the first file of a metamodel folder. */
+const changeMetamodel = async (folder: string): Promise<void> => {
+  const [file] = (await fs.readdir(folder)).sort();
+  const at = path.join(folder, String(file));
+  const text = await fs.readFile(at, "utf8");
+  const changed = text.replace(/^statuses:$/m, "statuses:\n  - { key: added, name: Added }");
+  expect(changed).not.toBe(text);
+  await fs.writeFile(at, changed);
+};
 
 /** Holds the store state on a Promise the test settles, so a batch waits in the middle of its update. */
 const held = async (workspace: Workspace): Promise<() => void> => {
@@ -703,10 +718,19 @@ describe("the watcher's rules (SR-007)", () => {
     const layout = workspace.peek(workspaceLayoutState);
     const { fake, watcher } = await watched(workspace);
     const first = fake.only();
-    // An overflow (Windows): the names of the pull are gone, one event without a name is left.
+    const metamodel = workspace.peek(metamodelState);
+    const changes = changesOf(watcher);
+    // An overflow (Windows): the names of the pull are gone, one event without a name is left. Nothing changed,
+    // so nothing is read again and nobody is told.
+    first.send(null);
+    await watcher.settled();
+    expect(workspace.peek(metamodelState)).toBe(metamodel);
+    expect(changes).toEqual([]);
+    await changeMetamodel(fixture.path("metamodel"));
     first.send(null);
     await watcher.settled();
     expect(workspace.peek(metamodelState)).toBeUndefined();
+    expect(changes).toEqual([{ scope: "metamodel", elements: elements() }]);
     expect(workspace.peek(workspaceLayoutState)).toBe(layout);
     expect(first.closed).toBe(false);
     expect(workspace.peek(elementStoreState)).toBeDefined();
@@ -789,6 +813,7 @@ describe("the watcher's rules (SR-007)", () => {
     await workspace.get(metamodelState);
     const layout = workspace.peek(workspaceLayoutState);
     const { fake, watcher } = await watched(workspace);
+    await changeMetamodel(path.join(other, "metamodel"));
     fake.of(other).send(null);
     await watcher.settled();
     expect(workspace.peek(metamodelState)).toBeUndefined();
@@ -1434,8 +1459,42 @@ describe("the watcher's watch per folder (SR-007, Linux)", () => {
     expect(await title(workspace, OTHER)).toBe("Changed without an event");
     expect(folders(fake, workspace.root)).toContain("needs/new");
     expect(before.every((handle) => handle.closed)).toBe(true);
-    // The metamodel is read again as well.
-    expect(changes).toEqual([{ scope: "metamodel", elements: elements([], [OTHER]) }]);
+    // The metamodel is as it was read.
+    expect(changes).toEqual([{ scope: "elements", elements: elements([], [OTHER]) }]);
+  });
+
+  it("reads a file again that an event of a large batch named, with its size and time as before, and tells nobody of a batch that changed nothing (#2972)", async () => {
+    const { fixture, workspace } = await treeFixture();
+    await workspace.get(elementStoreState);
+    await workspace.get(metamodelState);
+    const { fake, watcher } = await perFolder(workspace);
+    const changes = changesOf(watcher);
+    const burst = async (): Promise<void> => {
+      for (let i = 0; i < OVERFLOW_EVENTS; i += 1) {
+        fake.of(workspace.root).send("code.ts");
+      }
+      fake.of(fixture.path("needs")).send(path.posix.basename(NEED_FILE));
+      await watcher.settled();
+    };
+    const metamodel = workspace.peek(metamodelState);
+    const store = workspace.peek(elementStoreState);
+    await burst();
+    expect(changes).toEqual([]);
+    expect(workspace.peek(metamodelState)).toBe(metamodel);
+    expect(workspace.peek(elementStoreState)).toBe(store);
+    const file = fixture.path(NEED_FILE);
+    const { atime, mtime } = await fs.stat(file);
+    const text = await fs.readFile(file, "utf8");
+    // Whole seconds, so every file system stores the time exactly.
+    const whole = new Date(Math.floor(mtime.getTime() / 1000) * 1000);
+    await fs.utimes(file, atime, whole);
+    await burst();
+    changes.length = 0;
+    await fs.writeFile(file, text.replace("Wind", "Mind"));
+    await fs.utimes(file, atime, whole);
+    await burst();
+    expect(await title(workspace, NEED)).toMatch(/^Mind/);
+    expect(changes).toEqual([{ scope: "elements", elements: elements([], [NEED]) }]);
   });
 
   it("reads the layout again when 4,096 events in one batch may hide a changed workspace file (#2972)", async () => {
@@ -1637,6 +1696,8 @@ describe("the watcher's watch per folder (SR-007, Linux)", () => {
     await fs.rm(fixture.path("needs"), { recursive: true });
     await fixture.write(NEED_FILE, need(NEED, "Created again"));
     first.send("needs");
+    // It closes after this turn of the event loop, whose events count until then (#2972).
+    await new Promise((resolve) => setImmediate(resolve));
     expect(first.closed).toBe(true);
     await watcher.settled();
     const second = fake.of(fixture.path("needs"));
@@ -2358,7 +2419,7 @@ describe("the watcher's rules for evidence files (#785)", () => {
     expect(workspace.peek(evidenceReadState)).toBeUndefined();
   });
 
-  it("resets the read for an evidence folder or a folder above one, gone or new, and for an overflow, and keeps it for other paths", async () => {
+  it("resets the read for an evidence folder or a folder above one, gone or new, and keeps it for other paths", async () => {
     const { workspace } = await openedRecords({
       "reqseq-workspace.yaml":
         'reqseq-workspace: 1\nname: Weather station\nrepositories:\n  - { name: system, url: "git@git.example.com:ws/system.git", main: true }\n  - { name: tests, url: x, path: ../no-such-repository-785 }\nmetamodel: { repository: system, path: metamodel }\nevidence:\n  - { repository: system, path: Results/Evidence }\n  - { repository: tests, path: evidence }\n',
@@ -2370,7 +2431,6 @@ describe("the watcher's rules for evidence files (#785)", () => {
       "Results",
       "RESULTS/EVIDENCE/run-1/junit.xml",
       "Results/Evidence/..run/junit.xml",
-      null,
     ]) {
       await workspace.get(evidenceReadState);
       fake.only().send(name);
@@ -2395,6 +2455,44 @@ describe("the watcher's rules for evidence files (#785)", () => {
     }
     await watcher.settled();
     expect(workspace.peek(evidenceReadState)).toBe(read);
+  });
+
+  it("after an overflow resets the read only when an evidence file or folder differs from what was read (#2972)", async () => {
+    const { fixture, workspace } = await openedRecords();
+    const file = "reviews/2026-11-02-SR-00c002-test.md";
+    await fixture.write(file, s2Record("build-31"));
+    await workspace.get(elementStoreState);
+    const { fake, watcher } = await watched(workspace);
+    const changes = changesOf(watcher);
+    const overflow = async (): Promise<void> => {
+      fake.only().send(null);
+      await watcher.settled();
+    };
+    // Nobody read the evidence yet.
+    await overflow();
+    await workspace.get(evidenceReadState);
+    await invoke(
+      "evidence.record",
+      { ref: "SR-00c002", kind: "verification", result: "passed", method: "inspection", item: "unit 7" },
+      { workspace },
+    );
+    const read = workspace.peek(evidenceReadState);
+    await overflow();
+    expect(workspace.peek(evidenceReadState)).toBe(read);
+    changes.length = 0;
+    for (const change of [
+      () => fixture.write(file, s2Record("another build")),
+      () => fs.rm(fixture.path(file)),
+      () => fixture.write("evidence/new.xml", "<testsuites/>\n"),
+      () => fs.rm(fixture.path("evidence"), { recursive: true }),
+    ]) {
+      await workspace.get(evidenceReadState);
+      await change();
+      await overflow();
+      expect(workspace.peek(evidenceReadState)).toBeUndefined();
+    }
+    expect(changes.every(({ scope }) => scope === "elements")).toBe(true);
+    expect(changes).toHaveLength(4);
   });
 
   it("shows the status of a record written outside the tool through the commands", async () => {
