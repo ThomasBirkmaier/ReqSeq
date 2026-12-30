@@ -692,6 +692,7 @@ describe("trace chain in a view and with missing repositories", () => {
             `  - { id: ${P}f001, version: ${V}, repository: away }`,
             `  - { id: ${P}f002, version: ${V} }`,
             "  - { id: not-a-uuid, version: n1:0000000000000000, repository: away }",
+            `  - { id: ${P}f003, version: ${V}, repository: 5 }`,
           ],
         ),
       },
@@ -718,6 +719,15 @@ describe("trace chain in a view and with missing repositories", () => {
         id: `${P}f002`,
         repository: "system",
         targetState: "missing",
+      },
+      // A stored repository that is no text names none.
+      {
+        direction: "up",
+        from: TURNS,
+        fromRepository: "system",
+        kind: "refines",
+        id: `${P}f003`,
+        targetState: "unknown-repository",
       },
     ]);
     // A missing parent alone (SR-089) leaves the upward chain complete.

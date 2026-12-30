@@ -2,19 +2,20 @@
 // (`relationText`) and give no link. On fixture workspaces with a repository that is not on this machine, a
 // missing element and a copied element file.
 import fs from "node:fs/promises";
+import type { FixtureWorkspace } from "@reqseq/testkit";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { Page } from "@playwright/test";
 import { expect, open, test } from "./fixtures.js";
 import { startUi } from "./start-ui.js";
 
-/** Runs `use` with the UI on the workspace in `system/` of the fixture `name`, without the files `gone`. */
+/** Runs `use` with the UI on the workspace in `system/` of the fixture `name`, changed by `prepare`. */
 async function withUi(
   name: string,
-  gone: readonly string[],
+  prepare: (fixture: FixtureWorkspace) => Promise<void>,
   use: (url: string) => Promise<void>,
 ): Promise<void> {
   const fixture = await createFixtureWorkspace({ fixture: name });
-  await Promise.all(gone.map((file) => fs.rm(fixture.path(file))));
+  await prepare(fixture);
   const server = await startUi(fixture.path("system"));
   try {
     await use(server.url);
@@ -42,7 +43,15 @@ async function expectUnlinked(page: Page, url: string, ref: string, texts: reado
 test("[SR-006/AK-fbb3] a relation into a repository that is not on this machine names the end of the UUID and the repository", async ({
   page,
 }) => {
-  await withUi("SR-089/missing-targets", ["system/needs/N-2c3d4e5f6a7b.md"], async (url) => {
+  const prepare = async (fixture: FixtureWorkspace): Promise<void> => {
+    await fs.rm(fixture.path("system/needs/N-2c3d4e5f6a7b.md"));
+    // The UUID of the need "Gusts visible" a second time, in the repository that is not here.
+    const file = "system/requirements/SR-c4d5e6f7a8b9.md";
+    const content = await fs.readFile(fixture.path(file), "utf8");
+    const far = "see-also:\n  - { id: 7d2c9e4f-1a3b-4c5d-8e6f-0a1b2c3d4e5f, repository: vault }\n";
+    await fixture.write(file, content.replace(/see-also:\r?\n/, far));
+  };
+  await withUi("SR-089/missing-targets", prepare, async (url) => {
     await expectUnlinked(page, url, "SR-f7a8b9", [
       "UNKNOWN-39dbb8, repository vault, not accessible",
       "3b8e1f2a-6c4d-4e7f-9a1b-2c3d4e5f6a7b, not found",
@@ -52,13 +61,22 @@ test("[SR-006/AK-fbb3] a relation into a repository that is not on this machine 
     await expect(
       page.locator(".card dd", { hasText: "3b8e1f2a-6c4d-4e7f-9a1b-2c3d4e5f6a7b, not found" }),
     ).toHaveCount(2);
+    await expect(
+      page.locator(".card dd", {
+        hasText: "UNKNOWN-3d4e5f, repository vault, not accessible, Gusts visible",
+      }),
+    ).toHaveCount(1);
   });
 });
 
 test("[SR-088/AK-d138] a relation to a UUID that two files carry is marked as ambiguous", async ({
   page,
 }) => {
-  await withUi("SR-088/copied-file", [], async (url) => {
-    await expectUnlinked(page, url, "SR-0fcab6", ["in several files"]);
-  });
+  await withUi(
+    "SR-088/copied-file",
+    () => Promise.resolve(),
+    async (url) => {
+      await expectUnlinked(page, url, "SR-0fcab6", ["in several files"]);
+    },
+  );
 });
