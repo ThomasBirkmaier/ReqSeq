@@ -116,6 +116,13 @@ function recordTable(
 const CASES = 6;
 
 const casesText = (n: number): string => (n === 1 ? "1 test case" : `${String(n)} test cases`);
+/** What a row holds: its test cases, and the records without one. */
+function rowCount(cases: readonly Case[]): string {
+  const named = cases.filter((c) => c.testCase !== undefined).length;
+  const others = cases.length - named;
+  const records = `${String(others)} ${others === 1 ? "record" : "records"}`;
+  return others === 0 ? casesText(named) : named === 0 ? records : `${casesText(named)}, ${records}`;
+}
 const PASSED = "passed";
 
 /** One test case of a row: its name, what differs from the rest of its row, and on opening its records. */
@@ -272,7 +279,7 @@ function rowBlock(
             ],
       ),
       row.status === undefined ? h("span", null) : mark(row.status),
-      h("span", { class: "cr" }, casesText(row.cases.length)),
+      h("span", { class: "cr" }, rowCount(row.cases)),
     ),
     h(
       "div",

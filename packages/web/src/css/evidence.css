@@ -73,6 +73,10 @@
   text-align: right;
   white-space: nowrap;
 }
+/* "12 test cases, 1 record" takes a second line. */
+.erow > summary .cr {
+  white-space: normal;
+}
 .ein {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
