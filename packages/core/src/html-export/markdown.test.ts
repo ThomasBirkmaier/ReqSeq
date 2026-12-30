@@ -168,6 +168,70 @@ describe("renderMarkdown (SR-235 AK4, AK5)", () => {
     expect(html.endsWith("x &lt;b&gt;</pre>")).toBe(true);
   });
 
+  // What Mermaid 11.17.2 takes: each line loads or links something when it is drawn, except where the comment says so.
+  it.each([
+    // An image node of a flowchart, its key also with escapes, as an anchor or over two lines (refused by Mermaid today).
+    ["an image", 'flowchart TD\n  A@{ img: "//server/x.png" }'],
+    ["an image", 'flowchart TD\n  A@{ "im\\u0067": "//server/x.png" }'],
+    ["an image", 'flowchart TD\n  A@{ "\\x69mg": "//server/x.png" }'],
+    ["an image", 'flowchart TD\n  A@{ "\\U00000069mg": "//server/x.png" }'],
+    ["an image", 'flowchart TD\n  A@{ "im\\\n   g": "//server/x.png" }'],
+    ["an image", 'flowchart TD\n  A@{ label: &a img, *a : "//server/x.png" }'],
+    // The icon of a participant.
+    ["an image", 'sequenceDiagram\n  participant A\n  properties A: {"icon": "//server/x.png"}'],
+    ["an image", 'sequenceDiagram properties A: {"ic\\u006fn": "//server/x.png"}'],
+    // Styles.
+    ["a style that loads a file", "stateDiagram-v2\n  A --> B\n  classDef c mask-image:url(//server/x.png)"],
+    ["a style that loads a file", "stateDiagram-v2\n  A --> B\n  classDef c mask-image:URL(//server/x.png)"],
+    [
+      "a style that loads a file",
+      'stateDiagram-v2\n  A\n  classDef c mask-image:image-set("//server/x.png" 1x)',
+    ],
+    [
+      "a style that loads a file",
+      'stateDiagram-v2\n  A\n  classDef c mask-image:-webkit-image-set("//server/x.png" 1x)',
+    ],
+    ["a style that loads a file", "block-beta\n  A\n  style A mask-image:u\\72l(//server/x.png)"],
+    ["a style that loads a file", "block-beta\n  A\n  style A mask-image:u\\rl(//server/x.png)"],
+    ["a style that loads a file", "block-beta\n  A\n  style A mask-image:\\75 \\72 \\6c (//server/x.png)"],
+    [
+      "a style that loads a file",
+      'C4Context\n  Person(a, "A")\n  UpdateElementStyle(a, $bgColor="url(//server/x.svg#a)")',
+    ],
+    // A click action that does not start a line.
+    ["a click action", 'graph TD; A-->B; click A "https://example.org"'],
+    ["a click action", 'graph TD; A-->B; click\n  A href "https://example.org"'],
+    ["a click action", "graph TD; A-->B; click A call f()"],
+    ["a click action", 'graph TD; A-->B; click A f "tip"'],
+    ["a click action", "graph TD; A-->B; click A f"],
+    ["a click action", 'flowchart TD\n  subgraph S\n  A\n  end click A "https://example.org"'],
+    ["a click action", 'stateDiagram-v2\n  A --> B click A "https://example.org" "tip"'],
+    ["a click action", "sequenceDiagram; participant A; link A: D @ https://example.org"],
+    ["a click action", 'sequenceDiagram links A: {"D": "https://example.org"}'],
+    ["a click action", "sequenceDiagram\n  loop x\n  A->>A: y\n  end link A: D @ https://example.org"],
+    // An HTML label by its escapes.
+    ["an HTML label", 'flowchart TD\n  A@{ label: "\\u003cimg src=x\\u003e" }'],
+  ])("[SR-235/AK-f3tk] finds %s in a Mermaid diagram: %j", (risk, source) => {
+    expect(mermaidRisk(source)).toBe(risk);
+  });
+
+  it.each([
+    'flowchart TD\n  A["Users; click here"] --> B["x"]',
+    "flowchart TD\n  A[Users; click here now] --> B",
+    'flowchart TD\n  A["say #quot;click me now#quot;; or not"]',
+    'flowchart TD\n  A["note; link to: x"]',
+    'flowchart TD\n  A["one\\ntwo (old)"] --> B["C:\\url (x)"]',
+    'flowchart TD\n  A["getUrl(x) and resolve_url(x)"]',
+    'flowchart TD\n  A@{ shape: rect, label: "imgs", icon: "fa:user" }',
+    'flowchart TD\n  A["img"] --> B["properties of an icon"]',
+    'flowchart TD\n  A@{ label: "\\U0011ffff" }',
+    "stateDiagram-v2\n  A\n  classDef c content:\\110000 x",
+    "sequenceDiagram\n  A->>B: the link of B\n  B->>A: all properties",
+    "mindmap\n  root\n    properties\n    ::icon(fa fa-book)",
+  ])("draws a harmless Mermaid diagram: %j", (source) => {
+    expect(mermaidRisk(source)).toBeUndefined();
+  });
+
   it("names the risk of a Mermaid diagram", () => {
     expect(mermaidRisk("flowchart LR\n  A --> B")).toBeUndefined();
     expect(mermaidRisk('classDiagram\n  callback A "f"')).toBe("a click action");

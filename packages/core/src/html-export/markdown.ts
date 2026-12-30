@@ -13,8 +13,8 @@
 // - A formula (`$…$`, `$$…$$`, a `$$` block, a fenced `math` block) is set by KaTeX (`formula.ts`). One with an error
 //   shows its source as code, then "Error" and KaTeX's message in grey, and is `html.formula-error`; one
 //   whose HTML is outside the grammar is its source and `html.unsafe-content`.
-// - A Mermaid block with a click action, an HTML label or its own configuration is code without its language and a
-//   finding; any other is marked `data-rq-diagram` for the page script to draw, unless it is over the bounds, which
+// - A Mermaid block with a click action, an HTML label, its own configuration, an image or a style that loads a file
+//   is code without its language and a finding; any other is marked `data-rq-diagram` for the page script to draw, unless it is over the bounds, which
 //   shows its source and the error.
 // - A quote whose first line is only `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` (any case,
 //   D-074) is Starlight's aside with that word as its title; only the nodes this pass makes carry its classes.
@@ -83,18 +83,77 @@ const linkSchemeOf = (url: string): string =>
   // eslint-disable-next-line no-control-regex -- control characters are what the test looks for
   /[\s\u0000-\u001f\u007f]/u.test(url) ? "unsafe" : schemeOf(url);
 
-/** A click action, an HTML label or a configuration of a Mermaid diagram, or undefined for none. */
+/** The character of the hexadecimal code point `hex`, or `""` when there is none. */
+const characterOf = (hex: string): string => {
+  const code = Number.parseInt(hex, 16);
+  return code > 0x10ffff ? "" : String.fromCodePoint(code);
+};
+
+/** `source` with the escapes of a quoted key in YAML and JSON decoded, which Mermaid reads: `\x69`, `\u0069`, a joined line. */
+const keysDecoded = (source: string): string =>
+  source.replace(
+    /\\(?:x([\dA-Fa-f]{2})|u([\dA-Fa-f]{4})|U([\dA-Fa-f]{8})|\n[ \t]*)/gu,
+    (_, x?: string, u?: string, long?: string) => {
+      const hex = x ?? u ?? long;
+      return hex === undefined ? "" : characterOf(hex);
+    },
+  );
+
+/** `source` with the escapes of CSS decoded: `\72 `, `\r`. */
+const stylesDecoded = (source: string): string =>
+  source.replace(/\\(?:([\dA-Fa-f]{1,6})\s?|([^\n]))/gu, (_, hex?: string, character?: string) =>
+    hex === undefined ? String(character) : characterOf(hex),
+  );
+
+/** Where a statement of Mermaid can start within a line: after a `;` that ends no entity (`#quot;`) or after `end`. */
+const WITHIN = String.raw`(?:(?<!#\w+);|\bend\b)\s*`;
+const CLICKS: readonly RegExp[] = [
+  // Not `\s*`, which takes minutes on a long run of empty lines.
+  /^[^\S\r\n]*(?:click|link|links|callback|href)\b/imu,
+  // `click <id> "<address>"` anywhere, as a state diagram needs nothing before it, `href` and `call` too.
+  /\bclick\s+[^\s"]+[^\S\n]+(?:href[^\S\n]+)?"/iu,
+  /\bclick\s+[^\s"]+[^\S\n]+call\s/iu,
+  // `click <id> <function>`, with or without a tooltip.
+  new RegExp(String.raw`${WITHIN}click\s+[^\s"]+[^\S\n]+[\w.]+(?:[^\S\n]*(?:;|$)|[^\S\n]+")`, "imu"),
+];
+const SEQUENCE_LINK = new RegExp(String.raw`(?:${WITHIN}|\bsequenceDiagram\s+|\}\s*)links?\b`, "iu");
+const isSequence = (source: string): boolean => /\bsequenceDiagram\b/u.test(source);
+
+/** The risks of a diagram, tested on its source and on the source with the escapes of its keys decoded. */
+const MERMAID_RISKS: readonly (readonly [string, (source: string) => boolean])[] = [
+  [
+    "a click action",
+    (source) =>
+      CLICKS.some((click) => click.test(source)) || (isSequence(source) && SEQUENCE_LINK.test(source)),
+  ],
+  ["an HTML label", (source) => /<\s*\/?[A-Za-z!]|#lt;|&lt;|&#|#\d+;/u.test(source)],
+  ["its own configuration", (source) => /%%\s*\{|^[^\S\r\n]*---[^\S\r\n]*$/mu.test(source)],
+  // A node with `img`, a participant with the property `icon`. The words anywhere, not only as a key: YAML can name
+  // the key by an anchor on a value.
+  [
+    "an image",
+    (source) =>
+      (source.includes("@{") && /\bimg\b/u.test(source)) ||
+      (isSequence(source) && /\bproperties\b/iu.test(source) && /\bicon\b/u.test(source)),
+  ],
+];
+/** The functions of CSS that load a file, `-webkit-image-set` too. */
+const STYLE_LOAD = /\b(?:url|image-set)\(/iu;
+
+/**
+ * What of a Mermaid diagram would act, load a file or change how it is drawn, or undefined for none: the page draws
+ * the diagram in its own document, so an image or a style loads what it names, also a file outside the export (SR-235
+ * AK4). It errs on the side of showing the source, as it does not parse the diagram.
+ */
 export const mermaidRisk = (source: string): string | undefined => {
-  if (/^\s*(?:click|link|links|callback|href)\b/imu.test(source)) {
-    return "a click action";
+  const texts = [source, keysDecoded(source)];
+  const risk = MERMAID_RISKS.find(([, found]) => texts.some(found))?.[0];
+  if (risk !== undefined) {
+    return risk;
   }
-  if (/<\s*\/?[A-Za-z!]|#lt;|&lt;|&#|#\d+;/u.test(source)) {
-    return "an HTML label";
-  }
-  if (/%%\s*\{|^\s*---\s*$/mu.test(source)) {
-    return "its own configuration";
-  }
-  return undefined;
+  return STYLE_LOAD.test(source) || STYLE_LOAD.test(stylesDecoded(source))
+    ? "a style that loads a file"
+    : undefined;
 };
 
 /** Text or an attribute value as HTML: `&`, `<`, `>` and `"` escaped. */
