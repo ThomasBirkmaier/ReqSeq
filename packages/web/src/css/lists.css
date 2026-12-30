@@ -1,24 +1,17 @@
-/* Lists: the list with its tools on the left, the facets that narrow it on the right; the dialogs that save,
-   rename and delete a saved filter or a perspective. */
+/* Lists: the name of the list, the row of buttons that narrow, sort and group it, and its rows in columns; the
+   dialogs that save, rename and delete a saved filter or a perspective. */
 .lv {
   min-height: 0;
   height: 100vh;
 }
-/* The facets stand between the head and the rows in the page, so the keyboard reaches them before a long list. */
 .lv > .list {
   height: 100%;
   border-right: 0;
-  display: grid;
-  grid-template: "head facets" auto "rows facets" minmax(0, 1fr) / minmax(0, 1fr) 280px;
 }
-.lv > .list:not(:has(> .fc)) {
-  grid-template-columns: minmax(0, 1fr) 0;
-}
+/* The choices of a button lie over the rows. */
 .lv .lh {
-  grid-area: head;
-}
-.lv .lscroll {
-  grid-area: rows;
+  position: relative;
+  z-index: 5;
 }
 /* The name of the list and its count share a line. */
 .lt {
@@ -48,45 +41,186 @@
     flex-basis: 100%;
   }
 }
-.lbar {
+.lt .acts {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* ---------- The filter row ---------- */
+.lv .fbar,
+.lv .fend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 14px;
+  gap: 8px;
   align-items: center;
-  justify-content: space-between;
 }
-.acts:empty {
-  display: none;
-}
-.tools,
-.acts,
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  align-items: center;
+.lv .fbar {
   margin-top: 12px;
 }
-.acts {
-  gap: 8px;
+.lv .fend {
+  margin-left: auto;
 }
-.ctl {
+.lv .fb {
+  position: relative;
+  min-width: 0;
+}
+.lv .fb > button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  height: 30px;
+  max-width: 280px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 15px;
+  background: var(--pane);
+  font-size: 13px;
+}
+.lv .fb > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv .fb > button::after {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin-top: -3px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+.lv .fb > button:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--field);
+}
+.lv .fb.has > button {
+  border-color: var(--pill-ok-border);
+  background: var(--pill-ok-bg);
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+.lv .fb > .pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 270px;
+  max-height: min(440px, 60vh);
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--pane);
+  box-shadow: 0 16px 40px -16px var(--shadow-strong);
+}
+.lv .fb.end > .pop {
+  left: auto;
+  right: 0;
+}
+.lv .pop > .pin {
+  padding: 8px;
+}
+.lv .fchoices + .fchoices {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.lv .fc {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  text-align: left;
+}
+.lv .fc:hover {
+  background: var(--hover);
+}
+/* The one that holds has a check, and the others the room for it. */
+.lv .fc[aria-pressed]::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 9px;
+  margin: -3px 3px 0;
+  border: solid transparent;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.lv .fc[aria-pressed="true"] {
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+.lv .fc[aria-pressed="true"]::before {
+  border-color: currentColor;
+}
+.lv .pop summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+.lv .pop summary::-webkit-details-marker {
+  display: none;
+}
+.lv .pop summary::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(-45deg);
+}
+.lv .pop details[open] > summary::before {
+  transform: rotate(45deg);
+}
+.lv .pop summary:hover {
+  background: var(--hover);
+}
+.lv .pop details .fo {
+  padding-left: 21px;
+}
+.lv .fo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 8px;
+  font-size: 13px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.lv .fo:hover {
+  background: var(--hover);
+}
+.lv .fo input {
+  accent-color: var(--accent);
+  margin: 0;
+  transform: translateY(2px);
+}
+.lv .fo .fl {
+  overflow-wrap: anywhere;
+}
+.lv .fo.none .fl {
+  font-style: italic;
   color: var(--dim);
 }
-.ctl select {
-  height: 30px;
-  border: 1px solid var(--field);
-  border-radius: 7px;
-  background: var(--pane);
-  color: var(--ink);
-  padding: 0 8px;
-  font-size: 13px;
-  max-width: 220px;
+.lv .fo b {
+  font-weight: 400;
+  color: var(--dim);
+  font-size: 12.5px;
 }
+
+/* ---------- The search and the rows ---------- */
 .sform {
   display: flex;
   gap: 8px;
@@ -110,24 +244,6 @@
   padding: 8px 10px;
   resize: vertical;
 }
-.chips .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 14px;
-  border: 1px solid var(--pill-ok-border);
-  background: var(--pill-ok-bg);
-  color: var(--ink);
-  font-size: 12.5px;
-}
-.chips .chip b {
-  font-weight: 500;
-}
-.chips .chip:hover {
-  border-color: var(--accent);
-}
 .lerr {
   padding: 16px 22px;
 }
@@ -138,10 +254,34 @@
 .it.tree {
   padding-left: calc(22px + var(--depth, 0) * 18px);
 }
-/* One line per element where there is room: the marks stand in columns, so the eye runs down them. What is as it
-   should be is quiet; colour and shape mark what is not. */
+/* One line per element where there is room: the marks stand in columns below their heads, so the eye runs down them.
+   What is as it should be is quiet; words and colour mark what is not. */
 .lv .lscroll {
   container: list / inline-size;
+  scroll-padding-top: 40px;
+}
+.lv .cols {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 16px;
+  padding: 8px 22px;
+  border-bottom: 1px solid var(--line);
+  background: var(--pane);
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.lv .cols button {
+  text-align: left;
+}
+.lv .cols button:is(:hover, .on) {
+  color: var(--ink);
+}
+.lv .group {
+  top: 34px;
 }
 .lv .it .ty {
   color: var(--dim);
@@ -161,33 +301,95 @@
 .lv .it .pill.st-invalid {
   color: var(--faint);
 }
+.lv .it.quiet .m {
+  grid-column: 3;
+}
+.lv .invalid > h2 {
+  font-size: 13px;
+  font-weight: 500;
+}
+.lv .invalid > h2 button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 14px 22px;
+  color: var(--dim);
+  text-align: left;
+}
+.lv .invalid > h2 button:hover {
+  color: var(--ink);
+}
+/* The chevron of a fold: right when folded, down when open. */
+.lv .invalid > h2 button::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(-45deg);
+}
+.lv .invalid > h2 button[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+.lv .invalid .it .t {
+  color: var(--dim);
+}
+.lv .invalid .note {
+  padding: 0 22px 14px;
+}
 @container list (min-width: 720px) {
+  .lv .cols,
   .lv .lscroll .it {
-    grid-template-columns: 58px minmax(0, 1fr) auto;
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr);
+    grid-auto-flow: column;
     gap: 2px 18px;
+  }
+  .lv .list.noid .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv .lscroll .it {
+    grid-auto-flow: row;
+    grid-template-columns: 58px minmax(0, 1fr) auto;
     padding-block: 9px;
     contain-intrinsic-size: auto 39px;
   }
   .lv .list.noid .lscroll .it {
     grid-template-columns: 0 minmax(0, 1fr) auto;
+    column-gap: 0;
   }
   .lv .it .m {
     grid-column: 3;
     flex-wrap: nowrap;
     gap: 18px;
   }
-  .lv .it .ty {
+  .lv .list.noid .it .m {
+    margin-left: 18px;
+  }
+  .lv .ty {
     width: 130px;
   }
-  .lv .it .ve {
-    width: 158px;
+  .lv .ve {
+    width: 160px;
   }
-  .lv .it .sta {
-    width: 76px;
+  .lv .sta {
+    width: 90px;
+  }
+  .lv .it .sta .pill {
+    display: inline-block;
+    max-width: 100%;
+    line-height: 20px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
   }
 }
 /* The column of the types takes room that the titles need: such a list keeps two lines a little longer. */
 @container list (min-width: 720px) and (max-width: 879.9px) {
+  .lv .mixed .cols {
+    display: flex;
+  }
   .lv .mixed .lscroll .it .m {
     grid-column: 2 / 4;
   }
@@ -203,99 +405,6 @@
   background: var(--accent-soft);
   color: inherit;
   border-radius: 2px;
-}
-
-/* ---------- Facets ---------- */
-.fc {
-  grid-area: facets;
-  overflow-y: auto;
-  padding: 20px 18px 40px;
-  background: var(--bg);
-  border-inline: 1px solid var(--line);
-}
-/* On a phone the facets fold behind this button, so the list is what the page opens with. */
-.fc-toggle {
-  display: none;
-}
-.fc > h2 {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--dim);
-  margin-bottom: 6px;
-}
-.ff {
-  border: 0;
-  padding: 0;
-  margin: 14px 0 0;
-  min-width: 0;
-}
-.ff legend {
-  font-size: 13px;
-  font-weight: 600;
-  padding: 0 0 4px;
-}
-.fo {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: baseline;
-  padding: 4px 4px;
-  font-size: 13px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.fo:hover {
-  background: var(--hover);
-}
-.fo input {
-  accent-color: var(--accent);
-  margin: 0;
-  transform: translateY(2px);
-}
-.fo .fl {
-  overflow-wrap: anywhere;
-}
-.fo.none .fl {
-  font-style: italic;
-  color: var(--dim);
-}
-.fo b {
-  font-weight: 400;
-  color: var(--dim);
-  font-size: 12.5px;
-}
-/* "N more" and "Show fewer" carry the chevron of the rail's folds (base.css): right to open, up to fold again. */
-.ff summary,
-.ff .fewer {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
-  color: var(--accent);
-  cursor: pointer;
-  padding: 4px;
-}
-.ff summary {
-  list-style: none;
-}
-.ff summary::-webkit-details-marker {
-  display: none;
-}
-.ff summary::before,
-.ff .fewer::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-right: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
-  transform: rotate(-45deg);
-}
-.ff .fewer::before {
-  margin-top: 3px;
-  transform: rotate(-135deg);
-}
-.ff details[open] > summary {
-  display: none;
 }
 
 /* ---------- Dialogs ---------- */
@@ -331,54 +440,39 @@
   gap: 8px;
 }
 
-@media (max-width: 1180px) {
-  .lv > .list {
-    grid-template-columns: minmax(0, 1fr) 240px;
-  }
-}
 @media (max-width: 720px) {
   .lv,
   .lv > .list {
     height: auto;
   }
-  .lv > .list {
-    display: block;
-  }
-  .fc {
-    border-inline: 0;
-    border-bottom: 1px solid var(--line);
-    padding: 0 16px;
-  }
-  .fc > h2 {
-    display: none;
-  }
-  .fc-toggle {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    width: 100%;
-    min-height: 44px;
-    font-size: 13.5px;
-    font-weight: 500;
-  }
-  .fc-toggle::before {
-    content: "";
-    width: 5px;
-    height: 5px;
-    border-right: 1px solid currentColor;
-    border-bottom: 1px solid currentColor;
-    transform: rotate(-45deg);
-  }
-  .fc-toggle[aria-expanded="true"]::before {
-    transform: rotate(45deg);
-  }
-  .fc-toggle[aria-expanded="false"] + .fc-body {
-    display: none;
-  }
-  .fc-body {
-    padding-bottom: 16px;
-  }
   .lh {
     padding: 16px;
+  }
+  /* The choices take the width of the page, below the row. */
+  .lv .fbar {
+    position: relative;
+  }
+  .lv .fb {
+    position: static;
+  }
+  .lv .fb > button {
+    height: 34px;
+    border-radius: 17px;
+  }
+  .lv .fb > .pop,
+  .lv .fb.end > .pop {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+  /* The page scrolls, not the rows in it. */
+  .lv .cols {
+    position: static;
+  }
+  .lv .cols button {
+    min-height: 28px;
+  }
+  .lv .group {
+    top: 0;
   }
 }
