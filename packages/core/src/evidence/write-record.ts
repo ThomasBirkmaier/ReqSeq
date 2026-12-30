@@ -105,7 +105,7 @@ import { criterionNameAt } from "./criteria.js";
 import { criteriaOutOfView } from "./criteria-out-of-view.js";
 import { criterionLineOf, withCriterionLines } from "./record.js";
 import type { EvidenceRead } from "./state.js";
-import { evidenceReadState, evidenceRecordsState, registerInsertion } from "./state.js";
+import { evidenceReadState, evidenceRecordsState, registerInsertion, stampOwnWrite } from "./state.js";
 
 const COMMAND = "evidence.record";
 
@@ -414,6 +414,16 @@ const positionOf = (
 /** A record of a file that ReqSeq wrote: with its place. */
 export type PlacedRecord = EvidenceRecord & { readonly repository: string; readonly file: string };
 
+/** Whether a problem of the walk holds after `record` was written: not `evidence.folder-missing` of a folder above it. */
+const holdsWith =
+  (record: PlacedRecord) =>
+  (p: Problem): boolean =>
+    !(
+      p.code === "evidence.folder-missing" &&
+      p.repository === record.repository &&
+      record.file.startsWith(`${String(p.file)}/`)
+    );
+
 /**
  * `read` with `record` (the read-back record of a new file) at its walk position: by location in the
  * order of the workspace file, then by path in code units, as `evidenceFiles` lists the files.
@@ -434,17 +444,11 @@ export const withRecord = (
   });
   const records = [...read.records];
   records.splice(index === -1 ? records.length : index, 0, record);
-  const kept = (p: Problem): boolean =>
-    !(
-      p.code === "evidence.folder-missing" &&
-      p.repository === record.repository &&
-      record.file.startsWith(`${String(p.file)}/`)
-    );
-  return { ...read, records, problems: read.problems.filter(kept) };
+  return { ...read, records, problems: read.problems.filter(holdsWith(record)) };
 };
 
 /**
- * Rule 7: the evidence state after `record` was written: a built read gets the record (`withRecord`;
+ * Rule 7: the evidence state after `record` was written to `absolute`: a built read gets the record (`withRecord`;
  * `replace` carries the records, the index and the status over the one record, `registerInsertion`),
  * a read that runs is reset, an unbuilt one stays unbuilt. When another write replaced the read
  * while this one waited for it (two calls at once), the replace fails and the read is reset (#308).
@@ -453,6 +457,7 @@ const updateEvidence = async (
   workspace: Workspace,
   layout: WorkspaceLayout,
   record: PlacedRecord,
+  absolute: string,
 ): Promise<void> => {
   const from = workspace.peek(evidenceReadState);
   if (from === undefined) {
@@ -473,7 +478,9 @@ const updateEvidence = async (
   if (ofRead && workspace.peek(evidenceRecordsState) === records) {
     registerInsertion(next, record);
   }
-  if (!(await workspace.replace(evidenceReadState, from, next))) {
+  if (await workspace.replace(evidenceReadState, from, next)) {
+    stampOwnWrite(workspace, absolute, holdsWith(record));
+  } else {
     // Another write replaced the read in between (#308): the files are right, so read them again.
     await workspace.reset(evidenceReadState);
   }
@@ -830,18 +837,15 @@ export const recordEvidence = async (
   const read = readBack(fields, bytes, repository.name, inFolder(folder, name(1)));
   const file = await createRecordFile(layout, repository, folder, name, bytes, deps.write);
   // The watcher leaves the read alone for this file while it holds these bytes (#785).
-  ownEvidenceWrite(
-    workspace,
-    path.join(repository.folder, file),
-    createHash("sha256").update(bytes).digest("hex"),
-  );
+  const absolute = path.join(repository.folder, file);
+  ownEvidenceWrite(workspace, absolute, createHash("sha256").update(bytes).digest("hex"));
   const record: PlacedRecord = { ...read, repository: repository.name, file };
   const { criteria } = record;
   if (criteria !== undefined) {
     // The line of `criteria` in the file, for the findings of `workspace check` (SR-028 AK5).
     withCriterionLines(record, new Map(criteria.map((ref) => [ref, Number(criterionLineOf(read, ref))])));
   }
-  await updateEvidence(workspace, layout, record);
+  await updateEvidence(workspace, layout, record, absolute);
   return {
     files: [workspacePath(layout, repository, file)],
     ...(prepared.criteria === undefined ? {} : { criteria: [...prepared.criteria] }),
