@@ -128,7 +128,7 @@ export const options = (more: Partial<EnrichOptions> = {}): EnrichOptions => ({
   item: "build-1",
   date: DATE,
   // The time of the call: the one test that reaches it fakes the clock.
-  now: () => new Date(),
+  calledAt: new Date(),
   name: "results.xml",
   file: "results/results.xml",
   resolveVariant,

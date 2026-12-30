@@ -143,7 +143,7 @@ const reportedMessage = (
     : `${testCaseText(testCase)}: no element has the reference ${what}${note}`;
 };
 
-/** The date a test case gets: given, else its own valid one, else the suite's with time zone, else now. */
+/** The date a test case gets: given, else its own valid one, else the suite's with time zone, else the time of the call. */
 const dateFor = (testCase: JunitTestCase, options: EnrichOptions): string => {
   if (options.date !== undefined) {
     return options.date;
@@ -154,7 +154,7 @@ const dateFor = (testCase: JunitTestCase, options: EnrichOptions): string => {
     return first;
   }
   const suite = testCase.timestamp?.trim();
-  return suite !== undefined && isDateTime(suite) ? suite : options.now().toISOString();
+  return suite !== undefined && isDateTime(suite) ? suite : options.calledAt.toISOString();
 };
 
 /** A problem of a test case: it has the line of the `<testcase>`. */
@@ -583,7 +583,7 @@ export const enrichJunitFile = async (
     },
     item: input.item,
     date: input.date,
-    now: () => new Date(),
+    calledAt: new Date(),
     name: path.basename(source),
     file: shownPath(layout, main, sourceFolder, source),
     unknownNote: incompleteNote(layout),
