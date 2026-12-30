@@ -2601,7 +2601,7 @@ export interface WorkspaceRecentOutput {
   readonly workspaces: readonly {
     /** The absolute path of the workspace root as it was opened last (the folder that holds reqseq-workspace.yaml). */
     readonly root: OutputPath;
-    /** The name `<root>/reqseq-workspace.yaml` gives the workspace now. Absent when the root holds no such file (`exists`), or when the file gives no answer within 1 s, is larger than 64 KiB or names none. */
+    /** The name `<root>/reqseq-workspace.yaml` gives the workspace now. Absent when the root holds no such file (`exists`), or when the file gives no answer within 1 s, is larger than 64 KiB or names none; while earlier reads of this process still hang (a long-running API or MCP server), every name may be absent. */
     readonly name?: string;
     /** When it was opened last. */
     readonly opened: IsoDateTime;

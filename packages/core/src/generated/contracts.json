@@ -7103,7 +7103,7 @@
                   "name": {
                     "title": "Name",
                     "type": "string",
-                    "description": "The name `<root>/reqseq-workspace.yaml` gives the workspace now. Absent when the root holds no such file (`exists`), or when the file gives no answer within 1 s, is larger than 64 KiB or names none."
+                    "description": "The name `<root>/reqseq-workspace.yaml` gives the workspace now. Absent when the root holds no such file (`exists`), or when the file gives no answer within 1 s, is larger than 64 KiB or names none; while earlier reads of this process still hang (a long-running API or MCP server), every name may be absent."
                   },
                   "opened": {
                     "title": "Opened",

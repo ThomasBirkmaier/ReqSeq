@@ -462,15 +462,37 @@ interface OpenNow {
 }
 
 /**
+ * The list of recent workspaces, undefined when it cannot be read. It holds one entry per folder, under the path it
+ * was marked by last: where that is not the path of the open workspace `now` (a symbolic link, another case on
+ * Windows), ReqSeq marks it again, so that the page finds its entry.
+ */
+async function recentList(now: OpenNow | undefined): Promise<OutputOf<"workspace.recent"> | undefined> {
+  const read = (): Promise<OutputOf<"workspace.recent"> | undefined> =>
+    call("workspace.recent").catch(() => undefined);
+  const recent = await read();
+  if (now === undefined || recent === undefined || recent.workspaces.some((w) => w.root === now.path)) {
+    return recent;
+  }
+  try {
+    await call("workspace.markOpened");
+  } catch {
+    return recent;
+  }
+  return (await read()) ?? recent;
+}
+
+/**
  * The card "Recently opened" (SR-131, SR-256): each workspace by its name, opened by a click on it. The one open now
  * stands first and says so; every other one has "Remove", and "Remove not found (n)" in the head while n ≥ 1 asks
  * `workspace.forget` for all whose workspace file is missing, as the command checks them, not for the paths shown.
- * No confirmation: opening a workspace again adds it back. After a removal the card reads the list again.
+ * No confirmation: opening a workspace again adds it back. After a removal the card reads the list again. Without
+ * another workspace to open, `other`, the field for a path, stands open: it is what a person comes for.
  */
 function recentWorkspaces(
   first: OutputOf<"workspace.recent"> | undefined,
   now: OpenNow | undefined,
   out: HTMLElement,
+  other: HTMLElement,
 ): HTMLElement {
   cards += 1;
   const id = `wc-${String(cards)}`;
@@ -483,7 +505,7 @@ function recentWorkspaces(
     const output = await call("workspace.forget", input);
     removedAny ||= output.removed.length > 0;
     // The list as it stands now; if it cannot be read, the card keeps what it showed and says so.
-    const again = await call("workspace.recent").catch(() => undefined);
+    const again = await recentList(now);
     if (again !== undefined) {
       draw(again);
     }
@@ -530,6 +552,9 @@ function recentWorkspaces(
   const draw = (recent: OutputOf<"workspace.recent"> | undefined): void => {
     const others = (recent?.workspaces ?? []).filter((w) => w.root !== now?.path);
     const missing = others.filter((w) => !w.exists).length;
+    if (missing === others.length) {
+      other.setAttribute("open", "");
+    }
     const bulk = missing === 0 ? null : button(`Remove not found (${String(missing)})`, false);
     if (bulk !== null) {
       bulk.classList.add("sm");
@@ -713,10 +738,8 @@ function createCard(info: OutputOf<"tool.info"> | undefined): HTMLElement {
 }
 
 async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
-  const [recent, info] = await Promise.all([
-    call("workspace.recent").catch(() => undefined),
-    isOpen() ? call("tool.info") : Promise.resolve(undefined),
-  ]);
+  const info = isOpen() ? await call("tool.info") : undefined;
+  const recent = await recentList(info?.workspace);
   if (!isCurrent(route)) {
     return undefined;
   }
@@ -733,21 +756,20 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
     await openAt(await absoluteFolder(openField.input.value));
     return null;
   });
-  // Nothing else to open: the field is what a person comes for.
-  const alone = !(recent?.workspaces ?? []).some((w) => w.exists && w.root !== info?.workspace.path);
+  const other = h(
+    "details",
+    { class: "wother" },
+    h("summary", { class: "btn" }, "Open another folder"),
+    card("Open a workspace", h("div", { class: "frow" }, openField.box, openButton)),
+  );
 
   return page(
     "w-open",
     "Workspaces",
     info === undefined ? "No workspace is open. Open or create one." : "",
     out,
-    recentWorkspaces(recent, info?.workspace, out),
-    h(
-      "details",
-      { class: "wother", open: alone },
-      h("summary", { class: "btn" }, "Open another folder"),
-      card("Open a workspace", h("div", { class: "frow" }, openField.box, openButton)),
-    ),
+    recentWorkspaces(recent, info?.workspace, out, other),
+    other,
     createCard(info),
   );
 }

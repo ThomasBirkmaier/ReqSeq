@@ -114,6 +114,36 @@ describe("workspace.recent (SR-131)", () => {
     ]);
   });
 
+  it("a workspace file that does not answer takes no name but its own", async () => {
+    for (const [minute, name] of ["c", "b", "a", "slow"].entries()) {
+      const root = await folder(name);
+      await fs.writeFile(path.join(root, WORKSPACE_FILE), `name: ${name}\n`);
+      await rememberWorkspace(root, { now: at(minute) });
+    }
+    const open = fs.open.bind(fs);
+    let answer = (): void => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const spy = vi.spyOn(fs, "open").mockImplementation(async (file, ...rest) => {
+      if (String(file).includes(`${path.sep}slow${path.sep}`)) {
+        await answered;
+      }
+      return open(file, ...rest);
+    });
+    const names = async (): Promise<unknown> => (await recent(top)).workspaces.map((w) => w.name);
+    // The second call waits for the read that hangs, and does not start another one.
+    expect(await names()).toEqual([undefined, "a", "b", "c"]);
+    expect(await names()).toEqual([undefined, "a", "b", "c"]);
+    const slow = spy.mock.calls.filter(([file]) => String(file).includes(`${path.sep}slow${path.sep}`));
+    expect(slow).toHaveLength(1);
+    answer();
+    await vi.waitFor(async () => {
+      expect(await names()).toEqual(["slow", "a", "b", "c"]);
+    });
+    spy.mockRestore();
+  });
+
   it("is the empty list when the app recorded none", async () => {
     expect(await recent(await folder("wind"))).toEqual({
       answer: "The list of recent workspaces holds 0 workspaces.",

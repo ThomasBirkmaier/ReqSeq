@@ -172,6 +172,35 @@ test("one click on a recent workspace, named by its name, opens it", async ({ pa
   }
 });
 
+test("the open workspace stands once in the list, also when it was marked by another path", async ({
+  page,
+}) => {
+  const workspace = await createWorkspace("no-identifier");
+  const folder = await scratch();
+  try {
+    await withOsCache(async () => {
+      const link = path.join(folder.dir, "link");
+      await fs.symlink(workspace.root, link, "dir");
+      const server = await startUi(workspace.root, getCommandRuntime());
+      try {
+        await openUrl(page, server.url);
+        await rememberWorkspace(link);
+        await openUrl(page, server.url, "/w/open");
+        const list = page.getByRole("region", { name: "Recently opened" });
+        await expect(list.getByRole("listitem")).toHaveCount(1);
+        await expect(list.getByRole("listitem")).toContainText("Open now");
+        // Without another one, the field for a folder is open.
+        await expect(page.getByLabel("Folder of the workspace")).toBeVisible();
+      } finally {
+        await server.close();
+      }
+    });
+  } finally {
+    await folder.done();
+    await workspace.cleanup();
+  }
+});
+
 test("a folder without a workspace is refused in plain words", async ({ page }) => {
   const folder = await scratch();
   const server = await startUi();
