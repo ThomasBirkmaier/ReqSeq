@@ -390,16 +390,47 @@ function forgotten(output: OutputOf<"workspace.forget">): HTMLElement {
   );
 }
 
+/** The folder a path ends with, as the name of a workspace whose file names none. */
+const folderOf = (root: string): string => root.split(/[\\/]/).findLast((part) => part !== "") ?? root;
+
+/** The workspace open now, as `tool.info` names it. */
+interface OpenNow {
+  readonly path: string;
+  readonly name: string;
+}
+
 /**
- * The card "Recently opened" (SR-131, SR-256): each workspace with "Open" and, except the one open now,
- * "Remove"; "Remove not found (n)" in its head while n ≥ 1, which asks `workspace.forget` for all whose
- * workspace file is missing, as the command checks them, not for the paths shown. No confirmation: opening a
- * workspace again adds it back. After a removal the card reads the list again.
+ * The list of recent workspaces, undefined when it cannot be read. It holds one entry per folder, under the path it
+ * was marked by last: where that is not the path of the open workspace `now` (a symbolic link, another case on
+ * Windows), ReqSeq marks it again, so that the page finds its entry.
+ */
+async function recentList(now: OpenNow | undefined): Promise<OutputOf<"workspace.recent"> | undefined> {
+  const read = (): Promise<OutputOf<"workspace.recent"> | undefined> =>
+    call("workspace.recent").catch(() => undefined);
+  const recent = await read();
+  if (now === undefined || recent === undefined || recent.workspaces.some((w) => w.root === now.path)) {
+    return recent;
+  }
+  try {
+    await call("workspace.markOpened");
+  } catch {
+    return recent;
+  }
+  return (await read()) ?? recent;
+}
+
+/**
+ * The card "Recently opened" (SR-131, SR-256): each workspace by its name, opened by a click on it. The one open now
+ * stands first and says so; every other one has "Remove", and "Remove not found (n)" in the head while n ≥ 1 asks
+ * `workspace.forget` for all whose workspace file is missing, as the command checks them, not for the paths shown.
+ * No confirmation: opening a workspace again adds it back. After a removal the card reads the list again. Without
+ * another workspace to open, `other`, the field for a path, stands open: it is what a person comes for.
  */
 function recentWorkspaces(
   first: OutputOf<"workspace.recent"> | undefined,
-  current: string | undefined,
+  now: OpenNow | undefined,
   out: HTMLElement,
+  other: HTMLElement,
 ): HTMLElement {
   cards += 1;
   const id = `wc-${String(cards)}`;
@@ -412,7 +443,7 @@ function recentWorkspaces(
     const output = await call("workspace.forget", input);
     removedAny ||= output.removed.length > 0;
     // The list as it stands now; if it cannot be read, the card keeps what it showed and says so.
-    const again = await call("workspace.recent").catch(() => undefined);
+    const again = await recentList(now);
     if (again !== undefined) {
       draw(again);
     }
@@ -424,8 +455,44 @@ function recentWorkspaces(
     return shown;
   };
 
+  /** What a row says: the name, then the path and when it was opened. */
+  const words = (name: string, root: string, when: string | null): readonly Child[] => [
+    h("span", { class: "rn" }, name),
+    h("span", { class: "rd" }, path(root), when === null ? null : [" ", h("span", null, when)]),
+  ];
+
+  const row = (w: OutputOf<"workspace.recent">["workspaces"][number]): HTMLElement => {
+    const name = w.name ?? folderOf(w.root);
+    const remove = button("Remove", false);
+    remove.classList.add("sm");
+    remove.setAttribute("aria-label", `Remove ${w.root} from the list`);
+    onPress(remove, out, () => forget({ roots: [w.root] }));
+    if (!w.exists) {
+      return h(
+        "li",
+        null,
+        h("span", { class: "rw gone" }, words(name, w.root, "Not found at this place")),
+        remove,
+      );
+    }
+    const open = h(
+      "button",
+      { type: "button", class: "rw" },
+      words(name, w.root, `Opened ${dateTimeText(w.opened)}`),
+    );
+    onPress(open, out, async () => {
+      await openAt(w.root);
+      return null;
+    });
+    return h("li", null, open, remove);
+  };
+
   const draw = (recent: OutputOf<"workspace.recent"> | undefined): void => {
-    const missing = recent?.workspaces.filter((w) => !w.exists).length ?? 0;
+    const others = (recent?.workspaces ?? []).filter((w) => w.root !== now?.path);
+    const missing = others.filter((w) => !w.exists).length;
+    if (missing === others.length) {
+      other.setAttribute("open", "");
+    }
     const bulk = missing === 0 ? null : button(`Remove not found (${String(missing)})`, false);
     if (bulk !== null) {
       bulk.classList.add("sm");
@@ -433,7 +500,7 @@ function recentWorkspaces(
     }
     actions.replaceChildren(...(bulk === null ? [] : [bulk]));
     body.replaceChildren(
-      recent === undefined || recent.workspaces.length === 0
+      now === undefined && others.length === 0
         ? h(
             "p",
             { class: "note" },
@@ -444,36 +511,15 @@ function recentWorkspaces(
         : h(
             "ul",
             { class: "recent" },
-            recent.workspaces.map((w) => {
-              const now = current === w.root;
-              const open = button(now ? "Currently open" : "Open", false);
-              open.disabled = !w.exists || now;
-              onPress(open, out, async () => {
-                await openAt(w.root);
-                return null;
-              });
-              const remove = now ? null : button("Remove", false);
-              if (remove !== null) {
-                remove.classList.add("sm");
-                remove.setAttribute("aria-label", `Remove ${w.root} from the list`);
-                onPress(remove, out, () => forget({ roots: [w.root] }));
-              }
-              return h(
-                "li",
-                null,
-                h(
-                  "span",
-                  { class: "rw" },
-                  path(w.root),
-                  h(
-                    "span",
-                    { class: "rd" },
-                    w.exists ? `Opened ${dateTimeText(w.opened)}` : "Not found at this place",
-                  ),
+            now === undefined
+              ? null
+              : h(
+                  "li",
+                  { "aria-current": "true" },
+                  h("span", { class: "rw" }, words(now.name, now.path, null)),
+                  h("span", { class: "ropen" }, "Open now"),
                 ),
-                h("span", { class: "racts" }, remove, open),
-              );
-            }),
+            others.map(row),
           ),
     );
   };
@@ -487,29 +533,47 @@ function recentWorkspaces(
   );
 }
 
-async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
-  const [recent, info] = await Promise.all([
-    call("workspace.recent").catch(() => undefined),
-    isOpen() ? call("tool.info") : Promise.resolve(undefined),
-  ]);
-  if (!isCurrent(route)) {
-    return undefined;
-  }
-  const out = h("div", { "aria-live": "polite" });
-  const recentCard = recentWorkspaces(recent, info?.workspace.path, out);
-  const openField = pathField({
-    label: "Folder of the workspace",
-    name: "open-path",
-    kind: "folder",
-    absolute: true,
-    help: "The full path of the folder that holds reqseq-workspace.yaml. ~ stands for your home folder.",
+/** A box to tick with its label, and what it does where the label does not say it. */
+const tick = (
+  id: string,
+  label: string,
+  checked: boolean,
+  ...help: Child[]
+): {
+  readonly box: Child;
+  readonly input: HTMLInputElement;
+} => {
+  const input = h("input", {
+    type: "checkbox",
+    id,
+    checked,
+    "aria-describedby": help.length === 0 ? null : `${id}-help`,
   });
-  const openButton = button("Open");
-  onPress(openButton, out, async () => {
-    await openAt(await absoluteFolder(openField.input.value));
-    return null;
-  });
+  return {
+    input,
+    box: [
+      h("div", { class: "fld check" }, input, h("label", { for: id }, label)),
+      help.length === 0 ? null : h("p", { class: "fhelp", id: `${id}-help` }, help),
+    ],
+  };
+};
 
+/** The ReqSeq version a new workspace pins (SR-255 AK1); nothing for a version that cannot be pinned. */
+const pins = (running: string | undefined): Child =>
+  running === undefined
+    ? h("p", { class: "fhelp" }, "The workspace pins the ReqSeq version that runs now.")
+    : PINNABLE.test(running)
+      ? h(
+          "p",
+          { class: "fhelp" },
+          "The workspace pins ReqSeq ",
+          h("b", null, running),
+          ", the ReqSeq version that runs now.",
+        )
+      : null;
+
+/** The card that creates a workspace: folder and name, and under "More options" what has a default. */
+function createCard(info: OutputOf<"tool.info"> | undefined): HTMLElement {
   const newField = pathField({
     label: "Folder",
     name: "init-path",
@@ -530,14 +594,25 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
     "",
     "The workspace name of the repository of the metamodel. Empty: the main repository, the folder of the workspace. ReqSeq writes nothing into another repository.",
   );
-  const running = info?.versions.cli;
-  const skill = h("input", { type: "checkbox", id: "init-skill", checked: true });
-  const practices = h("input", {
-    type: "checkbox",
-    id: "init-practices",
-    "aria-describedby": "init-practices-help",
-  });
-  const mcp = h("input", { type: "checkbox", id: "init-mcp", "aria-describedby": "init-mcp-help" });
+  const skill = tick("init-skill", "Write the skill files for AI agents", true);
+  const practices = tick(
+    "init-practices",
+    "Write the practices for requirements work",
+    false,
+    "The folder ",
+    h("code", null, "reqseq-practices"),
+    " in the root of the Git repository of the folder: a second workspace with the rules for writing, tracing and changing requirements, which the skill ",
+    h("code", null, "following-practices"),
+    " tells agents to keep. They come with this ReqSeq version; nothing is downloaded. Without Git, or when something named reqseq-practices is there already, no folder is written.",
+  );
+  const mcp = tick(
+    "init-mcp",
+    "Write .mcp.json for Claude Code",
+    false,
+    "In the root of the Git repository of the folder, or in the folder without Git, for the operating system ReqSeq runs on; Claude Code starts ",
+    h("code", null, "reqseq"),
+    " from the PATH. An existing .mcp.json stays as it is. Here ReqSeq writes only inside the new workspace: in a subfolder of a Git repository it writes no file and shows the entry to put in yourself.",
+  );
   const createButton = button("Create and open");
   const createOut = h("div", { "aria-live": "polite" });
   // The result of the last creation, on the page drawn in the frame of the workspace it opened.
@@ -560,9 +635,9 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
               ...(metamodel === "" ? {} : { path: metamodel }),
             },
           }),
-      skill: skill.checked,
-      practices: practices.checked,
-      mcpJson: mcp.checked,
+      skill: skill.input.checked,
+      practices: practices.input.checked,
+      mcpJson: mcp.input.checked,
     });
     announce(output.answer);
     try {
@@ -576,71 +651,64 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
     }
     return null;
   });
+  return card(
+    "Create a workspace",
+    newField.box,
+    nameField.box,
+    h(
+      "details",
+      { class: "wmore" },
+      h("summary", null, "More options: metamodel, files for AI agents, practices"),
+      h(
+        "div",
+        { class: "wmore-body" },
+        repositoryField.box,
+        metamodelField.box,
+        pins(info?.versions.cli),
+        skill.box,
+        practices.box,
+        mcp.box,
+      ),
+    ),
+    createButton,
+    createOut,
+  );
+}
+
+async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
+  const info = isOpen() ? await call("tool.info") : undefined;
+  const recent = await recentList(info?.workspace);
+  if (!isCurrent(route)) {
+    return undefined;
+  }
+  const out = h("div", { "aria-live": "polite" });
+  const openField = pathField({
+    label: "Folder of the workspace",
+    name: "open-path",
+    kind: "folder",
+    absolute: true,
+    help: "The full path of the folder that holds reqseq-workspace.yaml. ~ stands for your home folder.",
+  });
+  const openButton = button("Open");
+  onPress(openButton, out, async () => {
+    await openAt(await absoluteFolder(openField.input.value));
+    return null;
+  });
+  const other = h(
+    "details",
+    { class: "wother" },
+    h("summary", { class: "btn" }, "Open another folder"),
+    card("Open a workspace", h("div", { class: "frow" }, openField.box, openButton)),
+  );
 
   return page(
     "w-open",
     "Workspaces",
-    isOpen() && info !== undefined
-      ? `Currently open: ${info.workspace.name}`
-      : "No workspace is open. Open or create one.",
-    isOpen() && info !== undefined ? h("p", null, path(info.workspace.path)) : null,
+    info === undefined ? "No workspace is open. Open or create one." : "",
     out,
-    recentCard,
-    card("Open a workspace", h("div", { class: "frow" }, openField.box, openButton)),
-    card(
-      "Create a workspace",
-      newField.box,
-      nameField.box,
-      repositoryField.box,
-      metamodelField.box,
-      running === undefined
-        ? h("p", { class: "fhelp" }, "The workspace pins the ReqSeq version that runs now.")
-        : PINNABLE.test(running)
-          ? h(
-              "p",
-              { class: "fhelp" },
-              "The workspace pins ReqSeq ",
-              h("b", null, running),
-              ", the ReqSeq version that runs now.",
-            )
-          : null,
-      h(
-        "div",
-        { class: "fld check" },
-        skill,
-        h("label", { for: "init-skill" }, "Write the skill files for AI agents"),
-      ),
-      h(
-        "div",
-        { class: "fld check" },
-        practices,
-        h("label", { for: "init-practices" }, "Write the practices for requirements work"),
-      ),
-      h(
-        "p",
-        { class: "fhelp", id: "init-practices-help" },
-        "The folder ",
-        h("code", null, "reqseq-practices"),
-        " in the root of the Git repository of the folder: a second workspace with the rules for writing, tracing and changing requirements, which the skill ",
-        h("code", null, "following-practices"),
-        " tells agents to keep. They come with this ReqSeq version; nothing is downloaded. Without Git, or when something named reqseq-practices is there already, no folder is written.",
-      ),
-      h(
-        "div",
-        { class: "fld check" },
-        mcp,
-        h("label", { for: "init-mcp" }, "Write .mcp.json for Claude Code"),
-      ),
-      h(
-        "p",
-        { class: "fhelp", id: "init-mcp-help" },
-        "In the root of the Git repository of the folder, or in the folder without Git, for the operating system ReqSeq runs on; Claude Code starts ",
-        h("code", null, "reqseq"),
-        " from the PATH. An existing .mcp.json stays as it is. Here ReqSeq writes only inside the new workspace: in a subfolder of a Git repository it writes no file and shows the entry to put in yourself.",
-      ),
-      createButton,
-      createOut,
-    ),
+    recentWorkspaces(recent, info?.workspace, out, other),
+    other,
+    createCard(info),
   );
 }
 

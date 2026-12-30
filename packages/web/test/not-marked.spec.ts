@@ -4,7 +4,7 @@
 import { createUiServer } from "@reqseq/api";
 import type { InvokeContext } from "@reqseq/core";
 import { CommandError, getCommandRuntime } from "@reqseq/core";
-import { drawn, expect, test } from "./fixtures.js";
+import { drawn, expect, folderField, test } from "./fixtures.js";
 import { PAGES, createWorkspace } from "./start-ui.js";
 
 const REASON = "Not marked: another process is writing the list of recent workspaces; run the command again";
@@ -40,7 +40,7 @@ test("the page shows why the workspace was not marked as opened, at start and af
       location.hash = "/w/open";
     });
     await drawn(page, "/w/open");
-    await page.getByLabel("Folder of the workspace").fill(second.root);
+    await (await folderField(page)).fill(second.root);
     await page
       .getByRole("region", { name: "Open a workspace" })
       .getByRole("button", { name: "Open", exact: true })

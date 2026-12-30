@@ -11,9 +11,17 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { parse } from "yaml";
 import type { RecentWorkspacesFile } from "../generated/types.js";
 import type { CacheEnvironment, PrivateLock } from "./cache.js";
-import { canonicalRoot, lockCacheFile, osCacheFolder, readCacheFile, writeCacheFile } from "./cache.js";
+import {
+  canonicalRoot,
+  lockCacheFile,
+  osCacheFolder,
+  readAtMost,
+  readCacheFile,
+  writeCacheFile,
+} from "./cache.js";
 import { MAX_PATH_LENGTH, isPathText, pathsOf } from "./path-text.js";
 import { WORKSPACE_FILE } from "./workspace-file.js";
 
@@ -28,6 +36,9 @@ export const RECENT_WORKSPACES_MAX_BYTES = 64 * 1024;
 
 /** The longest root the list holds, in characters. */
 export const MAX_ROOT_LENGTH = MAX_PATH_LENGTH;
+
+/** The name of a workspace is read from a workspace file up to this size only. */
+export const NAME_MAX_BYTES = 64 * 1024;
 
 /** An existence check that has no answer this long after it was asked counts as missing (`"timeout"`). */
 export const EXISTS_TIMEOUT_MS = 1_000;
@@ -53,9 +64,11 @@ export interface RecentWorkspace {
   readonly opened: string;
 }
 
-/** An entry with whether its root still holds `reqseq-workspace.yaml`. */
+/** An entry with whether its root still holds `reqseq-workspace.yaml`, and the name that file gives. */
 export interface RecentWorkspaceState extends RecentWorkspace {
   readonly exists: boolean;
+  /** Absent when the file could not be read in time, is larger than NAME_MAX_BYTES or gives no name. */
+  readonly name?: string;
 }
 
 /**
@@ -421,13 +434,64 @@ const listRun: BoundedRun = createBoundedRunner(EXISTS_SLOTS);
 /** The existence check of this process for the roots of the list (`listRun`). */
 const listCheck: ExistenceChecker = createExistenceChecker({ run: listRun });
 
-/** The list with whether each root still holds a workspace (`createExistenceChecker`); never rejects. */
+/** The slots for reading the names: their own, so that a read that hangs never makes an existence check wait. */
+const nameRun: BoundedRun = createBoundedRunner(EXISTS_SLOTS);
+
+/** Waits for a read that runs already, without a slot. */
+const waitRun: BoundedRun = createBoundedRunner(Number.POSITIVE_INFINITY);
+
+/** The name the workspace file at `root` gives, else undefined; never rejects. The file is not checked otherwise. */
+const nameAt = async (root: string): Promise<string | undefined> => {
+  try {
+    const text = await readAtMost(path.join(root, WORKSPACE_FILE), NAME_MAX_BYTES);
+    const data = parse(text ?? "", { logLevel: "silent" }) as { readonly name?: unknown } | null;
+    return typeof data?.name === "string" && data.name !== "" ? data.name : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The reads of names that run now, by root. */
+const nameReads = new Map<string, Promise<string | undefined>>();
+
+/**
+ * The name at `root`, undefined without one and without an answer in time. A root whose read runs already is not
+ * read a second time: one that hangs keeps one slot, and the names of the others come in the other one.
+ */
+const nameInTime = async (root: string): Promise<string | undefined> => {
+  const running = nameReads.get(root);
+  // In an object, so that a workspace named "timeout" is not taken for one.
+  const outcome =
+    running === undefined
+      ? await nameRun(async () => {
+          const read = nameAt(root);
+          nameReads.set(root, read);
+          const name = await read;
+          nameReads.delete(root);
+          return { name };
+        }, EXISTS_TIMEOUT_MS)
+      : await waitRun(async () => ({ name: await running }), EXISTS_TIMEOUT_MS);
+  return outcome === "timeout" ? undefined : outcome.name;
+};
+
+/**
+ * The list with whether each root still holds a workspace (`createExistenceChecker`) and the name of each that
+ * does (`nameInTime`); never rejects.
+ */
 export async function recentWorkspaceStates(
   options: { readonly environment?: CacheEnvironment; readonly check?: ExistenceChecker } = {},
 ): Promise<readonly RecentWorkspaceState[]> {
   const list = await readRecentWorkspaces(options.environment);
   const exists = await (options.check ?? listCheck)(list.map((entry) => entry.root));
-  return list.map((entry, index) => ({ ...entry, exists: exists[index] === true }));
+  return Promise.all(
+    list.map(async (entry, index) => {
+      if (exists[index] !== true) {
+        return { ...entry, exists: false };
+      }
+      const name = await nameInTime(entry.root);
+      return name === undefined ? { ...entry, exists: true } : { ...entry, exists: true, name };
+    }),
+  );
 }
 
 /**

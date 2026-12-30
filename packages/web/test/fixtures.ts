@@ -1,6 +1,6 @@
 // Playwright fixtures of the UI tests: one workspace and one UI server per worker, on the workspace kind of the
 // project; `open` loads the page with the token and goes to a route; `run` asks core what the page should show.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test as base, expect } from "@playwright/test";
 import type { UiServer } from "@reqseq/api";
 import type { Run, WorkspaceKind } from "./start-ui.js";
@@ -53,6 +53,15 @@ export async function open(page: Page, url: string, route = "/q/overview"): Prom
     }, route);
   }
   await drawn(page, route);
+}
+
+/** The field for the folder of a workspace to open; it is folded while there are recent workspaces to choose. */
+export async function folderField(page: Page): Promise<Locator> {
+  const fold = page.locator("details.wother");
+  if ((await fold.getAttribute("open")) === null) {
+    await fold.locator("summary").click();
+  }
+  return page.getByLabel("Folder of the workspace");
 }
 
 export { expect };

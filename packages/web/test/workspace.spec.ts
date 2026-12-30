@@ -8,7 +8,7 @@ import type { Page } from "@playwright/test";
 import type { CommandRunner } from "@reqseq/api";
 import type { InvokeContext, MetamodelGetOutput } from "@reqseq/core";
 import { getCommandRuntime, rememberWorkspace } from "@reqseq/core";
-import { drawn, expect, open as openUrl, test } from "./fixtures.js";
+import { drawn, expect, folderField, open as openUrl, test } from "./fixtures.js";
 import { createWorkspace, runOn, runner, startUi, withOsCache } from "./start-ui.js";
 
 const SETTINGS = ["workspace", "agents", "metamodel", "appearance", "about"].map((a) => `/w/settings/${a}`);
@@ -39,7 +39,7 @@ test("without a workspace only the page to open one is shown, and opening one sh
     await expect(page).toHaveURL(/#\/w\/open$/);
     await drawn(page, "/w/open");
 
-    await page.getByLabel("Folder of the workspace").fill(workspace.root);
+    await (await folderField(page)).fill(workspace.root);
     await page
       .getByRole("region", { name: "Open a workspace" })
       .getByRole("button", { name: "Open", exact: true })
@@ -74,7 +74,7 @@ test("[SR-256/AK-mh43] [SR-256/AK-t34c] recent workspaces are removed one by one
       };
       const other = path.join(folder.dir, "other");
       await fs.mkdir(other);
-      await fs.writeFile(path.join(other, "reqseq-workspace.yaml"), "reqseq-workspace: 1\n");
+      await fs.writeFile(path.join(other, "reqseq-workspace.yaml"), "reqseq-workspace: 1\nname: Other\n");
       const moved = path.join(folder.dir, "moved");
       const deleted = path.join(folder.dir, "deleted");
       for (const [hour, root] of [deleted, moved, other].entries()) {
@@ -101,7 +101,12 @@ test("[SR-256/AK-mh43] [SR-256/AK-t34c] recent workspaces are removed one by one
         await page.setViewportSize({ width: 390, height: 800 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
         await page.setViewportSize({ width: 1440, height: 900 });
-        // The open workspace has no Remove.
+        // The open workspace stands first and says so, with nothing to press; the others open by a click.
+        await expect(rows.first()).toContainText(workspace.root);
+        await expect(rows.first()).toContainText("Open now");
+        await expect(rows.first().getByRole("button")).toHaveCount(0);
+        await expect(card.getByRole("button", { name: `Other ${other}` })).toBeVisible();
+        await expect(rows.filter({ hasText: moved })).toContainText("Not found at this place");
         await expect(
           card.getByRole("button", { name: `Remove ${workspace.root} from the list` }),
         ).toHaveCount(0);
@@ -142,13 +147,67 @@ test("[SR-256/AK-mh43] [SR-256/AK-t34c] recent workspaces are removed one by one
   }
 });
 
+test("one click on a recent workspace, named by its name, opens it", async ({ page }) => {
+  const [first, second] = [await createWorkspace("no-identifier"), await createWorkspace("orbit")];
+  try {
+    await withOsCache(async () => {
+      await rememberWorkspace(second.root);
+      const server = await startUi(first.root);
+      try {
+        await openUrl(page, server.url, "/w/open");
+        const { name } = await runOn(second.root)("workspace.status");
+        // With another workspace to choose, the field for a folder is folded.
+        await expect(page.getByLabel("Folder of the workspace")).toBeHidden();
+        const row = page.getByRole("region", { name: "Recently opened" }).getByRole("button", { name });
+        await row.filter({ hasNotText: "Remove" }).click();
+        await drawn(page, "/q/overview");
+        await expect(workspaceName(page)).toHaveText(name);
+      } finally {
+        await server.close();
+      }
+    });
+  } finally {
+    await first.cleanup();
+    await second.cleanup();
+  }
+});
+
+test("the open workspace stands once in the list, also when it was marked by another path", async ({
+  page,
+}) => {
+  const workspace = await createWorkspace("no-identifier");
+  const folder = await scratch();
+  try {
+    await withOsCache(async () => {
+      const link = path.join(folder.dir, "link");
+      await fs.symlink(workspace.root, link, "dir");
+      const server = await startUi(workspace.root, getCommandRuntime());
+      try {
+        await openUrl(page, server.url);
+        await rememberWorkspace(link);
+        await openUrl(page, server.url, "/w/open");
+        const list = page.getByRole("region", { name: "Recently opened" });
+        await expect(list.getByRole("listitem")).toHaveCount(1);
+        await expect(list.getByRole("listitem")).toContainText("Open now");
+        // Without another one, the field for a folder is open.
+        await expect(page.getByLabel("Folder of the workspace")).toBeVisible();
+      } finally {
+        await server.close();
+      }
+    });
+  } finally {
+    await folder.done();
+    await workspace.cleanup();
+  }
+});
+
 test("a folder without a workspace is refused in plain words", async ({ page }) => {
   const folder = await scratch();
   const server = await startUi();
   try {
     await page.goto(server.url);
     await drawn(page, "/w/open");
-    await page.getByLabel("Folder of the workspace").fill(folder.dir);
+    await (await folderField(page)).fill(folder.dir);
     await page
       .getByRole("region", { name: "Open a workspace" })
       .getByRole("button", { name: "Open", exact: true })
@@ -156,7 +215,7 @@ test("a folder without a workspace is refused in plain words", async ({ page }) 
     await expect(page.getByRole("alert")).toContainText("There is no workspace in this folder.");
     await expect(page.getByRole("heading", { level: 1, name: "Workspaces" })).toBeVisible();
     // A relative path is refused: the server and the commands would resolve it from different folders.
-    await page.getByLabel("Folder of the workspace").fill("some/folder");
+    await (await folderField(page)).fill("some/folder");
     await page
       .getByRole("region", { name: "Open a workspace" })
       .getByRole("button", { name: "Open", exact: true })
@@ -177,6 +236,9 @@ test("a new workspace is created in the folder named and opened", async ({ page 
     const root = path.join(folder.dir, "new-space");
     await page.getByLabel("Folder", { exact: true }).fill(root);
     await page.getByLabel("Name", { exact: true }).fill("Brakes");
+    // A folder and a name are enough; what has a default is folded.
+    await expect(page.getByLabel("Metamodel folder")).toBeHidden();
+    await page.getByText(/^More options/).click();
     await page.getByLabel("Write the skill files for AI agents").uncheck();
     await page.getByRole("button", { name: "Create and open" }).click();
     // The page stays, in the frame of the new workspace, to show what was written.
@@ -210,7 +272,7 @@ test("a workspace whose metamodel repository is missing opens read only and its 
 
     await page.goto(server.url);
     await drawn(page, "/w/open");
-    await page.getByLabel("Folder of the workspace").fill(root);
+    await (await folderField(page)).fill(root);
     await page
       .getByRole("region", { name: "Open a workspace" })
       .getByRole("button", { name: "Open", exact: true })
@@ -296,7 +358,7 @@ test("the folder field completes the folders of the typed path", async ({ page, 
     await fs.mkdir(path.join(folder.dir, "alpha"));
     await fs.mkdir(path.join(folder.dir, "beta"));
     await open("/w/open");
-    const field = page.getByLabel("Folder of the workspace");
+    const field = await folderField(page);
     // The dialog of the operating system is only in the desktop shell (SR-253); the browser keeps the field.
     await expect(page.getByRole("button", { name: /^Choose/ })).toHaveCount(0);
     await field.fill(`${folder.dir}/`);
