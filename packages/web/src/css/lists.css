@@ -468,7 +468,6 @@
   /* The page scrolls, not the rows in it. */
   .lv .cols {
     position: static;
-    padding-inline: 16px;
   }
   .lv .cols button {
     min-height: 28px;

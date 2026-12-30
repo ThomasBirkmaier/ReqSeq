@@ -86,11 +86,11 @@ function step(event: KeyboardEvent, { button, pop }: Parts): void {
   next?.focus();
 }
 
-/** Moves a popover that would leave the window to the left. */
+/** Moves a popover that would leave the window on the right to the left. */
 function fit(pop: HTMLElement): void {
   pop.style.removeProperty("left");
   const over = pop.getBoundingClientRect().right - (document.documentElement.clientWidth - 12);
-  if (over > 0 && getComputedStyle(pop).right === "auto") {
+  if (over > 0) {
     pop.style.setProperty("left", `${String(-Math.ceil(over))}px`);
   }
 }
@@ -128,6 +128,12 @@ export function popover({ key, place, label, name, set, end, content }: PopoverO
     pop,
   );
   const parts: Parts = { host, button, pop };
+  // One that lines up with the right edge of its button grows to the left.
+  const settle = (): void => {
+    if (end !== true) {
+      fit(pop);
+    }
+  };
   const show = (): void => {
     open = { place, key };
     shown = parts;
@@ -140,7 +146,7 @@ export function popover({ key, place, label, name, set, end, content }: PopoverO
     closePopover();
     if (!again) {
       show();
-      fit(pop);
+      settle();
     }
   });
   host.addEventListener("keydown", (event) => {
@@ -161,7 +167,7 @@ export function popover({ key, place, label, name, set, end, content }: PopoverO
     show();
     // It is measured once the page stands.
     requestAnimationFrame(() => {
-      fit(pop);
+      settle();
     });
   }
   return host;

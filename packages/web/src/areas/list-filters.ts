@@ -322,7 +322,10 @@ export const choiceList = (
       );
       b.addEventListener("click", () => {
         closePopover(true);
-        pick(c.value);
+        // What holds already changes nothing.
+        if (c.value !== value) {
+          pick(c.value);
+        }
       });
       return b;
     }),

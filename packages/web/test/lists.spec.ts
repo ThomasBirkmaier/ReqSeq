@@ -384,6 +384,86 @@ test("the values of a filter close on Escape and on a click outside, and give th
   await expect(page.getByRole("group", { name: "Group", exact: true })).toBeVisible();
 });
 
+test("every popover of the row stays inside a narrow window", async ({ page, open }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await open("/l/all?group=status");
+  const buttons = page.locator(".fbar .fb > button");
+  for (let at = 0; at < (await buttons.count()); at += 1) {
+    const name = await buttons.nth(at).innerText();
+    await buttons.nth(at).click();
+    const box = await page.locator(".pop:visible").boundingBox();
+    expect(box?.x ?? -1, name).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 901), name).toBeLessThanOrEqual(900);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(900);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("a fold whose read failed reads again when it opens again, and once while it reads", async ({
+  page,
+  open,
+  ui,
+}) => {
+  await open("/l/all");
+  const fold = page.locator('[data-ctl="fold"]');
+  test.skip((await fold.count()) === 0, "Every element of this workspace holds");
+  let reads = 0;
+  let answer = (): void => undefined;
+  const waiting = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/element.list", async (route) => {
+    reads += 1;
+    if (reads === 1) {
+      await route.abort();
+    } else {
+      await waiting;
+      await route.continue();
+    }
+  });
+  await fold.click();
+  await expect(page.locator("#fold-rows .notice.bad")).toBeVisible();
+  await fold.click();
+  await fold.click();
+  await expect.poll(() => reads).toBe(2);
+  // Closed and opened while it reads.
+  await fold.click();
+  await fold.click();
+  answer();
+  const { total } = await ui.run("element.list", {
+    selection: { ...(await viewOf(ui.run)), where: { invalid: true } },
+    fields: ["title"],
+    limit: 1,
+  });
+  await expect(page.locator("#fold-rows .it")).toHaveCount(total);
+  expect(reads).toBe(2);
+  await fold.click();
+});
+
+test("a sort saved with several keys stays whole until another one is chosen", async ({ page, open, ui }) => {
+  const sort = [
+    { by: "status", order: "asc" as const },
+    { by: "title", order: "asc" as const },
+  ];
+  await ui.run("filter.save", { name: "Two keys", where: { all: [] }, sort });
+  await open("/l/filter/Two%20keys");
+  await control(page, "sort").click();
+  const order = page.getByRole("group", { name: "Order", exact: true });
+  await expect(page.locator('.pop [data-choice=""]')).toHaveAttribute("aria-pressed", "true");
+  await expect(order).toHaveCount(0);
+  await page.locator('.pop [data-choice=""]').click();
+  await expect(page.locator(".pop:visible")).toHaveCount(0);
+  expect(page.url()).not.toContain("sort=");
+  // One key has an order; the one that holds changes nothing.
+  await choose(page, "sort", "title");
+  await control(page, "sort").click();
+  const before = page.url();
+  await order.getByRole("button", { name: "Ascending" }).click();
+  await expect(page.locator(".pop:visible")).toHaveCount(0);
+  expect(page.url()).toBe(before);
+  await ui.run("filter.delete", { name: "Two keys", confirm: true });
+});
+
 test("the verification filter counts its values as ReqSeq lists them", async ({ page, open, ui }) => {
   await open("/l/all");
   await openFacet(page, "verification");

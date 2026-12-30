@@ -471,7 +471,8 @@ function rowMarks(row: Row, verification: string | undefined, plain: boolean, co
     columns.verification ? h("span", { class: "ve" }, rowVerification(verification)) : null,
     h(
       "span",
-      { class: "sta" },
+      // The column can cut a long name.
+      { class: "sta", title: plain ? undefined : statusName(store.mm, row.status) },
       plain && row.status !== undefined ? spoken(statusName(store.mm, row.status)) : statusPill(row.status),
     ),
   );
@@ -583,18 +584,28 @@ function invalidFold(route: Route, read: Read, columns: Columns): Child {
     },
     `${String(invalid.count)} ${statusWords(facets.invalid.statuses)}`,
   );
+  let progress: "no" | "reading" | "yes" = open ? "yes" : "no";
   button.addEventListener("click", () => {
     const show = body.hasAttribute("hidden");
     body.hidden = !show;
     button.setAttribute("aria-expanded", String(show));
     unfolded[show ? "add" : "delete"](placeOf(route));
-    if (show && body.childElementCount === 0) {
+    if (show && progress === "no") {
+      progress = "reading";
       body.setAttribute("aria-busy", "true");
       invalid
         .load()
-        .then(fill, (problem: unknown) => {
-          body.replaceChildren(h("div", { class: "lerr" }, errorBox(problem)));
-        })
+        .then(
+          (rows) => {
+            progress = "yes";
+            fill(rows);
+          },
+          (problem: unknown) => {
+            // Opened again, the fold reads again.
+            progress = "no";
+            body.replaceChildren(h("div", { class: "lerr" }, errorBox(problem)));
+          },
+        )
         .finally(() => {
           body.removeAttribute("aria-busy");
         });
@@ -711,6 +722,8 @@ const ORDERS = { asc: "Ascending", desc: "Descending" } as const;
 /** Every sort a list can have, also those no column stands for, and its order. */
 function sortPopover(route: Route, base: Base, state: ListState, columns: readonly Column[]): HTMLElement {
   const now = sortOf(base, state);
+  // A sort saved with several keys has no one order to turn, and the address holds a single key.
+  const several = state.sort === undefined && (base.storedSort ?? base.filterSort ?? []).length > 1;
   const chosen = state.sort?.by ?? (isSaved(base) ? "" : (defaultSort(base) ?? ""));
   // The columns show their own sort.
   const named = now !== undefined && !columns.some((c) => c.by === now.by);
@@ -725,7 +738,7 @@ function sortPopover(route: Route, base: Base, state: ListState, columns: readon
       choiceList("Sort by", sortChoices(base), chosen, (by) => {
         go(route, sortedBy(base, state, by, state.sort?.order), '[data-ctl="sort"]');
       }),
-      now === undefined || now.by === "hierarchy"
+      now === undefined || now.by === "hierarchy" || several
         ? null
         : choiceList(
             "Order",
