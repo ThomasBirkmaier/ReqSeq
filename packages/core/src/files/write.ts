@@ -1,10 +1,11 @@
 // Atomic writes (ADR-0007). `files` is the only module that writes to disk (docs/architecture).
 //
 // Replace: write and fsync a temp file next to the target, then check the target's bytes on disk
-// against the snapshot and that they still parse, and rename at once; a rename that fails
-// transiently is retried together with the check. The window between check and rename is a few
-// system calls long; a change made by another program inside it is lost. Two ReqSeq processes on
-// one working copy are not locked against each other.
+// against the snapshot and that they still parse, and rename; a rename that fails transiently is
+// retried together with the check. Parsing takes milliseconds, so the bytes of an element or YAML
+// file are compared once more right before the rename, with blocking calls (`renameUnchanged`). That
+// window is a few system calls long; a change made by another program inside it is lost. Two ReqSeq
+// processes on one working copy are not locked against each other.
 //
 // Create: write and fsync a temp file, then hard-link it to the target, which never replaces an
 // existing file. Where hard links are not supported the file is created exclusively in place, and
@@ -15,11 +16,12 @@
 // written one by one, hashed and counted as they go, so the snapshot is that of the whole file.
 //
 // Delete (`deleteSavedFile`, only the `.yaml` file of a perspective or saved filter, SR-217 AK5):
-// check the bytes against the snapshot and unlink, both inside one retry of the transient codes; the
-// window between check and unlink is a few system calls long, as for a replace. The folder stays.
+// check the bytes against the snapshot and unlink, both inside one retry of the transient codes. A
+// change another program makes between check and unlink is lost. The folder stays.
 //
 // After a rename, link or delete the folder is fsynced, best effort (Windows cannot open folders).
 import { createHash, randomBytes } from "node:crypto";
+import nodeFs from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -334,6 +336,30 @@ const create = async (
   throw changedOnDisk(file, "already exists");
 };
 
+/** The files several programs change at the same time; the other kinds can be too large for a blocking read. */
+const SHARED_KINDS: readonly FileKind[] = ["element", "yaml"];
+
+/**
+ * Renames `temp` to `absolute`. For an element or YAML file it compares the bytes once more right
+ * before: blocking calls, so nothing else of this process runs between read and rename, and another
+ * process has only these few system calls to save in (SR-166 AK3).
+ */
+const renameUnchanged = (
+  temp: string,
+  absolute: string,
+  file: string,
+  expected: FileSnapshot,
+  options: WriteOptions,
+): void => {
+  if (
+    SHARED_KINDS.includes(options.kind ?? "element") &&
+    sha256(nodeFs.readFileSync(absolute)) !== expected.sha256
+  ) {
+    throw changedOnDisk(file, "changed on disk since it was read");
+  }
+  nodeFs.renameSync(temp, absolute);
+};
+
 const replace = async (
   absolute: string,
   file: string,
@@ -348,7 +374,7 @@ const replace = async (
   // retried is never overwritten.
   await retry(async () => {
     await checkUnchanged(absolute, file, expected, options);
-    await fs.rename(temp, absolute);
+    renameUnchanged(temp, absolute, file, expected, options);
   }, TRANSIENT_CODES);
   return written;
 };
@@ -428,8 +454,8 @@ export const checkReplaceable = async (
  * name follows their name (`perspective.rename`, `filter.rename`, SR-217 AK2): only while its bytes
  * are still those of `expected` and still parse as `options.kind`, and while `to` does not exist
  * (`file.changed-on-disk` "already exists"); the content stays. Returns the snapshot of the file
- * under its new name. Like a replace, the window between the check and the rename is a few system
- * calls long. Refuses as `writeFileAtomic` does (links out of the root, read-only files, missing
+ * under its new name. A change another program makes between the check and the rename moves along
+ * with the file. Refuses as `writeFileAtomic` does (links out of the root, read-only files, missing
  * folders).
  */
 export const renameFileAtomic = async (
@@ -530,8 +556,8 @@ export const notDeleted = (error: unknown): unknown =>
  * AK5): `relativePath` below `root`, whose base name ends in `.yaml`, only while it is a writable
  * regular file whose bytes are still those of `expected` and still parse as YAML. The check and the
  * unlink run together inside one retry of the transient codes, as a replace does; afterwards a
- * refused unlink (`EACCES`, `EPERM`, `EROFS`) is `file.read-only`. The window between the check and
- * the unlink is a few system calls long, as for a replace. The folder stays, also when it is empty
+ * refused unlink (`EACCES`, `EPERM`, `EROFS`) is `file.read-only`. A change another program
+ * makes between the check and the unlink is lost. The folder stays, also when it is empty
  * afterwards. On Windows a file another program holds open can stay listed after the unlink until
  * that program closes it; the call waits a moment for its name to go. Refuses as `writeFileAtomic`
  * does otherwise (links out of the root).
