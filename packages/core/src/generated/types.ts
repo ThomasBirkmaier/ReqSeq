@@ -4300,6 +4300,8 @@ export interface TraceChainOutput {
     readonly kind: Key;
     /** The other end: the parent the relation names (up), the child that stores it (down). */
     readonly id: Uuid;
+    /** Workspace name of the repository of the other end, as in `data-export.schema.json#/$defs/relation`: the one the relation names, the child's own when it names none (up), the child's (down). For a repository that is not on this machine the name to look for (SR-006 AK1). Left out only when the stored `repository` is not text. */
+    readonly repository?: string;
     readonly shortId?: ShortId;
     /** Identifier of the other end (ThomasBirkmaier/ReqSeq-archive#305), when it is available and has one. */
     readonly identifier?: string;

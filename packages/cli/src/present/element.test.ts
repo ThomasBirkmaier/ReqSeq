@@ -26,6 +26,15 @@ describe("renderHuman: one element", () => {
       },
       { kind: "refines", direction: "in", id: "u3", shortId: "SR-3", title: "Gust" },
       { kind: "derives-from", direction: "out", id: "u4", targetState: "missing" },
+      { kind: "derives-from", direction: "out", id: "u5", repository: "system", targetState: "ambiguous" },
+      {
+        kind: "derives-from",
+        direction: "out",
+        id: "u6",
+        repository: "platform",
+        shortId: "UNKNOWN-9c0d1e",
+        targetState: "inaccessible",
+      },
       "odd",
     ],
     problems: [
@@ -33,7 +42,7 @@ describe("renderHuman: one element", () => {
     ],
   };
 
-  it("shows a read element with its details and its hints once, as problems", () => {
+  it("[SR-006/AK-fbb3] [SR-088/AK-d138] shows a read element with its details, the ends that are not here, and its hints once, as problems", () => {
     const hint = element.problems[0];
     expect(renderHuman({ element, problems: [hint] })).toBe(
       lines(
@@ -48,6 +57,8 @@ describe("renderHuman: one element", () => {
         "    - -> derives-from  N-2  Wind",
         "    - <- refines  SR-3  Gust",
         "    - -> derives-from  u4  [missing]",
+        "    - -> derives-from  u5  [ambiguous]",
+        "    - -> derives-from  UNKNOWN-9c0d1e  repository platform  [inaccessible]",
         "  text: |",
         "    Text.",
         "warning  relation.outdated  Older  SR-1.md:3",
