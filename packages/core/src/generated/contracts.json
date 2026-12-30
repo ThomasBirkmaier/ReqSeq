@@ -34226,7 +34226,7 @@
             },
             "date": {
               "$ref": "../common.schema.json#/$defs/dateTime",
-              "description": "The date of the test run. Default: an existing `reqseq:date` of the test case, else the `timestamp` of its test suite when that has a time zone, else the time of the call."
+              "description": "The date of the test run. Default: an existing `reqseq:date` of the test case, else the `timestamp` of its test suite when that has a time zone, else the time of the call. Give every file of one test run the same date: of results with the same date a failed one decides, while with different dates a passed one can hide a failed one of the same run."
             },
             "variant": {
               "type": "array",
