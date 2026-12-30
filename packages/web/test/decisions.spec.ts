@@ -246,7 +246,7 @@ test("Approve again records the current version of an element changed since its 
 
   // The queue lists it from ReqSeq's hint.
   await open("/q/changed-since-status");
-  await expect(page.locator(`[data-id="${entry.id}"]`)).toContainText(name);
+  await expect(page.locator(`.it[data-id="${entry.id}"]`)).toContainText(name);
 
   // The element page: the hint with what ends it, the status version, and "Approve again".
   await open(`/e/${entry.id}`);
