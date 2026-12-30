@@ -51,7 +51,7 @@
       "text": {
         "type": "string",
         "contentMediaType": "text/markdown",
-        "description": "New Markdown text of the element; the blank line after the closing `---` is not part of the text, so the text element.get gives can be passed back unchanged. A changed text gets a final line break (ADR-0004). Another element is named by a Markdown link, `[Title](reqseq:N-6010df)` with its UUID, short ID or identifier, which is written as UUID and version; `reqseq:N-6010df` alone is no link and counts for nothing."
+        "description": "New Markdown text of the element; the blank line after the closing `---` is not part of the text, so the text element.get gives can be passed back unchanged. A changed text gets a final line break (ADR-0004). A Markdown link names another element, `[Title](reqseq:N-6010df)` (another repository: its short ID), by UUID, short ID or identifier, written as UUID and version; `reqseq:N-6010df` alone counts for nothing."
       },
       "set": {
         "description": "New values by key.",

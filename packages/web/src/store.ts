@@ -15,6 +15,8 @@ export type ElementPart = DataExportElementPart;
 export interface Store {
   mm: Metamodel;
   workspaceName: string;
+  /** The repository that holds the workspace file, into which a new element is written. */
+  mainRepository: string | undefined;
   /** `core` or the UUID of a variant: the view verification is shown for. */
   view: string;
   variants: readonly ElementPart[];
@@ -38,6 +40,7 @@ export const listAll = (input: InputOf<"element.list">): Promise<OutputOf<"eleme
 export const store: Store = {
   mm: { types: [], properties: [], relations: [], statuses: [] },
   workspaceName: "",
+  mainRepository: undefined,
   view: preference("view", "core"),
   variants: [],
   byId: new Map(),
@@ -61,6 +64,7 @@ export async function load(): Promise<Store> {
   const [mm, status] = await Promise.all([call("metamodel.get"), call("workspace.status")]);
   store.mm = mm;
   store.workspaceName = status.name;
+  store.mainRepository = status.repositories.find((r) => r.path === ".")?.name;
   const variantTypes = typesWith(mm, "variant");
   store.variants =
     variantTypes.length === 0

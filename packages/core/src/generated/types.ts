@@ -3575,7 +3575,7 @@ export interface ElementCreateInput {
   readonly type: Key;
   /** Title of the new element. */
   readonly title: string;
-  /** Markdown text of the element, written below the frontmatter after one blank line; that blank line after the closing `---` is not part of the text. A final line break is added (ADR-0004). Another element is named by a Markdown link, `[Title](reqseq:N-6010df)` with its UUID, short ID or identifier, which is written as UUID and version; `reqseq:N-6010df` alone is no link and counts for nothing. */
+  /** Markdown text of the element, written below the frontmatter after one blank line; that blank line after the closing `---` is not part of the text. A final line break is added (ADR-0004). A Markdown link names another element, `[Title](reqseq:N-6010df)` (another repository: its short ID), by UUID, short ID or identifier, written as UUID and version; `reqseq:N-6010df` alone counts for nothing. */
   readonly text?: string;
   /** Values of the properties of the type, by key. */
   readonly properties?: Readonly<Record<string, ElementInputValue>>;
@@ -3852,7 +3852,7 @@ export interface ElementUpdateInput {
   readonly ref: ElementRef;
   /** New title. */
   readonly title?: string;
-  /** New Markdown text of the element; the blank line after the closing `---` is not part of the text, so the text element.get gives can be passed back unchanged. A changed text gets a final line break (ADR-0004). Another element is named by a Markdown link, `[Title](reqseq:N-6010df)` with its UUID, short ID or identifier, which is written as UUID and version; `reqseq:N-6010df` alone is no link and counts for nothing. */
+  /** New Markdown text of the element; the blank line after the closing `---` is not part of the text, so the text element.get gives can be passed back unchanged. A changed text gets a final line break (ADR-0004). A Markdown link names another element, `[Title](reqseq:N-6010df)` (another repository: its short ID), by UUID, short ID or identifier, written as UUID and version; `reqseq:N-6010df` alone counts for nothing. */
   readonly text?: string;
   /** New values by key. */
   readonly set?: Readonly<Record<string, ElementInputValue>>;

@@ -835,7 +835,17 @@ function insertAt(field: HTMLTextAreaElement, from: number, to: number, text: st
 }
 
 /** A Markdown link text: brackets and backslashes escaped. */
-const linkText = (title: string): string => title.replace(/[[\]\\]/g, (c) => `\\${c}`).replace(/\s+/g, " ");
+const escapeLinkText = (title: string): string =>
+  title.replace(/[[\]\\]/g, (c) => `\\${c}`).replace(/\s+/g, " ");
+
+/**
+ * The visible text of a link from the element of `d` to `t`: its title, and its short ID when it lies in another
+ * repository, whose titles stay there (SR-005 AK3).
+ */
+const linkText = (d: Draft, t: Target): string =>
+  t.repository !== undefined && t.repository === (d.repository ?? store.mainRepository)
+    ? escapeLinkText(t.title)
+    : (t.shortId ?? t.id);
 
 const IMAGES = ".avif,.bmp,.gif,.jpeg,.jpg,.png,.svg,.webp";
 
@@ -928,7 +938,7 @@ function markdownField(
     field,
     onPick: (t) => {
       const at = field.selectionStart;
-      insertAt(field, typedLink()?.index ?? at, at, `[${linkText(t.title)}](reqseq:${t.ref})`);
+      insertAt(field, typedLink()?.index ?? at, at, `[${linkText(d, t)}](reqseq:${t.ref})`);
     },
   });
   field.setAttribute("aria-controls", linking.root.querySelector("[role=listbox]")?.id ?? "");

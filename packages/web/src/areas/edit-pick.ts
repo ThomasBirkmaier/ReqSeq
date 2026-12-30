@@ -13,25 +13,39 @@ export interface Target {
   readonly id: string;
   /** Identifier, else short ID: the reference written into a text. */
   readonly ref: string;
+  /** Short ID and repository, for the text of a link; undefined where neither the store nor a hit gives them. */
+  readonly shortId?: string | undefined;
+  readonly repository?: string | undefined;
   readonly shown: string;
   readonly title: string;
   readonly type: string;
   readonly status?: string | undefined;
 }
 
+/** What names a target the store does not have: a hit, or a relation as `element.get` gives it. */
+interface Known {
+  readonly title?: string | undefined;
+  readonly identifier?: string | undefined;
+  readonly shortId?: string | undefined;
+  readonly repository?: string | undefined;
+}
+
 /** The target of the element `id` as the store knows it; `fallback` names one the store does not have. */
-export function targetOf(
-  id: string,
-  fallback?: { title?: string | undefined; identifier?: string | undefined },
-): Target {
+export function targetOf(id: string, fallback: Known = {}): Target {
   const e = el(id);
+  if (e === undefined) {
+    const { title = id, identifier, shortId, repository } = fallback;
+    return { id, ref: identifier ?? id, shortId, repository, shown: identifier ?? "", title, type: "" };
+  }
   return {
     id,
-    ref: e === undefined ? (fallback?.identifier ?? id) : refOf(e),
-    shown: e?.identifier ?? fallback?.identifier ?? "",
-    title: e?.title ?? fallback?.title ?? id,
-    type: e?.type ?? "",
-    status: e?.status,
+    ref: refOf(e),
+    shortId: e.shortId,
+    repository: e.repository,
+    shown: e.identifier ?? fallback.identifier ?? "",
+    title: e.title ?? fallback.title ?? id,
+    type: e.type ?? "",
+    status: e.status,
   };
 }
 
@@ -56,6 +70,8 @@ async function possible(types: readonly string[] | undefined, taken: readonly st
   const page = partial.map((e) =>
     targetOf(e.id, {
       title: e.title,
+      shortId: e.shortId,
+      repository: e.repository,
       ...(e.identifier === undefined ? {} : { identifier: e.identifier }),
     }),
   );
@@ -87,6 +103,8 @@ async function find(
     ...hits.map((hit) =>
       targetOf(hit.id, {
         title: hit.title,
+        shortId: hit.shortId,
+        repository: hit.repository,
         ...(hit.identifier === undefined ? {} : { identifier: hit.identifier }),
       }),
     ),
