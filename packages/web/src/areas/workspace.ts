@@ -18,7 +18,7 @@ import { absoluteFolder, pathField } from "../shell.js";
 import { mappingFields } from "../reqif-editor.js";
 import type { Mapping } from "../reqif-mapping.js";
 import { datatypeNote, emptyMapping, withChoices, withOmitOthers } from "../reqif-mapping.js";
-import { settingsKept, settingsPage, settingsTitle } from "./settings.js";
+import { refreshSettings, settingsPage, settingsTitle } from "./settings.js";
 import type { Problem } from "./workspace-parts.js";
 import { PIN_FINDINGS, button, onPress, path, problemList, result } from "./workspace-parts.js";
 
@@ -1172,7 +1172,9 @@ const PAGES: Readonly<
       readonly title: string | ((route: Route) => string);
       readonly draw: (route: Route) => Promise<HTMLElement | undefined>;
       /** A page with forms and their answers: a change of the workspace does not draw it again. */
-      readonly form?: boolean | ((route: Route) => boolean);
+      readonly form?: boolean;
+      /** What such a page still brings up to date in its place. */
+      readonly refresh?: (route: Route, page: HTMLElement) => Promise<void>;
     }
   >
 > = {
@@ -1186,7 +1188,7 @@ const PAGES: Readonly<
   },
   export: { title: "Export", draw: () => Promise.resolve(exportPage()), form: true },
   import: { title: "Import ReqIF", draw: () => Promise.resolve(importPage()), form: true },
-  settings: { title: settingsTitle, draw: settingsPage, form: settingsKept },
+  settings: { title: settingsTitle, draw: settingsPage, form: true, refresh: refreshSettings },
 };
 
 async function render(root: HTMLElement, route: Route): Promise<void> {
@@ -1200,12 +1202,13 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   // keeps what was typed and answered. Another workspace, or a page that was left, draws it anew.
   const kept = root.querySelector<HTMLElement>(".wpage[data-ws]");
   if (
-    (typeof shown.form === "function" ? shown.form(route) : shown.form === true) &&
+    shown.form === true &&
     root.dataset["route"] === route.hash &&
     kept !== null &&
     kept.dataset["ws"] === store.workspaceName &&
     (kept.closest(".app") !== null) === isOpen()
   ) {
+    await shown.refresh?.(route, kept);
     return;
   }
   if (isOpen()) {

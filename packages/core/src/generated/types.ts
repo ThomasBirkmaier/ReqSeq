@@ -2734,7 +2734,7 @@ export interface WorkspaceConnectAgentOutput {
   };
   /** What to mind when entering the setup, such as the folder to run the command in. Only with a client. */
   readonly note?: string;
-  /** What to do after entering the setup, in order. Left out when nothing is left to do. */
+  /** What to do after entering the setup, in order. Left out when ReqSeq names none for the client. */
   readonly steps?: readonly string[];
   /** That the setup holds as long as ReqSeq stays where it is, with that place. Only with a client. */
   readonly valid?: string;

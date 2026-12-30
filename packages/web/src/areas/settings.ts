@@ -3,7 +3,6 @@
 import "../css/settings.css";
 import type { OutputOf } from "../api.js";
 import { call } from "../api.js";
-import { shortCommits } from "../commits.js";
 import { dateText, dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { announce, copyButton, h, icon, s } from "../dom.js";
@@ -45,6 +44,8 @@ interface Area {
   readonly sub: string;
   readonly state: (facts: Facts) => State;
   readonly draw: (facts: Facts) => Promise<Child> | Child;
+  /** Whether the body drawn holds a choice or an answer of the person, which a change of the workspace leaves. */
+  readonly keeps?: (body: HTMLElement) => boolean;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -83,8 +84,15 @@ const line = (kind: "ok" | "none" | "warn", text: string, more?: string): HTMLEl
 // ---------------------------------------------------------------------------------------------------------------
 // Workspace
 
+/**
+ * The problems the rest of the area does not say. An info on the workspace file or the metamodel is on the page
+ * Problems; the others, such as a repository Git refuses to read, only `workspace.status` knows.
+ */
 const findings = (status: Status): NonNullable<Status["problems"]> =>
-  (status.problems ?? []).filter((p) => !PIN_FINDINGS.includes(p.code) && p.severity !== "info");
+  (status.problems ?? []).filter(
+    (p) =>
+      !PIN_FINDINGS.includes(p.code) && !(p.severity === "info" && /^(?:workspace|metamodel)\./.test(p.code)),
+  );
 
 function workspaceState({ status, info }: Facts): State {
   if (status.readOnly) {
@@ -97,12 +105,16 @@ function workspaceState({ status, info }: Facts): State {
       warn: true,
     };
   }
-  const found = findings(status).length;
+  const found = findings(status).filter((p) => p.severity !== "info").length;
   if (found > 0) {
     return { text: found === 1 ? "1 problem" : `${String(found)} problems`, warn: true };
   }
   if ((status.problems ?? []).some((p) => PIN_FINDINGS.includes(p.code) && p.severity !== "info")) {
     return { text: "ReqSeq version differs", warn: true };
+  }
+  const notes = findings(status).length;
+  if (notes > 0) {
+    return { text: notes === 1 ? "1 note" : `${String(notes)} notes` };
   }
   if (status.evidence.some((e) => !e.available)) {
     return { text: "Evidence not read" };
@@ -149,12 +161,7 @@ const sources = (status: Status): HTMLElement => {
       status.metamodel.valid,
     ),
     status.evidence.map((e) =>
-      row(
-        "Evidence",
-        path(placeIn(e.repository, e.folder ?? e.path)),
-        e.available ? "Read" : "Not read",
-        e.available,
-      ),
+      row("Evidence", path(placeIn(e.repository, e.path)), e.available ? "Read" : "Not read", e.available),
     ),
   );
 };
@@ -268,9 +275,10 @@ function agentsState({ agents }: Facts): State {
         rest.length === 0 ? `${clientName(first.client)} connected` : `${String(rest.length + 1)} connected`,
     };
   }
-  return {
-    text: agents === undefined ? "" : agents.last === null ? "None connected yet" : "None connected now",
-  };
+  if (agents?.recorded !== true) {
+    return { text: "Connections not known" };
+  }
+  return { text: agents.last === null ? "None connected yet" : "None connected now" };
 }
 
 const connection = (agents: Agents): Child =>
@@ -464,19 +472,24 @@ const propertyRows = (mm: Metamodel, properties: readonly Property[]): HTMLEleme
     ]),
   );
 
-/** The limits of a relation kind for elements of `type`: a limit on a type holds for its subtypes as well. */
+/**
+ * The limits of a relation kind for elements of `type`: a limit on a type holds for its subtypes as well. Without
+ * `type`, all of them, each with the type it is for.
+ */
 const limitWords = (mm: Metamodel, r: Relation, type: Type | undefined): string => {
   const words = (r.limits ?? [])
     .filter((l) => {
       const from = l["source-type"];
-      return from === undefined || from === type?.key || type?.ancestors.includes(from) === true;
+      return type === undefined || from === undefined || from === type.key || type.ancestors.includes(from);
     })
     .map((l) => {
       const count = [
         l.min === undefined ? undefined : `at least ${String(l.min)}`,
         l.max === undefined ? undefined : `at most ${String(l.max)}`,
       ].filter((x) => x !== undefined);
-      return `${count.join(", ")} ${typeWords(mm, [l["target-type"]])}`;
+      const from = l["source-type"];
+      const each = type === undefined && from !== undefined ? ` for each ${typeWords(mm, [from])}` : "";
+      return `${count.join(", ")} ${typeWords(mm, [l["target-type"]])}${each}`;
     });
   return words.length === 0 ? "" : ` (${words.join("; ")})`;
 };
@@ -565,12 +578,24 @@ function metamodelState({ status }: Facts): State {
   return { text: count === 1 ? "1 type of elements" : `${String(count)} types of elements` };
 }
 
-async function metamodelArea(): Promise<Child> {
+async function metamodelArea({ status }: Facts): Promise<Child> {
   const [mermaid, mm] = await Promise.all([
     call("metamodel.mermaid").catch(() => undefined),
     call("metamodel.get"),
   ]);
   const types = elementTypes(mm);
+  const { valid } = status.metamodel;
+  const faulty = valid
+    ? null
+    : h(
+        "p",
+        { class: "notice bad" },
+        "The metamodel is missing or faulty, so the workspace opens read only. ",
+        h("a", { href: hashOf("w", "problems") }, "Show the problems"),
+      );
+  if (types.length === 0) {
+    return part("types", "Types", faulty ?? hint("The metamodel has no types."), { quiet: true });
+  }
   const first = typesWith(mm, "requirement")[0] ?? types[0]?.key;
   const shared = mm.relations.filter((r) => r["source-types"] === undefined);
   const used = new Set(mm.types.flatMap((t) => t.properties));
@@ -579,34 +604,34 @@ async function metamodelArea(): Promise<Child> {
     part(
       "types",
       "Types",
-      types.length === 0
-        ? hint("The metamodel has no types.")
-        : h(
-            "div",
-            null,
-            types.map((t) =>
-              typeRow(
-                mm,
-                t,
-                (mm.relationKinds[t.key] ?? []).map((k) => k.kind),
-                t.key === first,
-              ),
+      [
+        faulty,
+        h(
+          "div",
+          null,
+          types.map((t) =>
+            typeRow(
+              mm,
+              t,
+              (mm.relationKinds[t.key] ?? []).map((k) => k.kind),
+              t.key === first,
             ),
           ),
+        ),
+      ],
       { quiet: true },
     ),
     shared.length === 0 ? null : part("shared", "Relations every type can have", relationRows(mm, shared)),
     unused.length === 0 ? null : part("unused", "Properties no type uses", propertyRows(mm, unused)),
-    mermaid === undefined
+    mermaid === undefined || !valid
       ? null
       : part(
           "diagram",
           "Diagram",
-          h(
-            "div",
-            { class: "sfolder" },
-            hint("The whole metamodel as a diagram, for a document or a wiki."),
-            copyButton("Copy as Mermaid", "Copy as Mermaid", mermaid.mermaid, "Diagram copied."),
+          fold(
+            "The metamodel as a diagram",
+            hint("In Mermaid, for a document or a wiki."),
+            copyBox(mermaid.mermaid, "Copy as Mermaid"),
           ),
           { quiet: true },
         ),
@@ -685,7 +710,7 @@ function details(info: Info): string {
     [
       "Build",
       delivered
-        ? `Commit ${shortCommits(build.commit)}${build.date === undefined ? "" : `, ${dateText(build.date)}`}`
+        ? `Commit ${build.commit}${build.date === undefined ? "" : `, ${dateText(build.date)}`}`
         : "Built from a checkout",
     ],
     ["Operating system", `${build.platform} ${build.arch}`],
@@ -765,6 +790,7 @@ const GROUPS: readonly { readonly title: string; readonly areas: readonly Area[]
         sub: "Where this specification lives and what ReqSeq reads.",
         state: workspaceState,
         draw: workspaceArea,
+        keeps: (body) => body.querySelector('.spin [role="group"], .spin [aria-live]:not(:empty)') !== null,
       },
       {
         key: "agents",
@@ -772,6 +798,7 @@ const GROUPS: readonly { readonly title: string; readonly areas: readonly Area[]
         sub: "Let an AI program such as Claude Code work on this specification.",
         state: agentsState,
         draw: agentsArea,
+        keeps: () => true,
       },
       {
         key: "metamodel",
@@ -791,6 +818,7 @@ const GROUPS: readonly { readonly title: string; readonly areas: readonly Area[]
         sub: "Light or dark. Kept in this browser.",
         state: themeState,
         draw: appearanceArea,
+        keeps: () => true,
       },
       {
         key: "about",
@@ -834,11 +862,48 @@ function showState(key: Key, state: State): void {
 
 const areaOf = (route: Route): Area | undefined => AREAS.find((a) => a.key === route.parts[2]);
 
+const readFacts = async (): Promise<Facts> => {
+  const [status, info, agents] = await Promise.all([
+    call("workspace.status"),
+    call("tool.info"),
+    call("workspace.agents").catch(() => undefined),
+  ]);
+  return { status, info, agents };
+};
+
 /**
- * Whether the page keeps what it shows when the workspace changes: a confirmation or an answer is open there. The
- * other areas are drawn anew.
+ * After a change of the workspace: writes the states of the menu anew, and the area in its place, with its scroll
+ * position and its rows as open as they were, unless it holds a choice or an answer. `page` is the page drawn.
  */
-export const settingsKept = (route: Route): boolean => !["metamodel", "about"].includes(route.parts[2] ?? "");
+export async function refreshSettings(route: Route, page: HTMLElement): Promise<void> {
+  const area = areaOf(route) ?? AREAS[0];
+  const body = page.querySelector<HTMLElement>(".wbody");
+  if (area === undefined || body === null) {
+    return;
+  }
+  const facts = await readFacts();
+  const keeps = (): boolean => area.keeps?.(body) === true;
+  const drawnAnew = keeps() ? undefined : h("div", null, await area.draw(facts));
+  if (!isCurrent(route) || !page.isConnected) {
+    return;
+  }
+  for (const a of AREAS) {
+    showState(a.key, a.state(facts));
+  }
+  if (drawnAnew === undefined || keeps()) {
+    return;
+  }
+  const rows = (root: HTMLElement): HTMLDetailsElement[] => [...root.querySelectorAll("details")];
+  const nameOf = (row: HTMLElement): string =>
+    row.dataset["openKey"] ?? row.querySelector("summary")?.textContent ?? "";
+  const open = new Map(rows(body).map((row) => [nameOf(row), row.open]));
+  for (const row of rows(drawnAnew)) {
+    row.open = open.get(nameOf(row)) ?? false;
+  }
+  const { scrollTop } = body;
+  body.replaceChildren(...drawnAnew.childNodes);
+  body.scrollTop = scrollTop;
+}
 
 /** The title of the window for `route`. */
 export const settingsTitle = (route: Route): string => {
@@ -856,12 +921,7 @@ export async function settingsPage(route: Route): Promise<HTMLElement | undefine
   if (area === undefined) {
     return undefined;
   }
-  const [status, info, agents] = await Promise.all([
-    call("workspace.status"),
-    call("tool.info"),
-    call("workspace.agents").catch(() => undefined),
-  ]);
-  const facts: Facts = { status, info, agents };
+  const facts = await readFacts();
   const body = await area.draw(facts);
   if (!isCurrent(route)) {
     return undefined;

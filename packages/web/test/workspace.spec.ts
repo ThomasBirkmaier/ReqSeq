@@ -9,7 +9,7 @@ import type { CommandRunner } from "@reqseq/api";
 import type { InvokeContext, MetamodelGetOutput } from "@reqseq/core";
 import { getCommandRuntime, rememberWorkspace } from "@reqseq/core";
 import { drawn, expect, open as openUrl, test } from "./fixtures.js";
-import { createWorkspace, runOn, startUi, withOsCache } from "./start-ui.js";
+import { createWorkspace, runOn, runner, startUi, withOsCache } from "./start-ui.js";
 
 const SETTINGS = ["workspace", "agents", "metamodel", "appearance", "about"].map((a) => `/w/settings/${a}`);
 const AREA = ["/w/open", "/w/problems", "/w/export", "/w/import", "/w/settings", ...SETTINGS];
@@ -250,6 +250,12 @@ test("a workspace whose metamodel repository is missing opens read only and its 
     await expect(settingsMenu(page).getByRole("link", { name: /^Metamodel/ })).toContainText(
       "Missing or faulty",
     );
+    await settingsMenu(page)
+      .getByRole("link", { name: /^Metamodel/ })
+      .click();
+    await drawn(page, "/w/settings/metamodel");
+    await expect(page.locator(".sarea .notice.bad")).toContainText("The metamodel is missing or faulty");
+    await expect(page.getByText("The metamodel has no types.")).toHaveCount(0);
   } finally {
     await server.close();
     await folder.done();
@@ -860,6 +866,110 @@ test("the settings show each type of the metamodel with what it carries", async 
     }
   }
 });
+
+test("the settings name the evidence folder in its repository, and a repository that is not here", async ({
+  page,
+}) => {
+  const folder = await scratch();
+  const root = path.join(folder.dir, "own");
+  await runOn(folder.dir)("workspace.init", { path: root, name: "Own", skill: false });
+  await fs.mkdir(path.join(folder.dir, "tests", "results"), { recursive: true });
+  const file = path.join(root, "reqseq-workspace.yaml");
+  const text = await fs.readFile(file, "utf8");
+  await fs.writeFile(
+    file,
+    text
+      .replace(
+        /^repositories:\n/m,
+        "repositories:\n  - { name: tests, url: https://example.com/tests.git, path: ../tests }\n",
+      )
+      .replace(/^evidence:\n(?: .*\n)+/m, "evidence:\n  - { repository: tests, path: results }\n"),
+  );
+  const server = await startUi(root);
+  try {
+    await openUrl(page, server.url, "/w/settings/workspace");
+    const row = page
+      .getByRole("region", { name: "What ReqSeq reads" })
+      .getByRole("listitem")
+      .filter({ hasText: "Evidence" });
+    await expect(row.locator("code")).toHaveText("tests/results");
+    // The area follows a change of the workspace, and so does its state.
+    await fs.rename(path.join(folder.dir, "tests"), path.join(folder.dir, "gone"));
+    await fs.appendFile(file, "# changed\n");
+    await expect(settingsMenu(page).getByRole("link", { name: /^Workspace/ })).toHaveText(
+      "Workspace 1 repository missing",
+    );
+    await expect(page.getByText("Not on this computer")).toBeVisible();
+  } finally {
+    await server.close();
+    await folder.done();
+  }
+});
+
+test("the metamodel keeps its place and its open rows when the workspace changes", async ({ page }) => {
+  const folder = await scratch();
+  const root = path.join(folder.dir, "own");
+  await runOn(folder.dir)("workspace.init", { path: root, name: "Own", skill: false });
+  const server = await startUi(root);
+  try {
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await openUrl(page, server.url, "/w/settings/metamodel");
+    const rows = page.locator("[data-type]");
+    const count = await rows.count();
+    await page.locator("[data-type][open] summary").click();
+    await rows.first().locator("summary").click();
+    await expect(page.locator("[data-type][open]")).toHaveCount(1);
+    const area = page.locator(".wbody");
+    await area.evaluate((x) => {
+      x.scrollTop = 120;
+    });
+    await runOn(root)("metamodel.addType", { key: "hazard", name: "Hazard", prefix: "HZ" });
+    await expect(rows).toHaveCount(count + 1);
+    await expect(settingsMenu(page).getByRole("link", { name: /^Metamodel/ })).toHaveText(
+      `Metamodel ${String(count + 1)} types of elements`,
+    );
+    await expect(page.locator("[data-type][open]")).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute("open", "");
+    expect(await area.evaluate((x) => x.scrollTop)).toBe(120);
+  } finally {
+    await server.close();
+    await folder.done();
+  }
+});
+
+for (const [answer, state, text] of [
+  [{ recorded: false, connected: [], last: null }, "Connections not known", "Connections not known"],
+  [{ recorded: true, connected: [], last: null }, "None connected yet", "No agent has connected"],
+  [
+    { recorded: true, connected: [], last: { client: "claude-code", at: "2026-01-02T03:04:05Z" } },
+    "None connected now",
+    "Last connected: claude-code",
+  ],
+  [
+    { recorded: true, connected: [{ client: "cursor", since: "2026-01-02T03:04:05Z" }], last: null },
+    "cursor connected",
+    "cursor is connected",
+  ],
+] as const) {
+  test(`the settings show the connections of agents: ${state}`, async ({ page, ui }) => {
+    const server = await startUi(ui.root, {
+      contracts: runner.contracts,
+      invoke: (name: string, input: unknown, ctx: InvokeContext): Promise<unknown> =>
+        name === "workspace.agents"
+          ? Promise.resolve({ answer: "Agents.", ...answer })
+          : runner.invoke(name, input, ctx),
+    });
+    try {
+      await openUrl(page, server.url, "/w/settings/agents");
+      await expect(settingsMenu(page).getByRole("link", { name: /^AI agents/ })).toHaveText(
+        `AI agents ${state}`,
+      );
+      await expect(page.getByRole("region", { name: "Connection" })).toContainText(text);
+    } finally {
+      await server.close();
+    }
+  });
+}
 
 test("the settings change the colours at once, and the menu says so", async ({ page, open }) => {
   await open("/w/settings/appearance");

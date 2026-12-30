@@ -121,7 +121,7 @@
         "type": "array",
         "minItems": 1,
         "items": { "type": "string", "minLength": 1 },
-        "description": "What to do after entering the setup, in order. Left out when nothing is left to do."
+        "description": "What to do after entering the setup, in order. Left out when ReqSeq names none for the client."
       },
       "valid": {
         "title": "Valid",
