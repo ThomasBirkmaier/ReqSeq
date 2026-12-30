@@ -211,7 +211,7 @@ test("a new requirement gets a value in every property its type has, its relatio
   await page.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.locator(".ed-note")).toContainText("Dry run");
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(page.locator("#card h1")).toHaveText("A requirement typed in the form");
+  await expect(page.locator(".ehead h1")).toHaveText("A requirement typed in the form");
   const { partial = [] } = await ui.run("element.list", {
     fields: ["title", "identifier", "properties", "relations", "status"],
     limit: 5000,
@@ -239,7 +239,7 @@ test("an element created in the form is known to the other pages at once", async
   await open(`/new?type=${type.key}`);
   await page.locator("#f-title").fill("Made in the form, then reviewed");
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(page.locator("#card h1")).toHaveText("Made in the form, then reviewed");
+  await expect(page.locator(".ehead h1")).toHaveText("Made in the form, then reviewed");
   const id = await page.locator("#card").getAttribute("data-id");
   // The changes page lists it with its title, without a reload of the page.
   await page.evaluate(() => {
@@ -271,7 +271,7 @@ test("editing saves only what changed, on the file it was opened on, and never t
     await page.locator("#f-title").fill("Edited in the form");
     await expect(page.locator(".ed-dirty")).toBeVisible();
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.locator("#card h1")).toHaveText("Edited in the form");
+    await expect(page.locator(".ehead h1")).toHaveText("Edited in the form");
     const after = await ui.run("element.get", { ref: id });
     expect(after.element.title).toBe("Edited in the form");
     expect(after.element.text).toBe(before.element.text);
@@ -289,9 +289,9 @@ async function identified(run: Run): Promise<{ type: string; key: string } | und
 /** Waits until the page and its server know the element `ref`, written beside them. */
 async function known(page: Page, open: (route?: string) => Promise<void>, ref: string): Promise<void> {
   await open(`/e/${ref}`);
-  await expect(page.locator("#card h1")).toBeVisible();
+  await expect(page.locator(".ehead h1")).toBeVisible();
   await page.reload();
-  await expect(page.locator("#card h1")).toBeVisible();
+  await expect(page.locator(".ehead h1")).toBeVisible();
 }
 
 test("an ID in use is asked about before it is used again, and both elements stay within reach", async ({
@@ -320,11 +320,11 @@ test("an ID in use is asked about before it is used again, and both elements sta
   // ReqSeq stores it and warns, so the person can go on.
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await dialog.getByRole("button", { name: "Create anyway" }).click();
-  await expect(page.locator("#card h1")).toHaveText("Gets the ID as well");
+  await expect(page.locator(".ehead h1")).toHaveText("Gets the ID as well");
   await open(`/w/problems`);
   const link = page.locator(`#main a[href^="#/e/${first.element.shortId}?"]`).first();
   await link.click();
-  await expect(page.locator("#card h1")).toHaveText("Has the ID first");
+  await expect(page.locator(".ehead h1")).toHaveText("Has the ID first");
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await expect(page.locator("#f-title")).toHaveValue("Has the ID first");
 });
@@ -340,7 +340,7 @@ test("an element saved with another ID is shown under it, with its way back", as
   await page.locator(`#f-${key}`).fill("AFTER-1");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/#\/e\/AFTER-1\?from=%2Fl%2Fall$/);
-  await expect(page.locator("#card h1")).toHaveText("Changes its ID");
+  await expect(page.locator(".ehead h1")).toHaveText("Changes its ID");
   await expect(page.getByRole("link", { name: "Back to All elements" })).toBeVisible();
 });
 
@@ -410,7 +410,7 @@ test("editing sends only a changed choice and a swapped relation, and keeps line
   await expect(page).toHaveURL(new RegExp(`#/edit/`));
   await pick(page, search, refOf(second), second.id);
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator("#card h1")).toHaveText("Edited by parts");
+  await expect(page.locator(".ehead h1")).toHaveText("Edited by parts");
   const after = await ui.run("element.get", { ref: made.element.id });
   expect(after.element.properties[choice.key]).toBe(choice.choices?.[1]?.key);
   const related = after.element.relations
