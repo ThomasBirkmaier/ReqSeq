@@ -224,8 +224,13 @@ describe("renderMarkdown (SR-235 AK4, AK5)", () => {
     ["a click action", 'sequenceDiagram\n  participant A; links!A: {"D": "https://example.org"}'],
     ["details from the page", "%% a comment\rsequenceDiagram\r  participant A\r  details A: overview"],
     ["details from the page", "sequenceDiagram\n  participant A}\n  details A}: overview"],
+    // Names of classes with spaces, and comments within a statement.
+    ["a click action", 'classDiagram\n  class A~K, V~\n  click A~K, V~ href "https://example.org"'],
+    ["a click action", 'classDiagram\n  class `C d`\n  link `C d`"https://example.org"'],
+    ["a click action", 'classDiagram\n  class A\n  link A %% x\n  "https://example.org"'],
+    ["a click action", 'flowchart TD\n  A-->B\n  click A\n  %% x\n  href "https://example.org"'],
     // Harmless, but a rule that let them through would let a statement through.
-    ["a click action", 'flowchart TD\n  A["Users; click here"]'],
+    ["a click action", "flowchart TD\n  subgraph click here\n  A\n  end"],
     ["a click action", 'stateDiagram-v2\n  A --> B : click on "Save"'],
     ["a click action", "sequenceDiagram\n  A->>B: The front end links the account: yes"],
     // A `;` within a style, which Mermaid drops.
@@ -262,7 +267,14 @@ describe("renderMarkdown (SR-235 AK4, AK5)", () => {
   });
 
   it.each([
-    'flowchart TD\n  A["Users; clicks #quot;here#quot;"] --> B["x"]',
+    "flowchart TD\n  A[Click here]\n  A --> B",
+    "flowchart TD\n  A[Click here to save]",
+    'flowchart TD\n  A["Users; click here"] --> B["click the button"]',
+    "flowchart TD\n  A[Users; click here now] --> B",
+    'flowchart TD\n  A["say #quot;click me now#quot;; or not"]',
+    "flowchart TD\n  A -->|click| B\n  B -- click here --> C",
+    "stateDiagram-v2\n  A --> B : click the button",
+    'classDiagram\n  class A["Click here"]\n  A --> B : link\n  B : +link()\n  B : +callback(x)',
     'flowchart TD\n  A["note; link to: x"]',
     'flowchart TD\n  A["one\\ntwo (old)"] --> B["C:\\url (x)"]',
     'flowchart TD\n  A["getUrl(x) and resolve_url(x)"]',
@@ -283,7 +295,20 @@ describe("renderMarkdown (SR-235 AK4, AK5)", () => {
 
   it("checks a Mermaid diagram in linear time, and none over the size limit", async () => {
     const start = performance.now();
-    for (const part of [" ", "\n", "details ", "links A ", "<<a ", "click", '"', "\\7"]) {
+    for (const part of [
+      " ",
+      "\n",
+      "details ",
+      "links A ",
+      "<<a ",
+      "click",
+      "click a ",
+      "link`",
+      "link a~",
+      "%% ",
+      '"',
+      "\\7",
+    ]) {
       const source = `sequenceDiagram\ndetails${part.repeat(Math.floor(49_900 / part.length))}`;
       mermaidRisk(source);
       mermaidRisk(source.replace("sequenceDiagram", "classDiagram"));

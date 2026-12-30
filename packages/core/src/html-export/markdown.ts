@@ -116,6 +116,16 @@ const hasStatement = (source: string, keyword: RegExp): boolean =>
     return at !== -1 && line.lastIndexOf(":") > at;
   });
 
+/**
+ * The click statements: `click`, a name, then an address, `call`, or (only in flowcharts) the name of a function that
+ * ends the statement, with or without a tooltip. In a class diagram a name can hold spaces, in backticks or `~`, and
+ * `link` and `callback` take a class and a quoted text. A harmless text of that shape is found too.
+ */
+const CLICK = /click\s+\S+\s+(?:href|call\s|")/iu;
+const CLICK_FUNCTION = /click\s+[^\s()[\]{}|<>;]+\s+[^\s()[\]{}|<>;#]+(?:\s*(?:;|$)|\s+")/mu;
+const CLASS_NAME = String.raw`(?:\s+[^\s\x60~"]+|\s*\x60[^\x60]*\x60)(?:\s*~[^~]*~)?\s*`;
+const CLASS_CLICK = new RegExp(`click${CLASS_NAME}(?:href|call\\s)|(?:link|callback)${CLASS_NAME}"`, "u");
+
 /** A quoted text, which can go over lines, or a line that starts with an annotation of a class (`<<interface>>`). */
 const ANNOTATION = /"[^"]*"|^[^\S\n]*<<(?! *(?:iframe|image|img|script|style)\b)[\w -]+>>(?=[^\S\n]|$)/gimu;
 /** `source` without the words in `<<` and `>>` that are no HTML: annotations of classes and the forks of states. */
@@ -125,16 +135,17 @@ const withoutStereotypes = (source: string): string =>
     : source.replace(/^([^\S\n]*state[^\S\n]+[\w-]+[^\S\n]+)<<(?:fork|join|choice)>>/gmu, "$1");
 
 /**
- * The risks of a diagram, tested on its source and on the source with the escapes of its keys decoded. A keyword counts
- * anywhere, since statements can follow each other on a line in more ways than a rule can list: a harmless diagram
- * shown as its source is better than a missed one. A type is left out only where Mermaid has no such statement.
+ * The risks of a diagram, tested on each reading of its source (`mermaidRisk`). A statement counts anywhere, since
+ * statements can follow each other on a line in more ways than a rule can list: a harmless diagram shown as its source
+ * is better than a missed one. A type is left out only where Mermaid has no such statement.
  */
 const MERMAID_RISKS: readonly (readonly [string, (source: string) => boolean])[] = [
   [
     "a click action",
     (source) =>
-      (!isDiagram(source, "sequenceDiagram") && /click\b/iu.test(source)) ||
-      (source.includes("classDiagram") && /(?:link|callback)\b/iu.test(source)) ||
+      (!isDiagram(source, "sequenceDiagram") && CLICK.test(source)) ||
+      (/flowchart|graph|swimlane/u.test(source) && CLICK_FUNCTION.test(source)) ||
+      (source.includes("classDiagram") && CLASS_CLICK.test(source)) ||
       (source.includes("sequenceDiagram") && hasStatement(source, /links?\b/iu)),
   ],
   // `</` and `<?` before anything: a browser drops such a tag and joins what stands around it.
@@ -168,7 +179,13 @@ const STYLE_LOAD = /\b(?:url|image-set)\(/iu;
 export const mermaidRisk = (written: string): string | undefined => {
   // As Mermaid reads it, which takes a lone carriage return as a line end too.
   const source = written.replace(/\r\n?/gu, "\n");
-  const texts = [source, keysDecoded(source)];
+  // Also with the escapes of keys decoded, and without comments, which can stand within a statement.
+  const texts = [
+    source,
+    keysDecoded(source),
+    source.replace(/^[^\S\n]*%%[^\n]*\n?/gmu, ""),
+    source.replace(/%%[^\n]*/gu, ""),
+  ];
   const risk = MERMAID_RISKS.find(([, found]) => texts.some(found))?.[0];
   if (risk !== undefined) {
     return risk;
