@@ -9,9 +9,9 @@ The search finds words in titles, texts, property values, type and status names 
 
 1. Ctrl+K (⌘K on macOS) finds a list or an element by name, short ID or words of its title; Enter opens the marked hit, or searches for the words.
 2. **Search** in the rail searches the text of every element; the hits narrow and group as a list does.
-3. **All elements**, a type or a package in the rail opens its list. The values on the right narrow it: tick one or more, also a **Verification** status, and the list shows the elements that match; each tick shows above the list, where a click takes it back.
-4. The list starts in the order of the short IDs. **Sort** orders it by a property, ascending or descending, or as a derivation tree; **Group** groups it by type, status, package or a property.
-5. Once you narrowed, sorted or grouped a list, **Save as filter** keeps what the list shows and its sort, **Save as perspective** also its grouping; both appear in the rail, and their list offers **Rename** and **Delete**.
+3. **All elements**, a type or a package in the rail opens its list. The buttons above it, such as **Status** or **Verification**, narrow it: tick one or more values, and the list shows the elements that match; the button names what is ticked, and **Clear** takes everything back. Elements whose status the metamodel marks invalid (`obsolete` in the standard model) stand folded at the end, unless you tick such a status.
+4. The list starts in the order of the identifiers. A click on a column head sorts by it, a second click turns the order; **Sort** also offers other properties and the derivation tree. **Group** groups it by type, status, package or a property.
+5. Once you narrowed, sorted or grouped a list, **Save…** offers **Save as filter**, which keeps what the list shows and its sort, and **Save as perspective**, which also keeps its grouping; both appear in the rail, and their list offers **Rename** and **Delete**.
 6. **View** at the top of the rail, in a workspace with variants, shows the core or one variant in every list and count.
 
 ## CLI

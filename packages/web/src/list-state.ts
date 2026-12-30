@@ -155,3 +155,18 @@ export function allOf(conditions: readonly (Condition | undefined)[]): Condition
 /** Whether `state` changes the list of its base: picks, a sort or a grouping. */
 export const changesList = (state: ListState): boolean =>
   state.picks.size > 0 || state.sort !== undefined || state.group !== undefined;
+
+/** Whether `conditions` name a status marked invalid, or the mark itself: such a list says itself what it shows of them. */
+export const namesInvalid = (
+  conditions: readonly Condition[],
+  isInvalid: (status: string) => boolean,
+): boolean =>
+  conditions.some((c) =>
+    "all" in c
+      ? namesInvalid(c.all, isInvalid)
+      : "any" in c
+        ? namesInvalid(c.any, isInvalid)
+        : "not" in c
+          ? namesInvalid([c.not], isInvalid)
+          : "invalid" in c || ("status" in c && c.status.some(isInvalid)),
+  );
