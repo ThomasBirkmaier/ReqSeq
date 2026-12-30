@@ -20,8 +20,9 @@
 //   `typeVersioningOf`) and an `lstat` of the file still gives the size and time of the store's
 //   snapshot; otherwise the file is read as above. So a version is that of the bytes the store read,
 //   as all store data is, and a file changed outside ReqSeq to another size or time is read again
-//   even before the watcher's batch (S4 of the plan review); a same-size change within the time
-//   resolution waits for that batch. Elements that embed images have none (they are checked on use).
+//   even before the watcher's batch, unless its version is kept already: `baseline.create` and
+//   `evidence.record` compare the files first (`compareElementFiles`, #2973). A same-size change
+//   within the time resolution waits for that batch. Elements that embed images have none (they are checked on use).
 // - After a metamodel change the cached versions keep the old fingerprint (#755). The first build
 //   reads those files as above and collects each version it computed from the bytes of the
 //   snapshot for an element a read would give one (no image link) whose loaded version is missing

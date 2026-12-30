@@ -17,7 +17,13 @@ import { shortIdState } from "./short-id.js";
 import type { ElementStore } from "./store.js";
 import { elementStoreState } from "./store.js";
 import type { WatchFunction, WatcherOptions, WorkspaceChange, WorkspaceWatcher } from "./watch.js";
-import { restartWatcher, startWatcher, watchWorkspace, watcherProblems } from "./watch.js";
+import {
+  compareElementFiles,
+  restartWatcher,
+  startWatcher,
+  watchWorkspace,
+  watcherProblems,
+} from "./watch.js";
 import { readStored } from "../runtime/read-first.test-helper.js";
 import { evidenceReadState } from "../evidence/index.js";
 import { NO_ELEMENTS } from "./watch-change.js";
@@ -2075,6 +2081,22 @@ describe("the watcher tells its listeners what changed (ThomasBirkmaier/ReqSeq-a
     await watcher.settled();
     expect(changes).toEqual([{ scope: "workspace", elements: elements() }]);
     expect(await title(workspace, REQUIREMENT)).toBe("Read in full");
+  });
+
+  it("tells what a comparison of the element files found before the watcher's batch, once (#2973)", async () => {
+    const { fixture, workspace } = await opened();
+    await workspace.get(elementStoreState);
+    const watcher = watchWorkspace(workspace);
+    await watcher.ready;
+    const heard = changesOf(watcher);
+    await compareElementFiles(workspace);
+    expect(heard).toEqual([]);
+    await fixture.write(NEED_FILE, need(NEED, "Changed by a pull"));
+    await compareElementFiles(workspace);
+    expect(await title(workspace, NEED)).toBe("Changed by a pull");
+    expect(heard).toEqual([{ scope: "elements", elements: { added: [], changed: [NEED], removed: [] } }]);
+    await watcher.settled();
+    expect(heard).toHaveLength(1);
   });
 
   it("tells nobody about ReqSeq's own writes when it sees their files (ThomasBirkmaier/ReqSeq-archive#166)", async () => {

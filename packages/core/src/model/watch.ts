@@ -300,6 +300,31 @@ const isWorkspaceFile = (relative: string | undefined): boolean =>
   relative !== undefined &&
   (relative === WORKSPACE_FILE || atOrBelow(relative, path.posix.dirname(LOCAL_FILE)));
 
+/**
+ * Updates the element store with `changes`; gives the elements that changed, `EVERY_ELEMENT` when the store
+ * was read in full, or undefined when no store was replaced.
+ */
+const updateStore = async (
+  workspace: Workspace,
+  layout: WorkspaceLayout,
+  changes: ReadonlyMap<string, RepositoryChanges>,
+  signal?: AbortSignal,
+): Promise<ChangedElements | typeof EVERY_ELEMENT | undefined> => {
+  // Computed for the store the change is applied to; a retry on a newer store computes it again.
+  let changed: ChangedElements | undefined;
+  const installed = await applyStoreChange(workspace, async (store) => {
+    // A store read in full has every record anew: nothing names what changed.
+    const full = readsInFull(store, layout);
+    // The versions as read of the files read again follow the metamodel as it is now (#439).
+    const next = await updateElements(store, layout, changes, signal, workspaceVersioning(workspace, layout));
+    // A watcher closed during the update replaces nothing.
+    signal?.throwIfAborted();
+    changed = next === undefined || full ? undefined : changedElements(store, next);
+    return next;
+  });
+  return installed === undefined ? undefined : (changed ?? EVERY_ELEMENT);
+};
+
 class Watcher implements WorkspaceWatcher {
   ready: Promise<void>;
   readonly #workspace: Workspace;
@@ -356,6 +381,15 @@ class Watcher implements WorkspaceWatcher {
     return () => {
       this.#listeners.delete(call);
     };
+  }
+
+  /** Tells the listeners what an update of the store changed (`updateStore`). */
+  tell(elements: ChangedElements | typeof EVERY_ELEMENT): void {
+    if (elements === EVERY_ELEMENT) {
+      this.#emit("workspace", NO_ELEMENTS);
+    } else {
+      this.#emit("elements", elements);
+    }
   }
 
   /**
@@ -644,12 +678,10 @@ class Watcher implements WorkspaceWatcher {
       }
       const evidence = await this.#resetEvidence(batch.evidence);
       const elements = await this.#update(batch.elements);
-      if (elements === EVERY_ELEMENT) {
-        this.#emit("workspace", NO_ELEMENTS);
-      } else if (batch.metamodel) {
+      if (batch.metamodel && elements !== EVERY_ELEMENT) {
         this.#emit("metamodel", elements ?? NO_ELEMENTS);
       } else if (elements !== undefined) {
-        this.#emit("elements", elements);
+        this.tell(elements);
       } else if (evidence) {
         this.#emit("elements", NO_ELEMENTS);
       }
@@ -723,26 +755,7 @@ class Watcher implements WorkspaceWatcher {
     if (changes.size === 0) {
       return undefined;
     }
-    const signal = this.#abort.signal;
-    // Computed for the store the change is applied to; a retry on a newer store computes it again.
-    let changed: ChangedElements | undefined;
-    const installed = await applyStoreChange(this.#workspace, async (store) => {
-      // A store read in full has every record anew: nothing names what changed.
-      const full = readsInFull(store, layout);
-      // The versions as read of the files read again follow the metamodel as it is now (#439).
-      const next = await updateElements(
-        store,
-        layout,
-        changes,
-        signal,
-        workspaceVersioning(this.#workspace, layout),
-      );
-      // A watcher closed during the update replaces nothing.
-      signal.throwIfAborted();
-      changed = next === undefined || full ? undefined : changedElements(store, next);
-      return next;
-    });
-    return installed === undefined ? undefined : (changed ?? EVERY_ELEMENT);
+    return updateStore(this.#workspace, layout, changes, this.#abort.signal);
   }
 }
 
@@ -752,7 +765,7 @@ export const startWatcher = (
   options: WatcherOptions = {},
 ): WorkspaceWatcher & { close(): Promise<void> } => new Watcher(workspace, options);
 
-const watcherState = defineWorkspaceState("watcher", (workspace) => startWatcher(workspace), {
+const watcherState = defineWorkspaceState("watcher", (workspace) => new Watcher(workspace, {}), {
   dispose: (watcher) => watcher.close(),
 });
 
@@ -774,6 +787,30 @@ export const restartWatcher = async (workspace: Workspace): Promise<WorkspaceWat
   const watcher = watchWorkspace(workspace);
   await watcher.ready;
   return watcher;
+};
+
+/**
+ * Compares every element file of `workspace` with the store by size and time, new and deleted files too, and
+ * updates the store and what is built on it, before a command writes versions into a file that stays (#2973):
+ * a server learns of a pull only with the watcher's next batch. Without a store there is nothing to compare:
+ * the next read finds the files as they are, so a command line call costs nothing more. The watcher's
+ * listeners hear what it found, since the batch then finds nothing new. For write commands, which run one
+ * after the other (`runCommand`): no other one is writing files meanwhile (#432).
+ */
+export const compareElementFiles = async (workspace: Workspace): Promise<void> => {
+  if (workspace.peek(elementStoreState) === undefined) {
+    return;
+  }
+  const layout = await workspace.get(workspaceLayoutState);
+  const all: RepositoryChanges = { paths: [], all: true };
+  const changed = await updateStore(
+    workspace,
+    layout,
+    new Map(availableRepositories(layout).map(({ name }) => [name, all])),
+  );
+  if (changed !== undefined) {
+    workspace.peek(watcherState)?.tell(changed);
+  }
 };
 
 /** The folders the watcher of `workspace` cannot watch, for `workspace.status`; none without a watcher. */
