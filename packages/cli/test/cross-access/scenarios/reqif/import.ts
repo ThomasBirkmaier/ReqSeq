@@ -79,6 +79,33 @@ const CRITERIA: FixtureOptions = {
     ),
   },
 };
+/** CRITERIA with a decision and a requirement whose texts refer to each other (SR-052 AK3). */
+const REFERENCES: FixtureOptions = {
+  ...CRITERIA,
+  files: {
+    ...CRITERIA.files,
+    "in/references.reqif": (
+      [
+        ["We use a cup anemometer", "0000000052a4"],
+        ["The station warns of storms", "0000000052e1"],
+      ] as const
+    ).reduce(
+      (text, [sentence, end]) => {
+        const target = `reqseq:52052052-0000-4000-8000-${end}?version=n2:0000000000000001`;
+        return text
+          .replace(
+            `<xhtml:p>${sentence}.`,
+            `<xhtml:p>${sentence}, see <xhtml:a href="${target}">there</xhtml:a>.`,
+          )
+          .replace(`THE-VALUE="${sentence}.`, `THE-VALUE="${sentence}, see [there](${target}).`);
+      },
+      readFileSync(
+        new URL("../../../../../../fixtures/SR-052/empty/in/criteria.reqif", import.meta.url),
+        "utf8",
+      ),
+    ),
+  },
+};
 /** The variant Inland, which that export does not hold. */
 const INLAND = "52052052-0000-4000-8000-0000000052c2";
 /** The written file of the requirement Warn of storms in `result`. */
@@ -138,6 +165,25 @@ scenariosOf("reqif.import", [
           `    only-in:\n      - { id: ${String(coast)}, version: <version>, title: Coast }\n`,
         );
         expect(file).toContain(`    not-in:\n      - { id: ${INLAND}, version: <version> }\n`);
+      }
+    },
+  },
+  {
+    tag: "[SR-052/AK-n04g]",
+    name: "a file of ReqSeq with two texts that refer to each other: each names the imported element with its version",
+    fixture: REFERENCES,
+    input: { file: "in/references.reqif", delivery: "references" },
+    expect: "output",
+    newElement: true,
+    masks: NEW_CRITERION_KEYS,
+    check: (results) => {
+      expect(coreOutput(results)).toMatchObject({ problems: [] });
+      for (const result of Object.values(results)) {
+        const texts = Object.values(result.files);
+        const decision = texts.find((text) => text.includes("title: Measure with an anemometer")) ?? "";
+        const idOf = (text: string): string => String(/^id: (<id\d+>)$/m.exec(text)?.[1]);
+        expect(decision).toContain(`see [there](reqseq:${idOf(warning(result))}?version=<version>)`);
+        expect(warning(result)).toContain(`see [there](reqseq:${idOf(decision)}?version=<version>)`);
       }
     },
   },

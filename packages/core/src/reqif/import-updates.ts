@@ -11,10 +11,11 @@ import type { ReqifObject } from "../generated/types.js";
 import { typeName } from "../metamodel/index.js";
 import type { VersionForms } from "../model/index.js";
 import { NORMAL_FORM, acceptanceCriteriaKeyOf, formOf, hasId } from "../model/index.js";
-import type { ExistingElement, RelationItem } from "./repeat.js";
-import { propertyTargetsDiffer, relationEdits, sameUpToForm, targetsDiffer } from "./repeat.js";
+import type { DecidedIds, ExistingElement, RelationItem } from "./repeat.js";
+import { noVersion, propertyTargetsDiffer, relationEdits, sameUpToForm, targetsDiffer } from "./repeat.js";
 import type { ReqifSpecObject, ReqifSpecType } from "./model.js";
-import { itemsOf, updatedFile } from "./import-context.js";
+import { itemsOf, updatedFile, writtenValue } from "./import-context.js";
+import { withoutTextVersions } from "./import-references.js";
 import type {
   ConflictChoices,
   Context,
@@ -50,19 +51,16 @@ export const matchedElement = (
     );
   }
   if (existing.version === undefined) {
-    throw new CommandError(
-      "input.invalid",
-      `Not imported: ${record.file} (${object.identifier}) has no current version, so a local change cannot be told: ${String(existing.unknown)}`,
-      { id: record.id, identifier: object.identifier, file: record.file, reason: "no-version" },
-    );
+    throw noVersion(record, object.identifier, "a local change cannot be told", String(existing.unknown));
   }
   return existing;
 };
 
 /**
  * What the delivery does with an existing element of planned version `planned` (P), by I and C:
- * P and C are compared in the normal form of I (ADR-0005 "Normal form 2"), so an import version
- * written in another form than the tool writes now is still told apart.
+ * each is compared with I in the normal form of I (ADR-0005 "Normal form 2"), so an import version
+ * written in another form than the tool writes now is still told apart, and P with C in the form
+ * the tool writes: normal form 1 counts the versions of references, which P does not have yet.
  */
 const caseOf = (planned: VersionForms, existing: ExistingElement): Draft["case"] => {
   const { imported } = existing;
@@ -74,7 +72,8 @@ const caseOf = (planned: VersionForms, existing: ExistingElement): Draft["case"]
     return current === imported ? "same" : "local";
   }
   // The same result on both sides is no conflict (#575/2).
-  return current !== imported && current !== p ? "conflict" : "update";
+  const same = existing.forms?.[NORMAL_FORM] === planned[NORMAL_FORM];
+  return current !== imported && !same ? "conflict" : "update";
 };
 
 /**
@@ -148,7 +147,15 @@ const warnOfReplaced = (
   const { data, file, repository } = existing.record;
   const replaced = [
     ...(data[draft.base.titleKey] === draft.title ? [] : [draft.base.titleKey]),
-    ...draft.uncounted.filter((key) => !isDeepStrictEqual(data[key], draft.properties.get(key))),
+    ...draft.uncounted.filter(
+      (key) =>
+        !isDeepStrictEqual(
+          withoutTextVersions(data[key]),
+          withoutTextVersions(
+            writtenValue(context.metamodel, draft, existing, key, draft.properties.get(key)),
+          ),
+        ),
+    ),
     // A relation-valued property that does not count (`packages`), as a file of ReqSeq gives it.
     ...uncountedTargets
       .filter((key) => draft.properties.has(key) && !draft.uncounted.includes(key))
@@ -172,13 +179,15 @@ const warnOfReplaced = (
  * The writes into existing elements and the image copies they need: the delivery for update, take
  * and same (only when the file would differ apart from delivery and import date, with a
  * `reqif.replaces-local` warning naming the keys), the origin alone for keep, nothing for an
- * element changed only locally. A conflict without a choice, as an analysis has it, gets no write
+ * element changed only locally. `targets` has the versions of what the drafts point at
+ * (`settleVersions`). A conflict without a choice, as an analysis has it, gets no write
  * but the same warning, worded for the choice still to make.
  */
 export const planUpdates = (
   context: Context,
   drafts: ReadonlyMap<string, Draft>,
   choices: ConflictChoices,
+  targets: ReadonlyMap<string, VersionForms | undefined>,
 ): Pick<ImportPlan, "updates" | "updateImages"> => {
   const { keys } = context;
   // Relation kinds only: a relation-valued property (`validity`, `packages`) is a property of the draft.
@@ -201,11 +210,17 @@ export const planUpdates = (
   ];
   const updates: PlannedUpdate[] = [];
   const updateImages: PlannedUpdateImage[] = [];
-  // The versions in every normal form of what a relation item to a draft gets (`targetVersion`).
-  const byId = new Map<unknown, VersionForms | undefined>(
-    [...drafts.values()].map((d) => [d.id, d.deliveryWins ? d.planned : d.existing?.forms]),
-  );
-  const targetForms = (id: unknown): VersionForms | undefined => byId.get(id);
+  const targetForms = (id: unknown): VersionForms | undefined => targets.get(String(id));
+  // The UUID a target of `items` has in the source: a stored entry that still holds it is dead, unless
+  // an element of the workspace has it (SR-053 AK5).
+  const decidedBy = (items: readonly RelationItem[]): DecidedIds => {
+    const dead = new Set(
+      items
+        .map(({ id }) => context.sourceIds.get(String(id)))
+        .filter((id) => id !== undefined && !context.existing.byId.has(id)),
+    );
+    return { has: (id) => context.existing.ids.has(id) || dead.has(id) };
+  };
   for (const draft of drafts.values()) {
     const { existing } = draft;
     if (existing === undefined) {
@@ -242,10 +257,11 @@ export const planUpdates = (
         ownRelations === undefined
           ? (draft.relations.get(kind) ?? [])
           : (itemsOf(ownRelations.get(kind)).filter(hasId) as RelationItem[]);
+      const ids = decidedBy(items);
       return {
         kind,
-        edits: relationEdits(data, kind, items, context.existing.ids, targetForms),
-        targets: targetsDiffer(data, kind, items, context.existing.ids),
+        edits: relationEdits(data, kind, items, ids, targetForms),
+        targets: targetsDiffer(data, kind, items, ids),
       };
     });
     const extra = relations.flatMap((r) => r.edits);

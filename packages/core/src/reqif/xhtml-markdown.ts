@@ -77,7 +77,7 @@ const ONE_LINE: ReadonlySet<string> = new Set("h1 h2 h3 h4 h5 h6 code".split(" "
 /** The one `style` declaration Markdown holds (ReqIF 1.2 §10.8.20 names it): `~~`. */
 const LINE_THROUGH = /^text-decoration\s*:\s*line-through$/i;
 /** The nesting the Markdown libraries convert; a few hundred is far beyond any real text. */
-const MAX_DEPTH = 256;
+export const MAX_DEPTH = 256;
 const IMAGE_EXTENSIONS: ReadonlyMap<string, string> = new Map([
   ["png", "image/png"],
   ["jpg", "image/jpeg"],

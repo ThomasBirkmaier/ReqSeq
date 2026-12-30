@@ -38,6 +38,11 @@ export interface InlineReference {
   /** Offsets of the destination in the text, end exclusive. */
   readonly start: number;
   readonly end: number;
+  /** The label as written, without the brackets. */
+  readonly label: string;
+  /** Offsets of the whole link in the text, from its `[` to after its `)`. */
+  readonly from: number;
+  readonly to: number;
   /** The line of the destination's start in the text, from 1. */
   readonly line: number;
 }
@@ -83,6 +88,9 @@ export interface UnresolvedLink {
   readonly destination: string;
   readonly start: number;
   readonly end: number;
+  readonly label: string;
+  readonly from: number;
+  readonly to: number;
   readonly line: number;
 }
 
@@ -199,33 +207,19 @@ const reqseqLinks = (
       return [];
     }
     const repository = referenceRepository(link.destination);
-    const { destination, start, end } = link;
+    const { destination, start, end, label, from, to } = link;
     // Links come in text order, so the lines are counted once over the whole text.
     const line = lineOf(start);
-    return [{ target, ...(repository === undefined ? {} : { repository }), destination, start, end, line }];
+    const named = repository === undefined ? {} : { repository };
+    return [{ target, ...named, destination, start, end, label, from, to, line }];
   });
   return { links, bare: bareOf(text, scanned.mentions), definitions };
 };
 
 /** A link whose target is a UUID as an inline reference, with its version. */
-const asReference = ({
-  target,
-  repository,
-  destination,
-  start,
-  end,
-  line,
-}: UnresolvedLink): InlineReference => {
-  const version = queryParam(queryOf(destination), "version");
-  return {
-    id: target,
-    ...(version === undefined ? {} : { version }),
-    ...(repository === undefined ? {} : { repository }),
-    destination,
-    start,
-    end,
-    line,
-  };
+const asReference = ({ target, ...link }: UnresolvedLink): InlineReference => {
+  const version = queryParam(queryOf(link.destination), "version");
+  return { id: target, ...(version === undefined ? {} : { version }), ...link };
 };
 
 /**

@@ -2,7 +2,7 @@
 // `planOwnValues`), the check of their relations (`checkOwnRelations`) and the types that take them
 // (`oneToOneTypes`). Part of import.ts, whose file comment says what the plan does; "the file
 // comment" here means that one.
-import { acceptanceCriteriaKeyOf, passedKeys, withCriterionKeys } from "../model/acceptance-criteria.js";
+import { acceptanceCriteriaKeyOf, passedKeys } from "../model/acceptance-criteria.js";
 import {
   criterionText,
   criterionValidityFields,
@@ -25,7 +25,8 @@ import type { OriginKeys } from "./origin.js";
 import { ownAttributes, ownId, ownMapping, ownRelationKeys, readableValues } from "./own.js";
 import type { XhtmlImage } from "./xhtml-markdown.js";
 import { prepareMarkdown } from "./xhtml-markdown.js";
-import { allowed, invalidFile, itemsOf, nameOf } from "./import-context.js";
+import { importedCriterionText, importedTarget, withoutTextVersions } from "./import-references.js";
+import { addPending, allowed, invalidFile, itemsOf, nameOf } from "./import-context.js";
 import type { AttributeEntry, Context, Coverage, Draft, Loss } from "./import-context.js";
 
 /**
@@ -252,19 +253,29 @@ export const ownChannels = (
   return undefined;
 };
 
-/** `item` pointed at its element when it is a relation item that names an object of this call (`ownTargets`). */
-const ownTarget = (context: Context, item: unknown): unknown => {
-  if (!hasId(item)) {
+/**
+ * `item` pointed at its element when it is a relation item that names an imported one
+ * (`importedTarget`). A stored repository is one of the source: the item names that of the element,
+ * and then no title, only when it is not `repository`, the one of the draft (SR-005 AK1).
+ */
+const ownTarget = (context: Context, repository: string, item: unknown): unknown => {
+  const target = hasId(item) ? importedTarget(context, ownId.element(item.id)) : undefined;
+  if (target === undefined) {
     return item;
   }
-  const id = context.ids.get(ownId.element(item.id));
-  if (id === undefined) {
-    return item;
-  }
-  // The element lies in the repository of this call, so a stored repository no longer applies.
-  const { repository: _repository, ...rest } = item;
-  const pointed: Record<string, ScalarValue> = { ...(rest as FlowMappingValue), id, version: "" };
-  context.pending.set(id, [...(context.pending.get(id) ?? []), pointed]);
+  const { repository: _repository, title, ...rest } = item as FlowMappingValue;
+  const { id } = target;
+  const pointed: Record<string, ScalarValue> = {
+    ...rest,
+    id,
+    version: "",
+    ...(target.repository !== repository
+      ? { repository: target.repository }
+      : title === undefined
+        ? {}
+        : { title }),
+  };
+  addPending(context, id, pointed);
   return pointed;
 };
 
@@ -272,18 +283,18 @@ const ownTarget = (context: Context, item: unknown): unknown => {
 const eachItem = (value: unknown, mapped: (item: unknown) => unknown): PropertyValue =>
   (Array.isArray(value) ? value.map(mapped) : mapped(value)) as PropertyValue;
 
-/** `value` with each relation item that names an object of this call pointed at its element. */
-const ownTargets = (context: Context, value: unknown): PropertyValue =>
-  eachItem(value, (item) => ownTarget(context, item));
+/** `value` with each relation item that names an imported element pointed at it. */
+const ownTargets = (context: Context, repository: string, value: unknown): PropertyValue =>
+  eachItem(value, (item) => ownTarget(context, repository, item));
 
 /**
- * The acceptance criteria `value` with each entry of their own validities that names an object of
- * this call pointed at its element, as an item of `validity` (SR-052 AK4); any other entry stays as
+ * The acceptance criteria `value` with each entry of their own validities that names an
+ * imported element pointed at it, as an item of `validity` (SR-052 AK4); any other entry stays as
  * stored (SR-059). The pointed entries are the ones `pending` holds, so `settleVersions` sets their
  * versions in the written file.
  */
-const ownCriteria = (context: Context, value: unknown): PropertyValue =>
-  eachItem(value, (item) => mapCriterionEntries(item, (entry) => ownTarget(context, entry)));
+const ownCriteria = (context: Context, repository: string, value: unknown): PropertyValue =>
+  eachItem(value, (item) => mapCriterionEntries(item, (entry) => ownTarget(context, repository, entry)));
 
 /** The folder `imageLink` resolves the links of a text against when only their paths are compared. */
 const ANY_ELEMENT = "a/b/c/d/e/f/g/h/element.md";
@@ -386,35 +397,37 @@ export const planOwnValues = async (
     draft.properties.set(
       key,
       relation
-        ? ownTargets(context, value)
+        ? ownTargets(context, draft.repository, value)
         : key === criteria
-          ? ownCriteria(context, value)
+          ? ownCriteria(context, draft.repository, value)
           : (value as PropertyValue),
     );
   }
   draft.ownRelations = new Map(
     metamodel.relations.flatMap((r) =>
-      data[r.key] === undefined ? [] : [[r.key, ownTargets(context, data[r.key])] as const],
+      data[r.key] === undefined ? [] : [[r.key, ownTargets(context, draft.repository, data[r.key])] as const],
     ),
   );
 };
 
 /**
- * Removes each relation item of a draft planned from its channels that names an element of this
- * call the metamodel does not allow from its type (a loss `relation-not-allowed`), as `planRelation`
+ * Removes each relation item of a draft planned from its channels that names an
+ * imported element the metamodel does not allow from its type (a loss `relation-not-allowed`), as `planRelation`
  * does for a SPEC-RELATION.
  */
 export const checkOwnRelations = (context: Context, drafts: ReadonlyMap<string, Draft>): void => {
   const { metamodel } = context;
-  const byId = new Map([...drafts.values()].map((d) => [d.id, d]));
+  const typeOf = new Map(
+    [...context.delivered.values(), ...context.earlier.values()].map(({ id, type }) => [id, type]),
+  );
   for (const source of drafts.values()) {
     const { ownRelations } = source;
     if (ownRelations === undefined) {
       continue;
     }
-    /** Whether `item` may stay: it names no element of this call, or one `target` allows. */
-    const keep = (key: string, item: unknown, target: (to: Draft) => boolean): boolean => {
-      const to = hasId(item) ? byId.get(item.id) : undefined;
+    /** Whether `item` may stay: it names no imported element, or one `target` allows. */
+    const keep = (key: string, item: unknown, target: (to: string) => boolean): boolean => {
+      const to = hasId(item) ? typeOf.get(item.id) : undefined;
       if (to === undefined || target(to)) {
         return true;
       }
@@ -423,7 +436,7 @@ export const checkOwnRelations = (context: Context, drafts: ReadonlyMap<string, 
         kind: "spec-object",
         id: source.id,
         code: "relation-not-allowed",
-        reason: `the metamodel does not allow ${key} from ${source.base.type.key} to ${to.base.type.key}`,
+        reason: `the metamodel does not allow ${key} from ${source.base.type.key} to ${to}`,
       });
       return false;
     };
@@ -437,8 +450,7 @@ export const checkOwnRelations = (context: Context, drafts: ReadonlyMap<string, 
     }
     for (const property of metamodel.properties.filter((p) => p.kind === "relation")) {
       const value = source.properties.get(property.key);
-      const allows = (to: Draft): boolean =>
-        allowsType(property["target-types"], to.base.type.key, metamodel);
+      const allows = (to: string): boolean => allowsType(property["target-types"], to, metamodel);
       const items = itemsOf(value);
       const rest = items.filter((item) => keep(property.key, item, allows));
       if (rest.length < items.length) {
@@ -455,13 +467,13 @@ export const checkOwnRelations = (context: Context, drafts: ReadonlyMap<string, 
 };
 
 /**
- * The text and the own validity of a criterion in a form two criteria compare by: per kind the
+ * The `text` and the own validity of a criterion in a form two criteria compare by: per kind the
  * set of its entries (a value that is no list as one), each entry with an `id` as the UUID `id`
  * gives it, so order, title, version and repository do not count.
  */
-const validityForm = (item: unknown, id: (entry: { readonly id: string }) => string): string =>
+const validityForm = (text: unknown, item: unknown, id: (entry: { readonly id: string }) => string): string =>
   JSON.stringify([
-    criterionText(item),
+    text,
     Object.entries(criterionValidityFields(item)).map(([kind, value]) => [
       kind,
       [...new Set([value].flat().map((e: unknown) => JSON.stringify(hasId(e) ? id(e) : e)))].sort(),
@@ -471,10 +483,10 @@ const validityForm = (item: unknown, id: (entry: { readonly id: string }) => str
 /**
  * A loss `omitted-value` (SR-053 AK2) for each acceptance criterion naming its own validity, of any
  * form (`namesCriterionValidity`), that `reqseq-values` of an object another tool changed holds
- * (`context.stored`), when the criteria `draft` writes, as they reach its file
- * (`withCriterionKeys`: a repeated delivery keeps the validity of an unchanged criterion, SR-261
- * AK3), have no criterion with that text and that validity, its entries on objects of this call
- * pointed at their elements. A criteria attribute the mapping omits gives no such loss: then the
+ * (`context.stored`), when the criteria `draft` writes
+ * (`pairCriteria`: a repeated delivery keeps the validity of an unchanged criterion, SR-261
+ * AK3), have no criterion with that text and that validity, its entries and
+ * references on imported elements pointed at them, the versions left out. A criteria attribute the mapping omits gives no such loss: then the
  * type's mapping is not the one-to-one one, so `reqseq-values` is not read (`context.stored`).
  */
 export const criterionValidityLosses = (context: Context, object: ReqifSpecObject, draft: Draft): void => {
@@ -485,14 +497,16 @@ export const criterionValidityLosses = (context: Context, object: ReqifSpecObjec
     return;
   }
   const planned = draft.properties.get(criteria);
-  const written = Array.isArray(planned)
-    ? withCriterionKeys(metamodel, criteria, draft.existing?.record.data[criteria], planned)
-    : [];
+  const written: readonly unknown[] = Array.isArray(planned) ? planned : [];
   const as = (e: { readonly id: string }): string => e.id;
-  const held = new Set(written.map((item) => validityForm(item, as)));
-  const pointed = (e: { readonly id: string }): string => context.ids.get(ownId.element(e.id)) ?? e.id;
+  const held = new Set(
+    written.map((item) => validityForm(criterionText(withoutTextVersions(item)), item, as)),
+  );
+  const pointed = (e: { readonly id: string }): string =>
+    importedTarget(context, ownId.element(e.id))?.id ?? e.id;
+  const text = (item: unknown): unknown => importedCriterionText(context, draft.repository, item);
   stored.forEach((item: unknown, index) => {
-    if (namesCriterionValidity(item) && !held.has(validityForm(item, pointed))) {
+    if (namesCriterionValidity(item) && !held.has(validityForm(text(item), item, pointed))) {
       context.losses.push({
         identifier: object.identifier,
         kind: "spec-object",
