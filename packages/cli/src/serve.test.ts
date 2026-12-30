@@ -4,6 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough, Readable } from "node:stream";
+import { isDeepStrictEqual } from "node:util";
 import type { CommandRuntime } from "@reqseq/core";
 import {
   RECENT_WORKSPACES_FILE,
@@ -320,10 +321,11 @@ describe("reqseq serve docs", () => {
 });
 
 describe("reqseq mcp", () => {
-  const session = async (signal?: AbortSignal, rt: CommandRuntime = runtime) => {
+  const session = async (signal?: AbortSignal, rt: CommandRuntime = runtime, cwd = fixture.root) => {
     const toServer = new PassThrough();
     const toClient = new PassThrough();
     const opts = options(["mcp"], {
+      cwd,
       stdin: toServer,
       stdout: { write: (text: string) => toClient.write(text) },
       runtime: rt,
@@ -390,6 +392,85 @@ describe("reqseq mcp", () => {
       expect(instructions).not.toContain("Station");
     },
   );
+
+  it("[SR-007/AK-p27v] has search, relations and status of 1,000 files changed by a pull current within 10 seconds", async () => {
+    const count = 1000;
+    const uuid = (n: number): string => `0f1e2d3c-4b5a-4968-8776-${n.toString(16).padStart(12, "0")}`;
+    const need = uuid(count + 1);
+    const files = (title: string, status: string): Record<string, string> =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [
+          `pulled/SR-${uuid(i + 1).slice(-12)}.md`,
+          `---\nid: ${uuid(i + 1)}\ntype: system-requirement\nstatus: ${status}\ntitle: ${title} ${String(i + 1)}\nderives-from:\n  - { id: ${need}, version: "n1:dfd74d650df581e5" }\n---\n`,
+        ]),
+      );
+    const changed = await createFixtureWorkspace({ fixture: "SR-007/external-changes", git: true });
+    // Registered first, so the folder goes after the server that watches it stopped.
+    onTestFinished(() => changed.cleanup());
+    const before = await changed.commitFiles(files("Before", "draft"));
+    const upstream = await changed.commitFiles(
+      {
+        ...files("Pulled", "approved"),
+        [`needs/N-${need.slice(-12)}.md`]: `---\nid: ${need}\ntype: need\nstatus: draft\ntitle: Gusts\n---\n`,
+      },
+      { parent: before, message: "upstream" },
+    );
+    await changed.git(["reset", "--quiet", "--hard", before]);
+    const open = () => session(undefined, getCommandRuntime(), changed.root);
+    let server = await open();
+    const stop = async (): Promise<void> => {
+      server.end();
+      await server.exit;
+      await server.client.close();
+    };
+    onTestFinished(stop);
+    const total = async (name: string, input: Record<string, unknown>): Promise<unknown> =>
+      (
+        (await server.client.callTool({ name, arguments: { ...input, limit: 1 } })).structuredContent as
+          { total?: number } | undefined
+      )?.total;
+    const approved = { selection: { where: { status: ["approved"] } } };
+    const old = await total("element_list", approved);
+    expect(await total("element_search", { query: "pulled" })).toBe(0);
+    // A probe first: FSEvents (macOS) starts asynchronously and may miss the first change.
+    // Each probe has a word of its own, since a server started anew reads the last one without its watch.
+    let probe = "";
+    await untilWatching({
+      probe: async (attempt) => {
+        probe = `probe${String(attempt)}`;
+        await changed.write(
+          "needs/N-0f1e2d3c4b5a.md",
+          `---\nid: 0f1e2d3c-4b5a-4968-8776-0f1e2d3c4b5a\ntype: need\nstatus: draft\ntitle: ${probe}\n---\n`,
+        );
+      },
+      seen: async () => (await total("element_search", { query: probe })) === 1,
+      // A recursive watch on macOS can stay silent for good (#2906): only a new server hears changes again.
+      restart: async () => {
+        await stop();
+        server = await open();
+        await total("element_search", { query: "pulled" });
+      },
+    });
+
+    await changed.git(["merge", "--quiet", "--ff-only", upstream]);
+    const start = performance.now();
+    const current = async (): Promise<unknown[]> => [
+      await total("element_search", { query: "pulled" }),
+      // Without the need, the relations have no target.
+      await total("trace_related", { direction: "children", refs: [need] }),
+      await total("element_list", approved),
+    ];
+    const expected = [count, count, Number(old) + count];
+    let seen = await current();
+    let elapsed = performance.now() - start;
+    while (!isDeepStrictEqual(seen, expected) && elapsed <= 10_000) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      seen = await current();
+      elapsed = performance.now() - start;
+    }
+    expect(seen).toEqual(expected);
+    expect(elapsed).toBeLessThanOrEqual(10_000);
+  }, 60_000);
 
   it("stops at the signal", async () => {
     const controller = new AbortController();

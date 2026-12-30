@@ -46,7 +46,14 @@ beforeAll(() => {
 /** No display of X11 or Wayland, as on a server or in a container. */
 const HEADLESS = { DISPLAY: "", WAYLAND_DISPLAY: "" };
 
-/** `reqseq <args>` in the fixture, with no display and the OS cache folder inside the fixture on every OS. */
+/** The attempts of the servers in `ws` to reach another machine, also one the server caught (SR-078 AK1). */
+const networkAttempts = (ws: FixtureWorkspace): Promise<string> =>
+  fs.readFile(ws.path("network-attempts.log"), "utf8").catch(() => "");
+
+/**
+ * `reqseq <args>` in the fixture, with no display, the OS cache folder inside the fixture on every OS, and each
+ * attempt to reach another machine written to a log (`networkAttempts`).
+ */
 const start = async (
   args: readonly string[],
 ): Promise<{ child: ChildProcessWithoutNullStreams; ws: FixtureWorkspace }> => {
@@ -63,6 +70,7 @@ const start = async (
       USERPROFILE: home,
       XDG_CACHE_HOME: home,
       LOCALAPPDATA: home,
+      REQSEQ_NETWORK_LOG: ws.path("network-attempts.log"),
     },
   });
   children.push(child);
@@ -139,8 +147,8 @@ describe("reqseq serve api", () => {
     },
   );
 
-  it("[SR-079/AK-g12j] [SR-080/AK-txbq] serves the workspace on loopback only, with the token from api.json, with no display", async () => {
-    const { child } = await start(["serve", "api"]);
+  it("[SR-079/AK-g12j] [SR-080/AK-txbq] [SR-078/AK-tnbh] serves the workspace on loopback only, with the token from api.json, with no display, and tries to reach no other machine", async () => {
+    const { child, ws } = await start(["serve", "api"]);
     const lines = await firstLines(child);
     const file = /^Port and token: (.+)$/m.exec(lines)?.[1] ?? "";
     const endpoint = JSON.parse(await fs.readFile(file, "utf8")) as {
@@ -159,6 +167,7 @@ describe("reqseq serve api", () => {
     expect(checked.status).toBe(200);
     expect(checked.body).toHaveProperty("checkedElements");
     expect((await post(endpoint.urls[0] ?? "", "wrong", "workspace.status")).status).toBe(401);
+    expect(await networkAttempts(ws)).toBe("");
     if (process.platform !== "win32") {
       // Windows has no SIGTERM handler: kill() ends the process at once.
       child.kill("SIGTERM");
@@ -232,8 +241,8 @@ describe("reqseq serve api", () => {
 });
 
 describe("reqseq mcp", () => {
-  it("[SR-080/AK-txbq] serves MCP on standard input and output with no display, and exits 0 when the input ends", async () => {
-    const { child } = await start(["mcp"]);
+  it("[SR-080/AK-txbq] [SR-078/AK-tnbh] serves MCP on standard input and output with no display, tries to reach no other machine, and exits 0 when the input ends", async () => {
+    const { child, ws } = await start(["mcp"]);
     let stderr = "";
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")));
     const client = new Client({ name: "e2e", version: "1" });
@@ -247,6 +256,7 @@ describe("reqseq mcp", () => {
     child.stdin.end();
     expect(await exited(child)).toBe(0);
     expect(stderr).toBe("");
+    expect(await networkAttempts(ws)).toBe("");
     await client.close();
   });
 

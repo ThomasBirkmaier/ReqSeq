@@ -225,6 +225,37 @@ describe("html.export formats texts (SR-231 AK5)", () => {
   });
 });
 
+describe("html.export allows nothing from the network (SR-235 AK4)", () => {
+  it("[SR-235/AK-f3tk] gives every page a policy that runs only the export's scripts and loads images only from the folder or a data: URL", async () => {
+    const { fixture, workspace } = await open();
+    await exported(workspace);
+    const site = fixture.path("site");
+    const pages = (await filesOf(site)).filter((file) => file.endsWith(".html"));
+    expect(pages).toContain(`elements/${WIND}.html`);
+    // The whole policy: a source added to any directive shows here.
+    const policy = (diagrams: boolean): string =>
+      [
+        "default-src 'none'",
+        "script-src 'self'",
+        `style-src 'self'${diagrams ? " 'unsafe-inline'" : ""}`,
+        "style-src-attr 'unsafe-inline'",
+        "img-src 'self' data:",
+        "font-src 'self' data:",
+        "object-src 'none'",
+        "frame-src 'none'",
+        "form-action 'none'",
+        "base-uri 'none'",
+      ].join("; ");
+    for (const file of pages) {
+      const page = await read(site, file);
+      const policies = [
+        ...page.matchAll(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/gu),
+      ].map(([, content]) => content?.replaceAll("&#39;", "'"));
+      expect([file, policies]).toEqual([file, [policy(page.includes("data-rq-diagram"))]]);
+    }
+  });
+});
+
 describe("html.export links references (SR-231 AK6)", () => {
   it("[SR-231/AK-wkbf] links a reference to the page of its target, and gives the link text alone or with UNKNOWN for the others", async () => {
     const { fixture, workspace } = await open();

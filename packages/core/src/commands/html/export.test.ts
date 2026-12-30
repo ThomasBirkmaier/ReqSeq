@@ -136,6 +136,42 @@ describe("html.export writes the workspace as HTML (SR-231)", () => {
     expect(await exported(complete, "site")).toMatchObject({ incomplete: false });
   });
 
+  it("[SR-235/AK-f3tk] writes a Mermaid diagram that would load a file or act as code the page never draws, and reports it", async () => {
+    const diagrams = [
+      ["an image", 'flowchart TD\n  A@{ img: "file:///pics/x.png" }'],
+      ["an image", 'sequenceDiagram\n  participant A\n  properties A: {"icon": "file:///pics/x.png"}'],
+      [
+        "a style that loads a file",
+        "stateDiagram-v2\n  A --> B\n  classDef c mask-image:url(file:///pics/x.png)",
+      ],
+      ["a click action", 'graph TD; A-->B; click A "https://example.org"'],
+    ] as const;
+    const { fixture, workspace } = await open({
+      "requirements/risky.md": [
+        "---",
+        "id: 0d1a9a3e-0000-4000-8000-000000000001",
+        "type: system-requirement",
+        "status: draft",
+        "title: Draw",
+        "---",
+        "",
+        ...diagrams.flatMap(([, source]) => ["```mermaid", source, "```", ""]),
+      ].join("\n"),
+    });
+    const output = await exported(workspace, "site");
+    expect(output.problems.filter((p) => p.code === "html.unsafe-content").map((p) => p.message)).toEqual(
+      diagrams.map(
+        ([risk]) => expect.stringContaining(`a Mermaid diagram with ${risk} is shown as text`) as unknown,
+      ),
+    );
+    const page = await fs.readFile(
+      fixture.path("site/elements/0d1a9a3e-0000-4000-8000-000000000001.html"),
+      "utf8",
+    );
+    expect(page).not.toMatch(/data-rq-diagram|assets\/mermaid\.js/u);
+    expect(page.match(/<pre><code>/gu)).toHaveLength(diagrams.length);
+  });
+
   it("[SR-231/AK-z3tv] keeps the page of an element at the same file when its identifier, title and short ID change", async () => {
     const fixture = await createFixtureWorkspace({ fixture: "enabler-305/identifiers" });
     onTestFinished(() => fixture.cleanup());

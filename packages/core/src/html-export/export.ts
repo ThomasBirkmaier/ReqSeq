@@ -119,7 +119,7 @@ import {
   searchIndexScript,
   searchScript,
 } from "./search.js";
-import { DIAGRAM_COLOURS, MERMAID_SETTINGS, SECURE_KEYS } from "./render-options.js";
+import { DIAGRAM_COLOURS, DRAWING_POLICY, MERMAID_SETTINGS, SECURE_KEYS } from "./render-options.js";
 import { svgRisk } from "./svg.js";
 import type { VendorFiles } from "./vendor.js";
 import { readVendor } from "./vendor.js";
@@ -196,6 +196,7 @@ const DIAGRAM_TOKENS: Readonly<Record<string, string>> = {
 export const PAGE_SCRIPT_SETTINGS: PageScriptSettings = {
   mermaid: MERMAID_SETTINGS,
   secure: SECURE_KEYS,
+  policy: DRAWING_POLICY,
   colours: DIAGRAM_COLOURS,
   tokens: DIAGRAM_TOKENS,
 };
