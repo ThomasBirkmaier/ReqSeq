@@ -235,7 +235,7 @@ test("a workspace whose metamodel repository is missing opens read only and its 
     const rail = page.getByRole("navigation", { name: "Workspace" });
     await rail.getByRole("link", { name: /^Problems/ }).click();
     await drawn(page, "/w/problems");
-    await expect(page.locator('.plist[data-severity="error"]')).toContainText(invalid?.message ?? "");
+    await expect(page.locator('.msgs[data-severity="error"]')).toContainText(invalid?.message ?? "");
 
     await rail.getByRole("link", { name: "Settings" }).click();
     await drawn(page, "/w/settings");
@@ -304,7 +304,7 @@ test("the problems page lists what the check of the workspace finds", async ({ p
   await expect(page.getByRole("status").first()).toHaveText(check.answer);
   for (const severity of ["error", "warning", "info"] as const) {
     const count = check.problems.filter((p) => p.severity === severity).length;
-    await expect(page.locator(`.plist[data-severity="${severity}"] > li`)).toHaveCount(Math.min(count, 500));
+    await expect(page.locator(`.msgs[data-severity="${severity}"] > li`)).toHaveCount(Math.min(count, 500));
   }
   const broken = check.problems.filter((p) => p.severity !== "info").length;
   await expect(page.locator('[data-num="q:w-problems"]')).toHaveText(String(broken));

@@ -151,15 +151,15 @@ const swatch = (colour: string, cls: string): HTMLElement => {
   return i;
 };
 
-/** The list of the requirements the degree counts with `status`: it leaves the retired ones out. */
-function verificationList(status: string): string {
+/** The list of the requirements the degree counts with one of `verification`: it leaves the retired ones out. */
+export function verificationList(verification: readonly string[]): string {
   const types = typesWith(store.mm, "requirement");
   const only = types.length === 1 ? types[0] : undefined;
   const statuses = new Set(types.flatMap((type) => typeDef(store.mm, type)?.statuses ?? []));
   const params = new URLSearchParams([
     ...(only === undefined ? types.map((key) => ["type", key]) : []),
     ...[...statuses].filter((key) => !isInvalid(store.mm, key)).map((key) => ["status", key]),
-    ["verification", status],
+    ...verification.map((status) => ["verification", status]),
   ]);
   return `${only === undefined ? hashOf("l", "all") : hashOf("l", "type", only)}?${params.toString()}`;
 }
@@ -214,7 +214,7 @@ function overviewPanel(
         segments.map((x) =>
           h(
             "a",
-            { href: verificationList(x.status) },
+            { href: verificationList([x.status]) },
             swatch(x.colour, ""),
             h("b", { "data-num": `leg:${x.status}` }, x.n),
             segmentWord(x.status),

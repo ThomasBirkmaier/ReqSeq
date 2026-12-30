@@ -20,6 +20,7 @@ import { el, load, loadAfterWrite, refOf, store } from "../store.js";
 import { absoluteFolder, pathField } from "../shell.js";
 import { mappingFields } from "../reqif-editor.js";
 import type { Mapping } from "../reqif-mapping.js";
+import { problemList as groupedProblems, where } from "./problems.js";
 import { datatypeNote, emptyMapping, withChoices, withOmitOthers } from "../reqif-mapping.js";
 import type { Theme } from "../theme.js";
 import { setTheme, theme } from "../theme.js";
@@ -242,11 +243,6 @@ addQueue({
   },
 });
 
-const SEVERITIES: readonly { readonly key: Problem["severity"]; readonly title: string }[] = [
-  { key: "error", title: "Errors" },
-  { key: "warning", title: "Warnings" },
-  { key: "info", title: "Info" },
-];
 /** Rows a group shows at most; the rest is counted. */
 const SHOWN = 500;
 
@@ -257,79 +253,20 @@ const PIN_FINDINGS: readonly string[] = [
   "workspace.pinned-version-missing",
 ];
 
-const where = (p: Problem): string =>
-  [
-    p.repository,
-    p.file === undefined ? undefined : p.line === undefined ? p.file : `${p.file}:${String(p.line)}`,
-  ]
-    .filter((x) => x !== undefined)
-    .join(" · ");
-
-/**
- * A message with the IDs people use: ReqSeq names elements by short ID, and each one that has an identifier shows
- * it here instead.
- */
-const readable = (message: string): string =>
-  message
-    .replace(/\b[A-Z]+-[0-9a-f]{6,}\b/g, (short) => el(short)?.identifier ?? short)
-    // Where the message names the identifier after the short ID anyway, once is enough.
-    .replace(/(\S+) \(\1\)/g, "$1");
-
 function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
-  // "Pin ReqSeq version" as the next step of a finding on the pinned ReqSeq version (SR-255 AK2, AK3).
-  const pinStep = (out.next ?? []).some((step) => step.command === "workspace.pinVersion");
-  const groups = SEVERITIES.map((s) => ({
-    ...s,
-    rows: out.problems.filter((p) => p.severity === s.key),
-  })).filter((g) => g.rows.length > 0);
   return page(
     "w-problems",
     "Problems",
     "What ReqSeq finds when it checks the workspace: errors, warnings and info.",
     result(out.answer),
-    groups.length === 0 ? h("div", { class: "empty" }, h("strong", null, "ReqSeq finds no problem.")) : null,
-    groups.map((g) => [
-      h("h2", { class: "group" }, g.title, h("b", null, g.rows.length)),
-      h(
-        "ul",
-        { class: "plist", "data-severity": g.key },
-        g.rows.slice(0, SHOWN).map((p) =>
-          h(
-            "li",
-            null,
-            // The element first: it is what a person opens to solve the problem.
-            p.elementId === undefined
-              ? null
-              : h(
-                  "span",
-                  { class: "pe" },
-                  elementLink(
-                    p.elementId,
-                    { identifier: p.elementIdentifier, shortId: p.elementShortId, title: p.elementTitle },
-                    "problems",
-                  ),
-                ),
-            h("span", { class: "pm" }, readable(p.message)),
-            pinStep && PIN_FINDINGS.includes(p.code)
-              ? h(
-                  "span",
-                  { class: "pe" },
-                  "Next: ",
-                  h("a", { href: hashOf(AREA, "settings") }, "Pin ReqSeq version"),
-                )
-              : null,
-            where(p) === "" ? null : h("span", { class: "pw" }, where(p)),
-          ),
-        ),
-      ),
-      g.rows.length > SHOWN
-        ? h(
-            "p",
-            { class: "more" },
-            `${String(g.rows.length - SHOWN)} more ${g.title.toLowerCase()} not shown.`,
-          )
-        : null,
-    ]),
+    out.problems.length === 0
+      ? h("div", { class: "empty" }, h("strong", null, "ReqSeq finds no problem."))
+      : groupedProblems(out.problems, {
+          from: [AREA, "problems"],
+          places: true,
+          // "Pin ReqSeq version" as the next step of a finding on the pinned ReqSeq version (SR-255 AK2, AK3).
+          pinStep: (out.next ?? []).some((step) => step.command === "workspace.pinVersion"),
+        }),
   );
 }
 

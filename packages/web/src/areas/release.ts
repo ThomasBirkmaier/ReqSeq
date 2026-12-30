@@ -1,0 +1,261 @@
+// The check before a baseline (`#/r`): what `baseline.prepare` reports, as four lines a person reads first (errors,
+// warnings, requirements that are not verified, changes since the newest baseline), its messages by element
+// (problems.ts), and beside them the form that creates a baseline.
+import "../css/release.css";
+import type { OutputOf } from "../api.js";
+import { call } from "../api.js";
+import { dateText } from "../dates.js";
+import type { Child } from "../dom.js";
+import { h } from "../dom.js";
+import { frame, prepareRail } from "../layout.js";
+import { isInvalid, packageWord, reqWords, typesWith } from "../meaning.js";
+import { swap } from "../motion.js";
+import type { Route } from "../router.js";
+import { addRoute, isCurrent } from "../router.js";
+import { el, store, variantName, viewSelection } from "../store.js";
+import { RELEASE, actButton, changesHref, dialog, flashBox, plural, written } from "./changes.js";
+import { verificationList } from "./overview.js";
+import { countSentence, problemList } from "./problems.js";
+
+type Prepared = OutputOf<"baseline.prepare">;
+
+/** Nothing to do, look at it, broken, or only a fact; the words of the line say it too. */
+const MARKS = { ok: "✓", warn: "!", bad: "✕", fact: "•" } as const;
+
+const line = (mark: keyof typeof MARKS, words: Child, way: Child = null): HTMLElement =>
+  h(
+    "li",
+    { "data-mark": mark },
+    h("span", { class: "rmark", "aria-hidden": "true" }, MARKS[mark]),
+    h("span", null, words),
+    way,
+  );
+
+/** The line on the errors or the warnings of the check, with a button that goes to the first one. */
+function problemLine(problems: Prepared["problems"], severity: "error" | "warning"): HTMLElement {
+  const own = problems.filter((p) => p.severity === severity);
+  if (own.length === 0) {
+    return line("ok", countSentence(own, severity));
+  }
+  const show = h("button", { class: "link", type: "button" }, `Show ${severity}s`);
+  show.addEventListener("click", () => {
+    const first = document
+      .querySelector(`.release .msgs[data-severity="${severity}"]`)
+      ?.closest<HTMLElement>(".pgroup");
+    if (first !== null && first !== undefined) {
+      first.tabIndex = -1;
+      first.focus();
+    }
+  });
+  return line(severity === "error" ? "bad" : "warn", countSentence(own, severity), show);
+}
+
+/** The line on the requirements that are not verified, with the list of them. */
+function verifiedLine(prep: Prepared): HTMLElement {
+  const { total, counts } = prep.degree;
+  const words = reqWords(store.mm);
+  const forView = prep.view === "core" ? "" : ` for ${variantName(prep.view)}`;
+  if (total === 0) {
+    return line("fact", `No ${words} to verify${forView}`);
+  }
+  const left = total - counts.verified - counts.indirect;
+  const untested = prep.withoutPassedTest;
+  const tests =
+    untested === 0 ? "" : `; ${String(untested)} ${untested === 1 ? "has" : "have"} no passed test`;
+  return left === 0
+    ? line("ok", `All ${String(total)} ${words} are verified${forView}${tests}`)
+    : line(
+        "warn",
+        `${String(left)} of ${String(total)} ${words} ${left === 1 ? "is" : "are"} not verified${forView}${tests}`,
+        h("a", { class: "link", href: verificationList(["failed", "outdated", "open"]) }, "Show them"),
+      );
+}
+
+/** The line on what changed since the newest baseline, with the way to review it. */
+function changesLine(b: Prepared["baseline"]): HTMLElement {
+  if (b === undefined) {
+    return line("fact", "The workspace has no baseline yet");
+  }
+  const c = b.counts;
+  const parts = (
+    [
+      [c.changed, "changed"],
+      [c.added, "added"],
+      [c.superseded, "superseded"],
+      [c.removed, "no longer in the selection"],
+      [c.missing, "not found"],
+      [c.inaccessible, "not on this machine"],
+    ] as const
+  ).flatMap(([n, words]) => (n === undefined || n === 0 ? [] : [`${String(n)} ${words}`]));
+  const since = `since ${b.name} of ${dateText(b.date)}`;
+  const unknown = b.selectionKnown
+    ? null
+    : h(
+        "small",
+        null,
+        "ReqSeq cannot tell which elements were added: the baseline does not store its selection.",
+      );
+  return parts.length === 0
+    ? line(b.selectionKnown ? "ok" : "fact", [`Nothing changed ${since}`, unknown])
+    : line(
+        "fact",
+        [`${parts.join(", ")} ${since}`, unknown],
+        h("a", { class: "link", href: changesHref(b.name) }, "Review the changes"),
+      );
+}
+
+const section = (title: string, ...body: Child[]): HTMLElement =>
+  h("section", { class: "rmsgs" }, h("h2", null, title), body);
+
+function createForm(): HTMLElement {
+  const name = h("input", {
+    id: "bl-name",
+    type: "text",
+    autocomplete: "off",
+    required: true,
+    "aria-describedby": "bl-name-hint",
+  });
+  const packageTypes = typesWith(store.mm, "package");
+  const packages = [...store.byId.values()].filter(
+    (e) => packageTypes.includes(e.type ?? "") && !isInvalid(store.mm, e.status),
+  );
+  const scope = h(
+    "select",
+    { id: "bl-scope" },
+    h("option", { value: "" }, "The whole workspace"),
+    packages.map((p) => h("option", { value: p.id }, p.title ?? p.shortId)),
+  );
+  const view = viewSelection().view;
+  const variant = view === undefined || view === "core" ? undefined : view;
+  const scopeWords = (): string => {
+    const p = scope.value === "" ? undefined : el(scope.value);
+    const what =
+      p === undefined
+        ? "the whole workspace"
+        : `${packageWord(store.mm).toLowerCase()} ${p.title ?? p.shortId}`;
+    return variant === undefined ? what : `${what}, for ${variantName(variant)}`;
+  };
+  const start = h("button", { class: "btn primary", type: "button" }, "Create baseline");
+  const hint = h("p", { class: "note", id: "bl-name-hint", "data-name-hint": true });
+  /** Says what is wrong with the name at its field, or nothing. */
+  const complain = (words: string): void => {
+    hint.textContent = words;
+    name.setAttribute("aria-invalid", String(words !== ""));
+  };
+  name.addEventListener("input", () => {
+    complain("");
+  });
+  start.addEventListener("click", () => {
+    const typed = name.value.trim();
+    if (typed === "") {
+      complain("Give the baseline a name.");
+      name.focus();
+      return;
+    }
+    const words = `Create baseline ${typed} of ${scopeWords()}`;
+    const d = dialog({
+      title: "Create baseline",
+      body: [
+        h("p", null, `${words}.`),
+        h(
+          "p",
+          { class: "note" },
+          "A baseline records the version and commit of each element. It is never changed after it is written.",
+        ),
+      ],
+      confirm: actButton(words, async () => {
+        try {
+          const out = await call("baseline.create", {
+            name: typed,
+            selection: {
+              ...(scope.value === "" ? {} : { package: scope.value }),
+              ...(variant === undefined ? {} : { view: variant }),
+            },
+          });
+          d.close();
+          written(
+            `Baseline ${out.baseline.name} written to ${out.baseline.file}, with ${plural(out.baseline.elements, "element", "elements")}.`,
+            out.problems ?? [],
+          );
+        } catch (error) {
+          d.fail(error);
+        }
+      }),
+    });
+  });
+  return h(
+    "section",
+    { class: "create", "aria-labelledby": "bl-h" },
+    h("h2", { id: "bl-h" }, "Create a baseline"),
+    h("label", { class: "field" }, h("span", null, "Name"), name),
+    hint,
+    packages.length === 0 ? null : h("label", { class: "field" }, h("span", null, "Elements"), scope),
+    variant === undefined
+      ? null
+      : h("p", { class: "note" }, `For ${variantName(variant)}, the view chosen in the menu.`),
+    start,
+    h(
+      "p",
+      { class: "note" },
+      "It records what the elements say now, so later changes can be reviewed against it. Warnings do not block it.",
+    ),
+  );
+}
+
+async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
+  const selection = viewSelection();
+  const [prep] = await Promise.all([
+    call("baseline.prepare", selection.view === undefined ? {} : { selection }),
+    prepareRail(),
+  ]);
+  if (!isCurrent(route)) {
+    return;
+  }
+  const view = { from: ["r"] };
+  // ReqSeq keeps what it says about the baselines apart from what the check of the workspace found (SR-242 AK3).
+  const onBaselines = [...(prep.baseline?.problems ?? []), ...(prep.baselineFiles?.problems ?? [])];
+  const page = h(
+    "div",
+    { class: "release" },
+    h("h1", null, "Ready for a baseline?"),
+    h(
+      "div",
+      { class: "rlines" },
+      flashBox(route),
+      h(
+        "ul",
+        null,
+        problemLine(prep.problems, "error"),
+        problemLine(prep.problems, "warning"),
+        verifiedLine(prep),
+        changesLine(prep.baseline),
+      ),
+      prep.incomplete === true
+        ? h(
+            "p",
+            { class: "note" },
+            "This is incomplete, as a repository of the workspace is not on this machine.",
+          )
+        : null,
+      prep.wholeWorkspace === true && prep.view !== "core"
+        ? h("p", { class: "note" }, "The errors and warnings are those of the whole workspace.")
+        : null,
+    ),
+    createForm(),
+    h(
+      "div",
+      { class: "rbody" },
+      prep.problems.length === 0
+        ? null
+        : section(
+            prep.problems.some((p) => p.severity !== "info") ? "Worth a look first" : "From the check",
+            problemList(prep.problems, view),
+          ),
+      onBaselines.length === 0 ? null : section("About the baselines", problemList(onBaselines, view)),
+    ),
+  );
+  await swap(root, frame(RELEASE, h("div", { class: "release-wrap" }, page), { wide: true }));
+  document.title = "Check before a baseline · ReqSeq";
+}
+
+addRoute("r", renderRelease);

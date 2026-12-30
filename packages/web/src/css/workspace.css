@@ -186,8 +186,7 @@
   gap: 4px;
   font-size: 13px;
 }
-.wproblems .sev,
-.plist[data-severity] .pm::before {
+.wproblems .sev {
   font-size: 11.5px;
   font-weight: 600;
   text-transform: uppercase;
@@ -234,10 +233,6 @@
 }
 .plist .radio {
   grid-column: 2;
-}
-.plist[data-severity="error"] li {
-  border-left: 3px solid var(--bad);
-  padding-left: 10px;
 }
 .recent {
   list-style: none;

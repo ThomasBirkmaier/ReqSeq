@@ -118,22 +118,118 @@ test("Approve is offered only where a type has one status to approve", async ({ 
   }
 });
 
-test("the check before a baseline shows what ReqSeq checks before a baseline", async ({ page, open, ui }) => {
+test("the check before a baseline says in four lines what ReqSeq checks before a baseline", async ({
+  page,
+  open,
+  ui,
+}) => {
   const prep = await ui.run("baseline.prepare", {});
   await open("/r");
-  await expect(page.getByRole("heading", { level: 1, name: "Check before a baseline" })).toBeVisible();
-  const errors = prep.problems.filter((p) => p.severity === "error").length;
-  const counts = page.locator(".ccounts.big dt");
-  await expect(counts.nth(0)).toHaveText(String(errors));
-  await expect(counts.nth(2)).toHaveText(
-    `${String(prep.degree.counts.verified + prep.degree.counts.indirect)} of ${String(prep.degree.total)}`,
-  );
-  await expect(counts.nth(3)).toHaveText(String(prep.withoutPassedTest));
-  // Every problem by its message, as text.
-  for (const p of prep.problems.slice(0, 10)) {
-    await expect(page.locator(".problems li").filter({ hasText: p.message }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Ready for a baseline?" })).toBeVisible();
+  const lines = page.locator(".rlines > ul > li");
+  await expect(lines).toHaveCount(4);
+  for (const [at, severity] of [
+    [0, "error"],
+    [1, "warning"],
+  ] as const) {
+    const own = prep.problems.filter((p) => p.severity === severity);
+    const elements = new Set(own.flatMap((p) => p.elementId ?? [])).size;
+    await expect(lines.nth(at)).toContainText(
+      own.length === 0
+        ? `No ${severity}s`
+        : elements === 0
+          ? `${String(own.length)} ${severity}`
+          : `${String(elements)} ${elements === 1 ? "element has" : "elements have"} ${severity}s`,
+    );
+    if (own.length > 0) {
+      await lines
+        .nth(at)
+        .getByRole("button", { name: `Show ${severity}s` })
+        .click();
+      await expect(
+        page.locator(".pgroup:focus").locator(`.msgs[data-severity="${severity}"]`).first(),
+      ).toBeVisible();
+    }
   }
+  const { total, counts } = prep.degree;
+  const left = total - counts.verified - counts.indirect;
+  await expect(lines.nth(2)).toContainText(
+    total === 0
+      ? /^•No .* to verify/
+      : left === 0
+        ? `All ${String(total)} `
+        : `${String(left)} of ${String(total)} `,
+  );
+  await expect(lines.nth(2)).toContainText(
+    prep.withoutPassedTest === 0
+      ? ""
+      : new RegExp(`; ${String(prep.withoutPassedTest)} (has|have) no passed test`),
+  );
+  await expect(lines.nth(3)).toContainText(prep.baseline?.name ?? "The workspace has no baseline yet");
   await expect(page.getByRole("heading", { level: 2, name: "Create a baseline" })).toBeVisible();
+  // The list it leads to holds the elements the line counts.
+  if (left > 0) {
+    await lines.nth(2).getByRole("link", { name: "Show them" }).click();
+    await expect(page).toHaveURL(/#\/l\//);
+    await expect(page.locator("#main a.it")).toHaveCount(left);
+  }
+});
+
+test("the check before a baseline shows each element once, with its messages and the way to it", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const prep = await ui.run("baseline.prepare", {});
+  const loud = prep.problems.filter((p) => p.severity !== "info");
+  const ids = new Set(loud.flatMap((p) => p.elementId ?? []));
+  await open("/r");
+  const list = page.locator(".rmsgs").first();
+  for (const id of [...ids].slice(0, 10)) {
+    const own = loud.filter((p) => p.elementId === id);
+    const group = list.locator(`:scope > .pgroups > .pgroup[data-id="${id}"]`);
+    await expect(group).toHaveCount(1);
+    await expect(group.locator(".msgs > li")).toHaveCount(own.length);
+    const { element } = await ui.run("element.get", { ref: id });
+    if (element.identifier !== undefined) {
+      await expect(group).toContainText(element.identifier);
+      await expect(group).not.toContainText(element.shortId);
+    }
+    await expect(group.getByRole("link", { name: /^Open/ })).toHaveAttribute("href", /\?from=%2Fr$/);
+  }
+  // An info is there, folded.
+  const infos = prep.problems.filter((p) => p.severity === "info" && !p.code.startsWith("workspace.pinned-"));
+  if (infos.length > 0) {
+    const notes = list.locator(".pnotes");
+    await expect(notes.locator(".msgs > li")).toHaveCount(infos.length);
+    await expect(notes.locator(".msgs > li").first()).toBeHidden();
+    await notes.locator("summary").click();
+    await expect(notes.locator(".msgs > li").first()).toBeVisible();
+  }
+});
+
+test("the form to create a baseline stands beside the four lines, on a narrow window below them", async ({
+  page,
+  open,
+}) => {
+  await open("/r");
+  const lines = page.locator(".rlines");
+  const form = page.getByRole("region", { name: "Create a baseline" });
+  const boxes = async () => {
+    const [a, b] = [await lines.boundingBox(), await form.boundingBox()];
+    if (a === null || b === null) {
+      throw new Error("Not drawn");
+    }
+    return { a, b };
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const wide = await boxes();
+  expect(wide.b.x).toBeGreaterThanOrEqual(wide.a.x + wide.a.width);
+  expect(wide.b.y + wide.b.height).toBeLessThanOrEqual(900);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const narrow = await boxes();
+  expect(narrow.b.y).toBeGreaterThanOrEqual(narrow.a.y + narrow.a.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test("the check before a baseline has one main part, no skipped heading, and ties a missing name to its field", async ({
