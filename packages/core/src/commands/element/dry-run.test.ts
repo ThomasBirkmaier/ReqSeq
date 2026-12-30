@@ -6,7 +6,7 @@ import path from "node:path";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { FixtureOptions } from "@reqseq/testkit";
 import { describe, expect, it, onTestFinished } from "vitest";
-import type { CommandOutput } from "../../catalog.js";
+import type { CommandOutput, Problem } from "../../catalog.js";
 import type { EvidenceRecord } from "../../evidence/index.js";
 import { evidenceRecordsState } from "../../evidence/index.js";
 import { currentVersionsOf, elementStoreState } from "../../model/index.js";
@@ -327,6 +327,42 @@ describe("the verification status of a dry run (SR-246 AK3)", () => {
     expect(planned.element.verification?.some((entry) => entry.status !== "open")).toBe(true);
   });
 
+  it("[SR-246/AK-pwg2] tells the evidence the change makes outdated or current, as the update and element.get after it", async () => {
+    const text = "Changed by the test.";
+    const outdated = (problems: readonly Problem[] | undefined): readonly Problem[] =>
+      (problems ?? []).filter((p) => p.code === "evidence.outdated");
+    // With and without the findings of the whole workspace built before (a server that ran a check).
+    for (const checked of [false, true]) {
+      const opened = await open(STATUS);
+      const { element } = (await opened.call("element.get", { ref: B1 })) as CommandOutput<"element.get">;
+      await withRecords(opened, [
+        {
+          element: B1,
+          version: element.version ?? "",
+          kind: "verification",
+          method: "test",
+          item: "build-1",
+          result: "passed",
+          date: "2026-11-20T10:00:00Z",
+        },
+      ]);
+      const counts: number[] = [];
+      for (const next of [text, element.text ?? ""]) {
+        if (checked) {
+          await opened.call("workspace.check", {});
+        }
+        const change = { ref: B1, text: next, expectedFileSha256: await fileSha256Of(opened, B1) };
+        const planned = (await opened.call("element.update", { ...change, dryRun: true })) as Updated;
+        const saved = (await opened.call("element.update", change)) as Updated;
+        const shown = (await opened.call("element.get", { ref: B1 })) as CommandOutput<"element.get">;
+        expect(planned.problems).toEqual(saved.problems);
+        expect(outdated(saved.problems)).toEqual(outdated(shown.element.problems));
+        counts.push(outdated(saved.problems).length);
+      }
+      expect(counts).toEqual([1, 0]);
+    }
+  });
+
   it("[SR-246/AK-pwg2] has no version for a counted value without a normal form, as on an update", async () => {
     const files = {
       "requirements/SR-b0000000000a.md":
@@ -361,5 +397,66 @@ describe("the verification status of a dry run (SR-246 AK3)", () => {
       saved.element.verification,
       saved.element.problems,
     ]);
+  });
+});
+
+describe("element.update shows the cycle its derivation closes or opens (SR-067 AK3)", () => {
+  /** fixtures/SR-090/cycle: A derives from B, B from C and C from A, which closes a cycle; D derives from A. */
+  const CYCLE = { fixture: "SR-090/cycle" };
+  const A = "5e9c0a7d-2b4f-4c61-9d08-0b0000000001";
+  const B = "5e9c0a7d-2b4f-4c61-9d08-0b0000000002";
+  const C = "5e9c0a7d-2b4f-4c61-9d08-0b0000000003";
+  const D = "5e9c0a7d-2b4f-4c61-9d08-0b0000000004";
+
+  const cycles = (problems: readonly Problem[] | undefined): unknown[] =>
+    (problems ?? []).flatMap((p) => (p.code === "trace.cycle" ? [[p.elementId, p.targetId, p.line]] : []));
+
+  /** The cycle hints of the dry run, of the update and of `element.get` of the element after it. */
+  const update = async (opened: Opened, ref: string, change: Record<string, unknown>) => {
+    const input = { ref, ...change, expectedFileSha256: await fileSha256Of(opened, ref) };
+    const planned = (await opened.call("element.update", { ...input, dryRun: true })) as Updated;
+    const saved = (await opened.call("element.update", input)) as Updated;
+    const shown = (await opened.call("element.get", { ref })) as CommandOutput<"element.get">;
+    expect(planned.problems).toEqual(saved.problems);
+    expect(cycles(saved.element.problems)).toEqual(cycles(shown.element.problems));
+    return saved.problems;
+  };
+
+  for (const checked of [false, true]) {
+    const when = checked ? " after a check of the workspace" : "";
+
+    it(`[SR-067/AK-skrd] names every element of the new cycle with the line of its relation${when}`, async () => {
+      const opened = await open(CYCLE);
+      // A cycle of its own: opened first, then closed again.
+      await update(opened, C, { removeRelations: { "derives-from": [A] } });
+      if (checked) {
+        await opened.call("workspace.check", {});
+      }
+      expect(cycles(await update(opened, C, { addRelations: { "derives-from": [A] } }))).toEqual([
+        [C, A, 10],
+        [A, B, 11],
+        [B, C, 10],
+      ]);
+      // One more element joins it.
+      expect(cycles(await update(opened, A, { addRelations: { "derives-from": [D] } }))).toEqual([
+        [A, B, 11],
+        [B, C, 10],
+        [C, A, 10],
+        [D, A, 10],
+      ]);
+    });
+
+    it(`[SR-067/AK-skrd] no longer names the cycle whose relation is removed${when}`, async () => {
+      const opened = await open(CYCLE);
+      if (checked) {
+        await opened.call("workspace.check", {});
+      }
+      expect(cycles(await update(opened, A, { removeRelations: { "derives-from": [B] } }))).toEqual([]);
+    });
+  }
+
+  it("[SR-067/AK-skrd] adds nothing for a relation of another meaning", async () => {
+    const opened = await open(CYCLE);
+    expect(cycles(await update(opened, D, { addRelations: { supersedes: [A] } }))).toEqual([]);
   });
 });

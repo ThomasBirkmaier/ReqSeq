@@ -323,6 +323,8 @@ export interface ElementEvidenceContext {
   readonly metamodel: Metamodel;
   readonly store: ElementStore;
   readonly shortIds: ShortIds;
+  /** The versions of the element as written or planned (`ShowContext`). */
+  readonly written?: { readonly forms: VersionForms | undefined };
 }
 
 /**
@@ -339,19 +341,22 @@ export interface ElementEvidenceContext {
  * grouping cost about 0.17 s), until the index is carried over a new record (ThomasBirkmaier/ReqSeq-archive#698 PR D, ThomasBirkmaier/ReqSeq-archive#713).
  * `element` may be the element as its file holds it now; it is looked up in the store by
  * repository and file. Each problem keeps the line in its record file. For two copies of one UUID
- * (SR-088) each copy is compared with its own version, here as in the state (#201).
+ * (SR-088) each copy is compared with its own version, here as in the state (#201). For an element
+ * just written or planned (`written`) neither the state nor the store has it yet: its own criteria
+ * and versions count (SR-246 AK3).
  */
 export const elementEvidenceFindings = async (
   context: ElementEvidenceContext,
   element: ElementRecord,
 ): Promise<LocatableFinding[]> => {
-  const { workspace, layout, metamodel, store, shortIds } = context;
+  const { workspace, layout, metamodel, store, shortIds, written } = context;
   const own = (p: Problem): boolean =>
     p.elementId === element.id &&
     p.elementRepository === element.repository &&
     p.elementFile === element.file;
   const toFinding = (problem: Problem): LocatableFinding => ({ element, path: [], at: "line", problem });
-  const kept = await settledValue(workspace.peek(outdatedEvidenceProblemsState));
+  const kept =
+    written === undefined ? await settledValue(workspace.peek(outdatedEvidenceProblemsState)) : undefined;
   if (kept !== undefined) {
     return kept.filter(own).map(toFinding);
   }
@@ -368,13 +373,16 @@ export const elementEvidenceFindings = async (
     return [];
   }
   const records = [...ofElement].sort((a, b) => index.positionOf(a) - index.positionOf(b));
-  const versions = { store, layout, metamodel, byRecord: await currentVersionsOf(workspace, [record]) };
+  const versions =
+    written === undefined
+      ? { store, layout, metamodel, byRecord: await currentVersionsOf(workspace, [record]) }
+      : undefined;
   const criteriaKey = acceptanceCriteriaKeyOf(metamodel);
   const older = await workspace.get(olderCriteriaState);
   return outdatedEvidenceFindings(
-    [record],
+    [written === undefined ? record : element],
     records,
-    (r) => currentFormsOf(versions, r),
+    (r) => (versions === undefined ? written?.forms : currentFormsOf(versions, r)),
     (r) => elementLabel({ metamodel, shortIds }, r),
     (r) => variantIndependentOf(layout).has(r.repository),
     (r) =>
