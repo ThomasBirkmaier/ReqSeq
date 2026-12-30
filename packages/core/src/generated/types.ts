@@ -2732,10 +2732,19 @@ export interface WorkspaceConnectAgentOutput {
     /** The absolute path of the client's configuration file on this system that the JSON block belongs in (Claude Desktop, Cursor). ReqSeq neither reads nor writes it. */
     readonly file?: string;
   };
+  /** What to mind when entering the setup, such as the folder to run the command in. Only with a client. */
+  readonly note?: string;
+  /** What to do after entering the setup, in order. Left out when ReqSeq names none for the client. */
+  readonly steps?: readonly string[];
   /** That the setup holds as long as ReqSeq stays where it is, with that place. Only with a client. */
   readonly valid?: string;
-  /** How to go on after pasting the setup; for every client but Claude Desktop also the command-line call, with the program of the setup, that writes the skill files, as a command for the terminal (PowerShell on Windows). Only with a client. */
-  readonly next?: string;
+  /** The command for the terminal (PowerShell on Windows) that writes the skill files. For every client but Claude Desktop. */
+  readonly skillFiles?: {
+    /** What the command is for and where to run it. */
+    readonly note: string;
+    /** The call of `tool guide --skill --write` for the workspace, with the program of the setup. */
+    readonly command: string;
+  };
   /** The entry for the file `.mcp.json` of the Git repository, without absolute paths. Only for Claude Code. */
   readonly mcpJson?: {
     /** The absolute path of the folder the file `.mcp.json` belongs in: the root of the Git repository the workspace folder lies in, else the workspace folder. ReqSeq neither reads nor writes the file. */

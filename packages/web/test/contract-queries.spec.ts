@@ -80,7 +80,9 @@ async function routes(read: Run): Promise<string[]> {
       out.push(`/c/${changed.id}`);
     }
   }
-  out.push("/w/problems", "/w/export", "/w/import", "/w/settings", "/w/open");
+  out.push("/w/problems", "/w/export", "/w/import", "/w/settings");
+  out.push(...["agents", "metamodel", "appearance", "about"].map((a) => `/w/settings/${a}`));
+  out.push("/w/open");
   return out;
 }
 

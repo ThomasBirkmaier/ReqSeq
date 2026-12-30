@@ -45,8 +45,10 @@ export default defineCommand({
       client,
       server: { ...result.server, args: [...result.server.args] },
       setup: result.setup,
+      note: result.note,
+      ...(result.steps === undefined ? {} : { steps: [...result.steps] }),
       valid: result.valid,
-      next: result.next,
+      ...(result.skillFiles === undefined ? {} : { skillFiles: { ...result.skillFiles } }),
       ...(result.mcpJson === undefined
         ? {}
         : { mcpJson: { ...result.mcpJson, entries: result.mcpJson.entries.map((entry) => ({ ...entry })) } }),

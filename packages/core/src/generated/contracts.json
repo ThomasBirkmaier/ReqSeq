@@ -7477,7 +7477,7 @@
         "name": "workspace.connectAgent",
         "title": "Connect AI agent",
         "summary": "The setup that connects an AI agent's client to the MCP server of this workspace: a command for the terminal or a JSON block, with the absolute paths of this installation; for Claude Code also an entry for `.mcp.json`. Creates and changes no file and opens no connection.",
-        "details": "Clients: `claude-code` (Claude Code), `claude-desktop` (Claude Desktop), `cursor` (Cursor), `vscode` (VS Code), `codex-cli` (Codex CLI) and `other`. Without a client the output lists them. Claude Code, VS Code and Codex CLI get a command for the terminal (PowerShell on Windows); Claude Desktop and Cursor a JSON block with the file it belongs in on this system; `other` a JSON block in the common `mcpServers` form. For every client but Claude Desktop, `next` also names the call of `tool guide --skill --write` for the workspace, with the same program, as a command for the terminal (PowerShell on Windows), which writes the skill files. For Claude Code, `mcpJson` also gives an entry for the file `.mcp.json` in the root of the Git repository the workspace folder lies in (without Git, in the workspace folder): it starts `reqseq` from the PATH with the workspace path relative to that folder, once for macOS and Linux and once for Windows through `cmd /c`; the Windows form is left out when that path holds a space or one of `&^%<>|!\"(),;=\\`. The server is named `reqseq`: a second workspace in the same client, or in the same Git repository, needs another name. On macOS, an app that runs from the temporary place the system gives a downloaded app that was not moved gets no setup (`agent.app-translocated`).",
+        "details": "Clients: `claude-code` (Claude Code), `claude-desktop` (Claude Desktop), `cursor` (Cursor), `vscode` (VS Code), `codex-cli` (Codex CLI) and `other`. Without a client the output lists them. Claude Code, VS Code and Codex CLI get a command for the terminal (PowerShell on Windows); Claude Desktop and Cursor a JSON block with the file it belongs in on this system; `other` a JSON block in the common `mcpServers` form. For every client but Claude Desktop, `skillFiles` names the call of `tool guide --skill --write` for the workspace, with the same program, as a command for the terminal (PowerShell on Windows), which writes the skill files. For Claude Code, `mcpJson` also gives an entry for the file `.mcp.json` in the root of the Git repository the workspace folder lies in (without Git, in the workspace folder): it starts `reqseq` from the PATH with the workspace path relative to that folder, once for macOS and Linux and once for Windows through `cmd /c`; the Windows form is left out when that path holds a space or one of `&^%<>|!\"(),;=\\`. The server is named `reqseq`: a second workspace in the same client, or in the same Git repository, needs another name. On macOS, an app that runs from the temporary place the system gives a downloaded app that was not moved gets no setup (`agent.app-translocated`).",
         "effect": "read",
         "stage": 6,
         "implements": [
@@ -7633,17 +7633,51 @@
               ],
               "description": "What the user pastes. Only with a client."
             },
+            "note": {
+              "title": "Note",
+              "type": "string",
+              "minLength": 1,
+              "description": "What to mind when entering the setup, such as the folder to run the command in. Only with a client."
+            },
+            "steps": {
+              "title": "Steps after the setup",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "What to do after entering the setup, in order. Left out when ReqSeq names none for the client."
+            },
             "valid": {
               "title": "Valid",
               "type": "string",
               "minLength": 1,
               "description": "That the setup holds as long as ReqSeq stays where it is, with that place. Only with a client."
             },
-            "next": {
-              "title": "Next",
-              "type": "string",
-              "minLength": 1,
-              "description": "How to go on after pasting the setup; for every client but Claude Desktop also the command-line call, with the program of the setup, that writes the skill files, as a command for the terminal (PowerShell on Windows). Only with a client."
+            "skillFiles": {
+              "title": "Skill files",
+              "type": "object",
+              "properties": {
+                "note": {
+                  "title": "Note",
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What the command is for and where to run it."
+                },
+                "command": {
+                  "title": "Command",
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The call of `tool guide --skill --write` for the workspace, with the program of the setup."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "note",
+                "command"
+              ],
+              "description": "The command for the terminal (PowerShell on Windows) that writes the skill files. For every client but Claude Desktop."
             },
             "mcpJson": {
               "title": "Project MCP entry",
@@ -7779,12 +7813,28 @@
             "title": "File"
           },
           {
+            "path": "note",
+            "title": "Note"
+          },
+          {
+            "path": "steps",
+            "title": "Steps after the setup"
+          },
+          {
             "path": "valid",
             "title": "Valid"
           },
           {
-            "path": "next",
-            "title": "Next"
+            "path": "skillFiles",
+            "title": "Skill files"
+          },
+          {
+            "path": "skillFiles.note",
+            "title": "Note"
+          },
+          {
+            "path": "skillFiles.command",
+            "title": "Command"
           },
           {
             "path": "mcpJson",

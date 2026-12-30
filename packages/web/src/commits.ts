@@ -1,6 +1,6 @@
 // A Git commit as the pages show it: the first 7 characters of its ID, as `git log --oneline` shows it, so a
-// table keeps its width for the other values. The data (`evidence.list`, `tool.info`) keeps the full ID, and the
-// page shows it on hover.
+// table keeps its width for the other values. The data (`evidence.list`) keeps the full ID, and the page shows it
+// on hover.
 
 /** A full commit ID: 40 hex characters (SHA-1) or 64 (SHA-256), not part of a longer word. */
 const FULL = /\b(?:[0-9a-f]{64}|[0-9a-f]{40})\b/g;
