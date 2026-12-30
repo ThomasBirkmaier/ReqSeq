@@ -127,6 +127,37 @@ describe("renderHuman: a chain", () => {
     );
   });
 
+  it("[SR-107/AK-b9c5] marks an outdated edge of a neighbourhood wherever the edge is shown", () => {
+    const outdated = { link: "relation", meaning: "derivation", outdated: true };
+    const output = chain({
+      nodes: [
+        node("r", "SR-r", 0),
+        node("p", "N-p", 1, "up"),
+        node("q", "N-q", 1, "up"),
+        node("z", "N-z", 2, "up"),
+      ],
+      total: 4,
+      edges: [
+        { ...edge("r", "p", "up"), ...outdated },
+        { ...edge("r", "q", "up"), ...outdated, outdated: false },
+        { ...edge("p", "q", "up"), ...outdated },
+        { ...edge("away", "z", "up"), ...outdated },
+      ],
+    });
+    expect(renderHuman(output)).toBe(
+      lines(
+        "SR-r  draft  Title SR-r",
+        "parents:",
+        "  1  N-p  draft  Title N-p  [outdated]",
+        "  2    N-q  [listed elsewhere]  [outdated]",
+        "  1  N-q  draft  Title N-q",
+        "  2  N-z  draft  Title N-z  [under away]  [outdated]",
+        "total: 4",
+        "No problems.",
+      ),
+    );
+  });
+
   it("shows the incoming groups of a neighbourhood with their counts, and how many a group lists of its count", () => {
     const element = (id: string) => ({
       id,
@@ -197,7 +228,7 @@ describe("renderHuman: a chain", () => {
     );
   });
 
-  it("shows a later page: an element whose parent is on another page is not nested and names its parent", () => {
+  it("[SR-006/AK-fbb3] shows a later page: an element whose parent is on another page is not nested and names its parent", () => {
     const output = chain({
       nodes: [node("c2", "CR-c2", 2, "down"), node("c4", "CR-c4", 3, "down")],
       total: 12,
@@ -223,9 +254,18 @@ describe("renderHuman: a chain", () => {
           fromRepository: "system",
           kind: "derives-from",
           id: "y",
-          shortId: "UNKNOWN-y",
           title: "Far",
           targetState: "unknown-repository",
+        },
+        {
+          direction: "up",
+          from: "c2",
+          fromRepository: "system",
+          kind: "derives-from",
+          id: "z",
+          repository: "platform",
+          shortId: "UNKNOWN-z",
+          targetState: "inaccessible",
         },
       ],
       incomplete: true,
@@ -238,7 +278,8 @@ describe("renderHuman: a chain", () => {
         "  3    c5  [listed elsewhere]",
         "unresolved:",
         "  down from CR-c2  derives-from  x  [ambiguous]",
-        "  up from zz  derives-from  UNKNOWN-y  Far  [unknown-repository]",
+        "  up from zz  derives-from  y  Far  [unknown-repository]",
+        "  up from CR-c2  derives-from  UNKNOWN-z  repository platform  [inaccessible]",
         "total: 12",
         "incomplete: true (a repository of the workspace is not on this machine)",
         "Showing 2 of 12; ask for more with --offset and --limit.",

@@ -12,6 +12,9 @@ import {
   imported,
 } from "../../fixtures.js";
 
+/** The element of REQ-3, which both sides change. */
+const LOCAL = "Kunde-A/SR-000000000003.md";
+
 scenariosOf("reqif.analyze", [
   {
     tag: "[SR-055/AK-st6d]",
@@ -103,6 +106,32 @@ scenariosOf("reqif.analyze", [
         [{ identifier: "REQ-4", id: imported(4) }],
         [{ identifier: "REQ-3", id: imported(3) }],
       ]);
+    },
+  },
+  {
+    tag: "[SR-056/AK-zdr1]",
+    name: "a conflict without a choice warns of the title taking the delivery would replace",
+    fixture: {
+      ...REPEATED,
+      files: {
+        ...REPEATED.files,
+        [LOCAL]: String(REPEATED.files?.[LOCAL])
+          .replace("title: Store the wind", "title: Local title")
+          .replace("for a year", "for two years"),
+      },
+    },
+    input: { file: REPEAT.file, mapping: REPEAT.mapping },
+    expect: "output",
+    check: (results) => {
+      expect(coreOutput(results)).toMatchObject({
+        conflicts: [{ identifier: "REQ-3" }],
+        problems: [
+          {
+            code: "reqif.replaces-local",
+            message: `REQ-3: if the delivery is taken, it writes title into ${LOCAL}, which holds other values there`,
+          },
+        ],
+      });
     },
   },
 ]);

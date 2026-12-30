@@ -48,7 +48,7 @@ const PAGE = `<a class="sl-skip-link" href="#_top">Skip</a>
 /** A window with `html` as its body, its globals in `globalThis` for the scripts, and the storage `storage`. */
 const browser = (
   html: string,
-  options: { matches?: Record<string, boolean>; storage?: "throws"; mermaid?: unknown } = {},
+  options: { matches?: Record<string, boolean>; storage?: "throws"; mermaid?: unknown; loading?: true } = {},
 ) => {
   const window = new Window();
   window.document.body.innerHTML = html;
@@ -72,6 +72,10 @@ const browser = (
     fontFamily: "Docs Sans",
   }));
   vi.stubGlobal("mermaid", options.mermaid);
+  Object.defineProperty(window.document, "readyState", {
+    configurable: true,
+    value: options.loading === true ? "interactive" : "complete",
+  });
   return { window, document: window.document, control, storage: window.localStorage };
 };
 
@@ -218,6 +222,38 @@ describe("pageScript: diagrams (SR-231 AK5)", () => {
     // Choosing the theme that is already shown draws nothing again.
     change(document.querySelector("select") as unknown as HTMLSelectElement, "light", window);
     expect(initialize).toHaveBeenCalledTimes(2);
+  });
+
+  it("[SR-235/AK-f3tk] lets nothing but data: load before the first drawing, once the page has loaded", async () => {
+    const policies = (): (string | null)[] =>
+      [...document.head.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')].map((meta) =>
+        meta.getAttribute("content"),
+      );
+    const seen: unknown[] = [];
+    const parse = vi.fn(() => {
+      seen.push(policies());
+      return Promise.resolve(true);
+    });
+    const mermaid = { startOnLoad: true, initialize: vi.fn(), parse, render: () => Promise.resolve({ svg }) };
+    const { document, window } = browser(PAGE, { mermaid, loading: true });
+    // Not the window's own, which fires `load` by itself.
+    const listeners = new EventTarget();
+    vi.stubGlobal("addEventListener", listeners.addEventListener.bind(listeners));
+    document.documentElement.dataset["theme"] = "dark";
+    const drawn = pageScript(PAGE_SCRIPT_SETTINGS);
+    expect(mermaid.startOnLoad).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect([policies(), parse.mock.calls.length]).toEqual([[], 0]);
+    listeners.dispatchEvent(new Event("load"));
+    await drawn;
+    const policy = ["img-src data:; font-src data:; style-src 'unsafe-inline'"];
+    expect(seen).toEqual([policy, policy]);
+    // A drawing of another theme adds no second one.
+    change(document.querySelector("select") as unknown as HTMLSelectElement, "light", window);
+    await vi.waitFor(() => {
+      expect(seen).toHaveLength(4);
+    });
+    expect(policies()).toEqual(policy);
   });
 
   it("draws again on a later theme change after a drawing failed", async () => {

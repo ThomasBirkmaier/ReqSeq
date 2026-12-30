@@ -457,8 +457,8 @@ const noEntry = (given: string | undefined): CommandError => {
  * The workspace of a server for as long as it runs: fixed (`WorkspaceSource.of`), or none yet, with the refusal
  * of each command that needs one. With `again` it looks once more at each such command, one look at a time,
  * and keeps the workspace it takes (SR-266 AK2); `onTaken` hears of it. A source of a `--recent` server with
- * `open` switches on `switchTo` (SR-271). Calls run through `run`: a switch waits for the calls that run, and a
- * call that comes during a switch waits for it. `close` closes what it holds.
+ * `open` switches on `switchTo` (SR-271). Calls run through `run`: calls and switches take effect in the order
+ * they arrive. `close` closes what it holds.
  */
 export class WorkspaceSource {
   /** The workspace, or the refusal while there is none. */
@@ -476,7 +476,7 @@ export class WorkspaceSource {
   #looking: Promise<void> | undefined;
   /** The switch that runs or ran last: calls wait for it, and a switch for the one before. */
   #switching: Promise<unknown> = Promise.resolve();
-  /** The calls that run, which a switch lets end first (SR-271 AK6). */
+  /** The calls that run or wait for a switch; a switch lets those that arrived before it end first (SR-271 AK6). */
   readonly #running = new Set<Promise<unknown>>();
   /** The closes of the workspaces a switch left that run; each leaves the set when it settled. */
   readonly #closing = new Set<Promise<void>>();
@@ -584,20 +584,18 @@ export class WorkspaceSource {
 
   /**
    * Runs `call` on the workspace of `command` (`forCommand`, also its look), with the origin of that workspace
-   * (undefined on the placeholder and the refused workspace), after the switches that run or are queued; a switch
-   * that starts meanwhile waits until the call settles (SR-271 AK6).
+   * (undefined on the placeholder and the refused workspace), after the switches that arrived before it; a switch
+   * that arrives after it waits until the call settles (SR-271 AK6).
    */
   async run<T>(
     command: string,
     call: (workspace: Workspace, origin: WorkspaceOrigin | undefined) => Promise<T>,
   ): Promise<T> {
-    // Until no switch is queued behind the one waited for; then registered at once, before a look can start.
-    let switching: Promise<unknown>;
-    do {
-      switching = this.#switching;
-      await switching.catch(() => undefined);
-    } while (switching !== this.#switching);
-    const running = this.#forCommand(command).then(({ workspace, origin }) => call(workspace, origin));
+    // Registered before the first await, so a switch that arrives next already waits for it.
+    const running = this.#switching
+      .catch(() => undefined)
+      .then(() => this.#forCommand(command))
+      .then(({ workspace, origin }) => call(workspace, origin));
     this.#running.add(running);
     try {
       return await running;
@@ -610,8 +608,8 @@ export class WorkspaceSource {
    * `workspace_switch` (SR-271): takes the first entry of the list of recently opened workspaces, or the one
    * `input.path` names (`namedBy`, by its text alone), when its folder holds a workspace file that can be read
    * within EXISTS_TIMEOUT_MS. Refuses a wrong input before it reads the list, and every call on a server not
-   * started with `--recent`, whatever its input. One switch at a time, after the calls that run; it closes the old workspace and
-   * never changes the list. Rejects with the refusal and keeps what it had.
+   * started with `--recent`, whatever its input. One switch at a time, after the calls that arrived before it; it
+   * closes the old workspace and never changes the list. Rejects with the refusal and keeps what it had.
    */
   async switchTo(input: unknown): Promise<SwitchOutput> {
     const open = this.#open;
@@ -624,7 +622,12 @@ export class WorkspaceSource {
       );
     }
     const given = switchPath(input);
-    const switching = this.#switching.catch(() => undefined).then(() => this.#switch(given, open));
+    // Only the calls that arrived before: a later one waits for this switch.
+    const before = [...this.#running];
+    const switching = this.#switching
+      .catch(() => undefined)
+      .then(() => Promise.allSettled(before))
+      .then(() => this.#switch(given, open));
     this.#switching = switching;
     return switching;
   }
@@ -698,9 +701,8 @@ export class WorkspaceSource {
     return read === "timeout" ? undefined : read.name;
   }
 
-  /** One switch, after the one before and after the calls that run (SR-271 AK6). */
+  /** One switch; `switchTo` starts it after the switches and calls that arrived before it (SR-271 AK6). */
   async #switch(given: string | undefined, open: OpenWorkspace): Promise<SwitchOutput> {
-    await Promise.allSettled(this.#running);
     const { entry, name, entries } = await this.#choose(given);
     const old = this.workspace;
     const target: NamedWorkspace = { path: entry.root, name };

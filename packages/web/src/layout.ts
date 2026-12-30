@@ -217,11 +217,14 @@ const mobileNav = (): HTMLElement =>
     ),
   );
 
-/** A workspace page: rail, phone bar and `main`. `wide` gives the main area the room of the list and the panel. */
-export function frame(current: string, main: Child, { wide = false } = {}): HTMLElement {
+/**
+ * A workspace page: rail, phone bar and `main`. `wide` gives the main area the room of the list and the panel;
+ * `look` is a class of the page's own columns.
+ */
+export function frame(current: string, main: Child, { wide = false, look = "" } = {}): HTMLElement {
   return h(
     "div",
-    { class: `app${wide ? " wide" : ""}` },
+    { class: `app${wide ? " wide" : ""}${look === "" ? "" : ` ${look}`}` },
     mobileNav(),
     rail(current),
     h("div", { class: "menu-backdrop", "aria-hidden": "true" }),

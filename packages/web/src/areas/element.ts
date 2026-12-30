@@ -18,6 +18,7 @@ import {
   elementPageDisplay,
   elementProblemGroups,
   relationGroupLabel,
+  relationText,
 } from "@reqseq/core/displays";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
@@ -111,8 +112,24 @@ const itemText = (item: unknown): string =>
       ? (item as { text: string }).text
       : "";
 
-/** The value of a property as people read it. */
-function valueText(mm: Metamodel, key: string, value: unknown): string {
+/**
+ * The target `target` of the relation property `key` of `e`: its title, or what the relation knows of one that is not
+ * available. The repository counts too, since two can hold the same UUID.
+ */
+function targetText(e: DataExportElement, key: string, target: object): string {
+  const { id: stored, title, repository = e.repository } = target as Readonly<Record<string, unknown>>;
+  const id = typeof stored === "string" ? stored : "";
+  const named = typeof repository === "string" ? repository : undefined;
+  const relation = e.relations.find(
+    (r) => r.property === true && r.kind === key && r.id === id && r.repository === named,
+  );
+  return relation === undefined || relation.targetState === "available"
+    ? (el(id)?.title ?? (typeof title === "string" ? title : id))
+    : relationText(relation);
+}
+
+/** The value of a property of `e` as people read it; a target that is not available as `relationText` words it. */
+function valueText(mm: Metamodel, e: DataExportElement, key: string, value: unknown): string {
   const d = propDef(mm, key);
   const values: readonly unknown[] = Array.isArray(value) ? value : [value];
   return values
@@ -121,9 +138,7 @@ function valueText(mm: Metamodel, key: string, value: unknown): string {
         return choiceName(mm, key, v);
       }
       if (d?.kind === "relation" && typeof v === "object" && v !== null) {
-        const target = v as { id?: unknown; title?: unknown };
-        const id = typeof target.id === "string" ? target.id : "";
-        return el(id)?.title ?? (typeof target.title === "string" ? target.title : id);
+        return targetText(e, key, v);
       }
       return typeof v === "object" && v !== null ? itemText(v) : String(v);
     })
@@ -153,7 +168,7 @@ function propEntries(mm: Metamodel, e: DataExportElement): { name: string; value
       return [
         {
           name: d.meaning === "validity" ? "Applies to" : sentence(d.name),
-          value: valueText(mm, key, value),
+          value: valueText(mm, e, key, value),
         },
       ];
     });
@@ -174,6 +189,10 @@ export const targetOf = (relation: DataExportRelation): { href: string; shown: s
 const via = (href: string, from: DataExportElement): string => withFrom(href, "e", refOf(from));
 
 const nodeOut = (relation: DataExportRelation, from: DataExportElement): HTMLElement => {
+  if (relation.targetState !== "available") {
+    // No link: there is no one element to open (SR-006 AK1, SR-088 AK2).
+    return h("div", { class: "node bad", "data-link": relation.id }, relationText(relation));
+  }
   const target = el(relation.id);
   const { href, shown, title } = targetOf(relation);
   const invalid = isInvalid(store.mm, target?.status);

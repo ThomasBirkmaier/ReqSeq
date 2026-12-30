@@ -24,6 +24,7 @@ import {
   viewRuleOf,
 } from "./view-rule.js";
 import type { ViewRuleIndex } from "./view-rule.js";
+import { parseReqif } from "../reqif/index.js";
 import type { FullList } from "../commands/list.test-helper.js";
 
 const P = "43043043-0000-4000-8000-0000000000";
@@ -216,6 +217,24 @@ describe("the view rule (SR-041, SR-043)", () => {
       { workspace: ws },
     )) as CommandOutput<"data.export">;
     expect(out.elements.map((e) => name(e.id))).toEqual(["K3", "K4", "A1", "A2"]);
+  });
+
+  it("[SR-043/AK-yrdn] reqif.export in the view of A holds exactly K3, K4, A1, A2", async () => {
+    const ws = await open();
+    const out = (await invoke(
+      "reqif.export",
+      {
+        output: "a.reqif",
+        selection: { view: "VAR-0000c1", where: { type: ["system-requirement"] } },
+      },
+      { workspace: ws },
+    )) as CommandOutput<"reqif.export">;
+    expect(out.exportedElements.map((e) => name(e.id))).toEqual(["K3", "K4", "A1", "A2"]);
+    // The objects of the specification in the file; the target of a relation outside the export is no part of it.
+    const parsed = parseReqif(await fs.readFile(path.join(ws.root, "a.reqif")));
+    expect(parsed.kind).toBe("parsed");
+    const objects = parsed.kind === "parsed" ? parsed.file.specifications[0]?.children : undefined;
+    expect(objects?.map(({ object }) => name(object))).toEqual(["K3", "K4", "A1", "A2"]);
   });
 
   it("[SR-043/AK-pyxy] the core view holds only requirements without validity", async () => {

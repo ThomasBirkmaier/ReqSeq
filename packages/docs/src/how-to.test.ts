@@ -1,9 +1,11 @@
+import { getCommandRuntime } from "@reqseq/core";
 import { describe, expect, it } from "vitest";
 import type { AccessNames } from "./how-to.js";
 import { accessNames, checkHowTos, howToProblems } from "./how-to.js";
 
 const names: AccessNames = {
   inputs: new Map([["trace.chain", new Set(["ref", "limit"])]]),
+  violations: () => [],
 };
 
 const page = (sections: Record<string, string>, path = "how-to/x.md"): { path: string; text: string } => ({
@@ -24,24 +26,44 @@ const complete = {
 };
 
 describe("accessNames", () => {
+  it("[SR-140/AK-d28g] names what the input schema refuses, and lets a placeholder of an earlier answer stand", () => {
+    const { violations } = accessNames(
+      [],
+      { openapi: { paths: {} }, mcpTools: { tools: [] } },
+      getCommandRuntime().contracts,
+    );
+    const update = { ref: "SR-c67baa", text: "New." };
+    expect(
+      violations("element.update", { ...update, expectedFileSha256: "<fileSha256 of the answer>" }),
+    ).toEqual([]);
+    expect(violations("element.update", { ...update, expectedFileSha256: "abc" })).toEqual([
+      '/expectedFileSha256 must match pattern "^[0-9a-f]{64}$"',
+    ]);
+    expect(violations("trace.chain", {})).toEqual(["must have required property 'ref'"]);
+  });
+
   it("takes the inputs of the commands with an API path and an MCP tool", () => {
     const commands = [
       { name: "trace.chain", title: "Show trace chain" },
       { name: "trace.matrix", title: "Show traceability matrix" },
       { name: "element.get", title: "Show element" },
     ] as unknown as Parameters<typeof accessNames>[0];
-    const found = accessNames(commands, {
-      openapi: {
-        paths: { "/v1/commands/trace.chain": { post: {} }, "/v1/commands/trace.matrix": { post: {} } },
+    const found = accessNames(
+      commands,
+      {
+        openapi: {
+          paths: { "/v1/commands/trace.chain": { post: {} }, "/v1/commands/trace.matrix": { post: {} } },
+        },
+        mcpTools: {
+          tools: [
+            { name: "trace_chain", inputSchema: { properties: { ref: {} } } },
+            { name: "trace_matrix" },
+            { name: "element_get", inputSchema: {} },
+          ],
+        },
       },
-      mcpTools: {
-        tools: [
-          { name: "trace_chain", inputSchema: { properties: { ref: {} } } },
-          { name: "trace_matrix" },
-          { name: "element_get", inputSchema: {} },
-        ],
-      },
-    });
+      getCommandRuntime().contracts,
+    );
     expect(found.inputs).toEqual(
       new Map([
         ["trace.chain", new Set(["ref"])],

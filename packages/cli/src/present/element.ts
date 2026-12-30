@@ -13,6 +13,7 @@ import {
   nameOn,
   namerOf,
   reasonText,
+  targetStateText,
   text,
   withIdentifier,
   withNames,
@@ -137,11 +138,24 @@ const degreeText = (element: Rec): string => {
 const emergentText = (element: Rec): string => (element["emergent"] === true ? "[emergent]" : "");
 
 /**
- * What an element line shows after the title: how it points, its mark emergent, its verification
+ * How far an element lies from the one asked for, in front of its line: its `distance` (trace.affected,
+ * SR-024 AK1) or its `level` in a graph, parents negative (trace.graph, SR-111 AK1); "" without either.
+ */
+export const placeText = (element: Rec): string => {
+  const place = element["distance"] ?? element["level"];
+  return typeof place === "number" ? String(place) : "";
+};
+
+/** The marks of a node of a graph (`outdated`, `superseded`, SR-111 AK4), each in brackets. */
+const graphMarks = (element: Rec): string[] => listOf(element["marks"]).map((mark) => `[${text(mark)}]`);
+
+/**
+ * What an element line shows after the title: how it points, its marks in a graph, its mark emergent, its verification
  * status per view and its validation status (the plain and the terminal line alike).
  */
 export const marksOf = (element: Rec, name: Namer, view: ViewNamer): string[] => [
   viaText(element, name),
+  ...graphMarks(element),
   emergentText(element),
   verificationText(element, view),
   degreeText(element),
@@ -149,34 +163,30 @@ export const marksOf = (element: Rec, name: Namer, view: ViewNamer): string[] =>
 ];
 
 /**
- * `SHORT-ID  status  title`; an element with a distance has it in front, how it points behind, its
+ * `SHORT-ID  status  title`; an element with a distance or level has it in front (`placeText`), how it points behind, its
  * mark emergent and its verification status per view last.
  */
 export const elementLine = (
   element: Rec & { readonly shortId: string; readonly title: string },
   name: Namer = namerOf([]),
   view: ViewNamer = viewNamerOf([]),
-): string => {
-  const distance = element["distance"];
-  return join(
-    typeof distance === "number" ? String(distance) : "",
+): string =>
+  join(
+    placeText(element),
     withIdentifier(element.shortId, element["identifier"]),
     text(element["status"]),
     element.title,
     ...marksOf(element, name, view),
   );
-};
 
 /** One relation of an element: `-> kind  SHORT-ID  title`, the target state when it is not available. */
-const relationLine = (r: Rec): string => {
-  const state = text(r["targetState"]);
-  return join(
+const relationLine = (r: Rec): string =>
+  join(
     `${r["direction"] === "in" ? "<-" : "->"} ${text(r["kind"])}`,
     text(r["shortId"]) === "" ? text(r["id"]) : withIdentifier(text(r["shortId"]), r["identifier"]),
     text(r["title"]),
-    state === "available" || state === "" ? "" : `[${state}]`,
+    targetStateText(r),
   );
-};
 
 /** A criterion as `element get` lists it: `AK1 (k7f3) [SR-036/AK-k7f3]` (SR-205 AK1), `AK2` without key. */
 export const criterionEntryLabel = (entry: Rec): string =>

@@ -128,6 +128,11 @@ function readSince(name: string | undefined): Promise<Since> {
 export interface Newest {
   readonly count: number | undefined;
   readonly name?: string;
+  readonly date?: string;
+  /** What the count does not hold: elements not found, those of a repository that is not here, and an unknown rest. */
+  readonly missing?: number;
+  readonly inaccessible?: number;
+  readonly selectionKnown?: boolean;
 }
 
 /** The newest baseline's counts, read once per load of the store. */
@@ -145,7 +150,15 @@ export async function newestChanges(): Promise<Newest> {
       railCounts = {
         key,
         count: out.baseline === undefined ? undefined : listedCount(out.baseline.counts),
-        ...(out.baseline === undefined ? {} : { name: out.baseline.name }),
+        ...(out.baseline === undefined
+          ? {}
+          : {
+              name: out.baseline.name,
+              date: out.baseline.date,
+              missing: out.baseline.counts.missing,
+              inaccessible: out.baseline.counts.inaccessible,
+              selectionKnown: out.baseline.selectionKnown,
+            }),
       };
     } catch {
       railCounts = { key, count: undefined };

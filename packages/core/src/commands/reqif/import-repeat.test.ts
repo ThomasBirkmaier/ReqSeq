@@ -115,6 +115,18 @@ const pick = (list: readonly { identifier: string; id?: string | undefined }[]):
   list.map((o) => o.identifier);
 
 describe("repeated ReqIF import (SR-056)", () => {
+  it("[SR-087/AK-v0p5] [SR-175/AK-bjpy] a delivery that changes an element approved in between keeps its status and status version", async () => {
+    const { workspace, ids } = await delivered();
+    const id = String(ids["REQ-1"]);
+    await run(workspace, "element.setStatus", { refs: [id], status: "approved" });
+    const approved = (await get(workspace, id)).element;
+    expect([approved.status, approved.statusVersion]).toEqual(["approved", approved.version]);
+    expect((await importOf(workspace, 2)).updated.map((e) => e.id)).toContain(id);
+    const updated = (await get(workspace, id)).element;
+    expect(updated.version).not.toBe(approved.version);
+    expect([updated.status, updated.statusVersion]).toEqual(["approved", approved.statusVersion]);
+  });
+
   it("fixtures/SR-056/imported holds delivery 1 as reqif.import writes it today (cross-access fixture)", async () => {
     const { workspace, ids } = await delivered();
     for (const n of [1, 2, 3, 4]) {
@@ -417,6 +429,40 @@ describe("repeated ReqIF import (SR-056)", () => {
         one,
         expect.stringContaining("REQ-1: the delivery writes title into") as unknown,
       ],
+    ]);
+  });
+
+  it("[SR-056/AK-zdr1] warns for a conflict without a choice of what taking the delivery replaces besides the text", async () => {
+    const { workspace, ids } = await delivered();
+    const three = String(ids["REQ-3"]);
+    await run(workspace, "element.update", { ref: three, title: "Local title", text: "Local three.\n" });
+    await run(workspace, "relation.add", {
+      source: three,
+      kind: "derives-from",
+      target: String(ids["REQ-4"]),
+    });
+    const analysis = await analyzeOf(workspace, 2);
+    expect(pick(analysis.conflicts)).toEqual(["REQ-3"]);
+    expect(analysis.problems?.map((p) => [p.code, p.elementId, p.message])).toEqual([
+      [
+        "reqif.replaces-local",
+        three,
+        expect.stringContaining(
+          "REQ-3: if the delivery is taken, it writes title, derives-from into",
+        ) as unknown,
+      ],
+    ]);
+    // Kept, nothing of it is replaced and nothing warns; taken, the import warns of the same fields.
+    const { workspace: other, ids: otherIds } = await delivered();
+    await run(other, "element.update", {
+      ref: String(otherIds["REQ-3"]),
+      title: "Local title",
+      text: "Local three.\n",
+    });
+    expect((await importOf(other, 2, { keep: ["REQ-3"] })).problems).toEqual([]);
+    const taken = await importOf(workspace, 2, { take: ["REQ-3"] });
+    expect(taken.problems?.map((p) => p.message)).toEqual([
+      expect.stringContaining("REQ-3: the delivery writes title, derives-from into") as unknown,
     ]);
   });
 

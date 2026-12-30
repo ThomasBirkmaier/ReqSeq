@@ -18,6 +18,7 @@ import {
   variantIdsOf,
   verificationNameIds,
   withEvidenceStatus,
+  plannedStatus,
   workspaceStatus,
 } from "../evidence/index.js";
 import { metamodelState } from "../metamodel/index.js";
@@ -149,7 +150,11 @@ export const writtenWithNames = async (
     dryRun?.record === undefined
       ? formsOfEntry((await currentVersionsOf(workspace, [record])).get(record))
       : dryRun.forms;
-  const element = withEvidenceStatus(await workspaceStatus(workspace, [record]), record, written, forms);
+  const status =
+    planned === undefined
+      ? await workspaceStatus(workspace, [record])
+      : await plannedStatus(workspace, planned, forms);
+  const element = withEvidenceStatus(status, record, written, forms);
   const [metamodel, shortIds] = await Promise.all([
     workspace.get(metamodelState),
     workspace.get(shortIdState),

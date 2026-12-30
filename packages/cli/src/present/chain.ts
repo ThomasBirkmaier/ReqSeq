@@ -9,6 +9,7 @@ import {
   listOf,
   maxOf,
   nodeKey,
+  targetStateText,
   text,
   withIdentifier,
 } from "./common.js";
@@ -45,6 +46,9 @@ const otherKindOf = (edge: ChainEdge): string => {
   return typeof edge["kind"] === "string" ? edge["kind"] : edge["link"];
 };
 
+/** `[outdated]` for an edge of trace.neighbourhood whose relation or reference is outdated (SR-107 AK4); "" else. */
+const outdatedMark = (edge: ChainEdge): string => (edge["outdated"] === true ? "[outdated]" : "");
+
 /** What the tree of a chain reads (`trace.chain`); gaps and unresolved derivations are read loosely. */
 interface Chain extends Rec {
   readonly nodes: readonly ChainNode[];
@@ -77,7 +81,7 @@ const shortIdIn = (chain: Chain, repository: string, id: string): string =>
 
 /**
  * A derivation the chain could not follow: `up from SHORT-ID  kind  SHORT-ID  title  [state]`, the
- * other end by short ID when it has one, else by UUID.
+ * other end by short ID when it has one, else by UUID, the state as `targetStateText` gives it.
  */
 const unresolvedLine = (item: Rec, chain: Chain): string => {
   const other = text(item["shortId"]);
@@ -86,7 +90,7 @@ const unresolvedLine = (item: Rec, chain: Chain): string => {
     text(item["kind"]),
     other === "" ? text(item["id"]) : withIdentifier(other, item["identifier"]),
     text(item["title"]),
-    `[${text(item["targetState"])}]`,
+    targetStateText(item),
   );
 };
 
@@ -141,7 +145,7 @@ const offPageMark = (first: boolean, cyclic: boolean, from: string): string =>
 interface Tree {
   readonly children: ReadonlyMap<
     string,
-    readonly { readonly key: string; readonly node: ChainNode; readonly kind: string }[]
+    readonly { readonly key: string; readonly node: ChainNode; readonly marks: readonly string[] }[]
   >;
   /** References printed below the node an edge starts at (that node is on the page). */
   readonly references: ReadonlyMap<string, readonly string[]>;
@@ -155,12 +159,12 @@ interface Tree {
  * Every other edge to it is a reference: below the node it starts at (`SHORT-ID  [cycle]`,
  * `SHORT-ID  [listed elsewhere]`), or, when that node is on another page, a mark on the node it leads
  * to: `[under X]` for the first edge to it (the one it was reached by), then `[cycle from X]` or
- * `[also under X]`.
+ * `[also under X]`. An outdated edge adds `[outdated]` in all three places (`outdatedMark`).
  */
 const treeOf = (chain: Chain, nodes: ReadonlyMap<string, ChainNode>, root: ChainNode | undefined): Tree => {
   const children = new Map<
     string,
-    { readonly key: string; readonly node: ChainNode; readonly kind: string }[]
+    { readonly key: string; readonly node: ChainNode; readonly marks: readonly string[] }[]
   >();
   const references: Marks = new Map();
   const marks: Marks = new Map();
@@ -183,15 +187,17 @@ const treeOf = (chain: Chain, nodes: ReadonlyMap<string, ChainNode>, root: Chain
     if (nearNode === undefined) {
       // The edge starts on another page: shown at the node it leads to.
       const first = farKey !== ROOT && !placed.has(farKey) && !marks.has(farKey);
-      mark(marks, farKey, offPageMark(first, edge.cyclic, nearLabel));
+      mark(marks, farKey, join(offPageMark(first, edge.cyclic, nearLabel), outdatedMark(edge)));
     } else if (farNode !== undefined && !placed.has(farKey) && nearNode.depth === farNode.depth - 1) {
       placed.add(farKey);
+      const kind = otherKindOf(edge);
       children.set(nearKey, [
         ...(children.get(nearKey) ?? []),
-        { key: farKey, node: farNode, kind: otherKindOf(edge) },
+        { key: farKey, node: farNode, marks: [kind === "" ? "" : `[${kind}]`, outdatedMark(edge)] },
       ]);
     } else {
-      mark(references, nearKey, join(farLabel, edge.cyclic ? "[cycle]" : "[listed elsewhere]"));
+      const shown = edge.cyclic ? "[cycle]" : "[listed elsewhere]";
+      mark(references, nearKey, join(farLabel, shown, outdatedMark(edge)));
     }
   }
   return { children, references, marks, placed };
@@ -208,10 +214,10 @@ export const chainLines = (chain: Chain, names: Names): string[] => {
   const root = nodes.get(ROOT);
   const { children, references, marks, placed } = treeOf(chain, nodes, root);
   const evidence = evidenceByNode(chain);
-  const line = (node: ChainNode, kind = ""): string =>
+  const line = (node: ChainNode, ofEdge: readonly string[] = []): string =>
     join(
       elementLine(node),
-      kind === "" ? "" : `[${kind}]`,
+      ...ofEdge,
       ...(gaps.get(nodeKey("", node.repository, node.id)) ?? []),
       node["expanded"] === false ? "[not expanded]" : "",
       ...(marks.get(keyOf(node)) ?? []),
@@ -243,7 +249,7 @@ export const chainLines = (chain: Chain, names: Names): string[] => {
   }
   const walk = (key: string, depth: number, level: number): void => {
     for (const child of children.get(key) ?? []) {
-      lines.push(`${prefix(child.node.depth, level + 1)}${line(child.node, child.kind)}`);
+      lines.push(`${prefix(child.node.depth, level + 1)}${line(child.node, child.marks)}`);
       evidenceOf(child.node, level + 1);
       walk(child.key, child.node.depth, level + 1);
     }

@@ -81,12 +81,12 @@ describe("reqseq trace graph (SR-111)", () => {
     ]);
   });
 
-  it("shows the nodes as lines without --json, and ends with exit code 2 for both depths", async () => {
+  it("[SR-111/AK-g4rk] [SR-111/AK-kq3w] shows the nodes as lines without --json, and ends with exit code 2 for both depths", async () => {
     const ws = await createFixtureWorkspace({ fixture: "SR-111/graph" });
     fixtures.push(ws);
     const human = await run(["trace", "graph", "SR-b0000000001", "--max-depth", "0"], { cwd: ws.root });
     expect(human.code).toBe(0);
-    expect(human.stdout).toContain("SR-b0000000001  draft  Show wind speed");
+    expect(human.stdout).toContain("0  SR-b0000000001  draft  Show wind speed  [outdated]");
     const failed = await run(
       ["trace", "graph", "SR-b0000000001", "--max-depth", "1", "--all-levels", "--json"],
       {

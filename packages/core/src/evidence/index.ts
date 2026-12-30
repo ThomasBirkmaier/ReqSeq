@@ -29,7 +29,7 @@ export { recordNamer, withNamedExecutions } from "./criterion-names.js";
 export { criterionHoldingFindingsOf, criterionHoldingProblemsState } from "./criterion-holding.js";
 export type { CriterionHoldingContext } from "./criterion-holding.js";
 export type { ListedRecords, RecordNamer } from "./criterion-names.js";
-export { changedOlderIds, olderCriteriaOf, olderCriteriaState } from "./older-criteria.js";
+export { changedOlderIds, olderCriteriaOf, olderCriteriaState, olderCriteriaWith } from "./older-criteria.js";
 export { coverageOf, coverageRecordsOf, coverageRules } from "./coverage.js";
 export { enrichJunitBytes, enrichJunitFile } from "./enrich.js";
 export type { VerificationGaps } from "./gaps.js";
@@ -95,6 +95,7 @@ export {
   notApplyingIn,
   verificationState,
   withEvidenceStatus,
+  plannedStatus,
   workspaceStatus,
   workspaceStatusOf,
 } from "./verification.js";

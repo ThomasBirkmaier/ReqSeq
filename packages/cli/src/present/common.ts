@@ -146,6 +146,21 @@ export const withIdentifier = (shortId: string, identifier: unknown): string =>
   text(identifier) === "" ? shortId : `${shortId} (${text(identifier)})`;
 
 /**
+ * What a relation shows of an end that is not available: `[missing]`, `[ambiguous]`, and with the name of the
+ * repository where that one is not here, `repository platform  [inaccessible]` (SR-006 AK1, SR-088 AK2); "" for
+ * an available end.
+ */
+export const targetStateText = (relation: Rec): string => {
+  const state = text(relation["targetState"]);
+  if (state === "" || state === "available") {
+    return "";
+  }
+  const repository =
+    state === "inaccessible" || state === "unknown-repository" ? text(relation["repository"]) : "";
+  return join(repository === "" ? "" : `repository ${repository}`, `[${state}]`);
+};
+
+/**
  * An element named on a terminal (#988): the short ID strong, the identifier faint in brackets behind
  * it, `SR-3c90b0 (SR-036)` as in plain text (SR-084 AK4); the short ID alone when it has none.
  * `withIdentifier` in plain text.

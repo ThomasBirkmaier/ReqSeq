@@ -13,8 +13,8 @@
 // - A formula (`$…$`, `$$…$$`, a `$$` block, a fenced `math` block) is set by KaTeX (`formula.ts`). One with an error
 //   shows its source as code, then "Error" and KaTeX's message in grey, and is `html.formula-error`; one
 //   whose HTML is outside the grammar is its source and `html.unsafe-content`.
-// - A Mermaid block with a click action, an HTML label or its own configuration is code without its language and a
-//   finding; any other is marked `data-rq-diagram` for the page script to draw, unless it is over the bounds, which
+// - A Mermaid block with a click action, an HTML label, its own configuration, an image or a style that loads a file
+//   is code without its language and a finding; any other is marked `data-rq-diagram` for the page script to draw, unless it is over the bounds, which
 //   shows its source and the error.
 // - A quote whose first line is only `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` (any case,
 //   D-074) is Starlight's aside with that word as its title; only the nodes this pass makes carry its classes.
@@ -75,27 +75,124 @@ export interface RenderedText {
 const SCHEME = /^([A-Za-z][A-Za-z0-9+.-]*):/;
 const LINK_SCHEMES: ReadonlySet<string> = new Set(["http", "https", "mailto"]);
 
-/** The scheme of `url` in lower case, `""` for none; a URL with whitespace or a control character counts as `unsafe`. */
-const schemeOf = (url: string): string => {
+/** The scheme of `url` in lower case, `""` for none. */
+const schemeOf = (url: string): string => SCHEME.exec(url)?.[1]?.toLowerCase() ?? "";
+
+/** The scheme of the link address `url`; one with whitespace or a control character counts as `unsafe`. */
+const linkSchemeOf = (url: string): string =>
   // eslint-disable-next-line no-control-regex -- control characters are what the test looks for
-  if (/[\s\u0000-\u001f\u007f]/u.test(url)) {
-    return "unsafe";
-  }
-  return SCHEME.exec(url)?.[1]?.toLowerCase() ?? "";
+  /[\s\u0000-\u001f\u007f]/u.test(url) ? "unsafe" : schemeOf(url);
+
+/** The character of the hexadecimal code point `hex`, or `""` when there is none. */
+const characterOf = (hex: string): string => {
+  const code = Number.parseInt(hex, 16);
+  return code > 0x10ffff ? "" : String.fromCodePoint(code);
 };
 
-/** A click action, an HTML label or a configuration of a Mermaid diagram, or undefined for none. */
-export const mermaidRisk = (source: string): string | undefined => {
-  if (/^\s*(?:click|link|links|callback|href)\b/imu.test(source)) {
-    return "a click action";
+/** `source` with the escapes of a quoted key in YAML and JSON decoded, which Mermaid reads: `\x69`, `\u0069`, a joined line. */
+const keysDecoded = (source: string): string =>
+  source.replace(
+    /\\(?:x([\dA-Fa-f]{2})|u([\dA-Fa-f]{4})|U([\dA-Fa-f]{8})|\n[ \t]*)/gu,
+    (_, x?: string, u?: string, long?: string) => {
+      const hex = x ?? u ?? long;
+      return hex === undefined ? "" : characterOf(hex);
+    },
+  );
+
+/** `source` with the escapes of CSS decoded: `\72 `, `\r`. */
+const stylesDecoded = (source: string): string =>
+  source.replace(/\\(?:([\dA-Fa-f]{1,6})\s?|([^\n]))/gu, (_, hex?: string, character?: string) =>
+    hex === undefined ? String(character) : characterOf(hex),
+  );
+
+/** Whether `source` is a diagram of the type `type`: its first word after empty lines and comments. */
+const isDiagram = (source: string, type: string): boolean =>
+  /^(?:\s|%%[^\n]*\n)*(\w+)/u.exec(source)?.[1] === type;
+
+/** Whether a line has a `:` after `keyword`, as each statement of a sequence diagram about a participant has. */
+const hasStatement = (source: string, keyword: RegExp): boolean =>
+  source.split("\n").some((line) => {
+    const at = line.search(keyword);
+    return at !== -1 && line.lastIndexOf(":") > at;
+  });
+
+/**
+ * The click statements: `click`, a name, then an address, `call`, or (only in flowcharts) the name of a function that
+ * ends the statement, with or without a tooltip. In a class diagram a name can hold spaces, in backticks or `~`, and
+ * `link` and `callback` take a class and a quoted text. A harmless text of that shape is found too.
+ */
+const CLICK = /click\s+\S+\s+(?:href|call\s|")/iu;
+const CLICK_FUNCTION = /click\s+[^\s()[\]{}|<>;]+\s+[^\s()[\]{}|<>;#]+(?:\s*(?:;|$)|\s+")/mu;
+const CLASS_NAME = String.raw`(?:\s+[^\s\x60~"]+|\s*\x60[^\x60]*\x60)(?:\s*~[^~]*~)?\s*`;
+const CLASS_CLICK = new RegExp(`click${CLASS_NAME}(?:href|call\\s)|(?:link|callback)${CLASS_NAME}"`, "u");
+
+/** A quoted text, which can go over lines, or a line that starts with an annotation of a class (`<<interface>>`). */
+const ANNOTATION = /"[^"]*"|^[^\S\n]*<<(?! *(?:iframe|image|img|script|style)\b)[\w -]+>>(?=[^\S\n]|$)/gimu;
+/** `source` without the words in `<<` and `>>` that are no HTML: annotations of classes and the forks of states. */
+const withoutStereotypes = (source: string): string =>
+  isDiagram(source, "classDiagram")
+    ? source.replace(ANNOTATION, (match) => (match.startsWith('"') ? match : ""))
+    : source.replace(/^([^\S\n]*state[^\S\n]+[\w-]+[^\S\n]+)<<(?:fork|join|choice)>>/gmu, "$1");
+
+/**
+ * The risks of a diagram, tested on each reading of its source (`mermaidRisk`). A statement counts anywhere, since
+ * statements can follow each other on a line in more ways than a rule can list: a harmless diagram shown as its source
+ * is better than a missed one. A type is left out only where Mermaid has no such statement.
+ */
+const MERMAID_RISKS: readonly (readonly [string, (source: string) => boolean])[] = [
+  [
+    "a click action",
+    (source) =>
+      (!isDiagram(source, "sequenceDiagram") && CLICK.test(source)) ||
+      (/flowchart|graph|swimlane/u.test(source) && CLICK_FUNCTION.test(source)) ||
+      (source.includes("classDiagram") && CLASS_CLICK.test(source)) ||
+      (source.includes("sequenceDiagram") && hasStatement(source, /links?\b/iu)),
+  ],
+  // `</` and `<?` before anything: a browser drops such a tag and joins what stands around it.
+  [
+    "an HTML label",
+    (source) => /<(?:\s*\/?[A-Za-z!]|[/?])|#lt;|&lt;|&#|#\d+;/u.test(withoutStereotypes(source)),
+  ],
+  ["its own configuration", (source) => /%%\s*\{|^[^\S\n]*---[^\S\n]*$/mu.test(source)],
+  // A node with `img`, a participant with the property `icon`. Not only as a key: YAML can name the key by an anchor
+  // on a value.
+  [
+    "an image",
+    (source) =>
+      (source.includes("@{") && /\bimg\b/u.test(source)) ||
+      (source.includes("sequenceDiagram") && /properties\b/iu.test(source) && /\bicon\b/u.test(source)),
+  ],
+  // `details <participant>: <id>` reads links and properties from the element of the page with that id.
+  [
+    "details from the page",
+    (source) => source.includes("sequenceDiagram") && hasStatement(source, /details\b/iu),
+  ],
+];
+/** The functions of CSS that load a file, `-webkit-image-set` too. */
+const STYLE_LOAD = /\b(?:url|image-set)\(/iu;
+
+/**
+ * What of the Mermaid diagram `written` would act, load a file or change how it is drawn, or undefined for none, so that the
+ * export shows the diagram as text and reports it (SR-235 AK4). It does not parse the diagram and need not find every
+ * disguise: that a drawing loads nothing is what the policy of the page ensures (`DRAWING_POLICY`).
+ */
+export const mermaidRisk = (written: string): string | undefined => {
+  // As Mermaid reads it, which takes a lone carriage return as a line end too.
+  const source = written.replace(/\r\n?/gu, "\n");
+  // Also with the escapes of keys decoded, and without comments, which can stand within a statement.
+  const texts = [
+    source,
+    keysDecoded(source),
+    source.replace(/^[^\S\n]*%%[^\n]*\n?/gmu, ""),
+    source.replace(/%%[^\n]*/gu, ""),
+  ];
+  const risk = MERMAID_RISKS.find(([, found]) => texts.some(found))?.[0];
+  if (risk !== undefined) {
+    return risk;
   }
-  if (/<\s*\/?[A-Za-z!]|#lt;|&lt;|&#|#\d+;/u.test(source)) {
-    return "an HTML label";
-  }
-  if (/%%\s*\{|^\s*---\s*$/mu.test(source)) {
-    return "its own configuration";
-  }
-  return undefined;
+  // Mermaid drops a `;` within a style.
+  const styles = [source, stylesDecoded(source), stylesDecoded(source.replaceAll(";", ""))];
+  return styles.some((style) => STYLE_LOAD.test(style)) ? "a style that loads a file" : undefined;
 };
 
 /** Text or an attribute value as HTML: `&`, `<`, `>` and `"` escaped. */
@@ -128,7 +225,7 @@ const KEPT: Readonly<Record<string, (p: Properties, made: ReadonlySet<string>) =
     if (href?.startsWith("#") === true || (href !== undefined && made.has(href))) {
       return [["href", href]];
     }
-    return href !== undefined && LINK_SCHEMES.has(schemeOf(href))
+    return href !== undefined && LINK_SCHEMES.has(linkSchemeOf(href))
       ? [
           ["href", href],
           ["rel", "noopener noreferrer"],
@@ -355,7 +452,7 @@ const changesOf = (text: string, context: TextContext, definitions: ReadonlyMap<
     return "note" in outcome ? { kind: "append", text: ` (${outcome.note})` } : { kind: "unwrap" };
   };
   const linkOutcome = (node: Nodes, url: string): Change | undefined => {
-    const scheme = schemeOf(url);
+    const scheme = linkSchemeOf(url);
     if (LINK_SCHEMES.has(scheme)) {
       return undefined;
     }
@@ -370,16 +467,19 @@ const changesOf = (text: string, context: TextContext, definitions: ReadonlyMap<
     return shown(node);
   };
   const imageOutcome = (node: Nodes, url: string, alt: string): void => {
-    // A one-letter scheme is a drive of Windows: a path outside the repository.
+    // A one-letter scheme is a drive of Windows: a path outside the repository. A space is part of a path
+    // (`<pics/a b.png>`); the page gets the address of the copy, never this one.
     const scheme = /^[a-z]$/u.test(schemeOf(url)) ? "drive" : schemeOf(url);
     const link = scheme === "" ? imageLink(context.elementFile, url, context.ignored) : undefined;
     if (link === undefined) {
       const where =
         scheme === "data"
           ? "a data: address"
-          : scheme === "" || scheme === "drive"
-            ? "a path outside the element's repository"
-            : "an address in the network";
+          : scheme !== "" && scheme !== "drive"
+            ? "an address in the network"
+            : /\p{Cc}/u.test(url)
+              ? "a control character in its path"
+              : "a path outside the element's repository";
       report(node, "html.unsafe-content", `an image with ${where} is shown as text`);
       replaced.set(node, shown(node));
       return;
@@ -453,15 +553,15 @@ const changesOf = (text: string, context: TextContext, definitions: ReadonlyMap<
     }
   };
   const diagram = (node: Nodes, source: string): void => {
+    const limit = diagramOverLimit(source);
+    if (limit !== undefined) {
+      replaced.set(node, { kind: "raw", html: errorHtml(source, limit, true) });
+      return;
+    }
     const risk = mermaidRisk(source);
     if (risk !== undefined) {
       report(node, "html.unsafe-content", `a Mermaid diagram with ${risk} is shown as text`);
       replaced.set(node, { kind: "nodes", nodes: [{ type: "code", lang: null, meta: null, value: source }] });
-      return;
-    }
-    const limit = diagramOverLimit(source);
-    if (limit !== undefined) {
-      replaced.set(node, { kind: "raw", html: errorHtml(source, limit, true) });
       return;
     }
     features.diagrams = true;

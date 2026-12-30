@@ -1,3 +1,4 @@
+import nodeFs from "node:fs";
 import fs from "node:fs/promises";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { FixtureWorkspace } from "@reqseq/testkit";
@@ -606,8 +607,13 @@ describe("updating the element store file by file (SR-007)", () => {
       }
       return lstat(file, ...rest);
     });
+    // The look at size and time after the walk is a blocking one.
+    const stat = vi.spyOn(nodeFs, "lstatSync").mockImplementation(() => {
+      throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+    });
     onTestFinished(() => {
       spy.mockRestore();
+      stat.mockRestore();
     });
     const next = await updated(before, layout, changes(["needs", REQUIREMENT_FILE]));
     expect(next.byId.has(NEED)).toBe(false);

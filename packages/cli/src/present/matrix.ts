@@ -2,7 +2,16 @@
 // (trace.matrix).
 import { minimumHeadText } from "@reqseq/core";
 import type { Names, Rec } from "./common.js";
-import { isElement, isRecord, join, listOf, namerOf, text, withIdentifier } from "./common.js";
+import {
+  isElement,
+  isRecord,
+  join,
+  listOf,
+  namerOf,
+  targetStateText,
+  text,
+  withIdentifier,
+} from "./common.js";
 import { elementLine, viewNamerOf } from "./element.js";
 
 /** A column of a matrix (trace.matrix `columns`): a name and a direction. */
@@ -22,16 +31,15 @@ export const isMatrix = (output: Rec): boolean => {
   );
 };
 
-/** A relation in a cell: the other end by short ID (else its UUID), `[outdated]` when it is. */
+/** A relation in a cell: the other end by short ID (else its UUID), its state when it is not available, `[outdated]`. */
 const cellItem = (relation: unknown): string => {
   if (!isRecord(relation)) {
     return "";
   }
   const shortId = text(relation["shortId"]);
-  const state = text(relation["targetState"]);
   return join(
     shortId === "" ? text(relation["id"]) : withIdentifier(shortId, relation["identifier"]),
-    state === "" || state === "available" ? "" : `[${state}]`,
+    targetStateText(relation),
     relation["outdated"] === true ? "[outdated]" : "",
   );
 };
