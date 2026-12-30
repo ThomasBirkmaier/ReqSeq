@@ -176,10 +176,17 @@ for (const { name, width } of [
     const row = page.locator(`.lscroll a.it[data-id="${id}"]`);
     const top = async (): Promise<number> => Math.round((await row.boundingBox())?.y ?? -1);
     for (const back of ["link", "history"]) {
-      // The row at a place that neither the top of the list nor the focus alone would give.
-      await row.evaluate((x) => {
-        x.scrollIntoView({ block: "center" });
-      });
+      // The row at a place that neither the top of the list nor the focus alone would give. The rows above it have an
+      // estimated height until they are drawn, two frames later, so the first scroll can miss that place.
+      await expect
+        .poll(async () => {
+          await row.evaluate(async (x) => {
+            x.scrollIntoView({ block: "center" });
+            await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+          });
+          return Math.abs((await top()) - 350);
+        })
+        .toBeLessThan(100);
       await row.evaluate((x) => {
         x.addEventListener("click", () => {
           (window as { clicked?: number }).clicked = Math.round(x.getBoundingClientRect().y);
