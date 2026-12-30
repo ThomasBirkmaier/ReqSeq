@@ -268,6 +268,24 @@ const enrichCall = (context: GuideContext): GuideCall => ({
   input: { file: "<junit.xml>", item: "<item>", output: `${evidenceLocation(context)}/<run>.xml` },
 });
 
+/**
+ * The record of a check that is no test. It names a criterion, except in a workspace whose metamodel has no
+ * acceptance criteria: evidence.record refuses every key there (SR-229 AK4).
+ */
+const recordCall = ({ workspace }: GuideContext): GuideCall => ({
+  command: "evidence.record",
+  input: {
+    ref: "<requirement>",
+    kind: "verification",
+    result: "passed",
+    method: "inspection",
+    item: "<item>",
+    ...(workspace !== undefined && workspace.acceptanceCriteria === undefined
+      ? {}
+      : { criteria: ["<criterion key>"] }),
+  },
+});
+
 /** The commands that change the metamodel (SR-236), which the metamodel section names (SR-229 AK15). */
 export const METAMODEL_CHANGES = [
   "metamodel.addType",
@@ -348,7 +366,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     heading: "5. Enrich test results",
     lines: (context) => [
       `Run the tests with JUnit XML output, then enrich the result into a new file in an evidence location: ${context.call(enrichCall(context))}. The item under test is what was tested, such as the build or commit.`,
-      `Record a check by another verification method than test: ${context.call({ command: "evidence.record", input: { ref: "<requirement>", kind: "verification", result: "passed", method: "inspection", item: "<item>", criteria: ["<criterion key>"] } })}.`,
+      `Record a check by another verification method than test: ${context.call(recordCall(context))}.`,
       "After a change to the content of a requirement, its evidence records of the old version no longer count, and its verification status and validation status are outdated. The AI agent adapts the tests to the change, runs them again and enriches their results into a new file in an evidence location; another verification method than test, and the validation, need a new check.",
     ],
   },
