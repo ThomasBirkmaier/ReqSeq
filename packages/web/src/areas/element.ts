@@ -8,6 +8,7 @@ import type {
   DataExportElement,
   DataExportRelation,
   ElementGetOutput,
+  Problem,
   TraceNeighbourhoodOutput,
 } from "@reqseq/core";
 import type { CriteriaCopy, ProblemGroupDisplay } from "@reqseq/core/displays";
@@ -17,6 +18,7 @@ import {
   elementPageDisplay,
   elementProblemGroups,
   relationGroupLabel,
+  relationText,
 } from "@reqseq/core/displays";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
@@ -65,7 +67,7 @@ type Incoming = NonNullable<TraceNeighbourhoodOutput["incoming"]>;
  * the packages (a package page has its own list) and the inline references, grouped and ordered by the server
  * (SR-107 AK5, AK6).
  */
-const incomingOf = async (id: string): Promise<Incoming> => {
+export const incomingOf = async (id: string): Promise<Incoming> => {
   const packages = propKey(store.mm, "packages");
   const kinds = [
     ...store.mm.relations.map((k) => k.key),
@@ -100,8 +102,24 @@ const itemText = (item: unknown): string =>
       ? (item as { text: string }).text
       : "";
 
-/** The value of a property as people read it. */
-function valueText(mm: Metamodel, key: string, value: unknown): string {
+/**
+ * The target `target` of the relation property `key` of `e`: its title, or what the relation knows of one that is not
+ * available. The repository counts too, since two can hold the same UUID.
+ */
+function targetText(e: DataExportElement, key: string, target: object): string {
+  const { id: stored, title, repository = e.repository } = target as Readonly<Record<string, unknown>>;
+  const id = typeof stored === "string" ? stored : "";
+  const named = typeof repository === "string" ? repository : undefined;
+  const relation = e.relations.find(
+    (r) => r.property === true && r.kind === key && r.id === id && r.repository === named,
+  );
+  return relation === undefined || relation.targetState === "available"
+    ? (el(id)?.title ?? (typeof title === "string" ? title : id))
+    : relationText(relation);
+}
+
+/** The value of a property of `e` as people read it; a target that is not available as `relationText` words it. */
+function valueText(mm: Metamodel, e: DataExportElement, key: string, value: unknown): string {
   const d = propDef(mm, key);
   const values: readonly unknown[] = Array.isArray(value) ? value : [value];
   return values
@@ -110,9 +128,7 @@ function valueText(mm: Metamodel, key: string, value: unknown): string {
         return choiceName(mm, key, v);
       }
       if (d?.kind === "relation" && typeof v === "object" && v !== null) {
-        const target = v as { id?: unknown; title?: unknown };
-        const id = typeof target.id === "string" ? target.id : "";
-        return el(id)?.title ?? (typeof target.title === "string" ? target.title : id);
+        return targetText(e, key, v);
       }
       return typeof v === "object" && v !== null ? itemText(v) : String(v);
     })
@@ -142,14 +158,14 @@ function propEntries(mm: Metamodel, e: DataExportElement): { name: string; value
       return [
         {
           name: d.meaning === "validity" ? "Applies to" : sentence(d.name),
-          value: valueText(mm, key, value),
+          value: valueText(mm, e, key, value),
         },
       ];
     });
 }
 
 /** Where a relation leads, and how its target is named. */
-const targetOf = (relation: DataExportRelation): { href: string; shown: string; title: string } => {
+export const targetOf = (relation: DataExportRelation): { href: string; shown: string; title: string } => {
   const target = el(relation.id);
   const ref = target === undefined ? (relation.identifier ?? relation.shortId ?? relation.id) : refOf(target);
   return {
@@ -163,6 +179,10 @@ const targetOf = (relation: DataExportRelation): { href: string; shown: string; 
 const via = (href: string, from: DataExportElement): string => withFrom(href, "e", refOf(from));
 
 const nodeOut = (relation: DataExportRelation, from: DataExportElement): HTMLElement => {
+  if (relation.targetState !== "available") {
+    // No link: there is no one element to open (SR-006 AK1, SR-088 AK2).
+    return h("div", { class: "node bad", "data-link": relation.id }, relationText(relation));
+  }
   const target = el(relation.id);
   const { href, shown, title } = targetOf(relation);
   const invalid = isInvalid(store.mm, target?.status);
@@ -274,15 +294,16 @@ function rightColumn(element: DataExportElement, incoming: Incoming): HTMLElemen
 
 const nameOfProp = (key: string): string => sentence(propDef(store.mm, key)?.name ?? key);
 
-/** A text of the element: Markdown where the metamodel marks the property so, else plain paragraphs. */
+/** A text of the element, whose links lead back to `from` (an encoded route): Markdown where the metamodel marks the property so, else plain paragraphs. */
 const textBlock = (
   e: DataExportElement,
   text: string,
   key: string | undefined,
   cls: string,
+  from: string,
 ): Promise<HTMLElement> =>
   key === undefined || propDef(store.mm, key)?.markdown === true
-    ? markdown(text, e, fromOf("e", refOf(e)), cls)
+    ? markdown(text, e, from, cls)
     : Promise.resolve(h("div", { class: `${cls} plain` }, paragraphs(text)));
 
 /**
@@ -398,6 +419,7 @@ const numbered = async (
   e: DataExportElement,
   key: string,
   items: readonly unknown[],
+  from: string,
   statusSlots = false,
   copy?: CriteriaCopy,
   looks?: { readonly note: HTMLElement | null; readonly of: (at: number) => CriterionLook },
@@ -418,7 +440,7 @@ const numbered = async (
           const look = looks?.of(at);
           return listRow(
             at + 1,
-            await textBlock(e, itemText(item), key, "ct"),
+            await textBlock(e, itemText(item), key, "ct", from),
             [
               statusSlots && look?.applies !== false ? h("span", { class: "crit-st" }) : null,
               copy === undefined
@@ -470,7 +492,7 @@ async function fillCriterionStatuses(cardEl: HTMLElement, e: DataExportElement, 
  * The text properties of the card: notes, the acceptance criteria, each copied with the reference `element.get`
  * gives it (`criterionReferences`), and the numbered lists.
  */
-async function texts(got: ElementGetOutput): Promise<Child> {
+async function texts(got: ElementGetOutput, from: string): Promise<Child> {
   const e = got.element;
   const mm = store.mm;
   const criteriaKey = propOfType(mm, e.type, "acceptance-criteria");
@@ -499,7 +521,7 @@ async function texts(got: ElementGetOutput): Promise<Child> {
             "div",
             { class: "rationale" },
             h("b", null, `${nameOfProp(key)}.`),
-            await textBlock(e, value, key, "rt"),
+            await textBlock(e, value, key, "rt", from),
           )
         : null;
     }),
@@ -512,6 +534,7 @@ async function texts(got: ElementGetOutput): Promise<Child> {
           e,
           criteriaKey,
           listOf(criteriaKey),
+          from,
           e.verification !== undefined && inView,
           criteriaCopy(listOf(criteriaKey).map(itemText), got.criterionReferences?.criteria),
           looks,
@@ -519,7 +542,7 @@ async function texts(got: ElementGetOutput): Promise<Child> {
     await Promise.all(
       listProps(mm, e.type)
         .filter((key) => listOf(key).length > 0)
-        .map((key) => numbered(e, key, listOf(key))),
+        .map((key) => numbered(e, key, listOf(key), from)),
     ),
   ];
 }
@@ -649,11 +672,14 @@ function problemsOf(e: DataExportElement): HTMLElement | null {
   );
 }
 
-/** The card: the content of the element; its head stands above (`element-head.ts`). */
-async function card(got: ElementGetOutput): Promise<HTMLElement> {
+/**
+ * The card: the content of the element; its head stands above (`element-head.ts`). The links in its texts lead back
+ * to `from` (an encoded route).
+ */
+async function card(got: ElementGetOutput, from = fromOf("e", refOf(got.element))): Promise<HTMLElement> {
   const e = got.element;
   const entries = propEntries(store.mm, e);
-  const [prose, more] = await Promise.all([markdown(e.text, e, fromOf("e", refOf(e)), "prose"), texts(got)]);
+  const [prose, more] = await Promise.all([markdown(e.text, e, from, "prose"), texts(got, from)]);
   return h(
     "article",
     { class: "card", id: "card", "aria-labelledby": "el-title", "data-id": e.id },
@@ -669,6 +695,41 @@ async function card(got: ElementGetOutput): Promise<HTMLElement> {
         ),
     meta(e),
   );
+}
+
+/** An element as its card shows it, for a page that shows it beside a list (`queue.ts`). */
+export interface ElementCard {
+  readonly element: DataExportElement;
+  readonly card: HTMLElement;
+  /** Whether ReqSeq reports the element as changed since its status was set, so its status can be set again. */
+  readonly again: boolean;
+  /** Fills in what the card reads after it is drawn. */
+  readonly fill: (route: Route) => void;
+}
+
+/**
+ * Reads the element `ref` and draws its card for the page of `from` (an encoded route), without the problems
+ * that page tells itself (`told`).
+ */
+export async function elementCard(
+  ref: string,
+  from: string,
+  told: (problem: Problem) => boolean,
+): Promise<ElementCard> {
+  const read = await call("element.get", { ref });
+  const got = withStatusHintEnds(read);
+  const { element } = read;
+  const problems = (got.element.problems ?? []).filter((p) => !told(p));
+  const cardEl = await card({ ...got, element: { ...got.element, problems } }, from);
+  return {
+    element,
+    card: cardEl,
+    again: hasStatusHint(element),
+    fill: (route) => {
+      void fillCriterionStatuses(cardEl, element, route);
+      void fillStatusHintDates(cardEl, element, route);
+    },
+  };
 }
 
 /** Connectors: one trunk in each gutter, short stubs to each node, joined to the card. Outdated links are dashed. */

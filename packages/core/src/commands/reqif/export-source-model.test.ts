@@ -171,6 +171,7 @@ describe("reqif.export with sourceModel (SR-158)", () => {
       exportedElements: expect.any(Array) as unknown,
       elementsWithoutStatement: [],
       files: [],
+      incomplete: false,
       problems: [],
     });
     // The number names its elements (SR-224 AK4).

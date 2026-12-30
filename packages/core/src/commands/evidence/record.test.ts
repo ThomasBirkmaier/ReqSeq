@@ -142,6 +142,22 @@ describe("evidence.record (SR-030)", () => {
     });
   });
 
+  it("[SR-030/AK-wm0j] takes the version of the file as it is now, also where the server holds an older one, and an element that just came", async () => {
+    const { fixture, workspace } = await open();
+    // Reads the store and every version, which the server then keeps; no watcher tells it of the change.
+    await invoke("workspace.check", {}, { workspace });
+    const old = (await get(workspace, S2)).version;
+    await fixture.write(S2_FILE, S2_KEYED);
+    const added = U("c009");
+    await fixture.write("requirements/SR-00000000c009.md", S2_KEYED.replace(`id: ${S2}`, `id: ${added}`));
+    const out = await record(workspace, { ref: S2, ...INSPECTION });
+    const fresh = new Workspace(fixture.root);
+    onTestFinished(() => fresh.close());
+    expect(out.record.version).toBe((await get(fresh, S2)).version);
+    expect(out.record.version).not.toBe(old);
+    expect((await record(workspace, { ref: added, ...INSPECTION })).record.element).toBe(added);
+  });
+
   it("[SR-030/AK-k584] a record with kind, method, result, item, date and evidence becomes one Markdown file in the chosen evidence folder", async () => {
     const { fixture, workspace } = await open();
     const before = await filesOf(fixture);

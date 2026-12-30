@@ -135,6 +135,10 @@ a.node:hover {
 .node .why {
   color: var(--warn);
 }
+.node.bad {
+  border-color: var(--bad-border);
+  background: var(--bad-soft);
+}
 .none {
   font-size: 13px;
   color: var(--faint);

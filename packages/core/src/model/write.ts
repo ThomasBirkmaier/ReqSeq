@@ -144,6 +144,8 @@ export interface UpdateElementResult extends ElementWriteResult {
   readonly affectedElements: readonly ElementRecord[];
   /** The SHA-256 of the element file as written, or as read when nothing changed (SR-166). */
   readonly fileSha256: string;
+  /** The element as written or planned, or as read when nothing changed. */
+  readonly record: ElementRecord;
 }
 
 export interface CreateElementInput {
@@ -660,17 +662,16 @@ interface FinishOptions {
   readonly planned?: readonly string[] | undefined;
 }
 
-/** The dry run of `written`, the element as planned, with its versions from the planned bytes (SR-246). */
-const plannedRun = (
+/** The versions of `written` from its bytes as written or planned; none for a counted value without a normal form. */
+const writtenForms = (
   written: ReadElement,
   metamodel: Metamodel,
   images: readonly VersionFile[],
-  files: readonly string[],
-): DryRun => {
+): VersionForms | undefined => {
   const forms = versionOrRangeError(() =>
     elementVersions(written.record, written.file.body, metamodel, images),
   );
-  return { record: written.record, files, ...(forms instanceof RangeError ? {} : { forms }) };
+  return forms instanceof RangeError ? undefined : forms;
 };
 
 /**
@@ -699,11 +700,16 @@ const finish = async (
     context.images,
   );
   const { layout, metamodel, store } = context;
+  const forms = writtenForms(written, metamodel, images);
   // Asked only while the metamodel is valid, as the view asks its own (ThomasBirkmaier/ReqSeq-archive#208, ThomasBirkmaier/ReqSeq-archive#220 option 1).
   const hints =
     extraFindings === undefined || !metamodel.valid
       ? []
-      : await extraFindings({ workspace, layout, metamodel, store, shortIds }, written.record, false);
+      : await extraFindings(
+          { workspace, layout, metamodel, store, shortIds, written: { forms } },
+          written.record,
+          false,
+        );
   const element = elementView({
     ...written,
     images,
@@ -734,7 +740,10 @@ const finish = async (
       { repository: written.record.repository, file: written.file, replaced },
     ]);
   }
-  const dryRun = planned === undefined ? {} : { dryRun: plannedRun(written, metamodel, images, planned) };
+  const dryRun: { readonly dryRun?: DryRun } =
+    planned === undefined
+      ? {}
+      : { dryRun: { record: written.record, files: planned, ...(forms === undefined ? {} : { forms }) } };
   return { element, files, problems: element.problems, ...affected, ...dryRun };
 };
 
@@ -1685,6 +1694,7 @@ export const updateElement = async (
   });
   let result: ElementWriteResult & { readonly affected?: readonly ElementRecord[] };
   let fileSha256 = current.file.snapshot.sha256;
+  let shown = current.record;
   let versionsAdded: readonly Problem[] = [];
   let emptied: readonly Problem[] = [];
   if (edited.changed) {
@@ -1707,6 +1717,7 @@ export const updateElement = async (
       workspacePath(layout, repository, record.file),
     );
     const written = saved.element;
+    shown = written.record;
     fileSha256 = saved.fileSha256;
     emptied = [
       ...(text?.trim() === "" && current.record.blankText !== true
@@ -1746,6 +1757,7 @@ export const updateElement = async (
       affected: result.affected?.length ?? 0,
       affectedElements: result.affected ?? [],
       fileSha256,
+      record: shown,
     },
     shortIds,
   );

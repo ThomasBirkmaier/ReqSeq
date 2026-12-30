@@ -130,9 +130,9 @@ export function arrive(root: HTMLElement, keep: () => boolean): void {
   if (keep()) {
     return;
   }
-  if (row === undefined) {
+  row?.focus({ preventScroll: true });
+  // Without a row, or with one that is not displayed, such as in the list a narrow window hides beside an element.
+  if (row === undefined || document.activeElement !== row) {
     focusHeading(root);
-  } else {
-    row.focus({ preventScroll: true });
   }
 }

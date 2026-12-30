@@ -4,7 +4,7 @@ import path from "node:path";
 import type { FixtureOptions } from "@reqseq/testkit";
 import { expect } from "vitest";
 import { scenariosOf } from "../../scenario.js";
-import { DELIVERY, FIRST_IMPORT } from "../../fixtures.js";
+import { DELIVERY, FIRST_IMPORT, WITH_VAULT } from "../../fixtures.js";
 
 /** A package with requirements, a need and a decision, relations among them and to a missing element (SR-052). */
 const REQIF_EXPORT: FixtureOptions = { fixture: "SR-052/package", git: true };
@@ -160,6 +160,25 @@ scenariosOf("reqif.export", [
         expect(files["kunde-a.reqif"]).toContain("Measure the wind");
         expect(files["kunde-a.reqif"]).not.toContain("Lastenheft 2026-11");
         expect(files["reqif/kunde-a.yaml"]).toContain("omit-properties: [delivery, import-date]");
+      }
+    },
+  },
+  {
+    tag: "[SR-006/AK-q0f4]",
+    name: "an export with a repository of the workspace not on this machine is marked incomplete",
+    fixture: { ...REQIF_EXPORT, files: { "reqseq-workspace.yaml": WITH_VAULT } },
+    input: { output: "s6.reqif", selection: { package: PACKAGE_S6 } },
+    expect: "output",
+    masks: EXPORT_MASKS,
+    check: (results) => {
+      for (const { outcome } of Object.values(results)) {
+        expect(outcome).toMatchObject({
+          output: {
+            incomplete: true,
+            answer:
+              "Exported 2 elements and 8 relations to s6.reqif; incomplete, as a repository is not available.",
+          },
+        });
       }
     },
   },

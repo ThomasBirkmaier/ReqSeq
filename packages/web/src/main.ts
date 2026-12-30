@@ -12,7 +12,7 @@ import { announce, h } from "./dom.js";
 import type { ServerEvent } from "./events.js";
 import { listen } from "./events.js";
 import { focusKept, rememberPage } from "./focus.js";
-import { VIEW_CHANGED, errorBox, messagePage, setMenu, showNotMarked } from "./layout.js";
+import { REDRAW, VIEW_CHANGED, errorBox, messagePage, setMenu, showNotMarked } from "./layout.js";
 import { reveal } from "./motion.js";
 import { arrive, leavePage } from "./places.js";
 import { HOME, parseHash, renderOf } from "./router.js";
@@ -108,6 +108,9 @@ function noWorkspace(): void {
   }
 }
 
+/** The parts of a page that scroll on their own; a redraw keeps them where they were. */
+const SCROLLED = ".lscroll, .mscroll, .gscroll, .qbody";
+
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 /** The keys of the rows that were open before the redraw that is running, if one is. */
 let reopening: ReadonlySet<string> | undefined;
@@ -128,27 +131,15 @@ function detailsKeys(): Map<HTMLDetailsElement, string> {
   return keys;
 }
 
-/** After a change of the workspace: read again and draw the page again, keeping focus, typed text, scroll and the open rows. */
-async function refresh(ids: readonly string[]): Promise<void> {
-  try {
-    await load();
-  } catch (error) {
-    if (error instanceof ReqSeqError && error.code === "workspace.not-found") {
-      noWorkspace();
-    }
-    return;
-  }
-  const scrolls = [...root.querySelectorAll(".lscroll, .mscroll, .gscroll")].map((x) => [
-    x.scrollTop,
-    x.scrollLeft,
-  ]);
+/** Draws the page again from the store, keeping focus, typed text, scroll and the open rows. */
+async function redraw(): Promise<void> {
+  const scrolls = [...root.querySelectorAll(SCROLLED)].map((x) => [x.scrollTop, x.scrollLeft]);
   // A refresh that starts while another one redraws sees that one's rows still closed, so it takes its keys too.
   const opened = new Set([
     ...(reopening ?? []),
     ...[...detailsKeys()].filter(([d]) => d.open).map(([, key]) => key),
   ]);
   reopening = opened;
-  setWorkspaceOpen(true);
   const mine = rendering + 1;
   const { hash } = location;
   const putBack = rememberPage(root);
@@ -167,11 +158,25 @@ async function refresh(ids: readonly string[]): Promise<void> {
   putBack();
   // The person moved on to another page meanwhile: places.ts says where that one opens.
   if (location.hash === hash) {
-    root.querySelectorAll(".lscroll, .mscroll, .gscroll").forEach((x, at) => {
+    root.querySelectorAll(SCROLLED).forEach((x, at) => {
       x.scrollTop = scrolls[at]?.[0] ?? 0;
       x.scrollLeft = scrolls[at]?.[1] ?? 0;
     });
   }
+}
+
+/** After a change of the workspace: reads it again and draws the page again. */
+async function refresh(ids: readonly string[]): Promise<void> {
+  try {
+    await load();
+  } catch (error) {
+    if (error instanceof ReqSeqError && error.code === "workspace.not-found") {
+      noWorkspace();
+    }
+    return;
+  }
+  setWorkspaceOpen(true);
+  await redraw();
   reveal(root, ids);
   announce("The workspace changed. The page is up to date.");
 }
@@ -258,6 +263,7 @@ function boot(): void {
   window.addEventListener(WORKSPACE_CHANGED, () => {
     stale = true;
   });
+  window.addEventListener(REDRAW, () => void redraw());
   window.addEventListener(VIEW_CHANGED, () => {
     void (async () => {
       await load();

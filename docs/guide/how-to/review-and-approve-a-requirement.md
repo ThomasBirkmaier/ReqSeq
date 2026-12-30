@@ -9,13 +9,13 @@ ReqSeq never deletes an element. You supersede an approved one: it gets an inval
 
 ## Web UI
 
-The web UI sets a status on an element's page and on **Changes since**, named after the baseline. Each writes only after a confirmation that names the elements and the status.
+The web UI sets a status on an element's page, in the inbox queues and on **Changes since**, named after the baseline. Each writes only after a confirmation that names the elements and the status.
 
-1. Open an element, for example from **Drafts to decide** on the overview: its page has **Approve**, **Set status** and **Supersede**, also before the first baseline.
+1. Open **Drafts to decide** in the rail: one draft shows beside the list, with **Approve** and **Set status**; the next one follows. An element's own page also has **Supersede**.
 2. Once there is a baseline ([Take a baseline](/how-to/take-a-baseline/)), open **Changes since** in the rail and click an element: its difference shows word by word, with the same three buttons.
 3. To decide on several at once, tick them in the list: **Approve**, **Set status** and **Change a property** act on all of them. **Change a property** first shows what ReqSeq would change, and writes nothing before you confirm.
 4. Before you change an element, its **Impact** tab lists the elements that trace to it.
-5. After the change, **Links to review** on the overview lists the requirements whose link to the need is outdated. Review each; where it is listed on **Changes since**, **Mark links as reviewed** on its difference clears the mark.
+5. After the change, **Links to review** on the overview lists the requirements whose link to the need is outdated. Review each there or on **Changes since**: **Mark links as reviewed** clears the mark.
 6. To supersede an element, create its successor with **New element**. Then click **Supersede** on the old one's page or on its difference, choose the status, and name the successor.
 
 ## CLI

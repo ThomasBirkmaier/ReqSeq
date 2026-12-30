@@ -102,7 +102,23 @@ describe("workspace.connectAgent", () => {
     expect(output.answer).toBe(
       'Add this entry to your client\'s MCP configuration to connect it to the workspace "Weather station".',
     );
-    expect(Object.keys(output)).toEqual(["answer", "client", "server", "setup", "valid", "next"]);
+    expect(Object.keys(output)).toEqual([
+      "answer",
+      "client",
+      "server",
+      "setup",
+      "note",
+      "valid",
+      "skillFiles",
+    ]);
+  });
+
+  it("gives Claude Desktop no command for the skill files (SR-227 AK2)", async () => {
+    await installation();
+    const ws = await fixture();
+    const output = await run(ws.root, { client: "claude-desktop" });
+    expect(output.steps).toEqual(["Quit and restart Claude Desktop."]);
+    expect(output).not.toHaveProperty("skillFiles");
   });
 
   it("keeps its answer on one line for a workspace name with a line break (SR-224 AK1)", async () => {
@@ -184,7 +200,17 @@ describe("workspace.connectAgent", () => {
         },
       },
     ]);
-    expect(Object.keys(output)).toEqual(["answer", "client", "server", "setup", "valid", "next", "mcpJson"]);
+    expect(Object.keys(output)).toEqual([
+      "answer",
+      "client",
+      "server",
+      "setup",
+      "note",
+      "steps",
+      "valid",
+      "skillFiles",
+      "mcpJson",
+    ]);
   });
 
   it("refuses for the app macOS runs from a translocated place", async () => {

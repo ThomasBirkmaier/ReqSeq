@@ -1,4 +1,4 @@
-// The status on the element page, in a workspace without a baseline: the overview sends the person to a draft, and
+// The status on the element page, in a workspace without a baseline: the queue of the drafts leads to a draft, and
 // its page sets the status after the confirmation (D-030), as the changes since a baseline do. These tests write
 // the workspace, so they run on one of their own (a worker of its own); it has no baseline.
 import type { Ui } from "./fixtures.js";
@@ -20,7 +20,7 @@ const test = shared.extend<object, { ui: Ui }>({
 // A workspace without a baseline.
 test.use({ kind: "no-identifier" });
 
-test("a draft from the overview is approved on its page before the first baseline", async ({
+test("a draft from its queue is approved on its page before the first baseline", async ({
   page,
   open,
   ui,
@@ -31,6 +31,7 @@ test("a draft from the overview is approved on its page before the first baselin
   const row = page.locator(".it").first();
   const id = (await row.getAttribute("data-id")) ?? "";
   await row.click();
+  await page.locator(`.qpanel:has([data-id="${id}"])`).getByRole("link", { name: "Open page" }).click();
   const { element } = await ui.run("element.get", { ref: id });
   const settled = (mm.types.find((t) => t.key === element.type)?.statuses ?? []).filter((s) => {
     const d = mm.statuses.find((x) => x.key === s);
@@ -68,6 +69,7 @@ test("Set status on the element page sets the status chosen in the confirmation"
   const row = page.locator(".it").first();
   const id = (await row.getAttribute("data-id")) ?? "";
   await row.click();
+  await page.locator(`.qpanel:has([data-id="${id}"])`).getByRole("link", { name: "Open page" }).click();
   await page.locator(".topbar").getByRole("button", { name: "Set status" }).click();
   const dialog = page.getByRole("dialog", { name: "Set status" });
   const choice = await dialog

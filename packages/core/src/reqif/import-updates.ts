@@ -126,10 +126,54 @@ export const classify = (
 };
 
 /**
+ * Adds the `reqif.replaces-local` warning of `draft` to the problems: what the file of `existing` holds
+ * otherwise and the version cannot show (#575/4), that is the title, mapped properties that do not
+ * count, and the relation `kinds` whose targets differ; a new version of a target alone is silent.
+ * `open` is a conflict without a choice, where the delivery replaces it only when it is taken.
+ */
+const warnOfReplaced = (
+  context: Context,
+  draft: Draft,
+  existing: ExistingElement,
+  {
+    kinds,
+    uncountedTargets,
+    open,
+  }: {
+    readonly kinds: readonly string[];
+    readonly uncountedTargets: readonly string[];
+    readonly open: boolean;
+  },
+): void => {
+  const { data, file, repository } = existing.record;
+  const replaced = [
+    ...(data[draft.base.titleKey] === draft.title ? [] : [draft.base.titleKey]),
+    ...draft.uncounted.filter((key) => !isDeepStrictEqual(data[key], draft.properties.get(key))),
+    // A relation-valued property that does not count (`packages`), as a file of ReqSeq gives it.
+    ...uncountedTargets
+      .filter((key) => draft.properties.has(key) && !draft.uncounted.includes(key))
+      .filter((key) => propertyTargetsDiffer(data[key], draft.properties.get(key))),
+    ...kinds,
+  ];
+  if (replaced.length > 0) {
+    const writes = open ? "if the delivery is taken, it writes" : "the delivery writes";
+    context.problems.push({
+      code: "reqif.replaces-local",
+      severity: "warning",
+      message: `${draft.identifier}: ${writes} ${replaced.join(", ")} into ${file}, which holds other values there`,
+      repository,
+      file,
+      elementId: draft.id,
+    });
+  }
+};
+
+/**
  * The writes into existing elements and the image copies they need: the delivery for update, take
  * and same (only when the file would differ apart from delivery and import date, with a
  * `reqif.replaces-local` warning naming the keys), the origin alone for keep, nothing for an
- * element changed only locally.
+ * element changed only locally. A conflict without a choice, as an analysis has it, gets no write
+ * but the same warning, worded for the choice still to make.
  */
 export const planUpdates = (
   context: Context,
@@ -185,7 +229,9 @@ export const planUpdates = (
       );
       continue;
     }
-    if (!draft.deliveryWins) {
+    // Still open: `keep` was written above, `take` lets the delivery win.
+    const open = draft.case === "conflict" && !draft.deliveryWins;
+    if (!draft.deliveryWins && !open) {
       continue;
     }
     const { data } = existing.record;
@@ -220,26 +266,13 @@ export const planUpdates = (
     ) {
       continue;
     }
-    // What the file holds otherwise and the version cannot show (#575/4): the title, mapped
-    // properties that do not count, and relation targets; a new version of a target alone is silent.
-    const replaced = [
-      ...(data[draft.base.titleKey] === draft.title ? [] : [draft.base.titleKey]),
-      ...draft.uncounted.filter((key) => !isDeepStrictEqual(data[key], draft.properties.get(key))),
-      // A relation-valued property that does not count (`packages`), as a file of ReqSeq gives it.
-      ...uncountedTargets
-        .filter((key) => draft.properties.has(key) && !draft.uncounted.includes(key))
-        .filter((key) => propertyTargetsDiffer(data[key], draft.properties.get(key))),
-      ...relations.filter((r) => r.targets).map((r) => r.kind),
-    ];
-    if (replaced.length > 0) {
-      context.problems.push({
-        code: "reqif.replaces-local",
-        severity: "warning",
-        message: `${identifier}: the delivery writes ${replaced.join(", ")} into ${existing.record.file}, which holds other values there`,
-        repository: existing.record.repository,
-        file: existing.record.file,
-        elementId: id,
-      });
+    warnOfReplaced(context, draft, existing, {
+      kinds: relations.filter((r) => r.targets).map((r) => r.kind),
+      uncountedTargets,
+      open,
+    });
+    if (open) {
+      continue;
     }
     write("updated", updatedFile(context.metamodel, draft, existing, extra).bytes);
     const folder = path.posix.dirname(existing.record.file);
