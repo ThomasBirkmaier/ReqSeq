@@ -2086,6 +2086,12 @@ describe("the watcher tells its listeners what changed (ThomasBirkmaier/ReqSeq-a
   it("tells what a comparison of the element files found before the watcher's batch, once (#2973)", async () => {
     const { fixture, workspace } = await opened();
     await workspace.get(elementStoreState);
+    // The events are sent here: macOS may still deliver those of the fixture's files, a change of its own (#3049).
+    const fake = new FakeWatch();
+    const watch = vi.spyOn(nodeFs, "watch").mockImplementation(fake.watch as never);
+    onTestFinished(() => {
+      watch.mockRestore();
+    });
     const watcher = watchWorkspace(workspace);
     await watcher.ready;
     const heard = changesOf(watcher);
@@ -2094,9 +2100,15 @@ describe("the watcher tells its listeners what changed (ThomasBirkmaier/ReqSeq-a
     await fixture.write(NEED_FILE, need(NEED, "Changed by a pull"));
     await compareElementFiles(workspace);
     expect(await title(workspace, NEED)).toBe("Changed by a pull");
-    expect(heard).toEqual([{ scope: "elements", elements: { added: [], changed: [NEED], removed: [] } }]);
+    const once = [{ scope: "elements", elements: elements([], [NEED]) }];
+    expect(heard).toEqual(once);
+    // One watch for the repository, or one per folder on Linux.
+    const folder = fake.open().some((h) => h.recursive)
+      ? workspace.root
+      : path.dirname(fixture.path(NEED_FILE));
+    fake.of(folder).send(path.relative(folder, fixture.path(NEED_FILE)), "change");
     await watcher.settled();
-    expect(heard).toHaveLength(1);
+    expect(heard).toEqual(once);
   });
 
   it("compares with the layout of the store it updates when the layout is read again meanwhile (#2973)", async () => {
