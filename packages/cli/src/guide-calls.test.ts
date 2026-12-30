@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import type { CommandName, CommandRuntime } from "@reqseq/core";
+import type { CommandName, CommandOutput, CommandRuntime } from "@reqseq/core";
 import {
   Workspace,
   createCommandRuntime,
@@ -90,7 +90,12 @@ describe("the command-line calls of the agent guide", () => {
     await getCommandRuntime().invoke("workspace.init", { path: root, name: "Station" }, { workspace: init });
     // workspace.init names the evidence location `evidence` (SR-230 AK4), which the guide's steps name.
     await init.close();
-    const steps = (text: string): string => text.slice(0, text.indexOf("## In a pipeline"));
+    // A real criterion key for its placeholder, which the input schema of evidence.record refuses.
+    const steps = (text: string): string =>
+      text
+        .slice(0, text.indexOf("## In a pipeline"))
+        .replaceAll('"<criterion key>"', '"k7f3"')
+        .replaceAll("'<criterion key>'", "k7f3");
     const cli = [...steps(await guideOf(root, "cli")).matchAll(/`(reqseq [^`]+)`/g)].map((m) => m[1] ?? "");
     const mcp = [
       ...steps(await guideOf(root, "mcp")).matchAll(/`([a-z]+)_([A-Za-z]+)`(?: with `([^`]+)`)?/g),
@@ -121,6 +126,92 @@ describe("the command-line calls of the agent guide", () => {
       cli.filter((_, i) => isCall[i] === true),
       mcp.filter((_, i) => isCall[i] === true),
     );
+  });
+
+  it("[SR-229/AK-qk2t] of the guide and the skill record a check of one criterion, which leaves the failed test of another one in place", async () => {
+    const runtime = getCommandRuntime();
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "reqseq-guide-record-"));
+    onTestFinished(() => fs.rm(root, { recursive: true, force: true }));
+    const init = new Workspace(root);
+    await runtime.invoke("workspace.init", { path: root, name: "Station" }, { workspace: init });
+    const { guide: skill } = (await runtime.invoke(
+      "tool.guide",
+      { skill: true },
+      { workspace: init },
+    )) as CommandOutput<"tool.guide">;
+    await init.close();
+    const texts = [await guideOf(root, "cli"), await guideOf(root, "mcp"), skill];
+    const cli = texts.flatMap((text) => [
+      ...text.matchAll(/`(reqseq evidence record '<requirement>' [^`]+)`/g),
+    ]);
+    const mcp = texts.flatMap((text) => [
+      ...text.matchAll(/`evidence_record` with `(\{"ref":"<requirement>"[^`]+)`/g),
+    ]);
+    // Each form once in the guide and once in the skill.
+    expect([cli.length, mcp.length]).toEqual([2, 2]);
+
+    for (const [index, call] of [...cli, ...mcp].entries()) {
+      const workspace = new Workspace(root);
+      onTestFinished(() => workspace.close());
+      const run = async <C extends CommandName>(name: C, input: object): Promise<CommandOutput<C>> =>
+        (await runtime.invoke(name, input, { workspace, access: "mcp" })) as CommandOutput<C>;
+      const {
+        element: { id },
+      } = await run("element.create", {
+        type: "system-requirement",
+        title: `Requirement ${String(index)}`,
+        properties: {
+          "acceptance-criteria": [
+            { text: "Given wind, then it shows." },
+            { text: "Given rain, then it rusts not." },
+          ],
+        },
+      });
+      const { criterionReferences } = await run("element.get", { ref: id });
+      const [tested, inspected] = criterionReferences?.criteria ?? [];
+      await fs.writeFile(
+        path.join(root, "junit.xml"),
+        `<testsuites><testsuite name="s" timestamp="2026-11-02T10:00:00Z"><testcase classname="c" name="${String(tested?.reference)}"><failure/></testcase></testsuite></testsuites>`,
+      );
+      await run("evidence.enrichJunit", {
+        file: "junit.xml",
+        item: "build-1",
+        output: `evidence/${String(index)}.xml`,
+      });
+      const values: Readonly<Record<string, string>> = {
+        "<requirement>": id,
+        "<result>": "passed",
+        "<method>": "inspection",
+        "<item>": "build-1",
+        "<criterion key>": String(inspected?.key),
+      };
+      const text = (call[1] ?? "").replace(/<[a-z ]+>/g, (placeholder) => values[placeholder] ?? placeholder);
+      if (index < cli.length) {
+        const code = await runCli({
+          argv: shellWords(text).slice(1),
+          cwd: root,
+          stdin: Readable.from([]),
+          stdout: sink(),
+          stderr: sink(),
+          runtime,
+        });
+        expect([text, code]).toEqual([text, 0]);
+      } else {
+        await run("evidence.record", JSON.parse(text) as object);
+      }
+      const after = new Workspace(root);
+      onTestFinished(() => after.close());
+      const got = (await runtime.invoke(
+        "element.get",
+        { ref: id },
+        { workspace: after },
+      )) as CommandOutput<"element.get">;
+      // The inspected criterion is verified; the requirement stays failed for the tested one.
+      expect([text, got.element.verification]).toMatchObject([
+        text,
+        [{ status: "failed", criteria: { verified: 1, total: 2, notVerified: [{ key: tested?.key }] } }],
+      ]);
+    }
   });
 
   it("[SR-229/AK-j7mz] give each command of the skill file the input its MCP form names", async () => {

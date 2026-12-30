@@ -80,8 +80,8 @@ import {
 } from "./indirect.js";
 import type { EvidenceRecord } from "./record.js";
 import type { OlderCriteria } from "./criteria.js";
-import { changedOlderIds, olderCriteriaState } from "./older-criteria.js";
-import { insertionOf } from "./state.js";
+import { changedOlderIds, olderCriteriaState, olderCriteriaWith } from "./older-criteria.js";
+import { evidenceRecordsState, insertionOf } from "./state.js";
 import type {
   CriteriaCount,
   RecordVerificationStatus,
@@ -721,9 +721,16 @@ const carryStore = carryStoreUpdate((value: Promise<StateStatus>, update, worksp
  * entries differ (`changedOlderIds`) and their ancestors are computed again with a source of
  * `older`, and the rest is kept, as after `evidence.record` (#1418: a save of an element whose
  * records name numbers no longer rebuilds the whole status, N-036); built afresh without children.
+ * `planned` names an element to compute again in any case (`plannedStatus`), so the result is then
+ * never `status` itself.
  */
-const withOlder = (status: StateStatus, older: OlderCriteria, read: VersionReader): StateStatus => {
-  const ids = changedOlderIds(status.inputs.older, older);
+const withOlder = (
+  status: StateStatus,
+  older: OlderCriteria,
+  read: VersionReader,
+  planned: readonly string[] = [],
+): StateStatus => {
+  const ids = new Set([...changedOlderIds(status.inputs.older, older), ...planned]);
   if (ids.size === 0) {
     return status;
   }
@@ -821,6 +828,26 @@ export const workspaceStatus = async (
 ): Promise<WorkspaceStatus> => {
   const status = await workspace.get(verificationState);
   await status.prepare(shown);
+  return status;
+};
+
+/**
+ * The verification status of `workspace` for the element a dry run would write (SR-246 AK3), `planned` with its
+ * versions `forms`: as `workspaceStatus` gives it after the write, when records of the version the element has now
+ * are of an older one (`olderCriteriaWith`). Always computed on a fork of `verificationState` without what that
+ * found for the element and its ancestors: its results are kept by repository and UUID, so on the state itself the
+ * element as stored and as planned would take each other's.
+ */
+export const plannedStatus = async (
+  workspace: Workspace,
+  planned: ElementRecord,
+  forms: VersionForms | undefined,
+): Promise<WorkspaceStatus> => {
+  const kept = await workspace.get(verificationState);
+  const records = await workspace.get(evidenceRecordsState);
+  const older = await olderCriteriaWith(workspace, kept.inputs, records, planned, forms);
+  const status = withOlder(kept, older, readerOf(workspace), [planned.id]);
+  await status.prepare([planned]);
   return status;
 };
 

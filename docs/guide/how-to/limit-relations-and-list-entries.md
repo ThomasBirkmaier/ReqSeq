@@ -80,13 +80,13 @@ With the [local API](/concepts/cli-api-and-mcp/#api) running in the workspace, a
 ```http
 POST /v1/commands/hint.list
 
-{ "kind": "relation.too-few" }
+{ "kind": ["relation.too-few"] }
 ```
 
 ## MCP
 
 ```json
-{ "name": "hint_list", "arguments": { "kind": "relation.too-few" } }
+{ "name": "hint_list", "arguments": { "kind": ["relation.too-few"] } }
 ```
 
 The reference has every option of [hint.list](/reference/commands/hint-list/) and [workspace.check](/reference/commands/workspace-check/), and the [metamodel format](/reference/formats/metamodel/) every field.

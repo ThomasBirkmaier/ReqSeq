@@ -9,6 +9,7 @@ import {
   listOf,
   maxOf,
   nodeKey,
+  targetStateText,
   text,
   withIdentifier,
 } from "./common.js";
@@ -77,7 +78,7 @@ const shortIdIn = (chain: Chain, repository: string, id: string): string =>
 
 /**
  * A derivation the chain could not follow: `up from SHORT-ID  kind  SHORT-ID  title  [state]`, the
- * other end by short ID when it has one, else by UUID.
+ * other end by short ID when it has one, else by UUID, the state as `targetStateText` gives it.
  */
 const unresolvedLine = (item: Rec, chain: Chain): string => {
   const other = text(item["shortId"]);
@@ -86,7 +87,7 @@ const unresolvedLine = (item: Rec, chain: Chain): string => {
     text(item["kind"]),
     other === "" ? text(item["id"]) : withIdentifier(other, item["identifier"]),
     text(item["title"]),
-    `[${text(item["targetState"])}]`,
+    targetStateText(item),
   );
 };
 

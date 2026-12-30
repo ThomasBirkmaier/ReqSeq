@@ -143,7 +143,7 @@ function message(p: Problem, word: string, { places, pinned, pinStep }: ProblemV
           pinStep === true ? "Next: " : null,
           h(
             "a",
-            { href: hashOf("w", "settings") },
+            { href: hashOf("w", "settings", "workspace") },
             pinStep === true ? "Pin ReqSeq version" : "Open settings",
           ),
         )

@@ -51,6 +51,17 @@ test("[SR-005/AK-spnq] a link typed into a text shows the short ID of a target i
     await expect(page.locator("#f-text")).toHaveValue(
       `See [${NEED}](reqseq:${NEED}) [Show the wind](reqseq:${own.element.identifier ?? own.element.shortId})`,
     );
+
+    // Marked words stay as they are written, and the link after them shows the short ID.
+    const text = page.locator("#f-text");
+    await text.fill("When gusts stand out, warn.");
+    await text.evaluate((x: HTMLTextAreaElement) => {
+      x.setSelectionRange(5, 20);
+    });
+    await page.getByRole("button", { name: "Link element" }).first().click();
+    await expect(page.getByRole("option", { name: "Gusts stand out" })).toBeVisible();
+    await text.press("Enter");
+    await expect(text).toHaveValue(`When gusts stand out [${NEED}](reqseq:${NEED}), warn.`);
   } finally {
     await server.close();
     await workspace.cleanup();

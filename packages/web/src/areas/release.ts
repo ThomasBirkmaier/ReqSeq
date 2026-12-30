@@ -16,7 +16,7 @@ import { el, store, variantName, viewSelection } from "../store.js";
 import { RELEASE, actButton, changesHref, dialog, flashBox, plural, written } from "./changes.js";
 import { verificationList } from "./overview.js";
 import { countSentence, isNote, problemList } from "./problems.js";
-import { PIN_FINDINGS } from "./workspace.js";
+import { PIN_FINDINGS } from "./workspace-parts.js";
 
 type Prepared = OutputOf<"baseline.prepare">;
 

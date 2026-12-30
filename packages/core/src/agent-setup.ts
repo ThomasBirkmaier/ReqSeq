@@ -60,9 +60,20 @@ export interface Setup {
     readonly file?: string;
   };
   readonly valid: string;
-  readonly next: string;
+  /** What to mind when entering the setup. */
+  readonly note: string;
+  /** The steps after it, in order; only where there are any. */
+  readonly steps?: readonly string[];
+  /** The call that writes the skill files, for every client but Claude Desktop (AK2). */
+  readonly skillFiles?: SkillFiles;
   /** The entry for `.mcp.json`, for Claude Code only (AK7). */
   readonly mcpJson?: McpJson;
+}
+
+/** The call that writes the skill files, and the sentence that says what it is for. */
+export interface SkillFiles {
+  readonly note: string;
+  readonly command: string;
 }
 
 /** One form of the `.mcp.json` entry and the systems it is for (AK7). */
@@ -215,17 +226,22 @@ const commandText = (
   return windows ? `code --% --add-mcp ${quoteWindowsArgument(json)}` : `code --add-mcp ${quoteSh(json)}`;
 };
 
-const NEXT: Readonly<Record<Client, string>> = {
-  "claude-code":
-    "Run it in the folder where you start Claude Code; `/mcp` there lists reqseq. If a server named reqseq exists, remove it first with `claude mcp remove reqseq`.",
-  "claude-desktop":
-    "Create the file if it is missing and keep the other entries under mcpServers, then quit and restart Claude Desktop.",
-  cursor:
-    "Create the file if it is missing and keep the other entries under mcpServers, then restart Cursor.",
-  vscode: "VS Code adds the server to the MCP configuration of your user profile.",
-  "codex-cli": "Codex CLI adds the server to its configuration; a new Codex session uses it.",
-  other:
-    "Add the entry to your client's MCP configuration; a client with another form takes the same command, args and env.",
+const KEEP_ENTRIES = "Create the file if it is missing and keep the other entries under mcpServers.";
+
+/** What to mind when entering the setup, and the steps after it in order, per client. */
+const GUIDANCE: Readonly<Record<Client, { readonly note: string; readonly steps?: readonly string[] }>> = {
+  "claude-code": {
+    note: "Run it in the folder where you start Claude Code. If a server named reqseq exists, remove it first with `claude mcp remove reqseq`.",
+    steps: ["Type `/mcp` in Claude Code; it lists reqseq."],
+  },
+  "claude-desktop": { note: KEEP_ENTRIES, steps: ["Quit and restart Claude Desktop."] },
+  cursor: { note: KEEP_ENTRIES, steps: ["Restart Cursor."] },
+  vscode: { note: "VS Code adds the server to the MCP configuration of your user profile." },
+  "codex-cli": {
+    note: "Codex CLI adds the server to its configuration.",
+    steps: ["Start a new Codex session; it uses the server."],
+  },
+  other: { note: "A client with another form takes the same command, args and env." },
 };
 
 /** The words of the command line's call that writes the skill files, before the workspace (SR-229 AK8). */
@@ -246,16 +262,14 @@ export const skillCall = (facts: SetupFacts): string => {
   return windows ? `& ${words.join(" ")}` : words.join(" ");
 };
 
-/**
- * The sentence that names the skill-file call: for every client but Claude Desktop (AK2).
- */
-const skillSentence = (client: Client, facts: SetupFacts): string => {
+/** The skill-file call with the sentence that says what it is for: for every client but Claude Desktop (AK2). */
+const skillFilesOf = (client: Client, facts: SetupFacts): SkillFiles | undefined => {
   if (client === "claude-desktop") {
-    return "";
+    return undefined;
   }
   const who = client === "other" ? "your agent" : TITLES[client];
   const shell = facts.platform === "win32" ? "PowerShell" : "a terminal";
-  return ` To give ${who} the skill files, run this in ${shell}: \`${skillCall(facts)}\`.`;
+  return { note: `To give ${who} the skill files, run this in ${shell}.`, command: skillCall(facts) };
 };
 
 /**
@@ -361,10 +375,12 @@ export const setupOf = (client: Client, facts: SetupFacts): Setup | SetupRefusal
   }
   const title = TITLES[client];
   const to = `to connect ${client === "other" ? "it" : title} to the workspace "${facts.workspaceName}"`;
+  const skillFiles = skillFilesOf(client, facts);
   const common = {
     server,
     valid: validSentence(facts),
-    next: `${NEXT[client]}${skillSentence(client, facts)}`,
+    ...GUIDANCE[client],
+    ...(skillFiles === undefined ? {} : { skillFiles }),
   };
   if (client === "claude-desktop" || client === "cursor") {
     const file = configFile(client, facts);

@@ -3,8 +3,8 @@ name: managing-requirements
 description: "Works with needs, requirements, acceptance criteria, tests and evidence in a ReqSeq workspace. Use when setting up a workspace, creating a requirement, implementing a requirement up to its evidence, changing an element whose status is not the initial status, changing the metamodel, or checking the workspace before finishing a piece of work."
 metadata:
   generator: "ReqSeq"
-  reqseq-version: "0.21.1"
-  reqseq-checksum: "sha256:91f393cc2a3648a2a99f6a87e2bed4e498f6be6c333f8e763f22f5e5533a4a98"
+  reqseq-version: "0.21.2"
+  reqseq-checksum: "sha256:d38f7bf771432ec39b13bb3873e9fbc45db25eeb4be07af6e10bc4b0b156172c"
 ---
 
 # Managing requirements with ReqSeq
@@ -40,7 +40,7 @@ This workflow applies while the workspace has no element yet, which About ReqSeq
 2. Read the requirement and the reference of each acceptance criterion: `element_get` with `{"ref":"<requirement>"}` or `reqseq element get '<requirement>'`.
 3. Write one test per acceptance criterion, with the reference of its criterion in its name, as the agent guide shows.
 4. Run the tests with JUnit XML output and enrich the result into a new file in an evidence location: `evidence_enrichJunit` with `{"file":"<junit.xml>","item":"<item>","output":"<evidence location>/<run>.xml"}` or `reqseq evidence enrich-junit '<junit.xml>' '<item>' --output '<evidence location>/<run>.xml'`. Give all files of one run the same `date`, or a passed test can hide a failed one (`--date` on the command line).
-5. For an acceptance criterion with another verification method than test, record the check: `evidence_record` with `{"ref":"<requirement>","kind":"verification","result":"<result>"}` or `reqseq evidence record '<requirement>' verification '<result>'`.
+5. For an acceptance criterion with another verification method than test, record the check: `evidence_record` with `{"ref":"<requirement>","kind":"verification","result":"<result>","method":"<method>","item":"<item>","criteria":["<criterion key>"]}` or `reqseq evidence record '<requirement>' verification '<result>' --method '<method>' --item '<item>' --criteria '<criterion key>'`. Without `criteria` it counts for every criterion.
 6. Check the verification degree: `evidence_degree` or `reqseq evidence degree`.
 
 ## Check before finishing
