@@ -105,6 +105,9 @@ describe("junitTestCases", () => {
           '<testcase name="skips"><skipped/></testcase>',
           '<testcase name="both"><failure/><error/></testcase>',
           '<testcase name="out"><system-out>x</system-out></testcase>',
+          '<testcase name="ran" status="run" result="completed"/>',
+          '<testcase name="result only" status="run" result="skipped"/>',
+          '<testcase name="failed all the same" status="notrun"><failure/></testcase>',
           "</testsuite>",
         ].join("\n"),
       ),
@@ -117,6 +120,9 @@ describe("junitTestCases", () => {
       ["skips", "skipped"],
       ["both", "error"],
       ["out", "passed"],
+      ["ran", "passed"],
+      ["result only", "skipped"],
+      ["failed all the same", "failed"],
     ]);
   });
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="3" failures="0" disabled="1" errors="0" time="0." timestamp="2026-12-30T12:21:40.127" name="AllTests">
+  <testsuite name="Login" tests="3" failures="0" disabled="1" skipped="1" errors="0" time="0." timestamp="2026-12-30T12:21:40.127">
+    <testcase name="sr_46fb54_accepts_a_valid_password" file="login_test.cc" line="3" status="run" result="completed" time="0." timestamp="2026-12-30T12:21:40.127" classname="Login" />
+    <testcase name="DISABLED_sr_0b0036_reports_a_failure" file="login_test.cc" line="5" status="notrun" result="suppressed" time="0." timestamp="1970-01-01T00:00:00.000" classname="Login" />
+    <testcase name="sr_0c0037_writes_the_log" file="login_test.cc" line="7" status="run" result="skipped" time="0." timestamp="2026-12-30T12:21:40.127" classname="Login">
+      <skipped message="login_test.cc:7&#x0A;no log here&#x0A;"><![CDATA[login_test.cc:7
+no log here
+]]></skipped>
+    </testcase>
+  </testsuite>
+</testsuites>

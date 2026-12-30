@@ -293,6 +293,36 @@ describe("JUnit reader (SR-093)", () => {
     expect(read).toEqual({ records: [] });
   });
 
+  it("[SR-093/AK-d5w6] a test CTest or GoogleTest did not run gives no record, also without <skipped>", () => {
+    const requirements: Enrich = { elements: [[LOGIN, V1]] };
+    for (const [file, passed, disabled, skipped] of [
+      [
+        "ctest.xml",
+        "[SR-46fb54] accepts a valid password",
+        "[SR-0b0036] reports a failure",
+        "[SR-0c0037] writes the log",
+      ],
+      [
+        "googletest.xml",
+        "sr_46fb54_accepts_a_valid_password",
+        "DISABLED_sr_0b0036_reports_a_failure",
+        "sr_0c0037_writes_the_log",
+      ],
+    ] as const) {
+      const read = readJunitRecords(
+        AT,
+        enrich(sample(file), {
+          [passed]: requirements,
+          [disabled]: requirements,
+          [skipped]: requirements,
+        }),
+      );
+      expect(read.records.map((r) => r.result)).toEqual(["passed"]);
+      expect(read.records[0]?.testCase).toContain(passed);
+      expect(read.skipped?.map((t) => t.name)).toEqual([disabled, skipped]);
+    }
+  });
+
   it("[SR-093/AK-d5w6] a skipped test case gives no record, so it never counts as passed", () => {
     const read = readJunitRecords(
       AT,

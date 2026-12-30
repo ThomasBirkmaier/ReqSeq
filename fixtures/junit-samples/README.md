@@ -5,6 +5,9 @@ JUnit XML files written by the real tools, unchanged, for the tests of the JUnit
 - `pytest.xml`: pytest 9.1.1 (Python 3), `pytest --junitxml=pytest.xml -o junit_family=xunit1 -o junit_logging=all test_sample.py`. `xunit1` because pytest writes `record_property` only there.
 - `vitest.xml`: Vitest 5.0.5, `vitest run --reporter=junit --outputFile=vitest.xml`. The property comes from `annotate("SR-46fb54", "reqseq:element")`.
 
+- `ctest.xml`: CTest 3.28.3, `ctest --test-dir build --output-junit ctest.xml`. The disabled test has `status="disabled"` and no `<skipped>`.
+- `googletest.xml`: GoogleTest 1.17.0, `./login_test --gtest_output=xml:googletest.xml`. The disabled test has `status="notrun" result="suppressed"` and no `<skipped>`.
+
 `test_sample.py`:
 
 ```python
@@ -72,4 +75,28 @@ describe("login", () => {
     expect(true).toBe(true);
   });
 });
+```
+
+`CMakeLists.txt`:
+
+```cmake
+cmake_minimum_required(VERSION 3.21)
+project(login NONE)
+enable_testing()
+add_test(NAME "[SR-46fb54] accepts a valid password" COMMAND ${CMAKE_COMMAND} -E true)
+add_test(NAME "[SR-0b0036] reports a failure" COMMAND ${CMAKE_COMMAND} -E false)
+set_tests_properties("[SR-0b0036] reports a failure" PROPERTIES DISABLED TRUE)
+add_test(NAME "[SR-0c0037] writes the log" COMMAND no-such-program)
+```
+
+`login_test.cc`:
+
+```cpp
+#include <gtest/gtest.h>
+
+TEST(Login, sr_46fb54_accepts_a_valid_password) { SUCCEED(); }
+
+TEST(Login, DISABLED_sr_0b0036_reports_a_failure) { FAIL(); }
+
+TEST(Login, sr_0c0037_writes_the_log) { GTEST_SKIP() << "no log here"; }
 ```
