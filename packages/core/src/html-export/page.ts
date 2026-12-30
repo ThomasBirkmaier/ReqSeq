@@ -57,7 +57,10 @@ export const OWN_CSS = [
   "",
 ].join("\n");
 
-/** The policy of a page, as the meta tag gives it (`frame-ancestors` only works as a header). */
+/**
+ * The policy of a page, as the meta tag gives it (`frame-ancestors` only works as a header). A page with diagrams adds
+ * `DRAWING_POLICY` before it draws them.
+ */
 export const pagePolicy = ({ diagrams }: { diagrams: boolean }): string =>
   [
     "default-src 'none'",

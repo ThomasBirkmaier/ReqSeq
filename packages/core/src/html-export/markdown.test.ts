@@ -168,6 +168,159 @@ describe("renderMarkdown (SR-235 AK4, AK5)", () => {
     expect(html.endsWith("x &lt;b&gt;</pre>")).toBe(true);
   });
 
+  // What Mermaid 11.17.2 takes: each line loads or links something when it is drawn, except where the comment says so.
+  it.each([
+    // An image node of a flowchart, its key also with escapes, as an anchor or over two lines (refused by Mermaid today).
+    ["an image", 'flowchart TD\n  A@{ img: "//server/x.png" }'],
+    ["an image", 'flowchart TD\n  A@{ "im\\u0067": "//server/x.png" }'],
+    ["an image", 'flowchart TD\n  A@{ "\\x69mg": "//server/x.png" }'],
+    ["an image", 'flowchart TD\n  A@{ "\\U00000069mg": "//server/x.png" }'],
+    ["an image", 'flowchart TD\n  A@{ "im\\\n   g": "//server/x.png" }'],
+    ["an image", 'flowchart TD\n  A@{ label: &a img, *a : "//server/x.png" }'],
+    // The icon of a participant.
+    ["an image", 'sequenceDiagram\n  participant A\n  properties A: {"icon": "//server/x.png"}'],
+    ["an image", 'sequenceDiagram properties A: {"ic\\u006fn": "//server/x.png"}'],
+    // Styles.
+    ["a style that loads a file", "stateDiagram-v2\n  A --> B\n  classDef c mask-image:url(//server/x.png)"],
+    ["a style that loads a file", "stateDiagram-v2\n  A --> B\n  classDef c mask-image:URL(//server/x.png)"],
+    [
+      "a style that loads a file",
+      'stateDiagram-v2\n  A\n  classDef c mask-image:image-set("//server/x.png" 1x)',
+    ],
+    [
+      "a style that loads a file",
+      'stateDiagram-v2\n  A\n  classDef c mask-image:-webkit-image-set("//server/x.png" 1x)',
+    ],
+    ["a style that loads a file", "block-beta\n  A\n  style A mask-image:u\\72l(//server/x.png)"],
+    ["a style that loads a file", "block-beta\n  A\n  style A mask-image:u\\rl(//server/x.png)"],
+    ["a style that loads a file", "block-beta\n  A\n  style A mask-image:\\75 \\72 \\6c (//server/x.png)"],
+    [
+      "a style that loads a file",
+      'C4Context\n  Person(a, "A")\n  UpdateElementStyle(a, $bgColor="url(//server/x.svg#a)")',
+    ],
+    // A click action that does not start a line.
+    ["a click action", 'graph TD; A-->B; click A "https://example.org"'],
+    ["a click action", 'graph TD; A-->B; click\n  A href "https://example.org"'],
+    ["a click action", "graph TD; A-->B; click A call f()"],
+    ["a click action", 'graph TD; A-->B; click A f "tip"'],
+    ["a click action", "graph TD; A-->B; click A f"],
+    ["a click action", 'flowchart TD\n  subgraph S\n  A\n  end click A "https://example.org"'],
+    ["a click action", 'stateDiagram-v2\n  A --> B click A "https://example.org" "tip"'],
+    ["a click action", "sequenceDiagram; participant A; link A: D @ https://example.org"],
+    ["a click action", 'sequenceDiagram links A: {"D": "https://example.org"}'],
+    ["a click action", "sequenceDiagram\n  loop x\n  A->>A: y\n  end link A: D @ https://example.org"],
+    ["a click action", 'graph TD; A-->B; click A\n"https://example.org"'],
+    ["a click action", 'graph TD; A-->B; click A href"https://example.org"'],
+    ["a click action", "graph TD; A-->B; click A\ncall f()"],
+    ["a click action", "%% a comment\n\nsequenceDiagram\n  accDescr { x } links A: {}"],
+    // Statements that follow others on their line, a missing space, a name with a brace, a lone carriage return.
+    ["a click action", 'stateDiagram-v2\n  [*] --> A\n  A:::c click A href "https://example.org"'],
+    ["a click action", 'stateDiagram-v2\n  A --> B:::c click A href "https://example.org"'],
+    ["a click action", 'flowchart TD\n  A-->B\n  accDescr { x } click A href "https://example.org"'],
+    [
+      "a click action",
+      'gantt\n  section s\n  t :a, 2024-01-01, 1d\n  inclusiveEndDates click a href "https://example.org"',
+    ],
+    ["a click action", 'sequenceDiagram\n  participant A; links!A: {"D": "https://example.org"}'],
+    ["details from the page", "%% a comment\rsequenceDiagram\r  participant A\r  details A: overview"],
+    ["details from the page", "sequenceDiagram\n  participant A}\n  details A}: overview"],
+    // Names of classes with spaces, and comments within a statement.
+    ["a click action", 'classDiagram\n  class A~K, V~\n  click A~K, V~ href "https://example.org"'],
+    ["a click action", 'classDiagram\n  class `C d`\n  link `C d`"https://example.org"'],
+    ["a click action", 'classDiagram\n  class A\n  link A %% x\n  "https://example.org"'],
+    ["a click action", 'flowchart TD\n  A-->B\n  click A\n  %% x\n  href "https://example.org"'],
+    // Harmless, but a rule that let them through would let a statement through.
+    ["a click action", "flowchart TD\n  subgraph click here\n  A\n  end"],
+    ["a click action", 'stateDiagram-v2\n  A --> B : click on "Save"'],
+    ["a click action", "sequenceDiagram\n  A->>B: The front end links the account: yes"],
+    // A `;` within a style, which Mermaid drops.
+    ["a style that loads a file", "block-beta\n  A\n  style A mask-image:ur;l(//server/x.png)"],
+    [
+      "a style that loads a file",
+      'stateDiagram-v2\n  A\n  classDef c mask-image:image-se;t("//server/x.png" 1x)',
+    ],
+    // JSON from an element of the page.
+    ["details from the page", "sequenceDiagram\n  participant A\n  details A: overview"],
+    ["details from the page", "sequenceDiagram; participant A; details A: overview"],
+    // An HTML label by its escapes, and tags a browser drops, which join a key.
+    ["an HTML label", 'sequenceDiagram\n  properties A: {"ic<?>on": "//server/x.png"}'],
+    // Not a stereotype: an attribute, an element that loads or runs, a nested form, another diagram.
+    ["an HTML label", "classDiagram\n  class A\n  <<img src=//server/x.png>> A"],
+    ["an HTML label", "classDiagram\n  class A\n  <<img>> A"],
+    ["an HTML label", "classDiagram\n  class A\n  << Style >> A"],
+    ["an HTML label", "classDiagram\n  class A\n  <<a<<b>>>> A"],
+    ["an HTML label", "classDiagram\n  class A\n  <<<b>>> A"],
+    ["an HTML label", "classDiagram\n  class A\n  <<b/>> A"],
+    ["an HTML label", "classDiagram\n  class A\n  <<b>> A\n  A : <<c>>i<img src=x>"],
+    ["an HTML label", "stateDiagram-v2\n  A : <<<b>>img src=x>"],
+    ["an HTML label", "flowchart TD\n  A[<<b>>]"],
+    ["an HTML label", 'classDiagram\n  class A["<<b>>x"]'],
+    ["an HTML label", 'classDiagram\n  class A["x\n<<b>>\ny"]'],
+    ["an HTML label", "classDiagram\n  class A {\n    <<b>>x\n  }"],
+    ["an HTML label", "classDiagram\n  class A <<b>>"],
+    ["an HTML label", "stateDiagram-v2\n  A : <<b>>bold"],
+    ["an HTML label", "stateDiagram-v2\n  note right of A\n  <<b>> x\n  end note"],
+    ["an HTML label", 'sequenceDiagram\n  properties A: {"ic</1>on": "//server/x.png"}'],
+    ["an HTML label", 'flowchart TD\n  A@{ label: "\\u003cimg src=x\\u003e" }'],
+  ])("[SR-235/AK-f3tk] finds %s in a Mermaid diagram: %j", (risk, source) => {
+    expect(mermaidRisk(source)).toBe(risk);
+  });
+
+  it.each([
+    "flowchart TD\n  A[Click here]\n  A --> B",
+    "flowchart TD\n  A[Click here to save]",
+    'flowchart TD\n  A["Users; click here"] --> B["click the button"]',
+    "flowchart TD\n  A[Users; click here now] --> B",
+    'flowchart TD\n  A["say #quot;click me now#quot;; or not"]',
+    "flowchart TD\n  A -->|click| B\n  B -- click here --> C",
+    "stateDiagram-v2\n  A --> B : click the button",
+    'classDiagram\n  class A["Click here"]\n  A --> B : link\n  B : +link()\n  B : +callback(x)',
+    'flowchart TD\n  A["note; link to: x"]',
+    'flowchart TD\n  A["one\\ntwo (old)"] --> B["C:\\url (x)"]',
+    'flowchart TD\n  A["getUrl(x) and resolve_url(x)"]',
+    'flowchart TD\n  A@{ shape: rect, label: "imgs", icon: "fa:user" }',
+    'flowchart TD\n  A["img"] --> B["properties of an icon"]',
+    'flowchart TD\n  A@{ label: "\\U0011ffff" }',
+    "stateDiagram-v2\n  A\n  classDef c content:\\110000 x",
+    'sequenceDiagram\n  User->>App: click the "Save" button',
+    "sequenceDiagram\n  A->>B: The front end links the account",
+    "sequenceDiagram\n  A->>B: show all details",
+    "stateDiagram-v2\n  state f <<fork>>\n  state c <<choice>>\n  [*] --> f",
+    "classDiagram\n  class A {\n    <<interface>>\n  }\n  class B\n  <<abstract>> B\n  class C\n  <<value_2>> C",
+    "sequenceDiagram\n  A->>B: the link of B\n  B->>A: all properties",
+    "mindmap\n  root\n    properties\n    ::icon(fa fa-book)",
+  ])("draws a harmless Mermaid diagram: %j", (source) => {
+    expect(mermaidRisk(source)).toBeUndefined();
+  });
+
+  it("checks a Mermaid diagram in linear time, and none over the size limit", async () => {
+    const start = performance.now();
+    for (const part of [
+      " ",
+      "\n",
+      "details ",
+      "links A ",
+      "<<a ",
+      "click",
+      "click a ",
+      "link`",
+      "link a~",
+      "%% ",
+      '"',
+      "\\7",
+    ]) {
+      const source = `sequenceDiagram\ndetails${part.repeat(Math.floor(49_900 / part.length))}`;
+      mermaidRisk(source);
+      mermaidRisk(source.replace("sequenceDiagram", "classDiagram"));
+    }
+    expect(performance.now() - start).toBeLessThan(1000);
+    const large = await render(
+      `\`\`\`mermaid\nflowchart TD\n  click A f\n%%${" ".repeat(50_000)}x\n\`\`\`\n`,
+    );
+    expect(large.findings).toEqual([]);
+    expect(large.html).toContain("Diagram too large");
+  });
+
   it("names the risk of a Mermaid diagram", () => {
     expect(mermaidRisk("flowchart LR\n  A --> B")).toBeUndefined();
     expect(mermaidRisk('classDiagram\n  callback A "f"')).toBe("a click action");
