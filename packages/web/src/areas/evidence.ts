@@ -222,7 +222,7 @@ function evidenceSection(list: EvidenceListOutput): Child {
 
 /** A criterion the form offers: the value of its checkbox, its number and its text. */
 interface CriterionChoice {
-  /** The criterion key, which stays when the list changes; the number only where the criterion has no key. */
+  /** The criterion key, which stays when the list changes; the number where no key names this criterion alone. */
   readonly value: string;
   readonly n: number;
   readonly text: string;
@@ -266,33 +266,49 @@ const select = (name: string, options: readonly (readonly [string, string])[]): 
     options.map(([value, text]) => h("option", { value }, text)),
   );
 
-/** The criteria of the element's current version, for the form. */
+/** The criteria of the element's current version, for the form, with the keys `element.get` gives as valid. */
 const criteriaOf = (got: ElementGetOutput): CriterionChoice[] => {
   const property = propOfType(store.mm, got.element.type, "acceptance-criteria");
   const value = property === undefined ? undefined : got.element.properties[property];
+  const keys = (got.criterionReferences?.criteria ?? []).map((c) => c.key);
   return (Array.isArray(value) ? (value as unknown[]) : []).map((item, at) => {
-    const { key, text } =
-      typeof item === "object" && item !== null
-        ? (item as { readonly key?: unknown; readonly text?: unknown })
-        : { key: undefined, text: item };
+    const key = keys[at];
+    const text =
+      typeof item === "object" && item !== null ? (item as { readonly text?: unknown }).text : item;
     return {
-      value: typeof key === "string" ? key : String(at + 1),
+      value: key !== undefined && keys.indexOf(key) === keys.lastIndexOf(key) ? key : String(at + 1),
       n: at + 1,
       text: typeof text === "string" ? text : "",
     };
   });
 };
 
-/** The criteria that were ticked in the kept form of the element `id` and are not in `criteria` any more. */
-const goneOf = (id: string, criteria: readonly CriterionChoice[]): CriterionChoice[] => {
+/** Before the value of a criterion that is gone, so that no criterion of the list has it. */
+const GONE = "gone:";
+
+/**
+ * The ticks of the kept form of the element `id`, for the list `criteria`: `ticked` those that stay, `gone` the
+ * criteria whose tick has no place any more. A key keeps its tick; a number only while its text is the same, since
+ * after a change it can name another criterion.
+ */
+function keptTicks(
+  id: string,
+  criteria: readonly CriterionChoice[],
+): { readonly ticked: readonly string[]; readonly gone: readonly CriterionChoice[] } {
   if (draft?.id !== id) {
-    return [];
+    return { ticked: [], gone: [] };
   }
-  const ticked = (draft.values["criteria"] ?? "").split("\n");
-  return draft.criteria.filter(
-    (c) => ticked.includes(c.value) && !criteria.some((now) => now.value === c.value),
-  );
-};
+  const values = (draft.values["criteria"] ?? "").split("\n");
+  const before = draft.criteria.filter((c) => values.includes(c.value));
+  const stays = (c: CriterionChoice): boolean =>
+    criteria.some((now) => now.value === c.value && (now.value !== String(now.n) || now.text === c.text));
+  return {
+    ticked: before.filter(stays).map((c) => c.value),
+    gone: before
+      .filter((c) => !stays(c))
+      .map((c) => ({ ...c, value: c.value.startsWith(GONE) ? c.value : `${GONE}${c.value}` })),
+  };
+}
 
 /** The row of a criterion in the form; one the element no longer has (`gone`) has no number. */
 const criterionRow = (c: CriterionChoice, gone = false): HTMLElement =>
@@ -340,7 +356,11 @@ function inputOf(form: HTMLFormElement, id: string): EvidenceRecordInput {
 /** The fields only a verification record has: method, variant and criteria. */
 function verificationOf(data: FormData): Pick<EvidenceRecordInput, "method" | "variant" | "criteria"> {
   const variant = textOf(data, "variant");
-  const criteria = data.getAll("criteria").filter((v) => typeof v === "string");
+  // A key starts with a letter (SR-204); everything else is the number of a criterion without a key of its own.
+  const criteria = data
+    .getAll("criteria")
+    .filter((v) => typeof v === "string")
+    .map((v) => (/^\d+$/.test(v) ? Number(v) : v));
   return {
     method: (textOf(data, "method") ?? "test") as NonNullable<EvidenceRecordInput["method"]>,
     ...(variant === undefined || variant === "core" ? {} : { variant }),
@@ -445,7 +465,7 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
     ["validation", "Validation: is it what is needed?"],
   ];
   const criteria = criteriaOf(got);
-  const gone = goneOf(e.id, criteria);
+  const { ticked, gone } = keptTicks(e.id, criteria);
   const status = h("div", { class: "rec-status", id: "rec-status", role: "status" });
   const form = h(
     "form",
@@ -548,7 +568,7 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
             : h(
                 "div",
                 { class: "notice bad", role: "alert" },
-                "The element changed and no longer has the criteria below. A check is recorded only without them.",
+                "The criteria changed, and the ticks below no longer belong to one of them. Choose again what the check covers.",
               ),
           gone.map((c) => criterionRow(c, true)),
         ),
@@ -560,7 +580,10 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
   };
   // A redraw keeps what the person typed.
   if (draft?.id === e.id) {
-    restore(form, draft.values);
+    restore(form, {
+      ...draft.values,
+      criteria: [...ticked, ...gone.map((c) => c.value)].join("\n"),
+    });
   }
   form.addEventListener("input", (event) => {
     if (event.target instanceof Element && event.target.getAttribute("aria-invalid") === "true") {
@@ -587,7 +610,7 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
           "div",
           { class: "notice bad", role: "alert" },
           h("strong", null, "Not recorded."),
-          " Untick the criteria the element no longer has.",
+          " Untick what no longer belongs to a criterion.",
         ),
       );
       left.focus();
