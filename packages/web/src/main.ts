@@ -28,6 +28,7 @@ import "./areas/trace.js";
 import "./areas/matrix.js";
 import "./areas/variants.js";
 import "./areas/changes.js";
+import "./areas/release.js";
 import { WORKSPACES, WORKSPACE_OPENED, isWorkspaceOpen, setWorkspaceOpen } from "./areas/workspace.js";
 import "./areas/lists.js";
 import "./areas/palette.js";
