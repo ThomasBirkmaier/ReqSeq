@@ -100,7 +100,7 @@ Texts and Markdown properties are rendered at export time in core (ADR-0002): `m
 - a link with another scheme than http, https or mailto (a `reqseq:` reference and a link without a scheme keep their link text without a link, SR-235 AK5);
 - an image with a scheme (network, `data:`) or a path outside the element's repository (`imageLink`);
 - an SVG image that binds a namespace other than SVG and XLink, or whose text holds a script, embedded content or an animation under any prefix, an event attribute, a character reference, a script or data address, an entity or attribute list declaration, or a reference outside the file;
-- a Mermaid block with a click action, an HTML label, its own configuration, an image (`img` of a node, `icon` of a participant), `details` of a participant (read from an element of the page) or a style with `url(` or `image-set(` (`mermaidRisk`, also with the escapes of YAML, JSON and CSS): it stays code without its language, so the page script never draws it.
+- a Mermaid block with a click action, an HTML label (a stereotype such as `<<interface>>` in a class or state diagram is none), its own configuration, an image (`img` of a node, `icon` of a participant), `details` of a participant (read from an element of the page) or a style with `url(` or `image-set(` (`mermaidRisk`, also with the escapes of YAML, JSON and CSS): it stays code without its language, so the page script never draws it.
 
 An image of the repository is read with `readFileSnapshot`, which follows no link. A missing file, a link or bytes that are no image are not copied: the place is text and the problem is `html.image-not-copied`.
 

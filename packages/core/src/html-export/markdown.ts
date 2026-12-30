@@ -133,6 +133,13 @@ const SEQUENCE_DETAILS = sequenceStatement("details");
 const isDiagram = (source: string, type: string): boolean =>
   /^(?:\s|%%[^\n]*\n)*(\w+)/u.exec(source)?.[1] === type;
 
+/** A stereotype of a class or state diagram (`<<interface>>`), but no element that loads or runs, and none nested. */
+const STEREOTYPE = /(?<!<)<<(?! *(?:iframe|image|img|script|style)\b)[\w -]+>>(?!>)/giu;
+const withoutStereotypes = (source: string): string =>
+  isDiagram(source, "classDiagram") || isDiagram(source, "stateDiagram")
+    ? source.replace(STEREOTYPE, "")
+    : source;
+
 /** The risks of a diagram, tested on its source and on the source with the escapes of its keys decoded. */
 const MERMAID_RISKS: readonly (readonly [string, (source: string) => boolean])[] = [
   [
@@ -143,7 +150,10 @@ const MERMAID_RISKS: readonly (readonly [string, (source: string) => boolean])[]
       (isDiagram(source, "sequenceDiagram") && SEQUENCE_LINK.test(source)),
   ],
   // `</` and `<?` before anything: a browser drops such a tag and joins what stands around it.
-  ["an HTML label", (source) => /<(?:\s*\/?[A-Za-z!]|[/?])|#lt;|&lt;|&#|#\d+;/u.test(source)],
+  [
+    "an HTML label",
+    (source) => /<(?:\s*\/?[A-Za-z!]|[/?])|#lt;|&lt;|&#|#\d+;/u.test(withoutStereotypes(source)),
+  ],
   ["its own configuration", (source) => /%%\s*\{|^[^\S\r\n]*---[^\S\r\n]*$/mu.test(source)],
   // A node with `img`, a participant with the property `icon`. The words anywhere, not only as a key: YAML can name
   // the key by an anchor on a value.

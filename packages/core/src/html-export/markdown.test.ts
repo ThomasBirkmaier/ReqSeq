@@ -224,6 +224,16 @@ describe("renderMarkdown (SR-235 AK4, AK5)", () => {
     ["details from the page", "sequenceDiagram; participant A; details A: overview"],
     // An HTML label by its escapes, and tags a browser drops, which join a key.
     ["an HTML label", 'sequenceDiagram\n  properties A: {"ic<?>on": "//server/x.png"}'],
+    // Not a stereotype: an attribute, an element that loads or runs, a nested form, another diagram.
+    ["an HTML label", "classDiagram\n  class A\n  <<img src=//server/x.png>> A"],
+    ["an HTML label", "classDiagram\n  class A\n  <<img>> A"],
+    ["an HTML label", "classDiagram\n  class A\n  << Style >> A"],
+    ["an HTML label", "classDiagram\n  class A\n  <<a<<b>>>> A"],
+    ["an HTML label", "classDiagram\n  class A\n  <<<b>>> A"],
+    ["an HTML label", "classDiagram\n  class A\n  <<b/>> A"],
+    ["an HTML label", "classDiagram\n  class A\n  <<b>> A\n  A : <<c>>i<img src=x>"],
+    ["an HTML label", "stateDiagram-v2\n  A : <<<b>>img src=x>"],
+    ["an HTML label", "flowchart TD\n  A[<<b>>]"],
     ["an HTML label", 'sequenceDiagram\n  properties A: {"ic</1>on": "//server/x.png"}'],
     ["an HTML label", 'flowchart TD\n  A@{ label: "\\u003cimg src=x\\u003e" }'],
   ])("[SR-235/AK-f3tk] finds %s in a Mermaid diagram: %j", (risk, source) => {
@@ -246,6 +256,8 @@ describe("renderMarkdown (SR-235 AK4, AK5)", () => {
     "sequenceDiagram\n  A->>B: The front end links the account: yes",
     "sequenceDiagram\n  A->>B: all details of B: done\n  details->>B: x",
     'stateDiagram-v2\n  A --> B : click on "Save"',
+    "stateDiagram-v2\n  state f <<fork>>\n  state c <<choice>>\n  [*] --> f",
+    "classDiagram\n  class A {\n    <<interface>>\n  }\n  <<abstract>> B\n  <<value_2>> C\n  B --> C : <<value-object x>>",
     "flowchart TD\n  %% not a sequenceDiagram, properties, icon\n  A --> B",
     "sequenceDiagram\n  A->>B: the link of B\n  B->>A: all properties",
     "mindmap\n  root\n    properties\n    ::icon(fa fa-book)",
