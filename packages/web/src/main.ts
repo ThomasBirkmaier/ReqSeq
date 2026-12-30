@@ -108,6 +108,9 @@ function noWorkspace(): void {
   }
 }
 
+/** The parts of a page that scroll on their own; a redraw keeps them where they were. */
+const SCROLLED = ".lscroll, .trace-wrap, .mscroll, .gscroll, .qbody";
+
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 /** The keys of the rows that were open before the redraw that is running, if one is. */
 let reopening: ReadonlySet<string> | undefined;
@@ -138,10 +141,7 @@ async function refresh(ids: readonly string[]): Promise<void> {
     }
     return;
   }
-  const scrolls = [...root.querySelectorAll(".lscroll, .trace-wrap, .mscroll, .gscroll")].map((x) => [
-    x.scrollTop,
-    x.scrollLeft,
-  ]);
+  const scrolls = [...root.querySelectorAll(SCROLLED)].map((x) => [x.scrollTop, x.scrollLeft]);
   // A refresh that starts while another one redraws sees that one's rows still closed, so it takes its keys too.
   const opened = new Set([
     ...(reopening ?? []),
@@ -167,7 +167,7 @@ async function refresh(ids: readonly string[]): Promise<void> {
   putBack();
   // The person moved on to another page meanwhile: places.ts says where that one opens.
   if (location.hash === hash) {
-    root.querySelectorAll(".lscroll, .trace-wrap, .mscroll, .gscroll").forEach((x, at) => {
+    root.querySelectorAll(SCROLLED).forEach((x, at) => {
       x.scrollTop = scrolls[at]?.[0] ?? 0;
       x.scrollLeft = scrolls[at]?.[1] ?? 0;
     });

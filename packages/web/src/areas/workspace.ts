@@ -215,6 +215,7 @@ addQueue({
   title: () => "Errors to fix",
   sub: () => "Elements ReqSeq reports an error for. The page Problems lists every problem of the workspace.",
   warn: true,
+  settledBy: "edit",
   groups: () => {
     const by = new Map<string, Problem[]>();
     for (const p of problemsNow()) {
@@ -236,6 +237,7 @@ addQueue({
               },
             }),
         meta: problems.map((p) => p.message).join("; "),
+        problems,
       };
     });
     return [{ title: null, rows }];

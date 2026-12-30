@@ -31,6 +31,10 @@ export interface QueueRow {
   /** Title and IDs where the store has no such element (a hint names it). */
   readonly fallback?: Pick<ElementPart, "identifier" | "shortId" | "title">;
   readonly meta?: Child;
+  /** What ReqSeq reports about the element in this queue; its page shows the messages above the element. */
+  readonly problems?: readonly Problem[];
+  /** The same in words, where the queue comes from no hint or problem. */
+  readonly note?: string;
 }
 
 export interface QueueGroup {
@@ -50,6 +54,11 @@ export interface Queue {
   readonly head?: number;
   /** What its page says when it has no rows, where it differs from "Nothing here right now.". */
   readonly empty?: () => string | undefined;
+  /**
+   * What takes an element out of the queue, which its page offers first: a status (the default), evidence, the form
+   * of the element, or marking its links as reviewed.
+   */
+  readonly settledBy?: "status" | "evidence" | "edit" | "links";
   readonly groups: () => readonly QueueGroup[];
 }
 
@@ -170,6 +179,7 @@ const hintRows = (code: string, meta: (hints: readonly Problem[]) => Child): Que
             },
           }),
       meta: meta(hints),
+      problems: hints,
     };
   });
 };
@@ -199,7 +209,7 @@ addQueue({
   key: "changed-since-status",
   title: () => "Changed since its status was set",
   sub: () =>
-    "Each of these changed after its status was set. Open it and set the status again if the change is right.",
+    "Each of these changed after its status was set. Read it and set the status again if the change is right.",
   warn: true,
   head: 5,
   // Which elements are listed is ReqSeq's rule (the hint), not the page's. The date is that of the status version:
@@ -224,6 +234,7 @@ addQueue({
   sub: () => "Each of these changed after it was last checked. Run its tests again or record a new check.",
   warn: true,
   head: 5,
+  settledBy: "evidence",
   groups: () => single(hintRows("evidence.outdated", () => "Checked in an older version")),
 });
 
@@ -237,11 +248,15 @@ addQueue({
       : `${settledWords(store.mm)}, not fully verified`,
   sub: () =>
     `${settledWords(store.mm)} elements with at least one criterion without passed evidence for the current version.`,
+  settledBy: "evidence",
   groups: () =>
     single(
       current()
         .settledOpen.filter((id) => store.verification.get(id)?.verification !== undefined)
-        .map((id) => ({ id, meta: criteriaMeta(id) })),
+        .map((id) => {
+          const meta = criteriaMeta(id);
+          return meta === "" ? { id } : { id, meta, note: `${meta}.` };
+        }),
     ),
 });
 
@@ -251,6 +266,7 @@ addQueue({
   sub: () =>
     "These have fewer relations of a kind than the metamodel requires. Edit the element to add them.",
   warn: true,
+  settledBy: "edit",
   groups: () =>
     single(
       hintRows("relation.too-few", (hints) =>
@@ -268,7 +284,8 @@ addQueue({
   key: "links",
   title: () => "Links to review",
   sub: () =>
-    "Relations and references whose target changed after they were made. Open the element and check that it still fits.",
+    "Relations and references whose target changed after they were made. Check that the element still fits, then mark them as reviewed.",
+  settledBy: "links",
   groups: () =>
     single(
       hintRows("relation.outdated", (hints) =>
@@ -290,7 +307,7 @@ addQueue({
         .filter((level) => isNeed(store.mm, level.type))
         .flatMap((level) => level.elements.withoutChildren)
         .filter((id) => !isInvalid(store.mm, el(id)?.status))
-        .map((id) => ({ id, meta: "Nothing derives from it yet" })),
+        .map((id) => ({ id, meta: "Nothing derives from it yet", note: "Nothing derives from it yet." })),
     ),
 });
 
@@ -312,9 +329,10 @@ addQueue({
     return `${name === "Draft" ? "Drafts" : name} to decide`;
   },
   sub: () => {
-    const names = settledStatuses(store.mm).map((key) => statusName(store.mm, key));
-    return `Still ${statusName(store.mm, initialStatus(store.mm))}. Set ${names.length > 0 ? names.join(" or ") : "another status"} when the team agrees.`;
+    const count = [...store.byId.values()].filter((e) => isInitial(store.mm, e.status)).length;
+    return `${String(count)} still ${statusName(store.mm, initialStatus(store.mm))}. Read one, then decide or leave it.`;
   },
+  empty: () => "Nothing left to decide.",
   head: 5,
   groups: () => {
     const by = new Map<string, QueueRow[]>();

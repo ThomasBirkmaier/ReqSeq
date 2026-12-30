@@ -1,6 +1,6 @@
-// The overview and the queues (`#/q/overview`, `#/q/<queue>`): what needs a look or a decision, as ReqSeq reports
-// it. The overview lists the head of each queue next to the verification degree of the workspace and the changes
-// since the newest baseline; a queue lists all its elements. A row opens the element page.
+// The overview (`#/q/overview`): what needs a look or a decision, as ReqSeq reports it. It lists the head of each
+// queue next to the verification degree of the workspace and the changes since the newest baseline; a row opens the
+// element page. The page of one queue (`#/q/<queue>`) is in `queue.ts`.
 import "../css/overview.css";
 import type { DataExportVerificationDegree } from "@reqseq/core";
 import { call } from "../api.js";
@@ -12,7 +12,8 @@ import { isInvalid, needWords, packageWord, propKey, reqWords, typeDef, typesWit
 import { animateValues, swap } from "../motion.js";
 import type { Newest } from "./changes.js";
 import { newestChanges } from "./changes.js";
-import type { Queue, QueueRow } from "../queues.js";
+import { renderQueue } from "./queue.js";
+import type { QueueRow } from "../queues.js";
 import { allQueues, countOf, degreeOf, queueData, queueOf, rowsOf } from "../queues.js";
 import type { Route } from "../router.js";
 import { HOME, addRoute, hashOf, isCurrent, withFrom } from "../router.js";
@@ -293,62 +294,32 @@ function overviewPanel(
   );
 }
 
-/** The page of one queue: all its elements, in groups where it has them. */
-function queueList(queue: Queue): HTMLElement {
-  const from = queue.key;
-  const groups = queue.groups().filter((g) => g.rows.length > 0);
-  const flat = groups.flatMap((g) => g.rows);
-  const noId = flat.length > 0 && flat.every((r) => shownId(el(r.id) ?? r.fallback) === "");
-  return h(
-    "section",
-    { class: `list${noId ? " noid" : ""}`, "aria-labelledby": "list-h" },
-    listHead(queue.title(), queue.sub()),
-    h(
-      "div",
-      { class: "lscroll" },
-      flat.length === 0 ? empty(queue.empty?.() ?? "Nothing here right now.") : null,
-      groups.map((g) => [
-        g.title === null ? null : h("h2", { class: "group" }, g.title, h("b", null, g.rows.length)),
-        h(
-          "div",
-          { role: "list" },
-          g.rows.map((r) => item(r, from)),
-        ),
-      ]),
-    ),
-  );
-}
-
 async function render(root: HTMLElement, route: Route): Promise<void> {
   const key = route.parts[1] ?? OVERVIEW;
-  const queue = key === OVERVIEW ? undefined : queueOf(key);
-  if (key !== OVERVIEW && queue === undefined) {
-    location.replace(`#${HOME}`);
+  if (key !== OVERVIEW) {
+    const queue = queueOf(key);
+    if (queue === undefined) {
+      location.replace(`#${HOME}`);
+      return;
+    }
+    await renderQueue(root, route, queue);
     return;
   }
   await prepareRail();
-  if (queue === undefined) {
-    const degree = degreeOf();
-    const [packages, changes] = await Promise.all([
-      propKey(store.mm, "packages") === undefined ? [] : packagesDegree(),
-      newestChanges(),
-    ]);
-    // A page that finishes after the person moved on must not draw over the new one.
-    if (!isCurrent(route)) {
-      return;
-    }
-    await swap(
-      root,
-      frame(OVERVIEW, [overviewList(degree, changes), overviewPanel(degree, packages, changes)]),
-    );
-    document.title = "Overview · ReqSeq";
-  } else {
-    if (!isCurrent(route)) {
-      return;
-    }
-    await swap(root, frame(queue.key, queueList(queue), { wide: true }));
-    document.title = `${queue.title()} · ReqSeq`;
+  const degree = degreeOf();
+  const [packages, changes] = await Promise.all([
+    propKey(store.mm, "packages") === undefined ? [] : packagesDegree(),
+    newestChanges(),
+  ]);
+  // A page that finishes after the person moved on must not draw over the new one.
+  if (!isCurrent(route)) {
+    return;
   }
+  await swap(
+    root,
+    frame(OVERVIEW, [overviewList(degree, changes), overviewPanel(degree, packages, changes)]),
+  );
+  document.title = "Overview · ReqSeq";
   animateValues(root);
 }
 

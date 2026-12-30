@@ -38,7 +38,7 @@ test("the overview shows the open work as ReqSeq counts it", async ({ page, open
   }
 });
 
-test("a queue lists its elements, and a row opens the element with the way back", async ({
+test("a queue lists its elements, a row shows one beside the list, and its page leads back", async ({
   page,
   open,
   ui,
@@ -51,14 +51,17 @@ test("a queue lists its elements, and a row opens the element with the way back"
     selection: { where: { status: initial } },
   });
   await open("/q/drafts");
-  const title = (await page.getByRole("heading", { level: 1 }).textContent()) ?? "";
+  const title = (await page.locator("#list-h").textContent()) ?? "";
   await expect(page.locator(".it")).toHaveCount(partial.length);
   const row = page.locator(".it").first();
   const rowTitle = (await row.locator(".t").textContent()) ?? "";
   await row.click();
   await expect(page.getByRole("heading", { level: 1, name: rowTitle })).toBeVisible();
+  await expect(row).toHaveAttribute("aria-current", "true");
+  await page.getByRole("link", { name: "Open page", exact: true }).click();
   await page.getByRole("link", { name: `Back to ${title}` }).click();
-  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: rowTitle })).toBeVisible();
 });
 
 test("the overview links each group to its whole queue", async ({ page, open }) => {
@@ -67,7 +70,7 @@ test("the overview links each group to its whole queue", async ({ page, open }) 
   const name = (await group.textContent()) ?? "";
   const href = (await group.getAttribute("href")) ?? "";
   await group.click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expect(page.locator("#list-h", { hasText: name })).toBeVisible();
   // The rail may show a shorter name for the queue ("Not fully verified"), so it is matched by its link.
   await expect(
     page.getByRole("navigation", { name: "Workspace" }).locator('[aria-current="page"]'),
