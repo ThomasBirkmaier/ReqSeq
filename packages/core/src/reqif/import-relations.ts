@@ -55,8 +55,9 @@ export const planRelation = (
     loss("omitted-type", `the mapping omits its type ${nameOf(t)}`);
   } else {
     const target =
-      context.delivered.get(relation.target) ??
+      // First, also for a target of this delivery: it notes the UUID in the source (`sourceIds`).
       importedTarget(context, relation.target) ??
+      context.delivered.get(relation.target) ??
       ownMissingTarget(context, relation, kind);
     if (source === undefined || target === undefined) {
       const [end, identifier] =

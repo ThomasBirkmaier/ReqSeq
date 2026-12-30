@@ -255,7 +255,9 @@ export const writtenValue = (
   const stored = existing.record.data[key];
   return draft.paired === true &&
     key === acceptanceCriteriaKeyOf(metamodel) &&
-    isDeepStrictEqual(itemsOf(stored).map(criterionText), itemsOf(value).map(criterionText))
+    // Neither no value nor a single text is a list with the same texts (`reconcileCriteria`).
+    Array.isArray(stored) &&
+    isDeepStrictEqual(stored.map(criterionText), itemsOf(value).map(criterionText))
     ? (stored as PropertyValue)
     : value;
 };

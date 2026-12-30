@@ -119,10 +119,10 @@ const retitled = (object: ReqifSpecObject): ReqifSpecObject => ({
  * The target workspace: SR-052/empty, or with `repositories` the main one of SR-004/three-repositories.
  * `deliver` imports a file, and `ids` keeps the UUID each UUID of the source got here.
  */
-const target = async (repositories = false) => {
+const target = async (repositories = false, model = MODEL) => {
   const main = repositories ? "system/" : "";
   const opened = await open(repositories ? "SR-004/three-repositories" : "SR-052/empty", {
-    [`${main}${MODEL_FILE}`]: MODEL,
+    [`${main}${MODEL_FILE}`]: model,
   });
   const root = opened.fixture.path(main === "" ? "." : "system");
   const fresh = (): Workspace => {
@@ -637,6 +637,116 @@ describe("a repeated delivery with references (SR-056)", () => {
     await at.deliver(file);
     expect(await at.read(PUMP)).toBe(right);
     expect((await at.deliver(file)).files).toEqual([]);
+  });
+
+  it.each([
+    ["channels", undefined],
+    ["readable values", retitled],
+  ] as const)(
+    "[SR-056/AK-c7b8] writes an empty or single criterion into an element that has none or a plain text there (%s)",
+    async (_name, change) => {
+      for (const [delivered, stored, written] of [
+        [[], undefined, []],
+        [["Rests."], "Rests.", [{ key: expect.any(String) as string, text: "Rests." }]],
+      ] as const) {
+        const head = ["title: Pump", `${CRITERIA}: ${JSON.stringify(delivered)}`];
+        const file = await exported([PUMP], { [PUMP_FILE]: requirement(PUMP, head, "Pumps.") }, change);
+        const at = await target();
+        await at.deliver(file);
+        expect((await at.deliver(file)).files).toEqual([]);
+        await at.edit(PUMP, (text) =>
+          text
+            .replace(
+              /^acceptance-criteria:.*\n(?: .*\n)*/m,
+              stored === undefined ? "" : `${CRITERIA}: ${stored}\n`,
+            )
+            .replace(/import-version: .*\n/, ""),
+        );
+        const version = await at.version(PUMP);
+        await at.edit(PUMP, (text) => text.replace("delivery:", `import-version: ${version}\ndelivery:`));
+        await at.deliver(file);
+        // The readable list has no item where the criteria are empty, so the property has no value.
+        const expected = change !== undefined && written.length === 0 ? undefined : written;
+        expect((await at.get(PUMP)).element.properties[CRITERIA]).toEqual(expected);
+        expect((await at.deliver(file)).files).toEqual([]);
+      }
+    },
+  );
+
+  it("[SR-053/AK-n4w2] replaces the dead entry of a relation whose target a later delivery brings, also for readable values and without a reference in the text", async () => {
+    const files = {
+      [PUMP_FILE]: requirement(
+        PUMP,
+        ["title: Pump", "derives-from:", `  - { id: ${NEED}, version: ${OLD} }`],
+        "Pumps.",
+      ),
+    };
+    for (const change of [undefined, retitled]) {
+      const at = await target();
+      await at.deliver(await exported([PUMP], files, change));
+      expect(await at.problems()).toEqual(["relation.missing-target"]);
+      await at.deliver(await exported([NEED, PUMP], files, change));
+      expect((await at.get(PUMP)).element.relations.map((r) => r.id)).toEqual([at.ids.get(NEED)]);
+      expect(await at.problems()).toEqual([]);
+    }
+  });
+
+  it.each([
+    ["channels", undefined],
+    ["readable values", retitled],
+  ] as const)(
+    "[SR-053/AK-n4w2] replaces the entry on a missing target an earlier import stored without its repository, and keeps one that finds an element (%s)",
+    async (_name, change) => {
+      const entry = `  - { id: ${NEED}, version: ${OLD}, repository: elsewhere }`;
+      const head = ["title: Pump", "derives-from:", entry];
+      const file = await exported([PUMP], { [PUMP_FILE]: requirement(PUMP, head, "Pumps.") }, change);
+      const at = await target();
+      await at.deliver(file);
+      const right = await at.read(PUMP);
+      await at.edit(PUMP, (text) => text.replace(", repository: elsewhere", ""));
+      expect(await at.read(PUMP)).not.toBe(right);
+      await at.deliver(file);
+      expect(await at.read(PUMP)).toBe(right);
+      expect((await at.deliver(file)).files).toEqual([]);
+      // An element with that UUID here: the entry without a repository is a local relation.
+      await fs.writeFile(
+        path.join(at.root, "N-own.md"),
+        ["---", `id: ${NEED}`, "type: need", "status: draft", "title: Own", "---", "", "Own.", ""].join("\n"),
+      );
+      await at.edit(PUMP, (text) =>
+        text.replace("derives-from:\n", `derives-from:\n  - { id: ${NEED}, version: ${OLD} }\n`),
+      );
+      expect((await at.deliver(file)).files).toEqual([]);
+      expect((await at.get(PUMP)).element.relations).toHaveLength(2);
+    },
+  );
+
+  it("[SR-053/AK-n4w2] treats a property without `markdown` as plain text: no loss of a validity the file keeps, and a warning for a local edit of a version", async () => {
+    const model = MODEL.replace(/(key: acceptance-criteria\n(?: {4}.*\n)*?) {4}markdown: true\n/, "$1");
+    expect(model).not.toBe(MODEL);
+    const files = {
+      [MODEL_FILE]: model,
+      [PUMP_FILE]: requirement(PUMP, [...PUMP_HEAD, `topic: "${link("Know", NEED)}"`], "Pumps."),
+    };
+    const ids = [NEED, COAST, PUMP];
+    const at = await target(false, model);
+    await at.deliver(await exported(ids, files));
+    const text = `Given ${link("Know", NEED)}, then it pumps.`;
+    const edited = await exported(ids, files, retitled);
+    const out = await at.deliver(edited);
+    expect((await at.criteria(PUMP))[0]).toMatchObject({
+      key: "kneed",
+      text,
+      "only-in": [{ title: "Coast (edited)" }],
+    });
+    expect(out.losses.filter((l) => l.code === "omitted-value")).toEqual([]);
+    await at.edit(PUMP, (file) =>
+      file.replace(/topic: .*/, `topic: "${link("Know", NEED, "?version=n2:0000000000000002")}"`),
+    );
+    const { problems } = await at.analyze(edited);
+    expect(problems?.filter((p) => p.code === "reqif.replaces-local").map((p) => p.message)).toEqual([
+      expect.stringContaining("writes topic into") as unknown,
+    ]);
   });
 
   it("[SR-204/AK-ftt1] element.update with the same criteria and a new version in a reference keeps their keys and validity", async () => {

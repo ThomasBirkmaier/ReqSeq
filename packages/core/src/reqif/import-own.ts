@@ -504,7 +504,7 @@ export const criterionValidityLosses = (context: Context, object: ReqifSpecObjec
   );
   const pointed = (e: { readonly id: string }): string =>
     importedTarget(context, ownId.element(e.id))?.id ?? e.id;
-  const text = (item: unknown): unknown => importedCriterionText(context, draft.repository, item);
+  const text = (item: unknown): unknown => importedCriterionText(context, draft.repository, criteria, item);
   stored.forEach((item: unknown, index) => {
     if (namesCriterionValidity(item) && !held.has(validityForm(text(item), item, pointed))) {
       context.losses.push({

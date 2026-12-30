@@ -210,17 +210,28 @@ const storedItems = (data: Readonly<Record<string, unknown>>, kind: string): rea
   return value === undefined ? [] : Array.isArray(value) ? value : [value];
 };
 
-/** Which stored targets the delivery decides, by UUID (`decided`). */
-export type DecidedIds = Pick<ReadonlySet<string>, "has">;
+/** Which stored targets the delivery decides (`decided`). */
+export interface DecidedIds {
+  /** Whether it decides every item to this UUID. */
+  readonly has: (id: string) => boolean;
+  /** Whether the workspace has no element where the stored item says it is. */
+  readonly missing: (item: { readonly id: string; readonly [field: string]: unknown }) => boolean;
+}
 
 /**
  * The indexes of the stored items the delivery decides: those to a UUID of `ids` (an element of the
- * source, or the UUID a target of `items` has in the source, a dead entry, SR-053 AK5) and those to a target the delivery's `items` name (such as a missing one of a file of ReqSeq).
+ * source, or the UUID a target of `items` has in the source, a dead entry, SR-053 AK5) and those to a
+ * target the delivery's `items` name (such as a missing one of a file of ReqSeq), whose repository
+ * does not count for an item that finds no element: an earlier import stored it without one.
  */
 const decided = (stored: readonly unknown[], items: readonly RelationItem[], ids: DecidedIds): number[] => {
   const named = new Set(items.map(targetKey));
+  const uuids = new Set(items.map((item) => item["id"]));
   return stored.flatMap((item, index) =>
-    hasId(item) && (ids.has(item.id) || named.has(targetKey(item))) ? [index] : [],
+    hasId(item) &&
+    (ids.has(item.id) || named.has(targetKey(item)) || (uuids.has(item.id) && ids.missing(item)))
+      ? [index]
+      : [],
   );
 };
 

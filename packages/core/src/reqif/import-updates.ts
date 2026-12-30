@@ -8,7 +8,7 @@ import { CommandError } from "../catalog.js";
 import type { FrontmatterEdit } from "../files/index.js";
 import { editElementFile } from "../files/index.js";
 import type { ReqifObject } from "../generated/types.js";
-import { typeName } from "../metamodel/index.js";
+import { markdownKeysOf, typeName } from "../metamodel/index.js";
 import type { VersionForms } from "../model/index.js";
 import { NORMAL_FORM, acceptanceCriteriaKeyOf, formOf, hasId } from "../model/index.js";
 import type { DecidedIds, ExistingElement, RelationItem } from "./repeat.js";
@@ -145,15 +145,17 @@ const warnOfReplaced = (
   },
 ): void => {
   const { data, file, repository } = existing.record;
+  const markdown = markdownKeysOf(context.metamodel);
+  /** The value of `key` as compared: only a property marked `markdown` holds references. */
+  const compared = (key: string, value: unknown): unknown =>
+    markdown.has(key) ? withoutTextVersions(value) : value;
   const replaced = [
     ...(data[draft.base.titleKey] === draft.title ? [] : [draft.base.titleKey]),
     ...draft.uncounted.filter(
       (key) =>
         !isDeepStrictEqual(
-          withoutTextVersions(data[key]),
-          withoutTextVersions(
-            writtenValue(context.metamodel, draft, existing, key, draft.properties.get(key)),
-          ),
+          compared(key, data[key]),
+          compared(key, writtenValue(context.metamodel, draft, existing, key, draft.properties.get(key))),
         ),
     ),
     // A relation-valued property that does not count (`packages`), as a file of ReqSeq gives it.
@@ -213,13 +215,17 @@ export const planUpdates = (
   const targetForms = (id: unknown): VersionForms | undefined => targets.get(String(id));
   // The UUID a target of `items` has in the source: a stored entry that still holds it is dead, unless
   // an element of the workspace has it (SR-053 AK5).
-  const decidedBy = (items: readonly RelationItem[]): DecidedIds => {
+  const decidedBy = (items: readonly RelationItem[], own: string): DecidedIds => {
     const dead = new Set(
       items
         .map(({ id }) => context.sourceIds.get(String(id)))
         .filter((id) => id !== undefined && !context.existing.byId.has(id)),
     );
-    return { has: (id) => context.existing.ids.has(id) || dead.has(id) };
+    return {
+      has: (id) => context.existing.ids.has(id) || dead.has(id),
+      missing: ({ id, repository = own }) =>
+        context.existing.byId.get(id)?.some((record) => record.repository === repository) !== true,
+    };
   };
   for (const draft of drafts.values()) {
     const { existing } = draft;
@@ -257,7 +263,7 @@ export const planUpdates = (
         ownRelations === undefined
           ? (draft.relations.get(kind) ?? [])
           : (itemsOf(ownRelations.get(kind)).filter(hasId) as RelationItem[]);
-      const ids = decidedBy(items);
+      const ids = decidedBy(items, draft.repository);
       return {
         kind,
         edits: relationEdits(data, kind, items, ids, targetForms),

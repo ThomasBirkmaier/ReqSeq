@@ -181,8 +181,20 @@ export const settleReferences = (
 export const withoutTextVersions = (value: unknown): unknown =>
   eachText(value as PropertyValue, withoutReferenceVersions);
 
-/** The text of a criterion of the source as a draft in `repository` holds it, without versions. */
-export const importedCriterionText = (context: Context, repository: string, item: unknown): unknown => {
+/**
+ * The text of a criterion of the source as a draft in `repository` holds it, without versions; its
+ * references are pointed only in a property marked `markdown`, as `pointReferences` does.
+ */
+export const importedCriterionText = (
+  context: Context,
+  repository: string,
+  key: string,
+  item: unknown,
+): unknown => {
   const text = criterionText(item);
-  return typeof text === "string" ? withoutReferenceVersions(pointedText(context, repository, text)) : text;
+  if (typeof text !== "string") {
+    return text;
+  }
+  const markdown = markdownKeysOf(context.metamodel).has(key);
+  return withoutReferenceVersions(markdown ? pointedText(context, repository, text) : text);
 };
