@@ -719,6 +719,23 @@ test("Link element makes the marked words the link and removes no text (#3008)",
     await expect(option).toBeVisible();
     await text.press("Enter");
     await expect(text).toHaveValue(`See [${words}](reqseq:${refOf(other)}) here.`);
+    // Moving the caret inside them, a `[` before them and going away and back change nothing.
+    const linked = `[${words}](reqseq:${refOf(other)})`;
+    await press(`See [${words}] here.`, words);
+    await text.press("ArrowLeft");
+    await expect(option).toBeVisible();
+    await text.press("Enter");
+    await expect(text).toHaveValue(`See [${linked}] here.`);
+    // Changed for the search, they still name the link; a redraw of the form in between keeps them too.
+    await press(`See ${words}x here.`, `${words}x`);
+    await text.press("Backspace");
+    await expect(option).toBeVisible();
+    await mark(page, "#f-text");
+    await ui.run("element.create", { type: type.key, title: "Made while marked words are linked" });
+    await expect(page.locator("#f-text[data-before]")).toHaveCount(0);
+    await expect(option).toBeVisible();
+    await text.press("Enter");
+    await expect(text).toHaveValue(`See [${words}x](reqseq:${refOf(other)}) here.`);
     // More than a search can take: the text stays, and the link comes after it.
     await press("One line\nand another.", "line\nand");
     await expect(text).toHaveValue("One line\nand[[ another.");

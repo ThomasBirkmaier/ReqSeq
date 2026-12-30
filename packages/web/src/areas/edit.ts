@@ -838,14 +838,32 @@ function insertAt(field: HTMLTextAreaElement, from: number, to: number, text: st
 const escapeLinkText = (title: string): string =>
   title.replace(/[[\]\\]/g, (c) => `\\${c}`).replace(/\s+/g, " ");
 
+const inOwnRepository = (d: Draft, t: Target): boolean =>
+  t.repository !== undefined && t.repository === (d.repository ?? store.mainRepository);
+
 /**
  * The visible text of a link from the element of `d` to `t`: its title, and its short ID when it lies in another
  * repository, whose titles stay there (SR-005 AK3).
  */
 const linkText = (d: Draft, t: Target): string =>
-  t.repository !== undefined && t.repository === (d.repository ?? store.mainRepository)
-    ? escapeLinkText(t.title)
-    : (t.shortId ?? t.id);
+  inOwnRepository(d, t) ? escapeLinkText(t.title) : (t.shortId ?? t.id);
+
+/** A link being written in a text field: its range, what it searches for, and the marked words it was made of. */
+interface OpenLink {
+  readonly from: number;
+  readonly to: number;
+  readonly query: string;
+  readonly words: string | null;
+}
+
+/**
+ * The words "Link element" was last pressed on: the ID of their field and where their `[[` was put. They stay the
+ * text of the link. Kept by draft, because a change from outside draws the fields again while the list is open.
+ */
+const markedWords = new WeakMap<
+  Draft,
+  { readonly field: string; readonly at: number; readonly words: string }
+>();
 
 const IMAGES = ".avif,.bmp,.gif,.jpeg,.jpg,.png,.svg,.webp";
 
@@ -929,28 +947,55 @@ function markdownField(
     get(),
   );
   field.value = get();
-  // The `[[` and the query typed after it, before the caret.
-  const typedLink = (): RegExpExecArray | null =>
-    /\[\[([^\]\n]{0,60})$/.exec(field.value.slice(0, field.selectionStart));
-  // The words "Link element" was pressed on, and where their `[[` stands: they stay the text of the link.
-  let marked: { readonly at: number; readonly text: string } | null = null;
+  // The link being written at the caret: from its `[[` to the end of its query, and the words it was made of.
+  const openLink = (): OpenLink | null => {
+    const caret = field.selectionStart;
+    const marked = markedWords.get(d);
+    if (marked?.field === id && caret >= 2) {
+      // The marked words as they were, wherever they moved to, with the caret in or right after them.
+      const from = field.value.lastIndexOf(`[[${marked.words}`, caret - 2);
+      const to = from + 2 + marked.words.length;
+      if (from >= 0 && caret <= to) {
+        return { from, to, query: marked.words, words: marked.words };
+      }
+    }
+    const typed = /\[\[([^[\]\n]{0,60})$/.exec(field.value.slice(0, caret));
+    if (typed === null) {
+      return null;
+    }
+    const query = typed[1] ?? "";
+    // Marked words that were shortened or added to for the search still name the link.
+    const same =
+      marked?.field === id &&
+      marked.at === typed.index &&
+      (marked.words.startsWith(query) || query.startsWith(marked.words));
+    return { from: typed.index, to: caret, query, words: same ? marked.words : null };
+  };
   const linking = picker({
     label: `Link an element in ${name}`,
     taken: () => (d.id === undefined ? [] : [d.id]),
     field,
     onPick: (t) => {
-      const to = field.selectionStart;
-      const from = typedLink()?.index ?? to;
-      const text = marked?.at === from ? escapeLinkText(marked.text) : linkText(d, t);
-      marked = null;
-      insertAt(field, from, to, `[${text}](reqseq:${t.ref})`);
+      const at = field.selectionStart;
+      const { from, to, words } = openLink() ?? { from: at, to: at, words: null };
+      const link = (text: string): string => `[${text}](reqseq:${t.ref})`;
+      markedWords.delete(d);
+      insertAt(
+        field,
+        from,
+        to,
+        words === null
+          ? link(linkText(d, t))
+          : inOwnRepository(d, t)
+            ? link(words)
+            : `${words} ${link(linkText(d, t))}`,
+      );
     },
   });
   field.setAttribute("aria-controls", linking.root.querySelector("[role=listbox]")?.id ?? "");
   // The caret left the `[[` and its query (a click, Home, an arrow key): the list closes.
   const recheck = (): void => {
-    if (typedLink() === null) {
-      marked = null;
+    if (openLink() === null) {
       linking.close();
     }
   };
@@ -959,23 +1004,22 @@ function markdownField(
   field.addEventListener("input", () => {
     set(field.value);
     touch();
-    const typed = typedLink();
-    if (typed === null) {
-      marked = null;
+    const link = openLink();
+    if (link === null) {
       linking.close();
       return;
     }
-    linking.search(typed[1] ?? "");
+    linking.search(link.query);
   });
   const linkButton = h("button", { class: "btn sm", type: "button" }, "Link element");
   linkButton.addEventListener("click", () => {
     field.focus();
     const selected = field.value.slice(field.selectionStart, field.selectionEnd);
-    const text = selected.trim();
-    const from = field.selectionStart + selected.indexOf(text);
-    if (text !== "" && /^[^\]\n]{1,60}$/.test(text)) {
-      marked = { at: from, text };
-      insertAt(field, from, from + text.length, `[[${text}`);
+    const words = selected.trim();
+    const at = field.selectionStart + selected.indexOf(words);
+    if (/^[^[\]\n]{0,59}[^[\]\n\\]$/.test(words)) {
+      markedWords.set(d, { field: id, at, words });
+      insertAt(field, at, at + words.length, `[[${words}`);
       return;
     }
     // Nothing marked, or more than a search can take: what is marked stays, and the link comes after it.
