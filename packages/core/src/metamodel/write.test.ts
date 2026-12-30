@@ -1,7 +1,7 @@
 // The write layer of the metamodel commands (SR-236): the parts no single command shows, called
 // directly with a plan. On fixtures/SR-018/own-repository: types, properties and statuses in three
 // files of the repository models; the workspace file and the elements in system.
-import { writeFileSync } from "node:fs";
+import nodeFs, { writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createFixtureWorkspace } from "@reqseq/testkit";
@@ -77,16 +77,16 @@ const failure = async (run: Promise<unknown>): Promise<CommandError> => {
   throw new Error("no error");
 };
 
-/** Lets `fs.rename` fail with EIO from its call number `from` (counted from 1) on, up to `to`. */
+/** Lets `renameSync` fail with EIO from its call number `from` (counted from 1) on, up to `to`. */
 const failRenames = (from: number, to: number): void => {
-  const rename = fs.rename.bind(fs);
+  const rename = nodeFs.renameSync;
   let calls = 0;
-  vi.spyOn(fs, "rename").mockImplementation(async (a, b) => {
+  vi.spyOn(nodeFs, "renameSync").mockImplementation((a, b) => {
     calls += 1;
     if (calls >= from && calls <= to) {
       throw Object.assign(new Error("EIO"), { code: "EIO" });
     }
-    return rename(a, b);
+    rename(a, b);
   });
 };
 
@@ -251,13 +251,13 @@ describe("changeMetamodel (SR-236)", () => {
   it("names the files it could not put back also after an error that is no command error", async () => {
     const { workspace, read } = await open();
     const realpath = fs.realpath.bind(fs);
-    const rename = fs.rename.bind(fs);
+    const rename = nodeFs.renameSync;
     let written = false;
-    vi.spyOn(fs, "rename").mockImplementation(async (a, b) => {
+    vi.spyOn(nodeFs, "renameSync").mockImplementation((a, b) => {
       if (written) {
         throw Object.assign(new Error("EIO"), { code: "EIO" });
       }
-      await rename(a, b);
+      rename(a, b);
       written = true;
     });
     // The Git check of the second file fails with a plain error once the first file is written.

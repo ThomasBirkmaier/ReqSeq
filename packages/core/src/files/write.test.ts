@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import nodeFs from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -165,10 +166,13 @@ describe("writeFileAtomic: replace", () => {
   it("retries a rename that fails transiently", async () => {
     await put("a.md", A);
     const file = await parsed("a.md");
-    const rename = fs.rename.bind(fs);
-    vi.spyOn(fs, "rename")
-      .mockRejectedValueOnce(errno("EBUSY"))
-      .mockRejectedValueOnce(errno("EPERM"))
+    const rename = nodeFs.renameSync;
+    const failing = (code: string) => (): never => {
+      throw errno(code);
+    };
+    vi.spyOn(nodeFs, "renameSync")
+      .mockImplementationOnce(failing("EBUSY"))
+      .mockImplementationOnce(failing("EPERM"))
       .mockImplementation(rename);
     await writeFileAtomic(root, "a.md", `${A}x\n`, file.snapshot);
     expect(await text("a.md")).toBe(`${A}x\n`);
@@ -177,7 +181,9 @@ describe("writeFileAtomic: replace", () => {
   it("maps a lasting rename failure to an error code and removes the temp file", async () => {
     await put("a.md", A);
     const file = await parsed("a.md");
-    vi.spyOn(fs, "rename").mockRejectedValue(errno("EIO"));
+    vi.spyOn(nodeFs, "renameSync").mockImplementation(() => {
+      throw errno("EIO");
+    });
     const error = await writeFileAtomic(root, "a.md", "x", file.snapshot).catch((e: unknown) => e);
     expect(error).toMatchObject({ code: "internal", message: "Not written: a.md (EIO)" });
     expect(await text("a.md")).toBe(A);
@@ -256,10 +262,10 @@ describe("writeFileAtomic: replace", () => {
     await put("a.md", A);
     const file = await parsed("a.md");
     let seen = "";
-    const rename = fs.rename.bind(fs);
-    vi.spyOn(fs, "rename").mockImplementation((from, to) => {
+    const rename = nodeFs.renameSync;
+    vi.spyOn(nodeFs, "renameSync").mockImplementation((from, to) => {
       seen = path.basename(String(from));
-      return rename(from, to);
+      rename(from, to);
     });
     await writeFileAtomic(root, "a.md", A, file.snapshot);
     expect(isTempFile(seen)).toBe(true);
@@ -345,10 +351,10 @@ describe("writeFileAtomic: review findings", () => {
   it("never overwrites a save made while a transient rename error is retried", async () => {
     await put("a.md", A);
     const file = await parsed("a.md");
-    const rename = fs.rename.bind(fs);
-    vi.spyOn(fs, "rename")
-      .mockImplementationOnce(async () => {
-        await put("a.md", "---\nid: a\ntitle: saved by an editor\n---\n");
+    const rename = nodeFs.renameSync;
+    vi.spyOn(nodeFs, "renameSync")
+      .mockImplementationOnce(() => {
+        nodeFs.writeFileSync(abs("a.md"), "---\nid: a\ntitle: saved by an editor\n---\n");
         throw errno("EBUSY");
       })
       .mockImplementation(rename);
@@ -357,6 +363,34 @@ describe("writeFileAtomic: review findings", () => {
     });
     expect(await text("a.md")).toBe("---\nid: a\ntitle: saved by an editor\n---\n");
     expect(await fs.readdir(root)).toEqual(["a.md"]);
+  });
+
+  it("[SR-166/AK-cwf8] never overwrites what another program saves while the check still parses the file", async () => {
+    await put("a.md", A);
+    const file = await parsed("a.md");
+    const saved = "---\nid: a\ntitle: saved by another program\n---\n";
+    const readFile = fs.readFile.bind(fs);
+    // The other program saves right after the check has read the bytes, which are still the old ones.
+    const lateSave = (save: () => Promise<void>): void => {
+      vi.spyOn(fs, "readFile").mockImplementationOnce((async (target: string) => {
+        const bytes = await readFile(target);
+        await save();
+        return bytes;
+      }) as typeof fs.readFile);
+    };
+    lateSave(() => put("a.md", saved));
+    await expect(writeFileAtomic(root, "a.md", `${A}mine\n`, file.snapshot)).rejects.toMatchObject({
+      code: "file.changed-on-disk",
+      message: "Not written: a.md changed on disk since it was read. Read it again first.",
+    });
+    expect(await text("a.md")).toBe(saved);
+    const { snapshot } = await parsed("a.md");
+    lateSave(() => fs.rm(abs("a.md")));
+    await expect(writeFileAtomic(root, "a.md", `${A}mine\n`, snapshot)).rejects.toMatchObject({
+      code: "file.changed-on-disk",
+      message: "Not written: a.md was removed since it was read. Read it again first.",
+    });
+    expect(await fs.readdir(root)).toEqual([]);
   });
 
   it("uses the canonical path for snapshots", async () => {
