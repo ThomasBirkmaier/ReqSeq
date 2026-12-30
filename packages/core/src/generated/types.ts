@@ -6125,6 +6125,8 @@ export interface ReqifExportOutput {
   /** With statements: the exported elements without a statement, in the order of the file; empty without statements. */
   readonly elementsWithoutStatement: readonly CountedElement[];
   readonly files?: readonly OutputPath[];
+  /** A repository of the workspace is not on this machine, so the file lacks its elements (SR-006 AK2). */
+  readonly incomplete: Incomplete;
   readonly problems?: readonly Problem[];
 }
 

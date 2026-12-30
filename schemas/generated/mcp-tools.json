@@ -16443,6 +16443,10 @@
               "description": "Copied image or saved mapping file, relative to the workspace root."
             }
           },
+          "incomplete": {
+            "$ref": "#/$defs/common/$defs/incomplete",
+            "description": "A repository of the workspace is not on this machine, so the file lacks its elements."
+          },
           "problems": {
             "title": "Problems",
             "type": "array",
@@ -16459,7 +16463,8 @@
           "elements",
           "relations",
           "exportedElements",
-          "elementsWithoutStatement"
+          "elementsWithoutStatement",
+          "incomplete"
         ]
       }
     },
