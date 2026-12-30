@@ -423,5 +423,6 @@ export { LayeredMap } from "./layered-map.js";
 export type { VersionForms } from "../version/version.js";
 export { NORMAL_FORM, formOf, sameVersion, storedForms } from "../version/version.js";
 export { PatchedMap } from "./patched-map.js";
+export { withPlannedNames } from "./planned-names.js";
 export { byPath } from "./path-order.js";
 export { recordsById } from "./by-id.js";

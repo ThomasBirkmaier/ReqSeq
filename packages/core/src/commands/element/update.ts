@@ -11,7 +11,7 @@
 import type { CommandOutput } from "../../catalog.js";
 import { defineCommand } from "../../catalog.js";
 import type { Workspace } from "../../runtime/workspace.js";
-import { shortIdState, updateElement } from "../../model/index.js";
+import { shortIdState, updateElement, withPlannedNames } from "../../model/index.js";
 import { elementHints } from "../../hints/index.js";
 import { writtenWithNames } from "../../data/index.js";
 import { metamodelState } from "../../metamodel/index.js";
@@ -62,7 +62,8 @@ export default defineCommand({
         shortId: shortIds.of(record),
         repository: record.repository,
       })),
-      problems: [...problems, ...cycle],
+      // In a dry run named as the update names them (SR-246 AK3).
+      problems: [...withPlannedNames({ ...written, problems: [...problems, ...cycle] }, shortIds).problems],
     };
   },
 });

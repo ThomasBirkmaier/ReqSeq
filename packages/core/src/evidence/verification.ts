@@ -80,8 +80,8 @@ import {
 } from "./indirect.js";
 import type { EvidenceRecord } from "./record.js";
 import type { OlderCriteria } from "./criteria.js";
-import { changedOlderIds, olderCriteriaState } from "./older-criteria.js";
-import { insertionOf } from "./state.js";
+import { changedOlderIds, olderCriteriaState, olderCriteriaWith } from "./older-criteria.js";
+import { evidenceRecordsState, insertionOf } from "./state.js";
 import type {
   CriteriaCount,
   RecordVerificationStatus,
@@ -821,6 +821,24 @@ export const workspaceStatus = async (
 ): Promise<WorkspaceStatus> => {
   const status = await workspace.get(verificationState);
   await status.prepare(shown);
+  return status;
+};
+
+/**
+ * The verification status of `workspace` for the element a dry run would write (SR-246 AK3), `planned` with its
+ * versions `forms`: as `workspaceStatus` gives it after the write, when records of the version the element has now
+ * are of an older one (`olderCriteriaWith`). `verificationState` keeps nothing of it.
+ */
+export const plannedStatus = async (
+  workspace: Workspace,
+  planned: ElementRecord,
+  forms: VersionForms | undefined,
+): Promise<WorkspaceStatus> => {
+  const kept = await workspace.get(verificationState);
+  const records = await workspace.get(evidenceRecordsState);
+  const older = await olderCriteriaWith(workspace, kept.inputs, records, planned, forms);
+  const status = withOlder(kept, older, readerOf(workspace));
+  await status.prepare([planned]);
   return status;
 };
 

@@ -416,7 +416,9 @@ describe("element.update shows the cycle its derivation closes or opens (SR-067 
     const input = { ref, ...change, expectedFileSha256: await fileSha256Of(opened, ref) };
     const planned = (await opened.call("element.update", { ...input, dryRun: true })) as Updated;
     const saved = (await opened.call("element.update", input)) as Updated;
-    const shown = (await opened.call("element.get", { ref })) as CommandOutput<"element.get">;
+    const shown = (await opened.call("element.get", {
+      ref: saved.element.id,
+    })) as CommandOutput<"element.get">;
     expect(planned.problems).toEqual(saved.problems);
     expect(cycles(saved.element.problems)).toEqual(cycles(shown.element.problems));
     return saved.problems;
@@ -454,6 +456,20 @@ describe("element.update shows the cycle its derivation closes or opens (SR-067 
       expect(cycles(await update(opened, A, { removeRelations: { "derives-from": [B] } }))).toEqual([]);
     });
   }
+
+  it("[SR-246/AK-pwg2] [SR-067/AK-skrd] names the element by its new identifier in the hints of the other elements", async () => {
+    const opened = await open();
+    // SR-037 derives from SR-036, which gets a new identifier and closes the cycle in one update.
+    const problems = await update(opened, "SR-036", {
+      set: { "spec-id": "SR-136" },
+      addRelations: { "derives-from": ["SR-037"] },
+    });
+    const hints = (problems ?? []).filter((p) => p.code === "trace.cycle");
+    expect(hints.map((p) => [p.elementIdentifier, p.targetIdentifier])).toEqual([
+      ["SR-136", "SR-037"],
+      ["SR-037", "SR-136"],
+    ]);
+  });
 
   it("[SR-067/AK-skrd] adds nothing for a relation of another meaning", async () => {
     const opened = await open(CYCLE);

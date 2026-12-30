@@ -43,6 +43,7 @@ import {
   criterionNameAt,
   elementCriteria,
   olderCriteriaState,
+  olderCriteriaWith,
   plainCriteria,
   criterionStatusesOf,
   positionsInView,
@@ -343,7 +344,7 @@ export interface ElementEvidenceContext {
  * repository and file. Each problem keeps the line in its record file. For two copies of one UUID
  * (SR-088) each copy is compared with its own version, here as in the state (#201). For an element
  * just written or planned (`written`) neither the state nor the store has it yet: its own criteria
- * and versions count (SR-246 AK3).
+ * and versions count, and the version it had until now is an older one (SR-246 AK3).
  */
 export const elementEvidenceFindings = async (
   context: ElementEvidenceContext,
@@ -378,7 +379,10 @@ export const elementEvidenceFindings = async (
       ? { store, layout, metamodel, byRecord: await currentVersionsOf(workspace, [record]) }
       : undefined;
   const criteriaKey = acceptanceCriteriaKeyOf(metamodel);
-  const older = await workspace.get(olderCriteriaState);
+  const older =
+    written === undefined
+      ? await workspace.get(olderCriteriaState)
+      : await olderCriteriaWith(workspace, context, records, element, written.forms);
   return outdatedEvidenceFindings(
     [written === undefined ? record : element],
     records,
