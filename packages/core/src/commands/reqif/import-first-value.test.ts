@@ -179,6 +179,53 @@ describe("reqif.import: the text and a property from several attributes (SR-053 
     expect(file).toContain(`import-version: ${element.version ?? ""}`);
   });
 
+  it("[SR-053/AK-fkgr] takes no XHTML without text for a value, whatever Markdown its elements give", async () => {
+    const blank = {
+      heading: "<xhtml:h1/>",
+      list: "<xhtml:ul><xhtml:li/></xhtml:ul>",
+      table: "<xhtml:table><xhtml:tr><xhtml:td>&#160;</xhtml:td></xhtml:tr></xhtml:table>",
+      breaks: "<xhtml:p>&#160;<xhtml:br/>&#160;</xhtml:p>",
+      rule: "<xhtml:hr/>",
+    };
+    const { workspace } = await open(
+      delivery(Object.fromEntries(Object.entries(blank).map(([id, B]) => [id, { B, H: "Heading" }]))),
+      mapping(["B", "text"], ["H", "text"]),
+    );
+    const out = await run(workspace);
+    expect(lossesOf(out).filter(([, code]) => code === "unused-attribute")).toEqual([]);
+    for (const id of Object.keys(blank)) {
+      expect([id, (await elementOf(workspace, out, id)).text?.trim()]).toEqual([id, "Heading"]);
+    }
+  });
+
+  it("[SR-053/AK-fkgr] takes an image that is not copied for no value and still reports it, but keeps its name when no other attribute goes there", async () => {
+    const lost = '<xhtml:object data="gone.png" type="image/png">Plan</xhtml:object>';
+    const file = delivery({ picture: { B: lost, H: "Heading" } });
+    const missing = ["picture", "image-missing", "B: the image gone.png is not next to the ReqIF file"];
+    for (const [targets, text] of [
+      [
+        [
+          ["B", "text"],
+          ["H", "text"],
+        ],
+        "Heading",
+      ],
+      [
+        [
+          ["H", "text"],
+          ["B", "text"],
+        ],
+        "Heading",
+      ],
+      [[["B", "text"]], "Plan"],
+    ] as const) {
+      const { workspace } = await open(file, mapping(...targets));
+      const out = await run(workspace);
+      expect(lossesOf(out)).toEqual([missing]);
+      expect((await elementOf(workspace, out, "picture")).text?.trim()).toBe(text);
+    }
+  });
+
   it("[SR-053/AK-fkgr] an element imported with the last value counts as changed once, as a conflict when it was edited", async () => {
     const file = delivery({ kept: { H: "Heading", B: "Body" }, edited: { H: "Heading", B: "Body" } });
     // What the import wrote when the last attribute won: the text of B.

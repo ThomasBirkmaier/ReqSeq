@@ -42,6 +42,10 @@ const enumValuesOf = (refs: readonly string[], datatype: ReqifDatatype, loss: Lo
 /** Where a text goes: the element text, a property with `markdown: true`, or a plain one. */
 type Target = "text" | "markdown" | "plain";
 
+/** Where a text goes in the property `definition`. */
+const targetOf = (definition: MetamodelProperty): Target =>
+  definition.markdown === true ? "markdown" : "plain";
+
 /**
  * The Markdown of an XHTML value (`prepareMarkdown`, SR-095), converted once: its losses, and each
  * image it embeds copied next to the element (`ImageNames`) with the link to the copy. An image that
@@ -224,7 +228,7 @@ const propertyValue = async (
   if (one !== null) {
     return one === undefined || definition.many !== true ? one : [one];
   }
-  const target = definition.markdown === true ? "markdown" : "plain";
+  const target = targetOf(definition);
   return definition.many === true
     ? manyTexts(context, draft, value, datatype, target, loss)
     : (await textsOf(context, draft, value, datatype, target, loss)).join(", ");
@@ -315,6 +319,8 @@ interface Candidate {
   readonly order: number;
   /** What the import takes from it, converted into `draft`; undefined for no value. */
   readonly convert: (draft: Draft, loss: Loss) => Promise<PropertyValue | undefined>;
+  /** Whether what it takes from an XHTML value is more than Markdown syntax (`hasContent`). */
+  readonly filled: () => Promise<boolean>;
   /** Its losses, listed where its value stands among those of the object. */
   readonly losses: [ReqifLoss["code"], string][];
 }
@@ -325,6 +331,20 @@ const OUTER_SPACE = /^\p{White_Space}+|\p{White_Space}+$/gu;
 /** Whether `value` is more than white space (SR-167 AK2, SR-053 AK4), of a list one of its items. */
 const isFilled = (value: PropertyValue | undefined): boolean =>
   itemsOf(value).some((item) => typeof item !== "string" || item.replace(OUTER_SPACE, "") !== "");
+
+/**
+ * Whether `value` holds content for `target`: of XHTML for a Markdown target text that is not white
+ * space, or an image the import copies. The Markdown of a blank heading, list or table is syntax only,
+ * and the name an image leaves that is not copied is no value (SR-053 AK4).
+ */
+const hasContent = async (context: Context, value: ReqifValue, target: Target): Promise<boolean> => {
+  if (value.kind !== "xhtml" || target === "plain") {
+    return true;
+  }
+  const { hasText, images } = prepareMarkdown(value.value);
+  const read = hasText ? [] : await Promise.all(images.map((image) => context.images(image)));
+  return hasText || read.some(({ kind }) => kind === "found");
+};
 
 /** `draft` with image names and text images of its own, so that a conversion into it copies nothing. */
 const withoutImages = (draft: Draft): Draft => ({
@@ -341,7 +361,7 @@ const inOrder = (t: ReqifSpecType, candidates: readonly Candidate[]): Candidate[
 
 /**
  * The value `candidates` give `target` (the title, SR-167; the text or a property, SR-053 AK4): of the
- * first of them, in order (`inOrder`), that has one (`isFilled`). Every further one with a value is one
+ * first of them, in order (`inOrder`), that has one (`isFilled`, `hasContent`). Every further one with a value is one
  * loss `unused` (both attributes named by IDENTIFIER when they share a name), without the losses of
  * its conversion and without its images; the losses of the others are reported. When none has a
  * value, what the only one gives (white space), and undefined for several.
@@ -362,7 +382,8 @@ const firstValue = async (
         losses.push([code, `${nameOf(candidate.a)}: ${reason}`]);
       },
     );
-    if (!isFilled(value)) {
+    // One attribute alone gives what it has, so its content is not read a second time.
+    if (!isFilled(value) || (candidates.length > 1 && !(await candidate.filled()))) {
       empty = candidates.length === 1 ? value : undefined;
       candidate.losses.push(...losses);
     } else if (taken === undefined) {
@@ -412,13 +433,19 @@ const conversionOf = (
     entry,
     definition,
   }: { readonly entry: AttributeEntry; readonly definition?: MetamodelProperty | undefined },
-): Candidate["convert"] => {
+): Pick<Candidate, "convert" | "filled"> => {
   const datatype = datatypeOf(context.index, a);
+  if (definition !== undefined) {
+    return {
+      convert: (draft, loss) => propertyValue(context, draft, value, datatype, entry, definition, loss),
+      filled: () => hasContent(context, value, targetOf(definition)),
+    };
+  }
   const target = entry.property === "title" ? "plain" : "text";
-  return async (draft, loss) =>
-    definition === undefined
-      ? (await textsOf(context, draft, value, datatype, target, loss)).join(", ")
-      : propertyValue(context, draft, value, datatype, entry, definition, loss);
+  return {
+    convert: async (draft, loss) => (await textsOf(context, draft, value, datatype, target, loss)).join(", "),
+    filled: () => hasContent(context, value, target),
+  };
 };
 
 /** Takes the values of `object` into `draft` (see the file comment). */
@@ -442,8 +469,12 @@ export const planValues = async (
       }
       continue;
     }
-    const convert = conversionOf(context, a, value, checked);
-    const candidate: Candidate = { a, order: checked.index, convert, losses: [] };
+    const candidate: Candidate = {
+      a,
+      order: checked.index,
+      ...conversionOf(context, a, value, checked),
+      losses: [],
+    };
     candidates.set(property, [...(candidates.get(property) ?? []), candidate]);
     if (property !== "title") {
       losses.push(candidate.losses);
