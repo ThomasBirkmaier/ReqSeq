@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Metamodel } from "./meaning.js";
 import {
+  isOnlySettled,
   kindProps,
   listProps,
   namesOf,
@@ -86,5 +87,21 @@ describe("the metamodel by meaning", () => {
     expect(statusRole(mm, "shipped")).toBe("settled");
     expect(statusRole(mm, "gone")).toBe("invalid");
     expect(statusRole(mm, "unknown")).toBe("");
+  });
+
+  it("knows the one settled status of a type, and none where a type has several", () => {
+    const own: Metamodel = {
+      ...mm,
+      types: [
+        type("one", "One", { statuses: ["proposed", "shipped", "gone"] }),
+        type("two", "Two", { statuses: ["proposed", "agreed", "shipped"] }),
+      ],
+    };
+    expect(isOnlySettled(own, "one", "shipped")).toBe(true);
+    expect(isOnlySettled(own, "one", "proposed")).toBe(false);
+    expect(isOnlySettled(own, "one", "gone")).toBe(false);
+    expect(isOnlySettled(own, "two", "shipped")).toBe(false);
+    expect(isOnlySettled(own, "other", "shipped")).toBe(false);
+    expect(isOnlySettled(own, "one", undefined)).toBe(false);
   });
 });

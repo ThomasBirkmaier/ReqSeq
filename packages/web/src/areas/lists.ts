@@ -1,7 +1,8 @@
 // Lists (`#/l/...`): every element, the elements of a type or a package, a saved filter, a perspective, and the
-// search. Each list can be narrowed by facets (the values `element.facets` offers), sorted and grouped by what
-// `element.list` and `element.search` take, and saved as a filter or a perspective; a saved one can be changed,
+// search. Each list can be narrowed by facets (the row of `list-filters.ts`), sorted by its columns and grouped by
+// what `element.list` and `element.search` take, and saved as a filter or a perspective; a saved one can be changed,
 // renamed and deleted. What a list shows besides its base lives in the parameters of its route (`list-state.ts`).
+// The elements whose status the metamodel marks invalid stand folded at the end, unless the list asks for them.
 //
 // Routes: `#/l/all`, `#/l/type/<type key>`, `#/l/package/<short ID>`, `#/l/filter/<name>`,
 // `#/l/perspective/<name>`, `#/l/search?q=<words>`, each with the parameters of `list-state.ts`.
@@ -13,22 +14,13 @@ import { announce, h } from "../dom.js";
 import { keepFocusOn, rememberOpener } from "../focus.js";
 import { tellOtherTabs } from "../events.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
-import type { Condition, FacetKey, FacetValue, ListState, SortKey } from "../list-state.js";
-import {
-  allOf,
-  changesList,
-  isPicked,
-  parseState,
-  pickConditions,
-  queryOf,
-  toggle,
-  VERIFICATION_STATUSES,
-  withoutPicks,
-} from "../list-state.js";
+import type { Condition, ListState, SortKey } from "../list-state.js";
+import { allOf, changesList, namesInvalid, parseState, pickConditions, queryOf } from "../list-state.js";
 import { statusPill, verificationMark, verificationWord } from "../marks.js";
 import {
   cap,
-  isReq,
+  isInvalid,
+  isOnlySettled,
   packageWord,
   propDef,
   propKey,
@@ -45,6 +37,9 @@ import { PAGE, allPages } from "../pages.js";
 import type { Route } from "../router.js";
 import { addRoute, hashOf, isCurrent, parseHash } from "../router.js";
 import { addPlace } from "../element-tabs.js";
+import { closePopover, popover } from "../popover.js";
+import type { Choice, Facets, FacetsRead, Select, Selection } from "./list-filters.js";
+import { choiceList, filterButtons, readFacets, valueLabel } from "./list-filters.js";
 import {
   el,
   hasVariants,
@@ -56,8 +51,6 @@ import {
   viewSelection,
 } from "../store.js";
 
-type Selection = NonNullable<InputOf<"element.list">["selection"]>;
-type Facets = OutputOf<"element.facets">;
 type SavedFilter = OutputOf<"filter.list">["filters"][number];
 type Perspective = OutputOf<"perspective.list">["perspectives"][number];
 type Group = NonNullable<OutputOf<"element.list">["groups"]>[number];
@@ -67,8 +60,6 @@ type Marks = NonNullable<OutputOf<"element.search">["hits"][number]["titleMarks"
 /** The most search hits a list shows: they come best first, so more words narrow it instead. */
 const SEARCH_MOST = 2000;
 const SEARCH_PAGE = 500;
-/** How many values of a facet show before "more". */
-const FACET_HEAD = 8;
 
 // ---------- What every list page reads: saved filters, perspectives, the facets of the workspace ----------
 
@@ -273,10 +264,10 @@ function baseOf(route: Route, data: Saved, state: ListState): Base | string {
   return BASES[kind]({ kind, arg, title: TITLES[kind](arg, route) }, data, state);
 }
 
-/** The selection of `base` with the picks of `state` (`except` leaves one facet out), in the chosen view. */
-function selectionOf(base: Base, state: ListState, except?: FacetKey): Selection {
-  const picks = pickConditions(state, except);
-  const where = base.selection.where === undefined ? picks : [base.selection.where, ...picks];
+/** The selection of `base` with the picks of `state` and the conditions `and`, in the chosen view. */
+function selectionOf(base: Base, state: ListState, ...[except, and = []]: Parameters<Select>): Selection {
+  const more = [...pickConditions(state, except), ...and];
+  const where = base.selection.where === undefined ? more : [base.selection.where, ...more];
   return {
     ...viewSelection(),
     ...base.selection,
@@ -324,7 +315,8 @@ const defaultSort = (base: Base): "identifier" | "title" | undefined =>
     ? undefined
     : listOrder(store.mm, base.kind === "type" ? base.arg : undefined);
 
-async function readList(base: Base, state: ListState): Promise<Rows> {
+/** The rows of a list; `and` holds the condition on the status where its invalid elements stand folded. */
+async function readList(base: Base, state: ListState, and: readonly Condition[]): Promise<Rows> {
   const own = state.sort?.by ?? defaultSort(base);
   const sort = own === undefined ? {} : { sort: [{ by: own, order: state.sort?.order ?? ("asc" as const) }] };
   const group = state.group === undefined ? {} : { group: state.group };
@@ -336,8 +328,8 @@ async function readList(base: Base, state: ListState): Promise<Rows> {
           // of its filter would win over the perspective's (element.list `sort`).
           selection:
             base.perspective === undefined
-              ? selectionOf(base, state)
-              : selectionOf({ ...base, selection: {} }, state),
+              ? selectionOf(base, state, undefined, and)
+              : selectionOf({ ...base, selection: {} }, state, undefined, and),
           ...(base.perspective === undefined ? {} : { perspective: base.perspective }),
           ...sort,
           ...group,
@@ -368,10 +360,15 @@ async function readList(base: Base, state: ListState): Promise<Rows> {
   };
 }
 
-async function readSearch(base: Base, state: ListState, query: string): Promise<Rows> {
+async function readSearch(
+  base: Base,
+  state: ListState,
+  query: string,
+  and: readonly Condition[],
+): Promise<Rows> {
   const input = {
     query,
-    selection: selectionOf(base, state),
+    selection: selectionOf(base, state, undefined, and),
     ...(state.group === undefined ? {} : { group: state.group }),
     limit: SEARCH_PAGE,
   };
@@ -407,127 +404,19 @@ async function readSearch(base: Base, state: ListState, query: string): Promise<
   };
 }
 
-// ---------- The facets ----------
-
-interface Option {
-  readonly value: FacetValue;
-  readonly label: string;
-  /** Absent where `element.facets` counts no elements per value: the verification status. */
-  readonly count?: number;
-}
-
-interface Facet {
-  readonly key: FacetKey;
-  readonly name: string;
-  readonly options: readonly Option[];
-}
-
-const valueLabel = (v: {
-  value: FacetValue;
-  name?: string | undefined;
-  title?: string | undefined;
-  identifier?: string | undefined;
-}): string =>
-  // A package or another target by its title: its identifier is often only a short form of it.
-  v.name ?? v.title ?? v.identifier ?? String(v.value);
-
-/**
- * The values of a property facet with their counts, and "No value" when some elements of a type that has the
- * property have none (`missing`, the elements `unfilled` selects, SR-124 AK4).
- */
-function propertyOptions(source: Facets["properties"][number] | undefined): Option[] {
-  if (source === undefined) {
-    return [];
-  }
-  const values = (source.values ?? []).map((v) => ({ value: v.value, label: valueLabel(v), count: v.count }));
-  const none =
-    source.missing > 0 && source.count > 0 ? [{ value: null, label: "No value", count: source.missing }] : [];
-  return [...values, ...none];
-}
-
-/** The options of each facet: of a facet with picks, the counts without its own picks, so others can be added. */
-function facetsOf(main: Facets, own: ReadonlyMap<FacetKey, Facets>, state: ListState): Facet[] {
-  const of = (key: FacetKey): Facets => own.get(key) ?? main;
-  const keep = (key: FacetKey, options: Option[], name = (value: string) => value): Option[] => {
-    // A picked value that no element has any more still shows, so it can be taken away.
-    const missing = (state.picks.get(key) ?? []).filter((v) => !options.some((o) => o.value === v));
-    return [
-      ...options,
-      ...missing.map((value) => ({
-        value,
-        label: value === null ? "No value" : name(String(value)),
-        count: 0,
-      })),
-    ];
-  };
-  const out: Facet[] = [];
-  const types = keep(
-    "type",
-    of("type").types.map((t) => ({
-      value: t.key,
-      label: typeDef(store.mm, t.key) === undefined ? t.name : typeName(store.mm, t.key),
-      count: t.count,
-    })),
-    (key) => typeName(store.mm, key),
-  );
-  out.push({ key: "type", name: "Type", options: types });
-  const statuses = keep(
-    "status",
-    of("status").statuses.map((s) => ({ value: s.key, label: statusName(store.mm, s.key), count: s.count })),
-    (key) => statusName(store.mm, key),
-  );
-  out.push({ key: "status", name: "Status", options: statuses });
-  if (main.types.some((t) => isReq(store.mm, t.key)) || state.picks.has("verification")) {
-    out.push({
-      key: "verification",
-      name: "Verification",
-      options: VERIFICATION_STATUSES.map((value) => ({ value, label: verificationWord(value) })),
-    });
-  }
-  const skip = new Set([propKey(store.mm, "title"), propKey(store.mm, "identifier")]);
-  // A picked property keeps its facet even when the selection or the counts without its pick list it no more (as
-  // "No value" or a type without the property can leave it), so its pick shows by name and can be taken away.
-  const picked = new Set(
-    [...state.picks.keys()].filter((key) => key.startsWith("p.")).map((key) => key.slice(2)),
-  );
-  const order = (key: string): number => store.mm.properties.findIndex((p) => p.key === key);
-  const keys = [...new Set([...main.properties.map((p) => p.key), ...picked])].sort(
-    (a, b) => order(a) - order(b),
-  );
-  for (const k of keys) {
-    const p = main.properties.find((x) => x.key === k);
-    if (skip.has(k) || (p?.values === undefined && !picked.has(k))) {
-      continue;
-    }
-    const key: FacetKey = `p.${k}`;
-    const source = of(key).properties.find((x) => x.key === k) ?? p;
-    const name = p?.name ?? source?.name ?? propDef(store.mm, k)?.name ?? k;
-    out.push({ key, name: sentence(name), options: keep(key, propertyOptions(source)) });
-  }
-  // A facet with a single choice that no one picked narrows nothing.
-  return out.filter((f) => f.options.length > 1 || state.picks.has(f.key));
-}
-
-async function readFacets(base: Base, state: ListState): Promise<Facet[]> {
-  const search =
-    base.kind === "search" && state.query !== undefined ? { search: { query: state.query } } : {};
-  const read = (except?: FacetKey): Promise<Facets> =>
-    call("element.facets", { selection: selectionOf(base, state, except), ...search });
-  const picked = [...state.picks.keys()];
-  const [main, ...own] = await Promise.all([read(), ...picked.map(async (key) => read(key))]);
-  return facetsOf(main, new Map(picked.map((key, at) => [key, own[at] ?? main])), state);
-}
-
 // ---------- Drawing ----------
 
 /** The key that opens the finder (palette.ts), in the words of the system. */
 export const finderKey = (): string => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K");
 
-/** Where the page goes with `state`, keeping its base; `focus` is the control that keeps the focus. */
-function go(route: Route, state: ListState, focus: string): void {
+/** The list of `route` without what narrows, sorts and groups it. */
+const placeOf = (route: Route): string => route.parts.join("/");
+
+/** Where the page goes with `state`, keeping its base; the first of `focus` it has keeps the focus. */
+function go(route: Route, state: ListState, ...focus: readonly string[]): void {
   location.hash = `#/${route.parts.map(encodeURIComponent).join("/")}${queryOf(state)}`;
   changedTo = parseHash(location.hash).hash;
-  keepFocusOn(changedTo, focus, "[data-ctl]");
+  keepFocusOn(changedTo, ...focus, "[data-ctl]");
 }
 /** The list as the person just narrowed, searched or sorted it: its count is announced once it is drawn. */
 let changedTo: string | undefined;
@@ -550,33 +439,62 @@ function marked(text: string, marks: Marks | undefined): Child[] {
   return out;
 }
 
-/** Which marks the rows of a list carry, each in its own column on a wide page. */
+/** What the rows of a list carry beside the title, each in its own column on a wide page. */
 interface Columns {
   readonly type: boolean;
   readonly verification: boolean;
+  /** Folded: the head of the fold names the status when they all have the same one. */
+  readonly folded?: "one" | "several";
+}
+
+/** A text for assistive technology only. */
+const spoken = (text: string): HTMLElement => h("span", { class: "sr" }, text);
+
+/** The verification of a row: a verified element has only the mark, any other status its words as well. */
+function rowVerification(status: string | undefined): HTMLElement | null {
+  const word = verificationWord("verified");
+  return status === "verified"
+    ? h("span", { class: "st verified", title: word }, spoken(word))
+    : verificationMark(status);
+}
+
+/** Whether the status needs no words: the one its type settles in, or the one the head of the fold names. */
+const isPlain = (row: Pick<Row, "type" | "status">, columns: Columns): boolean =>
+  columns.folded === "one" || isOnlySettled(store.mm, row.type, row.status);
+
+/** What stands beside the title of a row, in the columns of the list. */
+function rowMarks(row: Row, verification: string | undefined, plain: boolean, columns: Columns): HTMLElement {
+  return h(
+    "span",
+    { class: "m" },
+    columns.type ? h("span", { class: "ty" }, typeName(store.mm, row.type)) : null,
+    columns.verification ? h("span", { class: "ve" }, rowVerification(verification)) : null,
+    h(
+      "span",
+      // The column can cut a long name.
+      { class: "sta", title: plain ? undefined : statusName(store.mm, row.status) },
+      plain && row.status !== undefined ? spoken(statusName(store.mm, row.status)) : statusPill(row.status),
+    ),
+  );
 }
 
 function rowItem(row: Row, from: string, columns: Columns): HTMLElement {
-  const e = el(row.id);
-  const shown = e ?? row;
+  const shown = el(row.id) ?? row;
+  // What is no longer valid needs no evidence.
+  const verification = columns.folded === undefined ? verificationOf(row.id)?.status : undefined;
+  const plain = row.status === undefined || isPlain(row, columns);
+  // Without words beside it, the mark stands on the line of the title also where there is little room.
+  const quiet = plain && !columns.type && (verification ?? "verified") === "verified";
   const a = h(
     "a",
     {
       href: `${hashOf("e", refOf(shown))}?from=${encodeURIComponent(from)}`,
-      class: `it${row.depth === undefined ? "" : " tree"}`,
+      class: ["it", ...(row.depth === undefined ? [] : ["tree"]), ...(quiet ? ["quiet"] : [])].join(" "),
       "data-id": row.id,
     },
     h("span", { class: "id" }, shownId(shown)),
     h("span", { class: "t", "data-vt": refOf(shown) }, marked(row.title, row.titleMarks)),
-    h(
-      "span",
-      { class: "m" },
-      columns.type ? h("span", { class: "ty" }, typeName(store.mm, row.type)) : null,
-      columns.verification
-        ? h("span", { class: "ve" }, verificationMark(verificationOf(row.id)?.status))
-        : null,
-      h("span", { class: "sta" }, statusPill(row.status)),
-    ),
+    rowMarks(row, verification, plain, columns),
     row.snippet === undefined || row.snippet.text === ""
       ? null
       : h("span", { class: "snip" }, marked(row.snippet.text, row.snippet.marks)),
@@ -598,20 +516,15 @@ const groupLabel = (g: Group): string =>
         : "No value, or not available"
       : valueLabel({ ...g, value: g.value });
 
-/** Whether the rows are of more than one type, so that each names its own. */
-const isMixed = (rows: Rows): boolean => new Set(rows.rows.map((r) => r.type)).size > 1;
-
-function rowsBlock(rows: Rows, from: string): Child {
-  const columns: Columns = {
-    type: isMixed(rows),
-    verification: rows.rows.some((r) => verificationOf(r.id) !== undefined),
-  };
+function rowsBlock(rows: Rows, from: string, columns: Columns): Child {
   if (rows.groups === undefined) {
-    return h(
-      "div",
-      { role: "list" },
-      rows.rows.map((r) => rowItem(r, from, columns)),
-    );
+    return rows.rows.length === 0
+      ? null
+      : h(
+          "div",
+          { role: "list" },
+          rows.rows.map((r) => rowItem(r, from, columns)),
+        );
   }
   return rows.groups.map((g) => {
     const part = rows.rows.slice(g.offset, g.offset + g.count);
@@ -628,30 +541,80 @@ function rowsBlock(rows: Rows, from: string): Child {
   });
 }
 
-const words = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
+// ---------- The elements with a status marked invalid ----------
 
-interface Choice {
-  readonly value: string;
-  readonly label: string;
+/** The lists whose fold is open, by `placeOf`, so that a list drawn again and the way back find it open. */
+const unfolded = new Set<string>();
+
+/** "obsolete", or "obsolete or superseded": the names of `statuses` in a sentence. */
+const statusWords = (statuses: readonly string[]): string =>
+  statuses.map((key) => statusName(store.mm, key).toLowerCase()).join(" or ");
+
+/** The fold at the end of a list: its number, and its rows once it is open, read by `load` the first time. */
+function invalidFold(route: Route, read: Read, columns: Columns): Child {
+  const { invalid, facets } = read;
+  if (invalid.count === 0) {
+    return null;
+  }
+  const open = invalid.rows !== undefined;
+  const body = h("div", { id: "fold-rows", hidden: !open });
+  const own: Columns = { ...columns, folded: facets.invalid.statuses.length === 1 ? "one" : "several" };
+  const fill = (rows: Rows): void => {
+    body.replaceChildren(
+      h("div", null, rowsBlock(rows, route.hash, own)),
+      rows.cut === true
+        ? h(
+            "p",
+            { class: "note" },
+            `The best ${String(rows.rows.length)} are shown. More words narrow the search.`,
+          )
+        : "",
+    );
+  };
+  if (invalid.rows !== undefined) {
+    fill(invalid.rows);
+  }
+  const button = h(
+    "button",
+    {
+      type: "button",
+      "data-ctl": "fold",
+      "aria-expanded": String(open),
+      "aria-controls": body.id,
+    },
+    `${String(invalid.count)} ${statusWords(facets.invalid.statuses)}`,
+  );
+  let progress: "no" | "reading" | "yes" = open ? "yes" : "no";
+  button.addEventListener("click", () => {
+    const show = body.hasAttribute("hidden");
+    body.hidden = !show;
+    button.setAttribute("aria-expanded", String(show));
+    unfolded[show ? "add" : "delete"](placeOf(route));
+    if (show && progress === "no") {
+      progress = "reading";
+      body.setAttribute("aria-busy", "true");
+      invalid
+        .load()
+        .then(
+          (rows) => {
+            progress = "yes";
+            fill(rows);
+          },
+          (problem: unknown) => {
+            // Opened again, the fold reads again.
+            progress = "no";
+            body.replaceChildren(h("div", { class: "lerr" }, errorBox(problem)));
+          },
+        )
+        .finally(() => {
+          body.removeAttribute("aria-busy");
+        });
+    }
+  });
+  return h("div", { class: "invalid" }, h("h2", null, button), body);
 }
 
-const select = (
-  label: string,
-  name: string,
-  choices: readonly Choice[],
-  value: string,
-  onChange: (value: string) => void,
-): HTMLElement => {
-  const control = h(
-    "select",
-    { "data-ctl": name },
-    choices.map((c) => h("option", { value: c.value, selected: c.value === value }, c.label)),
-  );
-  control.addEventListener("change", () => {
-    onChange(control.value);
-  });
-  return h("label", { class: "ctl" }, h("span", null, label), control);
-};
+const words = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 
 /** What a list can be sorted by: the keys of `element.list` and the properties that hold single values. */
 function sortChoices(base: Base): Choice[] {
@@ -731,39 +694,131 @@ const groupName = (key: string): string =>
         ? packageWord(store.mm)
         : sentence(propDef(store.mm, key)?.name ?? key);
 
-function toolbar(route: Route, base: Base, state: ListState, facets: Facets): HTMLElement {
+/** A name inside a sentence: "Package" becomes "package", an abbreviation stays. */
+const inSentence = (name: string): string => name.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase());
+
+/** The sort a list stands in: chosen here, saved with it, or its usual one. None is the workspace order. */
+function sortOf(base: Base, state: ListState): SortKey | undefined {
+  const [stored] = base.storedSort ?? base.filterSort ?? [];
+  const usual = defaultSort(base);
+  return (
+    state.sort ??
+    (stored !== undefined
+      ? { by: stored.by, order: stored.order ?? "asc" }
+      : usual === undefined
+        ? undefined
+        : { by: usual, order: "asc" })
+  );
+}
+
+/** Lists by `by` in `order`; an empty `by` takes the choice back. The order a list has anyway stays out of its address. */
+function sortedBy(base: Base, state: ListState, by: string, order: SortKey["order"] = "asc"): ListState {
   const usual = isSaved(base) ? undefined : defaultSort(base);
-  const sortBy = state.sort?.by ?? usual ?? "";
-  const sorted = (by: string, order: "asc" | "desc"): ListState => ({
-    ...state,
-    // The order a list has anyway stays out of its address.
-    sort: by === "" || (by === usual && order === "asc") ? undefined : { by, order },
+  return { ...state, sort: by === "" || (by === usual && order === "asc") ? undefined : { by, order } };
+}
+
+const ORDERS = { asc: "Ascending", desc: "Descending" } as const;
+
+/** Every sort a list can have, also those no column stands for, and its order. */
+function sortPopover(route: Route, base: Base, state: ListState, columns: readonly Column[]): HTMLElement {
+  const now = sortOf(base, state);
+  // A sort saved with several keys has no one order to turn, and the address holds a single key.
+  const several = state.sort === undefined && (base.storedSort ?? base.filterSort ?? []).length > 1;
+  const chosen = state.sort?.by ?? (isSaved(base) ? "" : (defaultSort(base) ?? ""));
+  // The columns show their own sort.
+  const named = now !== undefined && !columns.some((c) => c.by === now.by);
+  return popover({
+    key: "sort",
+    place: placeOf(route),
+    label: h("span", null, named ? `Sorted by ${inSentence(sortName(now.by))}` : "Sort"),
+    name: "Sort",
+    set: named,
+    end: true,
+    content: () => [
+      choiceList("Sort by", sortChoices(base), chosen, (by) => {
+        go(route, sortedBy(base, state, by, state.sort?.order), '[data-ctl="sort"]');
+      }),
+      now === undefined || now.by === "hierarchy" || several
+        ? null
+        : choiceList(
+            "Order",
+            Object.entries(ORDERS).map(([value, label]) => ({ value, label })),
+            now.order,
+            (order) => {
+              go(
+                route,
+                sortedBy(base, state, now.by, order === "desc" ? "desc" : "asc"),
+                '[data-ctl="sort"]',
+              );
+            },
+          ),
+    ],
   });
-  const searching = base.kind === "search";
+}
+
+function groupPopover(route: Route, base: Base, state: ListState, facets: Facets): HTMLElement {
+  const group = state.group ?? base.storedGroup;
+  return popover({
+    key: "group",
+    place: placeOf(route),
+    label: h("span", null, group === undefined ? "Group" : `Grouped by ${inSentence(groupName(group))}`),
+    name: "Group",
+    set: group !== undefined,
+    end: true,
+    content: () =>
+      choiceList("Group by", groupChoices(base, facets), state.group ?? "", (value) => {
+        go(route, { ...state, group: value === "" ? undefined : value }, '[data-ctl="group"]');
+      }),
+  });
+}
+
+interface Column {
+  /** What `element.list` sorts by for this column. */
+  readonly by: SortKey["by"];
+  readonly cls: string;
+  readonly name: string;
+}
+
+function columnsOf(shown: Columns, identified: boolean): Column[] {
+  return [
+    ...(identified ? [{ by: "identifier", cls: "id", name: "ID" }] : []),
+    { by: "title", cls: "t", name: "Title" },
+    ...(shown.type ? [{ by: "type", cls: "ty", name: "Type" }] : []),
+    ...(shown.verification ? [{ by: "verification", cls: "ve", name: "Verification" }] : []),
+    { by: "status", cls: "sta", name: "Status" },
+  ];
+}
+
+/** The heads of the columns: a click sorts by one, a second click turns the order. Hits stand best first. */
+function columnHeads(route: Route, base: Base, state: ListState, columns: readonly Column[]): HTMLElement {
+  if (base.kind === "search") {
+    return h(
+      "div",
+      { class: "cols", "aria-hidden": "true" },
+      columns.map((c) => h("span", { class: c.cls }, c.name)),
+    );
+  }
+  const now = sortOf(base, state);
   return h(
     "div",
-    { class: "tools" },
-    searching
-      ? null
-      : select("Sort", "sort", sortChoices(base), sortBy, (by) => {
-          go(route, sorted(by, state.sort?.order ?? "asc"), '[data-ctl="sort"]');
-        }),
-    searching || sortBy === "" || sortBy === "hierarchy"
-      ? null
-      : select(
-          "Order",
-          "order",
-          [
-            { value: "asc", label: "Ascending" },
-            { value: "desc", label: "Descending" },
-          ],
-          state.sort?.order ?? "asc",
-          (order) => {
-            go(route, sorted(sortBy, order === "desc" ? "desc" : "asc"), '[data-ctl="order"]');
-          },
-        ),
-    select("Group", "group", groupChoices(base, facets), state.group ?? "", (group) => {
-      go(route, group === "" ? { ...state, group: undefined } : { ...state, group }, '[data-ctl="group"]');
+    { class: "cols", role: "group", "aria-label": "Sort by column" },
+    columns.map((c) => {
+      const order = now?.by === c.by ? now.order : undefined;
+      const b = h(
+        "button",
+        { type: "button", class: `${c.cls}${order === undefined ? "" : " on"}`, "data-ctl": `sort-${c.by}` },
+        c.name,
+        order === undefined
+          ? null
+          : [
+              h("span", { "aria-hidden": "true" }, order === "asc" ? " ↑" : " ↓"),
+              spoken(`sorted ${ORDERS[order].toLowerCase()}`),
+            ],
+      );
+      b.addEventListener("click", () => {
+        go(route, sortedBy(base, state, c.by, order === "asc" ? "desc" : "asc"), `[data-ctl="sort-${c.by}"]`);
+      });
+      return b;
     }),
   );
 }
@@ -795,145 +850,6 @@ function searchForm(route: Route, state: ListState): HTMLElement {
     form,
     h("p", { class: "note" }, `${finderKey()} finds a list or an element from any page.`),
   );
-}
-
-function chips(route: Route, state: ListState, facets: readonly Facet[]): Child {
-  if (state.picks.size === 0) {
-    return null;
-  }
-  const items: HTMLElement[] = [];
-  for (const [key, values] of state.picks) {
-    const facet = facets.find((f) => f.key === key);
-    for (const value of values) {
-      const label =
-        facet?.options.find((o) => o.value === value)?.label ?? (value === null ? "No value" : String(value));
-      const name = facet?.name ?? key;
-      const b = h(
-        "button",
-        { class: "chip", type: "button", "aria-label": `Remove ${name}: ${label}` },
-        h("span", null, `${name}: `, h("b", null, label)),
-        h("span", { "aria-hidden": "true" }, "×"),
-      );
-      b.addEventListener("click", () => {
-        go(route, toggle(state, key, value), ".chips .chip, [data-ctl]");
-      });
-      items.push(b);
-    }
-  }
-  const clear = h("button", { class: "btn sm", type: "button" }, "Clear all");
-  clear.addEventListener("click", () => {
-    go(route, withoutPicks(state), "[data-ctl]");
-  });
-  return h("div", { class: "chips", role: "group", "aria-label": "Narrowed by" }, items, clear);
-}
-
-/** The facets of the panel on `root` whose options are all shown, where it shows the list of `route`. */
-function openFacets(root: HTMLElement, route: Route): ReadonlySet<string> {
-  const shown = parseHash(root.dataset["route"] ?? "").parts;
-  return new Set(
-    shown.join("/") === route.parts.join("/")
-      ? [...root.querySelectorAll<HTMLElement>(".fc details[open]")].map((d) => d.dataset["openKey"] ?? "")
-      : [],
-  );
-}
-
-/** Whether the facets are unfolded on a phone; a choice in them draws the page again and keeps it. */
-let facetsOpen = false;
-
-/** The facets; those in `open` show all their options. */
-function facetPanel(
-  route: Route,
-  state: ListState,
-  facets: readonly Facet[],
-  open: ReadonlySet<string>,
-): Child {
-  if (facets.length === 0) {
-    return null;
-  }
-  const button = h(
-    "button",
-    {
-      type: "button",
-      class: "fc-toggle",
-      "aria-expanded": String(facetsOpen),
-      "aria-controls": "fc-body",
-    },
-    "Narrow the list",
-  );
-  button.addEventListener("click", () => {
-    facetsOpen = !facetsOpen;
-    button.setAttribute("aria-expanded", String(facetsOpen));
-  });
-  return h(
-    "aside",
-    { class: "fc", "aria-labelledby": "fc-h" },
-    h("h2", { id: "fc-h" }, "Narrow the list"),
-    button,
-    h(
-      "div",
-      { class: "fc-body", id: "fc-body" },
-      facets.map((facet, at) => {
-        const id = `fc-${String(at)}`;
-        const option = (o: Option): HTMLElement => {
-          const box = h("input", {
-            type: "checkbox",
-            checked: isPicked(state, facet.key, o.value),
-            "data-facet": facet.key,
-            "data-value": JSON.stringify(o.value),
-          });
-          box.addEventListener("change", () => {
-            go(
-              route,
-              toggle(state, facet.key, o.value),
-              `[data-facet="${CSS.escape(facet.key)}"][data-value="${CSS.escape(JSON.stringify(o.value))}"]`,
-            );
-          });
-          return h(
-            "label",
-            { class: `fo${o.value === null ? " none" : ""}` },
-            box,
-            h("span", { class: "fl" }, o.label),
-            o.count === undefined ? null : h("b", { class: "num" }, o.count),
-          );
-        };
-        const picked = facet.options.filter((o) => isPicked(state, facet.key, o.value));
-        // The head of the options, and every picked one, stay visible; the rest is behind "more".
-        const head = facet.options.filter((o, i) => i < FACET_HEAD || picked.includes(o));
-        const rest = facet.options.filter((o) => !head.includes(o));
-        return h(
-          "fieldset",
-          { class: "ff" },
-          h("legend", { id }, facet.name),
-          head.map(option),
-          rest.length === 0 ? null : moreOptions(facet.key, open.has(facet.key), rest.map(option)),
-        );
-      }),
-    ),
-  );
-}
-
-/** The options past the head, behind "N more"; once open, "Show fewer" at their end folds them again. */
-function moreOptions(key: FacetKey, open: boolean, options: readonly HTMLElement[]): HTMLElement {
-  const fewer = h("button", { type: "button", class: "fewer" }, "Show fewer");
-  const details = h(
-    "details",
-    { open, "data-open-key": key },
-    h("summary", null, `${String(options.length)} more`),
-    options,
-    fewer,
-  );
-  // The open summary hides; the focus it held moves to the first option it showed.
-  details.addEventListener("toggle", () => {
-    const active = document.activeElement;
-    if (details.open && (active === document.body || active === details.querySelector("summary"))) {
-      details.querySelector<HTMLElement>("input")?.focus();
-    }
-  });
-  fewer.addEventListener("click", () => {
-    details.open = false;
-    details.querySelector("summary")?.focus();
-  });
-  return details;
 }
 
 // ---------- Saving, renaming, deleting ----------
@@ -1167,53 +1083,63 @@ async function remove(base: Base): Promise<void> {
   );
 }
 
-function actions(route: Route, base: Base, state: ListState, data: Saved): HTMLElement {
-  const button = (label: string, act: string, run: () => void | Promise<void>): HTMLElement => {
-    const b = h("button", { class: "btn sm", type: "button", "data-act": act }, label);
-    b.addEventListener("click", () => {
-      void (async () => {
-        try {
-          await run();
-        } catch (error) {
-          formDialog("This did not work", errorBox(error), [], "Close", () => Promise.resolve());
-        }
-      })();
-    });
-    return b;
-  };
-  const own = base.kind === "filter" || base.kind === "perspective";
-  // What a filter or perspective would keep: without a choice there is only the list the rail has anyway.
-  const chosen =
-    own ||
-    state.picks.size > 0 ||
-    state.sort !== undefined ||
-    state.group !== undefined ||
-    state.query !== undefined;
-  return h(
-    "div",
-    { class: "acts" },
-    own &&
-      (base.kind === "perspective" ? changesList(state) : state.picks.size > 0 || state.sort !== undefined)
-      ? button("Save changes", "save", () => saveChanges(route, base, data))
-      : null,
-    chosen
-      ? button("Save as filter", "save-filter", () => {
-          saveAs("filter", base, state, data);
-        })
-      : null,
-    chosen
-      ? button("Save as perspective", "save-perspective", () => {
-          saveAs("perspective", base, state, data);
-        })
-      : null,
-    own
-      ? button("Rename", "rename", () => {
-          rename(route, base);
-        })
-      : null,
-    own ? button("Delete", "delete", () => remove(base)) : null,
-  );
+/** A button that runs `run`, whose refusal shows in a dialog. */
+function actButton(cls: string, label: string, act: string, run: () => void | Promise<void>): HTMLElement {
+  const b = h("button", { class: cls, type: "button", "data-act": act }, label);
+  b.addEventListener("click", () => {
+    // A dialog gives the focus back to the button whose popover this one stands in.
+    if (b.closest(".pop") !== null) {
+      closePopover(true);
+    }
+    void (async () => {
+      try {
+        await run();
+      } catch (error) {
+        formDialog("This did not work", errorBox(error), [], "Close", () => Promise.resolve());
+      }
+    })();
+  });
+  return b;
 }
+
+/** Saves what the list shows, once there is a choice to keep: without one it is only a list the rail has anyway. */
+function savePopover(route: Route, base: Base, state: ListState, data: Saved): Child {
+  if (!isSaved(base) && !changesList(state) && state.query === undefined) {
+    return null;
+  }
+  const changed =
+    base.kind === "perspective"
+      ? changesList(state)
+      : base.kind === "filter" && (state.picks.size > 0 || state.sort !== undefined);
+  return popover({
+    key: "save",
+    place: placeOf(route),
+    label: h("span", null, "Save…"),
+    name: "Save",
+    content: () => [
+      changed ? actButton("fc", "Save changes", "save", () => saveChanges(route, base, data)) : null,
+      actButton("fc", "Save as filter", "save-filter", () => {
+        saveAs("filter", base, state, data);
+      }),
+      actButton("fc", "Save as perspective", "save-perspective", () => {
+        saveAs("perspective", base, state, data);
+      }),
+    ],
+  });
+}
+
+/** What a saved filter or perspective offers beside its name. */
+const savedActions = (route: Route, base: Base): Child =>
+  isSaved(base)
+    ? h(
+        "div",
+        { class: "acts" },
+        actButton("btn sm", "Rename", "rename", () => {
+          rename(route, base);
+        }),
+        actButton("btn sm", "Delete", "delete", () => remove(base)),
+      )
+    : null;
 
 // ---------- The page ----------
 
@@ -1248,41 +1174,82 @@ const noList = (route: Route, why: string | HTMLElement): HTMLElement =>
   );
 
 interface Read {
+  /** The rows that stand open: without the elements whose status is marked invalid where those stand folded. */
   readonly rows: Rows;
-  readonly facets: Facet[];
+  readonly facets: FacetsRead;
+  /** The folded elements: how many, their rows when the fold is open, and how to read them. */
+  readonly invalid: {
+    readonly count: number;
+    readonly rows?: Rows | undefined;
+    readonly load: () => Promise<Rows>;
+  };
   readonly problem?: unknown;
 }
 
+const NO_ROWS: Rows = { rows: [], total: 0 };
+const NO_FACETS: FacetsRead = {
+  facets: [],
+  invalid: { statuses: [], count: 0 },
+  mixed: false,
+  identified: false,
+};
+
+/** Whether the list leaves the elements with a status marked invalid folded: not when it asks for such a status. */
+const folds = (base: Base, state: ListState): boolean =>
+  store.mm.statuses.some((s) => s.invalid === true) &&
+  !namesInvalid([...base.where, ...pickConditions(state)], (status) => isInvalid(store.mm, status));
+
 /** The rows and facets of the list; a refusal of ReqSeq shows above an empty list. */
-async function readPage(base: Base, state: ListState): Promise<Read> {
-  const asked = base.kind !== "search" || state.query !== undefined;
+async function readPage(route: Route, base: Base, state: ListState): Promise<Read> {
+  const read = (and: readonly Condition[]): Promise<Rows> =>
+    base.kind !== "search"
+      ? readList(base, state, and)
+      : state.query === undefined
+        ? Promise.resolve(NO_ROWS)
+        : readSearch(base, state, state.query, and);
+  const load = (): Promise<Rows> => read([{ invalid: true }]);
+  if (base.kind === "search" && state.query === undefined) {
+    return { rows: NO_ROWS, facets: NO_FACETS, invalid: { count: 0, load } };
+  }
+  const folding = folds(base, state);
   try {
     const [rows, facets] = await Promise.all([
-      !asked
-        ? Promise.resolve({ rows: [], total: 0 })
-        : base.kind === "search" && state.query !== undefined
-          ? readSearch(base, state, state.query)
-          : readList(base, state),
-      asked ? readFacets(base, state) : Promise.resolve([]),
+      read(folding ? [{ invalid: false }] : []),
+      readFacets((except, and) => selectionOf(base, state, except, and), state, searchedFor(base, state)),
     ]);
-    return { rows, facets };
+    const count = folding ? facets.invalid.count : 0;
+    // A list with nothing else in it opens the fold.
+    const open = count > 0 && (unfolded.has(placeOf(route)) || rows.rows.length === 0);
+    return { rows, facets, invalid: { count, load, rows: open ? await load() : undefined } };
   } catch (problem) {
-    return { rows: { rows: [], total: 0 }, facets: [], problem };
+    return { rows: NO_ROWS, facets: NO_FACETS, invalid: { count: 0, load }, problem };
   }
 }
 
-function countText(base: Base, state: ListState, rows: Rows): string {
-  // In a workspace with variants a list holds what applies in the chosen view.
-  const where = hasVariants() ? ` in ${variantName(store.view)}` : "";
-  if (base.kind !== "search") {
-    return `${words(rows.total, "element", "elements")}${where}`;
-  }
-  if (state.query === undefined) {
+/** The words a search looks for; a list has none. */
+const searchedFor = (base: Base, state: ListState): string | undefined =>
+  base.kind === "search" ? state.query : undefined;
+
+/** The number of the list and of its folded elements: short beside its name, in words where it is `said`. */
+function countText(base: Base, state: ListState, { rows, invalid, facets }: Read, said = false): string {
+  if (base.kind === "search" && state.query === undefined) {
     return "";
   }
+  // In a workspace with variants a list holds what applies in the chosen view.
+  const where = hasVariants() && store.view !== "core" ? ` in ${variantName(store.view)}` : "";
+  const number =
+    base.kind === "search"
+      ? words(rows.total, "hit", "hits")
+      : said
+        ? words(rows.total, "element", "elements")
+        : String(rows.total);
+  const folded =
+    invalid.count === 0
+      ? ""
+      : `${said ? ", " : " · "}${String(invalid.count)} ${statusWords(facets.invalid.statuses)}`;
   const cut =
     rows.cut === true ? `, the best ${String(rows.rows.length)} shown. More words narrow the search.` : "";
-  return `${words(rows.total, "hit", "hits")}${where}${cut}`;
+  return `${number}${where}${folded}${cut}`;
 }
 
 /** Creates an element from the list it will stand in: of the type of the list, or of a type chosen in the form. */
@@ -1291,7 +1258,7 @@ const newLink = (route: Route, base: Base): Child =>
     ? h(
         "a",
         {
-          class: "btn sm new",
+          class: "btn new",
           href: `${hashOf("new")}?type=${encodeURIComponent(base.arg)}&from=${encodeURIComponent(route.hash)}`,
         },
         "New",
@@ -1300,24 +1267,25 @@ const newLink = (route: Route, base: Base): Child =>
     : base.kind === "all"
       ? h(
           "a",
-          { class: "btn sm new", href: `${hashOf("new")}?from=${encodeURIComponent(route.hash)}` },
+          { class: "btn new", href: `${hashOf("new")}?from=${encodeURIComponent(route.hash)}` },
           "New element",
         )
       : null;
 
-function listSection(
-  route: Route,
-  base: Base,
-  state: ListState,
-  data: Saved,
-  read: Read,
-  open: ReadonlySet<string>,
-): HTMLElement {
-  const { rows, facets, problem } = read;
-  const noId = rows.rows.length > 0 && rows.rows.every((r) => shownId(el(r.id) ?? r) === "");
+function listSection(route: Route, base: Base, state: ListState, data: Saved, read: Read): HTMLElement {
+  const { rows, facets, invalid, problem } = read;
+  const shown: Columns = {
+    type: facets.mixed,
+    verification: rows.rows.some((r) => verificationOf(r.id) !== undefined),
+  };
+  const columns = columnsOf(shown, facets.identified);
+  const empty = rows.rows.length === 0 && invalid.count === 0;
   return h(
     "section",
-    { class: `list${noId ? " noid" : ""}${isMixed(rows) ? " mixed" : ""}`, "aria-labelledby": "list-h" },
+    {
+      class: `list${facets.identified ? "" : " noid"}${shown.type ? " mixed" : ""}`,
+      "aria-labelledby": "list-h",
+    },
     h(
       "div",
       { class: "lh" },
@@ -1326,27 +1294,48 @@ function listSection(
         "div",
         { class: "lt" },
         h("h1", { id: "list-h" }, base.title),
-        h("p", { class: "count", "data-count": rows.total }, countText(base, state, rows)),
+        h("p", { class: "count", "data-count": rows.total + invalid.count }, countText(base, state, read)),
         newLink(route, base),
+        savedActions(route, base),
       ),
       base.note === undefined || base.note === "" ? null : h("p", null, base.note),
       base.kind === "search" ? searchForm(route, state) : null,
       h(
         "div",
-        { class: "lbar" },
-        toolbar(route, base, state, data.facets),
-        actions(route, base, state, data),
+        { class: "fbar", role: "group", "aria-label": "Narrow the list" },
+        filterButtons({
+          place: placeOf(route),
+          state,
+          facets: facets.facets,
+          select: (except, and) => selectionOf(base, state, except, and),
+          query: searchedFor(base, state),
+          change: (next, ...focus) => {
+            go(route, next, ...focus);
+          },
+        }),
+        savePopover(route, base, state, data),
+        h(
+          "div",
+          { class: "fend" },
+          base.kind === "search" ? null : sortPopover(route, base, state, columns),
+          groupPopover(route, base, state, data.facets),
+        ),
       ),
-      chips(route, state, facets),
     ),
-    facetPanel(route, state, facets, open),
     h(
       "div",
       { class: "lscroll" },
       problem === undefined ? null : h("div", { class: "lerr" }, errorBox(problem)),
-      rows.rows.length === 0 && problem === undefined
+      empty && problem === undefined
         ? h("div", { class: "empty" }, h("strong", null, emptyText(base, state)))
-        : rowsBlock(rows, route.hash),
+        : null,
+      empty
+        ? null
+        : [
+            columnHeads(route, base, state, columns),
+            rowsBlock(rows, route.hash, shown),
+            invalidFold(route, read, shown),
+          ],
     ),
   );
 }
@@ -1375,7 +1364,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     }
     return;
   }
-  const read = await readPage(base, state);
+  const read = await readPage(route, base, state);
   // A page that finishes after the person moved on must not draw over the new one.
   if (!isCurrent(route)) {
     return;
@@ -1384,13 +1373,13 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     root,
     frame(
       base.kind === "filter" || base.kind === "perspective" ? `l:${base.kind}/${base.title}` : railKey(route),
-      h("div", { class: "lv" }, listSection(route, base, state, data, read, openFacets(root, route))),
+      h("div", { class: "lv" }, listSection(route, base, state, data, read)),
       { wide: true },
     ),
   );
   document.title = `${base.title} · ReqSeq`;
   if (changedTo === route.hash) {
-    announce(countText(base, state, read.rows));
+    announce(countText(base, state, read, true));
   }
   changedTo = undefined;
 }
