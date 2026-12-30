@@ -1,6 +1,6 @@
-// The evidence of an element (`#/evidence/<ref>`): what was checked, per acceptance criterion, test case and
-// view, as `evidence.list` lays it out (`display`), the older runs below, and a form to record a check that is
-// not an automated test (`evidence.record`). Requirements have verification records, needs validation records.
+// The evidence of an element (`#/evidence/<ref>`): one line per acceptance criterion, which opens to its views and
+// test cases as `evidence.list` lays them out (`display`), the older runs below, and a form to record a check that
+// is not an automated test (`evidence.record`). Requirements have verification records, needs validation records.
 import "../css/evidence.css";
 import type {
   DataExportEvidenceRecord,
@@ -111,60 +111,187 @@ function recordTable(
   );
 }
 
-/** One test case of a row: its name, its result and views, and its records. */
-const caseLine = (c: Case, records: readonly DataExportEvidenceRecord[]): HTMLElement =>
-  h(
+/** How many test cases of one file a row shows before "Show … more". */
+const CASES = 6;
+
+const casesText = (n: number): string => (n === 1 ? "1 test case" : `${String(n)} test cases`);
+const PASSED = "passed";
+
+/** One test case of a row: its name, what differs from the rest of its row, and on opening its records. */
+function caseLine(c: Case, row: Row, records: readonly DataExportEvidenceRecord[]): HTMLElement {
+  const everyView = (row.views ?? []).every((v) => c.views.includes(v.view));
+  const line = h(
     "details",
     { class: "case" },
     h(
       "summary",
       null,
       h("span", { class: "cn" }, c.testCase ?? "Record without test case"),
-      c.className === undefined ? null : h("span", { class: "cc" }, c.className),
-      resultMark(c.result),
-      hasVariants() ? h("span", { class: "cv" }, c.views.map(viewWord).join(", ")) : null,
+      c.result === PASSED ? null : resultMark(c.result),
+      hasVariants() && !everyView ? h("span", { class: "cv" }, c.views.map(viewWord).join(", ")) : null,
       h("span", { class: "cr" }, c.records.length === 1 ? "1 record" : `${String(c.records.length)} records`),
     ),
-    recordTable(records, c.records),
   );
+  // An element can have thousands of records: a table is made when it is opened.
+  line.addEventListener("toggle", () => {
+    if (line.open && line.querySelector(".recs") === null) {
+      line.append(recordTable(records, c.records));
+    }
+  });
+  return line;
+}
 
-/** A row of the section: an acceptance criterion (or the requirement, or its validation) with its test cases. */
-function rowBlock(row: Row, records: readonly DataExportEvidenceRecord[]): HTMLElement {
-  const name =
-    row.kind === "validation"
-      ? "Validation"
-      : row.criterion === undefined
-        ? "Verification"
-        : `Criterion ${String(row.criterion)}`;
-  const views = (row.views ?? []).filter(() => hasVariants());
-  const tests = row.cases.length === 1 ? "1 test case" : `${String(row.cases.length)} test cases`;
-  return h(
-    "section",
+/** "3 passed", "1 failed, 2 passed": how the test cases of a file ended. */
+const resultsText = (cases: readonly Case[]): string => {
+  const counts = new Map<string, number>();
+  for (const c of cases) {
+    counts.set(c.result, (counts.get(c.result) ?? 0) + 1);
+  }
+  return [...counts]
+    .sort(([a], [b]) => Number(a === PASSED) - Number(b === PASSED))
+    .map(([result, n]) => `${String(n)} ${(RESULT_WORDS[result] ?? result).toLowerCase()}`)
+    .join(", ");
+};
+
+/** The test cases of one file (or the checks without one): first those that did not pass, a long list cut. */
+function caseGroup(
+  name: string | undefined,
+  cases: readonly Case[],
+  row: Row,
+  records: readonly DataExportEvidenceRecord[],
+): HTMLElement {
+  const sorted = [...cases].sort((a, b) => Number(a.result === PASSED) - Number(b.result === PASSED));
+  // One more line takes no more room than the button.
+  const first = sorted.length <= CASES + 1 ? sorted.length : CASES;
+  const group = h(
+    "div",
+    { class: "cases" },
+    h(
+      "h3",
+      null,
+      h("span", { class: "cc" }, name ?? "Recorded checks"),
+      h("span", { class: "cr" }, resultsText(cases)),
+    ),
+    sorted.slice(0, first).map((c) => caseLine(c, row, records)),
+  );
+  if (sorted.length > first) {
+    const more = h("button", { type: "button", class: "more" }, `Show ${String(sorted.length - first)} more`);
+    more.addEventListener("click", () => {
+      const rest = sorted.slice(first).map((c) => caseLine(c, row, records));
+      more.replaceWith(...rest);
+      rest[0]?.querySelector("summary")?.focus();
+    });
+    group.append(more);
+  }
+  return group;
+}
+
+/** The test cases of `row` by the file or class that holds them, in ReqSeq's order. */
+function casesByFile(row: Row): ReadonlyMap<string | undefined, readonly Case[]> {
+  const by = new Map<string | undefined, Case[]>();
+  for (const c of row.cases) {
+    by.set(c.className, [...(by.get(c.className) ?? []), c]);
+  }
+  return by;
+}
+
+const rowKey = (row: Row): string => `${row.kind}:${row.key ?? String(row.criterion ?? "")}`;
+
+/** The rows a person opened or closed on the page of one element, kept across a redraw of the page. */
+let unfolded: { readonly id: string; readonly rows: Map<string, boolean> } | undefined;
+
+/** The status of a row in each view: one sentence where it is the same in all of them. */
+function viewsLine(row: Row): HTMLElement | null {
+  const views = hasVariants() ? (row.views ?? []) : [];
+  const [first] = views;
+  if (first === undefined || views.length < 2) {
+    return null;
+  }
+  return views.every((v) => v.status === first.status)
+    ? h(
+        "p",
+        { class: "eviews" },
+        `${ROW_WORDS[first.status] ?? first.status} in ${views.map((v) => viewWord(v.view)).join(", ")}.`,
+      )
+    : h(
+        "ul",
+        { class: "eviews", "aria-label": "By view" },
+        views.map((v) => h("li", null, h("span", null, viewWord(v.view)), mark(v.status))),
+      );
+}
+
+/** Whether a row shows its test cases from the start: something is missing, or it is the only one. */
+const opensItself = (row: Row, rows: readonly Row[]): boolean =>
+  rows.length === 1 || !["verified", "validated", undefined].includes(row.status);
+
+/**
+ * A line of the section: an acceptance criterion (or the requirement, or its validation) with its status and the
+ * number of its test cases. Opened, it shows the whole text, the views and the test cases by file.
+ */
+function rowBlock(
+  row: Row,
+  rows: readonly Row[],
+  records: readonly DataExportEvidenceRecord[],
+  id: string,
+  record: (criterion: number | undefined) => void,
+): HTMLElement {
+  const name = row.kind === "validation" ? "Validation" : "Verification";
+  const kept = unfolded?.id === id ? unfolded.rows.get(rowKey(row)) : undefined;
+  const block = h(
+    "details",
     // A criterion that holds in none of the views has no status (SR-031 AK16); the app shows its validity with #2777.
-    { class: `erow ${row.status ?? ""}`, "data-criterion": row.criterion ?? "" },
+    {
+      class: `erow ${row.status ?? ""}`,
+      "data-criterion": row.criterion ?? "",
+      open: kept ?? opensItself(row, rows),
+    },
+    h(
+      "summary",
+      null,
+      h(
+        "h2",
+        null,
+        row.criterion === undefined
+          ? name
+          : [
+              h("span", { class: "sr" }, "Criterion "),
+              h("span", { class: "en num" }, row.criterion),
+              // A reference in the text reads as its words; the element page has the link.
+              h("span", { class: "et" }, (row.text ?? "").replace(/\[([^\]]*)\]\(reqseq:[^)]*\)/g, "$1")),
+            ],
+      ),
+      row.status === undefined ? h("span", null) : mark(row.status),
+      h("span", { class: "cr" }, casesText(row.cases.length)),
+    ),
     h(
       "div",
-      { class: "eh" },
-      h("h2", null, name),
-      row.status === undefined ? null : mark(row.status),
-      h("span", { class: "cr" }, tests),
+      { class: "ein" },
+      viewsLine(row),
+      row.cases.length === 0
+        ? h("p", { class: "none" }, "No test case or record covers it yet.")
+        : [...casesByFile(row)].map(([file, cases]) => caseGroup(file, cases, row, records)),
     ),
-    row.text === undefined ? null : h("p", { class: "et" }, row.text),
-    views.length > 1
-      ? h(
-          "ul",
-          { class: "eviews", "aria-label": "By view" },
-          views.map((v) => h("li", null, h("span", null, viewWord(v.view)), mark(v.status))),
-        )
-      : null,
-    row.cases.length === 0
-      ? h("p", { class: "none" }, "No test case or record covers it yet.")
-      : row.cases.map((c) => caseLine(c, records)),
   );
+  const add = h(
+    "button",
+    { type: "button", class: "btn sm" },
+    row.criterion === undefined ? "Record a check" : "Record a check for this criterion",
+  );
+  add.addEventListener("click", () => {
+    record(row.criterion);
+  });
+  block.querySelector(".ein")?.append(add);
+  block.addEventListener("toggle", () => {
+    if (unfolded?.id !== id) {
+      unfolded = { id, rows: new Map() };
+    }
+    unfolded.rows.set(rowKey(row), block.open);
+  });
+  return block;
 }
 
 /** What every shown record has in common, once. */
-const sharedLine = (shared: Display["shared"]): HTMLElement | null => {
+const sharedText = (shared: Display["shared"]): string => {
   const parts = [
     shared.date === undefined ? null : `Checked ${dateTimeText(shared.date)}`,
     shared.item === undefined ? null : `item ${shortCommits(shared.item)}`,
@@ -173,13 +300,49 @@ const sharedLine = (shared: Display["shared"]): HTMLElement | null => {
       ? null
       : `in ${shared.baselines.join(", ")}`,
   ].filter((p): p is string => p !== null);
-  return parts.length === 0
-    ? null
-    : h("p", { class: "shared", ...fullOnHover(shared.item ?? "") }, `${parts.join(" · ")}.`);
+  return parts.length === 0 ? "" : `${parts.join(" · ")}.`;
 };
 
-/** The evidence section: the rows, then the older runs. */
-function evidenceSection(list: EvidenceListOutput): Child {
+/** One line on the whole section: how many test cases there are, how they ended, and when the last one ran. */
+function summaryLine(list: EvidenceListOutput): HTMLElement | null {
+  const { rows, shared } = list.display;
+  // A test case that covers several criteria counts once.
+  const cases = [
+    ...new Map(
+      rows.flatMap((row) =>
+        row.cases.map((c) => [`${c.className ?? ""}\n${c.testCase ?? String(c.records[0])}`, c] as const),
+      ),
+    ).values(),
+  ];
+  if (cases.length === 0) {
+    return null;
+  }
+  const named = cases.filter((c) => c.testCase !== undefined).length;
+  const others = cases.length - named;
+  const counted = [
+    named === 0 ? "" : casesText(named),
+    others === 0 ? "" : `${String(others)} ${others === 1 ? "record" : "records"} without test case`,
+  ].filter((part) => part !== "");
+  const open = cases.filter((c) => c.result !== PASSED).length;
+  const ended = open > 0 ? `${String(open)} not passed` : cases.length === 1 ? "passed" : "all passed";
+  const last = cases
+    .flatMap((c) => c.records.map((at) => list.records[at]?.date ?? ""))
+    .reduce((a, b) => (a === "" || Date.parse(b) > Date.parse(a) ? b : a), "");
+  return h(
+    "p",
+    { class: "shared", ...fullOnHover(shared.item ?? "") },
+    `${counted.join(" and ")}, ${ended}. `,
+    shared.date !== undefined || last === "" ? null : `Last run ${dateTimeText(last)}. `,
+    sharedText(shared),
+  );
+}
+
+/** The evidence section: the rows, then the older runs. `record` opens the form, for one criterion or for all. */
+function evidenceSection(
+  list: EvidenceListOutput,
+  id: string,
+  record: (criterion: number | undefined) => void,
+): Child {
   const display = list.display;
   if (list.records.length === 0) {
     return h(
@@ -190,8 +353,12 @@ function evidenceSection(list: EvidenceListOutput): Child {
     );
   }
   return [
-    sharedLine(display.shared),
-    display.rows.map((row) => rowBlock(row, list.records)),
+    summaryLine(list),
+    h(
+      "div",
+      { class: "erows" },
+      display.rows.map((row) => rowBlock(row, display.rows, list.records, id, record)),
+    ),
     display.older.length === 0
       ? null
       : h(
@@ -584,6 +751,57 @@ function head(got: ElementGetOutput): HTMLElement {
   );
 }
 
+/** The element whose form is open; the others show the button for it. */
+let recording: string | undefined;
+
+/**
+ * The form behind its button, and what opens it: for one criterion, which it ticks, or for all. It stands open from
+ * the start where the element has no evidence yet, and stays open across a redraw of the page.
+ */
+function recordPart(
+  got: ElementGetOutput,
+  empty: boolean,
+  rerender: () => Promise<void>,
+): { readonly part: HTMLElement; readonly record: (criterion: number | undefined) => void } {
+  const id = got.element.id;
+  const form = recordForm(got, async () => {
+    recording = undefined;
+    await rerender();
+  });
+  const button = h("button", { type: "button", class: "btn rec-open" }, "Record a check");
+  const show = (open: boolean): void => {
+    form.hidden = !open;
+    button.hidden = open;
+  };
+  const record = (criterion: number | undefined): void => {
+    recording = id;
+    show(true);
+    if (criterion !== undefined) {
+      // The rows of the criteria stand in their order, whatever the value of their boxes is.
+      form.querySelectorAll<HTMLInputElement>(".crits input[name=criteria]").forEach((box, at) => {
+        box.checked = at === criterion - 1;
+      });
+      form.dispatchEvent(new Event("change"));
+    }
+    form.querySelector<HTMLElement>("input:not([type=hidden]), select")?.focus();
+    form.scrollIntoView({ block: "nearest" });
+  };
+  button.addEventListener("click", () => {
+    record(undefined);
+  });
+  show(empty || recording === id);
+  if (!empty) {
+    const cancel = h("button", { type: "button", class: "btn" }, "Cancel");
+    cancel.addEventListener("click", () => {
+      recording = undefined;
+      show(false);
+      button.focus();
+    });
+    form.querySelector(".actions")?.append(cancel);
+  }
+  return { part: h("div", null, button, form), record };
+}
+
 async function render(root: HTMLElement, route: Route): Promise<void> {
   const ref = route.parts[1] ?? "";
   let got: ElementGetOutput;
@@ -616,6 +834,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
       }
     }
   };
+  const { part, record } = recordPart(got, list.records.length === 0, rerender);
   root.replaceChildren(
     elementPage(
       e,
@@ -623,7 +842,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
       route,
       head(got),
       note === undefined ? null : h("div", { id: "recorded", class: "notice ok", role: "status" }, note),
-      evidenceSection(list),
+      evidenceSection(list, e.id, record),
       list.problems.map((p) => h("p", { class: "note" }, p.message)),
       list.incomplete
         ? h(
@@ -632,7 +851,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
             "Some evidence folders or baselines lie in a repository that is not on this machine; their records are not shown.",
           )
         : null,
-      recordForm(got, rerender),
+      part,
     ),
   );
   document.title = `Evidence · ${shownId(e) === "" ? "" : `${shownId(e)} `}${e.title} · ReqSeq`;
