@@ -3,6 +3,7 @@
 // repository `system` with the standard model and Markdown records in `evidence`, no variants. The
 // records come from the record files of the fixture; one test gives them through
 // `evidenceRecordsState` instead (decision on ThomasBirkmaier/ReqSeq-archive#127). The pure rule is tested in evidence/indirect.test.ts.
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { FixtureOptions } from "@reqseq/testkit";
@@ -259,5 +260,37 @@ describe("emergent requirements need their own record (SR-035)", () => {
       [P1]: core("open"),
     });
     expect(marked(invalid.elements)).toEqual([E1, E2]);
+  });
+});
+
+describe("a dry run that sets the mark (SR-246 AK3)", () => {
+  const FILE = "requirements/SR-00000000b120.md";
+
+  /** P1, indirect through C13, with the mark set: `dryRun` or written. */
+  const marked = async (workspace: Workspace, dryRun: boolean): Promise<Verification> => {
+    // Hashed here: element.get would already compute the status.
+    const file = await fs.readFile(path.join(workspace.root, FILE));
+    const expectedFileSha256 = createHash("sha256").update(file).digest("hex");
+    const input = { ref: P1, set: { emergent: "yes" }, expectedFileSha256, dryRun };
+    const out = (await invoke("element.update", input, { workspace })) as CommandOutput<"element.update">;
+    return out.element.verification;
+  };
+
+  it("[SR-246/AK-pwg2] gives the status of the update, also when the status of the element was read before", async () => {
+    const workspace = await open();
+    const before = (await get(workspace, P1)).element.verification;
+    expect(before?.[0]?.status).toBe("indirect");
+    const planned = await marked(workspace, true);
+    expect(planned?.[0]?.status).toBe("open");
+    expect((await get(workspace, P1)).element.verification).toEqual(before);
+    expect(await marked(workspace, false)).toEqual(planned);
+  });
+
+  it("[SR-246/AK-pwg2] leaves nothing of the planned status, neither at the element nor at its parents", async () => {
+    const expected = byId(await status(await open()));
+    const workspace = await open();
+    expect((await marked(workspace, true))?.[0]?.status).toBe("open");
+    expect((await get(workspace, P1)).element.verification).toEqual(expected[P1]);
+    expect(byId(await status(workspace))).toEqual(expected);
   });
 });

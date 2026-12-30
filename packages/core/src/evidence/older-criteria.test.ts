@@ -12,7 +12,7 @@ import { currentVersionOf, currentVersionsState, elementStoreState } from "../mo
 import { invoke } from "../runtime/invoke.js";
 import { Workspace } from "../runtime/workspace.js";
 import { NO_OLDER_CRITERIA } from "./criteria.js";
-import { changedOlderIds, olderCriteriaOf, olderCriteriaState } from "./older-criteria.js";
+import { changedOlderIds, olderCriteriaOf, olderCriteriaState, olderCriteriaWith } from "./older-criteria.js";
 import type { EvidenceRecord } from "./record.js";
 import { evidenceRecordsState } from "./state.js";
 import { verificationState } from "./verification.js";
@@ -118,6 +118,15 @@ describe("older criteria (SR-031 AK11)", () => {
     expect(await olderCriteriaOf(workspace, metamodel, twin, [record({ criteria: [2] })])).toBe(
       NO_OLDER_CRITERIA,
     );
+    // The same for one of the copies as a write leaves it.
+    const [written] = copies;
+    if (written === undefined) {
+      throw new Error("A is not in the store");
+    }
+    const other = { ...written, file: "requirements/copy.md" };
+    const two = { metamodel, store: { byId: new Map([[A, [written, other]]]) } };
+    const byTwo = await olderCriteriaWith(workspace, two, [record({ criteria: [2] })], written, undefined);
+    expect(byTwo).toBe(NO_OLDER_CRITERIA);
     // Without a valid metamodel nothing is looked up.
     expect(
       await olderCriteriaOf(workspace, { ...metamodel, valid: false }, store, [record({ criteria: [2] })]),
@@ -212,6 +221,43 @@ describe("older criteria (SR-031 AK11)", () => {
     const { after } = await olderAfterSave((text) => text.replaceAll("meaning: derivation", ""));
     // Nothing is walked without derivation, so no batch is read.
     expect(after).toBe(0);
+  });
+
+  it("[SR-246/AK-pwg2] [SR-031/AK-jr2m] a write that makes a record by number older gives the findings of element.get after it, also as a dry run", async () => {
+    const V = "3c3c3c3c-3333-4333-8333-0c0000000001";
+    // Criterion 2 holds in the variant only, so a core record that names it counts in no view.
+    const ws = await createFixtureWorkspace({
+      fixture: "SR-028/records",
+      files: {
+        [FILE]: elementA([
+          "key: kone\n    text: One.",
+          `key: ktwo\n    text: Two.\n    only-in: [{ id: ${V} }]`,
+        ]),
+        "system/variants/VAR-0c0000000001.md": `---\nid: ${V}\ntype: variant\nstatus: draft\ntitle: Pro\n---\n`,
+      },
+    });
+    onTestFinished(() => ws.cleanup());
+    await fs.rm(ws.path("ci-results/evidence/2026-10-20-SR-000001-test.md"));
+    await ws.git(["init", "--quiet", "--initial-branch=main"], "system");
+    await ws.commit("system");
+    const first = new Workspace(ws.path("system"));
+    await ws.write("ci-results/evidence/2026-10-30-a-test.md", recordOf(await versionOf(first), "[2]"));
+    await first.close();
+    const workspace = open(ws);
+    const get = async () =>
+      (await invoke("element.get", { ref: A }, { workspace })) as CommandOutput<"element.get">;
+    const input = { ref: A, text: "Changed.", expectedFileSha256: (await get()).fileSha256 };
+    type Updated = CommandOutput<"element.update">;
+    const planned = (await invoke("element.update", { ...input, dryRun: true }, { workspace })) as Updated;
+    const saved = (await invoke("element.update", input, { workspace })) as Updated;
+    const shown = await get();
+    const outdated = (problems: Updated["problems"] = []) =>
+      problems.filter((p) => p.code === "evidence.outdated").map((p) => p.message);
+    expect(outdated(shown.element.problems)).toEqual([]);
+    expect(outdated(saved.problems)).toEqual([]);
+    expect(outdated(planned.problems)).toEqual([]);
+    expect(saved.element.verification).toEqual(shown.element.verification);
+    expect(planned.element.verification).toEqual(shown.element.verification);
   });
 
   it("[SR-205/AK-m2vv] names a criterion a record of an older version names by number, without key there, with that number and that version's text, where Git has the version", async () => {
