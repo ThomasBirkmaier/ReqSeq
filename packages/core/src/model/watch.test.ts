@@ -1497,6 +1497,22 @@ describe("the watcher's watch per folder (SR-007, Linux)", () => {
     expect(changes).toEqual([{ scope: "elements", elements: elements([], [NEED]) }]);
   });
 
+  it("counts the events of a watch dropped in the same turn of the event loop (#2972)", async () => {
+    const { fixture, workspace } = await treeFixture();
+    await workspace.get(elementStoreState);
+    const { fake, watcher } = await perFolder(workspace);
+    await fixture.write("vendor/sub/SR-0c1d2e3f4a5b.md", requirement(OTHER, "Changed without an event"));
+    const dropped = fake.of(fixture.path("needs"));
+    // Linux names the watched folder itself when it is gone, which drops its watch.
+    dropped.send("needs");
+    for (let i = 1; i < OVERFLOW_EVENTS; i += 1) {
+      dropped.send("code.ts");
+    }
+    await watcher.settled();
+    expect(dropped.closed).toBe(true);
+    expect(await title(workspace, OTHER)).toBe("Changed without an event");
+  });
+
   it("reads the layout again when 4,096 events in one batch may hide a changed workspace file (#2972)", async () => {
     const { fixture, workspace } = await treeFixture();
     await workspace.get(elementStoreState);
