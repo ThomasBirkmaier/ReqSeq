@@ -42772,6 +42772,10 @@
                 "description": "Copied image or saved mapping file, relative to the workspace root."
               }
             },
+            "incomplete": {
+              "$ref": "../common.schema.json#/$defs/incomplete",
+              "description": "A repository of the workspace is not on this machine, so the file lacks its elements."
+            },
             "problems": {
               "title": "Problems",
               "type": "array",
@@ -42788,7 +42792,8 @@
             "elements",
             "relations",
             "exportedElements",
-            "elementsWithoutStatement"
+            "elementsWithoutStatement",
+            "incomplete"
           ]
         },
         "outputFields": [
@@ -42863,6 +42868,11 @@
             "path": "files",
             "title": "Files",
             "technical": true
+          },
+          {
+            "path": "incomplete",
+            "title": "Incomplete",
+            "normal": false
           },
           {
             "path": "problems",

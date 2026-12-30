@@ -82,6 +82,7 @@ describe("reqif.export with statements (SR-058)", () => {
         { id: "58058058-0000-4000-8000-0000000058a2", shortId: "SR-0058a2", repository: "system" },
       ],
       files: [],
+      incomplete: false,
       problems: [],
     });
     const file = await parsed(fixture.path("back.reqif"));
