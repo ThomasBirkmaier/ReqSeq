@@ -4992,6 +4992,110 @@ export interface ElementSearchFieldsOutput {
 }
 
 /**
+ * Input of `element.mentions` as `run` gets it: validated, properties with a `default` filled in. Find the places where an element's texts, or given Markdown texts, name an element without a reference to it: by its identifier, its short ID or, for a type with synonyms, its title or a synonym.
+ * Schema: `schemas/commands/element.mentions.json input`.
+ */
+export interface ElementMentionsInput {
+  /** The element whose text and Markdown properties are checked. With `texts`: the element they belong to, which is then not named. `ref` or `texts` is needed. */
+  readonly ref?: ElementRef;
+  /** Markdown texts to check instead of those of the element, for example while they are being written; together at most 262,144 bytes in UTF-8. Only the references in these texts count as already there. */
+  readonly texts?: readonly string[];
+  /** Which of the elements ref names is meant: the workspace name of its repository, as details.candidates of ref.ambiguous give it (SR-088). Only the elements ref names count; when none of them lies there, the error is ref.unknown with them as details.candidates. */
+  readonly repository?: string;
+  /** Which of the elements ref names is meant: its file, relative to its repository, as details.candidates of ref.ambiguous give it. Give repository too when the same path is in several repositories; when several elements are still left, the error is ref.ambiguous with them. */
+  readonly file?: RelativePath;
+}
+
+/**
+ * Output of `element.mentions`. Find the places where an element's texts, or given Markdown texts, name an element without a reference to it: by its identifier, its short ID or, for a type with synonyms, its title or a synonym.
+ * Schema: `schemas/commands/element.mentions.json output`.
+ */
+export interface ElementMentionsOutput {
+  readonly answer: Answer;
+  /** The places in reading order: of an element, its text first, then its Markdown properties, those of its type in metamodel order, then the others in file order; of given texts, in their order. Empty without one. To link a place, put its words on one line: a reference is not read across a line break. */
+  readonly mentions: readonly (
+    | {
+      readonly field: "text";
+      /** Where the place starts in the text, in UTF-16 code units from 0. */
+      readonly start: number;
+      /** Where the place ends, in the same unit, behind its last character. */
+      readonly end: number;
+      /** The words of the place as the reader sees them, white space and line breaks as one space. They differ from the characters from `start` to `end` where these hold a line break, an escape or a character reference. */
+      readonly words: string;
+      /** Every element the place names, by repository, then file; several when they share a title, synonym or identifier. The element the texts belong to and the elements a checked text already refers to are left out. */
+      readonly elements: readonly {
+        readonly id: Uuid;
+        /** Workspace name of the repository of the element. */
+        readonly repository: string;
+        readonly shortId: ShortId;
+        /** The value of the property with the meaning identifier, when the element has one. */
+        readonly identifier?: string;
+        readonly type: Key;
+        /** Empty without a title. */
+        readonly title: string;
+        /** What of the element stands there: its title, a synonym, its identifier or its short ID. */
+        readonly foundBy: readonly ("title" | "synonym" | "identifier" | "shortId")[];
+      }[];
+    }
+    | {
+      readonly field: "properties";
+      /** The frontmatter key. */
+      readonly property: string;
+      /** Its name in the metamodel. */
+      readonly propertyName: string;
+      /** The number of the entry, from 1, when the property holds a list; the positions are in the text of the entry. */
+      readonly entry?: number;
+      /** Where the place starts in the text, in UTF-16 code units from 0. */
+      readonly start: number;
+      /** Where the place ends, in the same unit, behind its last character. */
+      readonly end: number;
+      /** The words of the place as the reader sees them, white space and line breaks as one space. They differ from the characters from `start` to `end` where these hold a line break, an escape or a character reference. */
+      readonly words: string;
+      /** Every element the place names, by repository, then file; several when they share a title, synonym or identifier. The element the texts belong to and the elements a checked text already refers to are left out. */
+      readonly elements: readonly {
+        readonly id: Uuid;
+        /** Workspace name of the repository of the element. */
+        readonly repository: string;
+        readonly shortId: ShortId;
+        /** The value of the property with the meaning identifier, when the element has one. */
+        readonly identifier?: string;
+        readonly type: Key;
+        /** Empty without a title. */
+        readonly title: string;
+        /** What of the element stands there: its title, a synonym, its identifier or its short ID. */
+        readonly foundBy: readonly ("title" | "synonym" | "identifier" | "shortId")[];
+      }[];
+    }
+    | {
+      readonly field: "texts";
+      /** The number of the given text, from 1. */
+      readonly number: number;
+      /** Where the place starts in the text, in UTF-16 code units from 0. */
+      readonly start: number;
+      /** Where the place ends, in the same unit, behind its last character. */
+      readonly end: number;
+      /** The words of the place as the reader sees them, white space and line breaks as one space. They differ from the characters from `start` to `end` where these hold a line break, an escape or a character reference. */
+      readonly words: string;
+      /** Every element the place names, by repository, then file; several when they share a title, synonym or identifier. The element the texts belong to and the elements a checked text already refers to are left out. */
+      readonly elements: readonly {
+        readonly id: Uuid;
+        /** Workspace name of the repository of the element. */
+        readonly repository: string;
+        readonly shortId: ShortId;
+        /** The value of the property with the meaning identifier, when the element has one. */
+        readonly identifier?: string;
+        readonly type: Key;
+        /** Empty without a title. */
+        readonly title: string;
+        /** What of the element stands there: its title, a synonym, its identifier or its short ID. */
+        readonly foundBy: readonly ("title" | "synonym" | "identifier" | "shortId")[];
+      }[];
+    })[];
+  /** A repository of the workspace is not here (SR-006 AK2): a mention of one of its elements is missing. */
+  readonly incomplete: Incomplete;
+}
+
+/**
  * Input of `filter.list` as `run` gets it: validated, properties with a `default` filled in. Saved filters of the workspace, with their definitions.
  * Schema: `schemas/commands/filter.list.json input`.
  */
@@ -6225,6 +6329,7 @@ export interface CommandTypes {
   readonly "hint.confirm": { readonly input: HintConfirmInput; readonly output: HintConfirmOutput };
   readonly "element.search": { readonly input: ElementSearchInput; readonly output: ElementSearchOutput };
   readonly "element.searchFields": { readonly input: ElementSearchFieldsInput; readonly output: ElementSearchFieldsOutput };
+  readonly "element.mentions": { readonly input: ElementMentionsInput; readonly output: ElementMentionsOutput };
   readonly "filter.list": { readonly input: FilterListInput; readonly output: FilterListOutput };
   readonly "filter.save": { readonly input: FilterSaveInput; readonly output: FilterSaveOutput };
   readonly "filter.rename": { readonly input: FilterRenameInput; readonly output: FilterRenameOutput };

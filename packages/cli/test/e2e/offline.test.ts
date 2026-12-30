@@ -64,6 +64,7 @@ const commandsWithout = async (log: string): Promise<void> => {
     ["workspace", "status", "--json"],
     ["element", "list", "--json"],
     ["element", "search", "wind", "--json"],
+    ["element", "mentions", "--ref", "SR-0000b1", "--json"],
     ["trace", "chain", "SR-0000b1", "--json"],
     ["workspace", "check", "--json"],
     ["data", "export", "--json"],

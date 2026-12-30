@@ -22,6 +22,7 @@ export const HOW_TO_GROUPS: readonly HowToGroup[] = [
     label: "Elements",
     pages: [
       "write-the-text-of-an-element",
+      "find-mentions-without-a-reference",
       "trace-a-requirement",
       "find-and-filter-elements",
       "review-and-approve-a-requirement",

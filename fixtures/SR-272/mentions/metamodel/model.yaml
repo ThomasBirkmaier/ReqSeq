@@ -1,0 +1,38 @@
+# SR-272: mentions without a reference. Glossary terms with synonyms; a requirement with an identifier and
+# two Markdown properties, whose files name them in the other order; a package whose identifier is a word; the
+# status obsolete is invalid (D-044).
+reqseq-metamodel: 1
+types:
+  - key: glossary-term
+    name: Glossary Term
+    prefix: GT
+    properties: [title, synonyms]
+    required: [title]
+  - key: system-requirement
+    name: System Requirement
+    prefix: SR
+    meaning: requirement
+    properties: [title, identifier, criteria, notes]
+    required: [title]
+  - key: package
+    name: Package
+    prefix: PKG
+    properties: [title, identifier]
+    required: [title]
+properties:
+  - { key: title, name: Title, kind: text, meaning: title }
+  - { key: identifier, name: Identifier, kind: text, meaning: identifier }
+  - {
+      key: criteria,
+      name: Acceptance Criteria,
+      kind: text,
+      many: true,
+      markdown: true,
+      meaning: acceptance-criteria,
+    }
+  - { key: notes, name: Notes, kind: text, markdown: true }
+  - { key: remark, name: Remark, kind: text, markdown: true }
+  - { key: synonyms, name: Synonyms, kind: text, many: true, meaning: synonyms }
+statuses:
+  - { key: draft, name: Draft, initial: true }
+  - { key: obsolete, name: Obsolete, invalid: true }

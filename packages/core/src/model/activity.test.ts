@@ -346,6 +346,7 @@ describe("recording the last API or MCP access (SR-117)", () => {
       "element.get": "ref (repository)",
       "element.resolve": "ref (repository)",
       "element.list": "none",
+      "element.mentions": "none",
       "element.facets": "none",
       "element.update": "ref (repository), else written element",
       "element.setStatus": "written element",

@@ -185,6 +185,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
     { selection: { ids: ["SR-ffffff"] } },
   ],
   "element.get": [{ ref: WIND }, { ref: OBSOLETE }, { ref: RETIRED }, { ref: "SR-ffffff" }],
+  "element.mentions": [{ ref: WIND }, { ref: "SR-ffffff" }, { texts: ["See SR-c67baa."] }],
   "element.readImage": [
     { ref: WIND, destination: "../new/logo.svg" },
     { ref: WIND, destination: "../new/layout.png" },

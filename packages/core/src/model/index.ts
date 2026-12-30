@@ -282,7 +282,7 @@ export { setElementStatus, statusValues } from "./status.js";
 export type { SetStatusInput, SetStatusResult } from "./status.js";
 export { supersedeElement } from "./supersede.js";
 export type { SupersedeInput, SupersedeResult } from "./supersede.js";
-export { getElement, showElement } from "./get.js";
+export { getElement, readNamedElement, showElement } from "./get.js";
 export type { ElementHints, ShowContext, ShownElement } from "./get.js";
 export {
   elementLabel,

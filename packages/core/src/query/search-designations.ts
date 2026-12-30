@@ -55,7 +55,7 @@ export const designationKeys = (metamodel: Metamodel): string[] =>
   });
 
 /** The texts of a value of a text property: a text or a number, also in a list. */
-const textsOf = (value: unknown): string[] =>
+export const textsOf = (value: unknown): string[] =>
   Array.isArray(value)
     ? value.flatMap(textsOf)
     : typeof value === "string" || typeof value === "number"

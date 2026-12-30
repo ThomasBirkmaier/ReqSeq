@@ -102,6 +102,7 @@ export const commands: readonly AnyCommand[] = [
   elementFacets,
   elementGet,
   elementList,
+  lazyCommand("element.mentions", () => import("./element/mentions.js")),
   elementReadImage,
   elementResolve,
   lazyCommand("element.search", () => import("./element/search.js")),

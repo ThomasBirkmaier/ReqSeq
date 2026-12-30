@@ -1,5 +1,5 @@
 // The formulas of Markdown texts (SR-231 AK5): the case table that runs against the parser of the HTML
-// export (`packages/core/src/html-export/math-syntax.ts`).
+// export (`packages/core/src/model/math-syntax.ts`).
 
 /** One formula: its TeX source as written between its delimiters, and whether it is set in display style. */
 export interface FoundFormula {

@@ -4,7 +4,8 @@
 // a meaning (the chain for `derivation`, the variant view for `validity`, ...), and report which
 // assignment is missing when there is none (SR-013 AK3). A function that gives its result without
 // the meaning reports nothing (SR-013 AK3): search without identifier, synonyms or translation
-// (SR-220 AK5 for the synonyms and the translation).
+// (SR-220 AK5 for the synonyms and the translation), and finding mentions without identifier or
+// synonyms (SR-272 AK8).
 //
 // A type or property meaning belongs to one key only (metamodel.schema.json); a second key is a
 // metamodel error with file and line, so the workspace opens read-only (open question ThomasBirkmaier/ReqSeq-archive#141). Only

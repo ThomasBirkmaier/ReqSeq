@@ -55,6 +55,7 @@
     "hint.confirm",
     "element.search",
     "element.searchFields",
+    "element.mentions",
     "filter.list",
     "filter.save",
     "filter.rename",
