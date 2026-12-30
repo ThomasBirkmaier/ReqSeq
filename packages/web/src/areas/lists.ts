@@ -1391,6 +1391,7 @@ addPlace("l", titleOfList);
 
 addRailSection({
   order: 20,
+  key: "lists",
   title: "Lists",
   // A refused read leaves these sections empty; the list pages show the refusal.
   prepare: async () => {
@@ -1399,7 +1400,6 @@ addRailSection({
   links: () => {
     const facets = saved?.facets;
     return [
-      { href: hashOf("l", "search"), key: "l:search", name: "Search" },
       { href: hashOf("l", "all"), key: "l:all", name: "All elements", count: facets?.total },
       ...(facets?.types ?? []).map((t) => ({
         href: hashOf("l", "type", t.key),
@@ -1412,7 +1412,9 @@ addRailSection({
 });
 
 addRailSection({
-  order: 22,
+  order: 30,
+  key: "packages",
+  folded: true,
   // A getter: the rail reads it when it is drawn, in the words of the workspace's metamodel.
   get title() {
     const type = typesWith(store.mm, "package")[0];
@@ -1430,8 +1432,10 @@ addRailSection({
 });
 
 addRailSection({
-  order: 30,
-  title: "Saved filters",
+  order: 22,
+  key: "lists",
+  title: "Lists",
+  caption: "Saved filters",
   links: () =>
     (saved?.filters ?? []).map((f) => ({
       href: hashOf("l", "filter", f.name),
@@ -1441,8 +1445,10 @@ addRailSection({
 });
 
 addRailSection({
-  order: 32,
-  title: "Perspectives",
+  order: 24,
+  key: "lists",
+  title: "Lists",
+  caption: "Perspectives",
   links: () =>
     (saved?.perspectives ?? []).map((p) => ({
       href: hashOf("l", "perspective", p.name),

@@ -309,7 +309,12 @@ document.addEventListener("click", (event) => {
   }
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && root.querySelector(".app.menu-open") !== null) {
+  // A dialog over the menu takes its Escape itself.
+  if (
+    event.key === "Escape" &&
+    document.querySelector("dialog[open]") === null &&
+    root.querySelector(".app.menu-open") !== null
+  ) {
     setMenu(root, false);
   }
 });

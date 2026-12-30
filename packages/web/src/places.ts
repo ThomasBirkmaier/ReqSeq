@@ -84,7 +84,8 @@ function put(root: HTMLElement, place: Place, row: HTMLElement | undefined): voi
 export function leavePage(root: HTMLElement, to: Route): void {
   const from = root.dataset["route"];
   const again = from === to.hash;
-  if (from !== undefined && root.getAttribute("aria-busy") === "false") {
+  // While another page is on its way, the one still shown was left already. A redraw of the page shown does not count.
+  if (from !== undefined && coming === undefined) {
     const row = again ? (document.activeElement?.getAttribute("href") ?? null) : `#${to.hash}`;
     places.set(from, {
       window: window.scrollY,

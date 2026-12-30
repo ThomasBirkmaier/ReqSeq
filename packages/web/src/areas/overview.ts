@@ -436,6 +436,7 @@ addRoute("q", render);
 
 addRailSection({
   order: 10,
+  key: "inbox",
   title: "Inbox",
   prepare: async () => {
     await queueData();
