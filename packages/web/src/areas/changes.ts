@@ -1545,7 +1545,8 @@ async function renderChanges(root: HTMLElement, route: Route): Promise<void> {
 addRoute("c", renderChanges);
 
 addRailSection({
-  order: 36,
+  order: 50,
+  key: "review",
   title: "Review",
   prepare: async () => {
     await newestChanges();

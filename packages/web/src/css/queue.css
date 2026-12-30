@@ -116,14 +116,12 @@
 .qbody > .dsec {
   margin: 0 0 22px;
 }
-.qbody > h1,
-.qbody .card h1 {
+.qbody > h1 {
+  margin-bottom: 12px;
   font-size: 24px;
   font-weight: 500;
   letter-spacing: -0.01em;
-}
-.qbody > h1 {
-  margin-bottom: 12px;
+  overflow-wrap: anywhere;
 }
 /* The element stands on the page itself, not on a card. */
 .qbody .card {

@@ -12,7 +12,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import type { Page, Response } from "@playwright/test";
 import { BIN, scratch, startCliUi } from "./contract.js";
-import { drawn, expect, open, test } from "./fixtures.js";
+import { drawn, expect, folderField, open, test } from "./fixtures.js";
 import type { Run } from "./start-ui.js";
 import { createWorkspace, runOn, runner } from "./start-ui.js";
 
@@ -376,7 +376,7 @@ test("[SR-080/AK-hn1m] every value the web UI shows is the output of a command t
       }
       // (3) Opening the workspace that is open (`POST ui/workspace`): its answer names the root `tool.info` gives.
       await open(page, ui.url, "/w/open");
-      await page.getByLabel("Folder of the workspace").fill(workspace.root);
+      await (await folderField(page)).fill(workspace.root);
       await page
         .getByRole("region", { name: "Open a workspace" })
         .getByRole("button", { name: "Open", exact: true })

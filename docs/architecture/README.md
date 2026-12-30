@@ -74,6 +74,7 @@ ReqSeq talks only to the local file system and the local `git` program. Everythi
 | Stay out of collaboration | Git through a read-only allowlist; no commit, push or merge. | 0006 |
 | Speed at 50,000 elements | Files are the database; in-memory model and indexes, per-copy cache, debounced file watching, worker threads for cold start. | 0008 |
 | Offline and secure web UI | A loopback server in the CLI process with a token per start, Host and Origin checks and a strict CSP; the pages only call catalog commands. | 0020 |
+| Formatted writing without changing the rest of the file | ProseMirror in the page; core reads the Markdown in blocks and writes back only the changed ones. | 0022 |
 | Evidence from any tool | Open record format plus a JUnit property convention, enriched by the CLI. | 0012 |
 
 ## 5. Building blocks

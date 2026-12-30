@@ -102,3 +102,24 @@ test("a list that was narrowed or searched announces its count", async ({ page, 
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.locator("#live")).toHaveText(/^\d+ hits?/);
 });
+
+test("an element opened while its list is drawn again is found on the way back", async ({ page, open }) => {
+  await open("/l/all");
+  const row = page.locator(".lscroll a.it").nth(2);
+  // The redraw waits for its list, and the person goes on.
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/element.list", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("reqseq:redraw")));
+  await expect(page.locator("#app")).toHaveAttribute("aria-busy", "true");
+  await row.click();
+  release();
+  await expect(page.locator("#card")).toBeVisible();
+  await page.goBack();
+  await expect(row).toBeFocused();
+});

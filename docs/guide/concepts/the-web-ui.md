@@ -15,15 +15,15 @@ A change to the files reaches every open page without a reload.
 
 ## The rail
 
-The left side lists where to go, with a count where there is one:
+At the top, **View**, in a workspace with variants, chooses whether lists and counts show the core or one variant; **Search** finds (below), and **+** creates an element. The sections below fold on a click:
 
 - **Inbox:** the overview and its queues, such as the drafts to decide or the links to review.
-- **Lists:** search, all elements and one list per type; below it the packages, saved filters and perspectives.
-- **Trace:** the trace matrix.
-- **Review:** the changes since a baseline and the check before a baseline.
-- **Variants:** each variant compared with the core, in a workspace with variants. **View** at the top chooses whether lists and counts show the core or one variant.
-- **Write:** a new element.
-- **Workspace:** its problems, export, the ReqIF import, the workspaces to open or create, and the settings.
+- **Lists:** all elements, each type, saved filters and perspectives.
+- **Packages:** the elements of each; folded at first.
+- **Variants:** each compared with the core, in a workspace with variants; folded at first.
+- **Review:** the changes since a baseline, the check before a baseline, the trace matrix and the problems.
+
+At the foot: **Workspaces**, **Settings**, **Export** and **Import** (ReqIF).
 
 Workspaces open on the overview: queues, how much is verified, where something is open, changes since the newest baseline.
 
@@ -39,7 +39,7 @@ Buttons narrow and group a list; its column heads sort it. **Save as filter** an
 
 ## An element
 
-An element's page shows its text, properties and acceptance criteria (**Copy** and **Copy all** copy them with any test name reference), its verification status, and the elements it relates to, in both directions. Its tabs show its **Evidence** per acceptance criterion, its **Trace graph** over one or more levels, and its **Impact**: the elements a change of it can affect. **Edit** opens its form.
+An element's page shows its text, properties and acceptance criteria (**Copy** and **Copy all** copy them with any test name reference), its verification status, and related elements in both directions. The arrows walk the list it was opened from. Its tabs show its **Evidence** per acceptance criterion, its **Trace graph** and its **Impact**: the elements a change can affect. **Edit** opens its form.
 
 ## Write
 

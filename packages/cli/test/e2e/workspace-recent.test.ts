@@ -60,7 +60,7 @@ describe("reqseq workspace recent (SR-131)", () => {
     expect(JSON.parse(json.stdout)).toEqual({
       answer: "The list of recent workspaces holds 2 workspaces.",
       workspaces: [
-        { root: fixture.root, opened: at(2), exists: true },
+        { root: fixture.root, name: "Weather station", opened: at(2), exists: true },
         { root: gone, opened: at(1), exists: false },
       ],
     });
@@ -83,7 +83,7 @@ describe("reqseq workspace recent (SR-131)", () => {
     expect([result.code, result.stderr]).toEqual([0, ""]);
     expect(JSON.parse(result.stdout)).toEqual({
       answer: "The list of recent workspaces holds 1 workspace.",
-      workspaces: [{ root: fixture.root, opened: at(2), exists: true }],
+      workspaces: [{ root: fixture.root, name: "Weather station", opened: at(2), exists: true }],
     });
     expect(await fs.readFile(list, "utf8")).toBe(text);
     expect(await fs.readdir(elsewhere)).toEqual([]);
@@ -121,7 +121,7 @@ describe("reqseq workspace mark-opened (SR-250)", () => {
     const listed = await reqseq(["workspace", "recent", "--json"], elsewhere);
     expect([listed.code, listed.stderr]).toEqual([0, ""]);
     expect((JSON.parse(listed.stdout) as { workspaces: unknown[] }).workspaces).toEqual([
-      { root: fixture.root, opened: output.opened, exists: true },
+      { root: fixture.root, name: "Weather station", opened: output.opened, exists: true },
       { root: path.join(home, "other"), opened: at(1), exists: false },
     ]);
   });

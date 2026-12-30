@@ -193,7 +193,7 @@ test("the form sets only in or not in for one criterion, and every view of the r
   await expect(third.getByLabel("Not in …")).toBeChecked();
   await third.getByLabel("Every view of the requirement").check();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator("#card h1")).toHaveText("Criteria set in the form");
+  await expect(page.locator(".ehead h1")).toHaveText("Criteria set in the form");
   const after = await ui.run("element.get", { ref: made.element.id });
   const [one, two, three] = after.element.properties[s.criteria] as Record<string, unknown>[];
   expect(one?.["text"]).toBe("First.");
@@ -249,7 +249,7 @@ test("a validity the form leaves alone keeps its outdated entry when another cri
   await openIn(page, ui.server.url, "core", `/edit/${made.element.shortId}`);
   await page.locator(".ed-entry").nth(0).locator("textarea").first().fill("First, changed.");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator("#card h1")).toHaveText("Criterion with an outdated entry");
+  await expect(page.locator(".ehead h1")).toHaveText("Criterion with an outdated entry");
   const after = await ui.run("element.get", { ref: made.element.id });
   expect((after.element.properties[s.criteria] as Record<string, unknown>[])[0]?.["text"]).toBe(
     "First, changed.",

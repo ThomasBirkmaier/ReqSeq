@@ -73,13 +73,18 @@ function placeOf(root: ParentNode, control: HTMLElement): Place {
 const find = (root: ParentNode, place: Place): HTMLElement | undefined => matching(root, place)[place.nth];
 
 /** Focuses `control`, also inside a folded `details`; whether it took the focus. */
+/** Opens the folds `control` stands in, so that it shows. */
+export function unfold(control: HTMLElement): void {
+  for (let d = control.closest("details"); d !== null; d = d.parentElement?.closest("details") ?? null) {
+    d.open = true;
+  }
+}
+
 function focusOn(control: HTMLElement | null | undefined, options?: FocusOptions): boolean {
   if (control === null || control === undefined) {
     return false;
   }
-  for (let d = control.closest("details"); d !== null; d = d.parentElement?.closest("details") ?? null) {
-    d.open = true;
-  }
+  unfold(control);
   control.focus(options);
   return document.activeElement === control;
 }

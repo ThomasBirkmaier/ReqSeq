@@ -41,7 +41,7 @@ test("[SR-248/AK-spzg] programs and workspace files only in a command, the open 
       await page.getByRole("link", { name: "Edit", exact: true }).click();
       await page.locator("#f-title").fill("Changed in the web UI");
       await page.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.locator("#card h1")).toHaveText("Changed in the web UI");
+      await expect(page.locator(".ehead h1")).toHaveText("Changed in the web UI");
       // A change outside the server: its watcher takes it over, and the page shows it.
       const other = await run("element.get", { ref: second.id });
       await run("element.update", {
@@ -54,7 +54,7 @@ test("[SR-248/AK-spzg] programs and workspace files only in a command, the open 
         await open(page, ui.url, `/e/${otherRef}`);
         await page.reload();
         await drawn(page, `/e/${otherRef}`);
-        await expect(page.locator("#card h1")).toHaveText("Changed outside", { timeout: 1000 });
+        await expect(page.locator(".ehead h1")).toHaveText("Changed outside", { timeout: 1000 });
       }).toPass();
     } finally {
       await ui.stop();

@@ -13,10 +13,12 @@
 //
 // The readers are registered in `EVIDENCE_READERS`, one per extension: the Markdown reader of SR-028
 // (ThomasBirkmaier/ReqSeq-archive#40, `markdown.ts`) and the JUnit reader of SR-093 (ThomasBirkmaier/ReqSeq-archive#105, `junit.ts`).
+import nodeFs from "node:fs";
 import fs from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import type { Problem } from "../catalog.js";
-import type { StateChange } from "../runtime/workspace.js";
-import { evidenceFilesState } from "../model/index.js";
+import type { StateChange, Workspace } from "../runtime/workspace.js";
+import { evidenceFilesState, registerEvidenceCheck } from "../model/index.js";
 import { defineWorkspaceState } from "../runtime/workspace.js";
 import type { WorkspaceLayout } from "../workspace/index.js";
 import { workspaceLayoutState } from "../workspace/index.js";
@@ -65,6 +67,66 @@ export interface EvidenceRead {
 /** Files read at a time. */
 const PARALLEL_READS = 16;
 
+/** Size and time of a file, or undefined for one that is not there or cannot be looked at. */
+const stampOf = (absolute: string): string | undefined => {
+  try {
+    const { size, mtimeMs } = nodeFs.lstatSync(absolute);
+    return `${String(size)} ${String(mtimeMs)}`;
+  } catch {
+    return undefined;
+  }
+};
+
+/** What a read found on disk: the problems of the walk, and size and time of each file it could read, by absolute path. */
+interface EvidenceStamps {
+  problems: readonly Problem[];
+  readonly files: Map<string, string | undefined>;
+}
+
+/** The stamps of the last read of each workspace (`changedSince`). */
+const stampsOf = new WeakMap<Workspace, EvidenceStamps>();
+
+/**
+ * What changed below the evidence locations of `layout` since the read of `workspace` (`EvidenceCheck`):
+ * nothing without a read, `unknown` when the walk skips other folders or no longer lists a file that was read.
+ * A file that could not be read counts as changed.
+ */
+const changedSince = async (
+  workspace: Workspace,
+  layout: WorkspaceLayout,
+  { problems, files }: EvidenceStamps,
+): Promise<readonly string[] | "unknown"> => {
+  // A read that fails is dropped by the workspace; one that runs has not stamped all files yet.
+  if ((await workspace.peek(evidenceReadState)?.catch(() => undefined)) === undefined) {
+    return [];
+  }
+  const now = await evidenceFiles(layout);
+  const listed = new Set(now.files.map((file) => file.absolute));
+  if (!isDeepStrictEqual(now.problems, problems) || [...files.keys()].some((file) => !listed.has(file))) {
+    return "unknown";
+  }
+  return [...listed].filter((file) => {
+    const stamp = files.get(file);
+    return stamp === undefined || stamp !== stampOf(file);
+  });
+};
+
+/**
+ * Stamps the file at `absolute`, which this process wrote and put into the kept read of `workspace` (`evidence.record`), as if
+ * that read had found it; `kept` says which problems of the walk are left.
+ */
+export const stampOwnWrite = (
+  workspace: Workspace,
+  absolute: string,
+  kept: (problem: Problem) => boolean,
+): void => {
+  const stamps = stampsOf.get(workspace);
+  if (stamps !== undefined) {
+    stamps.files.set(absolute, stampOf(absolute));
+    stamps.problems = stamps.problems.filter(kept);
+  }
+};
+
 /** The bytes of one file, or `file.unreadable` when it cannot be read. */
 const bytesOf = async (file: EvidenceFile): Promise<Uint8Array | Problem> => {
   try {
@@ -84,13 +146,18 @@ const bytesOf = async (file: EvidenceFile): Promise<Uint8Array | Problem> => {
  * The records of the evidence folders of `layout`: each file of `evidenceFiles` given to the reader
  * of its extension in `readers` (default `EVIDENCE_READERS`); a file without a reader is not read.
  * The bytes are read `PARALLEL_READS` files at a time, and the readers are called one file after the
- * other in the order of `evidenceFiles`, so the result and the calls are the same on every run.
+ * other in the order of `evidenceFiles`, so the result and the calls are the same on every run. Fills
+ * `stamps`, when given.
  */
 export const readEvidence = async (
   layout: WorkspaceLayout,
   readers: readonly EvidenceReader[] = EVIDENCE_READERS,
+  stamps?: EvidenceStamps,
 ): Promise<EvidenceRead> => {
   const listed = await evidenceFiles(layout);
+  if (stamps !== undefined) {
+    stamps.problems = listed.problems;
+  }
   const byExtension = new Map(readers.map((r) => [r.extension, r]));
   const jobs = listed.files.flatMap((file) => {
     const reader = byExtension.get(file.ext);
@@ -99,7 +166,15 @@ export const readEvidence = async (
   const reads: EvidenceFileRead[] = [];
   for (let start = 0; start < jobs.length; start += PARALLEL_READS) {
     const batch = jobs.slice(start, start + PARALLEL_READS);
-    const loaded = await Promise.all(batch.map(async (job) => ({ ...job, bytes: await bytesOf(job.file) })));
+    const loaded = await Promise.all(
+      batch.map(async (job) => {
+        // Before the read, so a change during it counts as one.
+        const stamp = stampOf(job.file.absolute);
+        const bytes = await bytesOf(job.file);
+        stamps?.files.set(job.file.absolute, bytes instanceof Uint8Array ? stamp : undefined);
+        return { ...job, bytes };
+      }),
+    );
     for (const { file, reader, bytes } of loaded) {
       reads.push(
         bytes instanceof Uint8Array ? await reader.read(file, bytes) : { records: [], problems: [bytes] },
@@ -117,7 +192,13 @@ export const readEvidence = async (
 /** The evidence folders of the workspace, read (see the file comment). Reset with the workspace layout and by the watcher. */
 export const evidenceReadState = defineWorkspaceState(
   "evidence-read",
-  async (workspace): Promise<EvidenceRead> => readEvidence(await workspace.get(workspaceLayoutState)),
+  async (workspace): Promise<EvidenceRead> => {
+    const layout = await workspace.get(workspaceLayoutState);
+    const stamps: EvidenceStamps = { problems: [], files: new Map() };
+    stampsOf.set(workspace, stamps);
+    registerEvidenceCheck(workspace, () => changedSince(workspace, layout, stamps));
+    return readEvidence(layout, EVIDENCE_READERS, stamps);
+  },
   // The watcher resets `evidenceFilesState` when a file of an evidence folder changed outside (#785).
   { dependsOn: [workspaceLayoutState, evidenceFilesState] },
 );

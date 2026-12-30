@@ -105,7 +105,7 @@ const READ_NOW = fs.constants.O_RDONLY | fs.constants.O_NONBLOCK;
  * place meanwhile). A FIFO or a device at the path is never read and gives undefined: it is looked at on
  * the opened handle, which never waits (READ_NOW). A folder rejects, as a file that cannot be read.
  */
-const readAtMost = async (file: string, maxBytes: number): Promise<string | undefined> => {
+export const readAtMost = async (file: string, maxBytes: number): Promise<string | undefined> => {
   const handle = await fs.open(file, READ_NOW);
   try {
     const stats = await handle.stat();

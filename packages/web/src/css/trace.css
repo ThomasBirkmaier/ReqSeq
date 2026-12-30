@@ -144,6 +144,39 @@
 .dist .it.obs .t {
   text-decoration: line-through;
 }
+/* Room for the type name, which stands where an element has no identifier. */
+.dist .it {
+  grid-template-columns: 116px minmax(0, 1fr) auto;
+}
+.dist.gone > summary {
+  position: static;
+  align-items: center;
+  padding: 12px 22px;
+  cursor: pointer;
+  list-style: none;
+}
+.dist.gone > summary::-webkit-details-marker {
+  display: none;
+}
+.dist.gone > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--dim);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.dist.gone[open] > summary::before {
+  transform: rotate(45deg);
+}
+.dist.gone > summary:hover {
+  background: var(--hover);
+}
+@media (max-width: 720px) {
+  .dist .it {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+  }
+}
 .olderrec ul {
   list-style: none;
   padding: 0 22px 14px;
