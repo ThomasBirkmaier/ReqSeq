@@ -14721,7 +14721,7 @@
                   },
                   "group": {
                     "$ref": "#/components/schemas/common/$defs/groupKey",
-                    "description": "Group the hits by the keys and rules of element.list `group`: the same groups in the same order, a hit with several values in each of their groups, the hits without a value (or with only targets not available) in the group without a value or, when their type does not have the property, in the last group (`notOfType`), and an invalid key `input.invalid` whatever the query finds. Inside each group the hits keep the order of the search (ID matches, then hits the query names, then hits found by every word itself, then hits found through another designation, then hits with a word found only in the type or status name, each by relevance, then workspace order). The grouping reads the records the hits were found in; their targets are looked up in the workspace the selection was read from. Nothing is stored."
+                    "description": "Group the hits by the keys and rules of element.list `group`: the same groups in the same order, a hit with several values in each of their groups, the hits without a value (or with only targets not available) in the group without a value or, when their type does not have the property, in the last group (`notOfType`), and an invalid key `input.invalid` whatever the query finds. Inside each group the hits keep the order of the search (ID matches, then hits the query names in the order `query` gives, then hits found by every word itself, then hits found through another designation, then hits with a word found only in the type or status name; ID matches and the hits after the named ones each by relevance, then workspace order). The grouping reads the records the hits were found in; their targets are looked up in the workspace the selection was read from. Nothing is stored."
                   },
                   "withVerification": {
                     "type": "boolean",
@@ -14756,7 +14756,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "One page of the hits, the best first: ID matches, then hits the query names (by the start or number of the identifier, then by the whole title, synonym or translation), then hits found by every word itself, then hits found through another designation, then hits with a word found only in the type or status name, each by relevance, then workspace order. Waits for the search index while it is built. The hits of the page read their files for the snippet.",
+                  "description": "One page of the hits, the best first: ID matches, then hits the query names (by the start or number of the identifier, in the order of the identifiers, then by the whole title, synonym or translation, in the ranks `query` gives, each rank by relevance), then hits found by every word itself, then hits found through another designation, then hits with a word found only in the type or status name; ID matches and the hits after the named ones each by relevance, and equal ones everywhere in workspace order. Waits for the search index while it is built. The hits of the page read their files for the snippet.",
                   "properties": {
                     "answer": {
                       "$ref": "#/components/schemas/common/$defs/answer"
@@ -14804,12 +14804,12 @@
                             "title": "Score",
                             "type": "number",
                             "minimum": 0,
-                            "description": "Relevance of the matched words, rounded to 6 significant digits; a criterion key found in a criterion adds that of one word found once, in as many elements as carry the key; a word found inside a longer word (also one that is a typo of it) counts less than a whole word or a word start; 0 for a match only in the IDs; through another designation, the relevance of the words and designations found. A hit the query names comes before the other hits, whatever its score. A hit found through another designation comes after the hits found by every word itself, and a hit with a word found only in its type or status name after both, whatever its score."
+                            "description": "Relevance of the matched words, rounded to 6 significant digits; a criterion key found in a criterion adds that of one word found once, in as many elements as carry the key; a word found inside a longer word (also one that is a typo of it) counts less than a whole word or a word start; 0 for a match only in the IDs; through another designation, the relevance of the words and designations found. A hit the query names comes after the ID matches and before the other hits, whatever its score. A hit found through another designation comes after the hits found by every word itself, and a hit with a word found only in its type or status name after both, whatever its score."
                           },
                           "fields": {
                             "title": "Fields",
                             "type": "array",
-                            "description": "What a word of the query was found in, among the fields searched, for a phrase or another designation of several words only where it stands whole; a single property is `properties`, and so is a criterion key or reference found in a criterion.",
+                            "description": "What a word of the query was found in, among the fields searched, for a phrase, another designation or a designation with letters appended in the query, of several words, only where it stands whole; a single property is `properties`, and so is a criterion key or reference found in a criterion.",
                             "items": {
                               "type": "string",
                               "enum": [
@@ -14823,7 +14823,7 @@
                           "terms": {
                             "title": "Matched words",
                             "type": "array",
-                            "description": "The words of the element that matched the words of the query outside quotes, a phrase of one word or another designation of one word, in lower case, the whole word also when a query word was found only at its start or inside it (the marks give that part); none for an ID, a criterion key found in a criterion, a criterion reference in the requirements it fits, a phrase or another designation of two or more words.",
+                            "description": "The words of the element that matched the words of the query outside quotes, a phrase, another designation or a designation with letters appended in the query, of one word, in lower case, the whole word also when a query word was found only at its start or inside it (the marks give that part); none for an ID, a criterion key found in a criterion, a criterion reference in the requirements it fits, or a phrase, another designation or a designation with letters appended in the query, of two or more words.",
                             "items": {
                               "type": "string"
                             }
@@ -14831,11 +14831,11 @@
                           "titleMarks": {
                             "title": "Matches in the title",
                             "$ref": "#/components/schemas/common/$defs/textMarks",
-                            "description": "The matched words in `title`, of a word found by a word of the query outside quotes only at its start or inside it only that part, the whole word where its letters do not map one by one onto the indexed word, a phrase or another designation of several words as a whole; only when a word, phrase or designation was found in the title."
+                            "description": "The matched words in `title`, of a word found by a word of the query outside quotes only at its start or inside it only that part, the whole word where its letters do not map one by one onto the indexed word, a phrase, another designation or a designation with letters appended in the query, of several words, as a whole; only when a word, phrase or designation was found in the title."
                           },
                           "snippet": {
                             "title": "Snippet",
-                            "description": "Where a word was found and one line around the first match in reading order, or the start of an acceptance criterion's text where only its key was found, only in the fields searched: in the text when it is searched and a visible word of it matched, else in the first value with a match of a searched property, the properties of the type in metamodel order, then the others in file order. `text` is at most 120 code points, `…` at a cut end included: the visible text without Markdown characters, white space as single spaces; `marks` are the matched words in it, of a word found by a word of the query outside quotes only at its start or inside it only that part, the whole word where its letters do not map one by one onto the indexed word, a phrase or another designation of several words as a whole and none of its words elsewhere. A list item or a nested value is a value of its own; a choice shows its name; an acceptance criterion is named in `criterion`. None when no visible word and no criterion key matched: a match only in the title, an ID, the identifier, the type or status name, a link destination, HTML or an entity, or a file changed since the index read it.",
+                            "description": "Where a word was found and one line around the first match in reading order, or the start of an acceptance criterion's text where only its key was found, only in the fields searched: in the text when it is searched and a visible word of it matched, else in the first value with a match of a searched property, the properties of the type in metamodel order, then the others in file order. `text` is at most 120 code points, `…` at a cut end included: the visible text without Markdown characters, white space as single spaces; `marks` are the matched words in it, of a word found by a word of the query outside quotes only at its start or inside it only that part, the whole word where its letters do not map one by one onto the indexed word, a phrase, another designation or a designation with letters appended in the query, of several words, as a whole and none of its words elsewhere. A list item or a nested value is a value of its own; a choice shows its name; an acceptance criterion is named in `criterion`. None when no visible word and no criterion key matched: a match only in the title, an ID, the identifier, the type or status name, a link destination, HTML or an entity, or a file changed since the index read it.",
                             "oneOf": [
                               {
                                 "type": "object",
