@@ -166,13 +166,6 @@ a.node:hover {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.card h1 {
-  font-size: 28px;
-  font-weight: 500;
-  line-height: 1.22;
-  letter-spacing: -0.016em;
-  overflow-wrap: anywhere;
-}
 .prose {
   font-size: 15.5px;
   line-height: 1.6;
