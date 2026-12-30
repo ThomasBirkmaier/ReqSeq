@@ -180,6 +180,58 @@ describe("variant-independent repositories (SR-173)", () => {
     ]);
   });
 
+  it("[SR-025/AK-tmds] [SR-173/AK-g2t9] outdated records without variant give the hint of each variant that holds an element outside the core", async () => {
+    const requirement = "supplier/requirements/SR-0000000000d3.md";
+    const evidence = "supplier/evidence/2026-11-01-SR-0000d3-test.md";
+    const record = (more = ""): string =>
+      "---\nreqseq-record: 1\nkind: verification\nelement: 17317317-0000-4000-8000-0000000000d3\n" +
+      `version: n1:0000000000000000\n${more}method: test\nitem: build-173\nresult: passed\n` +
+      "date: 2026-11-01T10:00:00Z\n---\n";
+    const inVariants = (...variants: string[]): string =>
+      "---\nid: 17317317-0000-4000-8000-0000000000d3\ntype: system-requirement\nstatus: draft\n" +
+      "title: Sensor reports salt spray\n" +
+      `validity: [${variants.map((v) => `{ id: 17317317-0000-4000-8000-0000000000${v}, repository: system }`).join(", ")}]\n---\n`;
+    /** The views of the hints of S3, from the check and from element.get before it. */
+    const hints = async (files: Readonly<Record<string, string>>, marked = true): Promise<unknown[]> => {
+      const workspace = await open(marked, files);
+      const viewsOf = (problems: CommandOutput<"workspace.check">["problems"] | undefined) =>
+        (problems ?? []).flatMap((p) =>
+          p.code === "evidence.outdated" && p.elementId?.endsWith("d3") === true ? [p.view?.slice(-2)] : [],
+        );
+      const got = (await invoke(
+        "element.get",
+        { ref: "SR-0000d3" },
+        { workspace },
+      )) as CommandOutput<"element.get">;
+      const out = (await invoke("workspace.check", {}, { workspace })) as CommandOutput<"workspace.check">;
+      expect(viewsOf(got.element.problems)).toEqual(viewsOf(out.problems));
+      // Exactly the views whose status is outdated.
+      const outdated = Object.entries((await statusRows(workspace))["d3"] ?? {}).filter(
+        ([, s]) => s === "outdated",
+      );
+      expect(viewsOf(out.problems).sort()).toEqual(outdated.map(([view]) => view));
+      return viewsOf(out.problems).sort();
+    };
+    // Valid in A only.
+    expect(await hints({ [evidence]: record() })).toEqual(["c1"]);
+    expect(await hints({ [evidence]: record(), [requirement]: inVariants("c1", "c2") })).toEqual([
+      "c1",
+      "c2",
+    ]);
+    // A variant with a record of its own has one hint.
+    expect(
+      await hints({
+        [evidence]: record(),
+        [requirement]: inVariants("c1", "c2"),
+        "supplier/evidence/2026-11-01-SR-0000d3-test-2.md": record(
+          "variant: 17317317-0000-4000-8000-0000000000c2\n",
+        ),
+      }),
+    ).toEqual(["c1", "c2"]);
+    // Not marked, the record counts in no view.
+    expect(await hints({ [evidence]: record() }, false)).toEqual([]);
+  });
+
   it("lists the records of the copy a repository names: its repository decides about the records without variant (#821)", async () => {
     // S1 copied into `system`, which is not marked: two elements share its UUID (SR-088, D-058).
     const workspace = await open(true, {
