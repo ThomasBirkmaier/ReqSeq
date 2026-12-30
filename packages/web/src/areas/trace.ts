@@ -4,16 +4,17 @@
 // nodes are ordered so that links cross little (`layout`); the layout is drawing only, every node, level and
 // link is ReqSeq's.
 import "../css/trace.css";
-import type { TraceAffectedOutput, TraceGraphOutput } from "@reqseq/core";
+import type { ElementGetOutput, TraceAffectedOutput, TraceGraphOutput } from "@reqseq/core";
 import { boundNote, degreePercent } from "@reqseq/core/displays";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { copyButton, h, s } from "../dom.js";
-import { addElementTab, elementPage, tabHref } from "../element-tabs.js";
+import { elementErrorPage, elementPage } from "../element-head.js";
+import { addElementTab, tabHref } from "../element-tabs.js";
 import { dateTimeText } from "../dates.js";
 import { keepFocusOn } from "../focus.js";
 import { errorBox } from "../layout.js";
-import { statusPill, verificationMark } from "../marks.js";
+import { verificationMark } from "../marks.js";
 import { isInvalid, propDef, relKind, sentence, statusName, typeName } from "../meaning.js";
 import type { Route } from "../router.js";
 import { addRoute, fromOf, hashOf, isCurrent, parseHash } from "../router.js";
@@ -24,15 +25,6 @@ const IMPACT = "impact";
 
 type Node = TraceGraphOutput["nodes"][number];
 type Edge = TraceGraphOutput["edges"][number];
-/** What the head of a page names of its element. */
-interface Head {
-  readonly identifier?: string;
-  readonly type?: string;
-  readonly status?: string;
-  readonly title?: string;
-  readonly shortId: string;
-}
-
 /** The most nodes a graph reads; `truncated` says when there are more. */
 const GRAPH_LIMIT = 300;
 /** The size of a node and the space around it, in CSS pixels; `trace.css` gives `.gnode` the same size. */
@@ -359,20 +351,6 @@ const legend = (): HTMLElement =>
     h("span", { class: "lk warn" }, "changed since linked"),
   );
 
-const subHead = (e: Head, title: string): HTMLElement =>
-  h(
-    "div",
-    { class: "sub-head" },
-    h(
-      "div",
-      { class: "kick" },
-      shownId(e) === "" ? null : h("b", null, shownId(e)),
-      h("span", null, typeName(store.mm, e.type)),
-      statusPill(e.status),
-    ),
-    h("h1", null, `${title}: `, e.title === undefined || e.title === "" ? e.shortId : e.title),
-  );
-
 /** Scrolls a graph wider or higher than its frame to the element it is about. */
 const centreRoot = (page: HTMLElement): void => {
   const frame = page.querySelector<HTMLElement>(".gscroll");
@@ -386,43 +364,32 @@ const centreRoot = (page: HTMLElement): void => {
   frame.scrollTop += inner.top + inner.height / 2 - (outer.top + outer.height / 2);
 };
 
-/** Draws `body` for the element of the route, or the error of its command. */
+/** Draws `draw` for the element of the route, or the error of a command. `current` is the page, `name` its name. */
 async function page<T>(
   root: HTMLElement,
   route: Route,
-  current: string,
+  { current, name }: { readonly current: string; readonly name: string },
   read: (ref: string) => Promise<T>,
-  draw: (answer: T) => {
-    readonly element: Head;
-    readonly body: Child;
-    readonly title: string;
-  },
+  draw: (answer: T, element: ElementGetOutput["element"]) => Child,
 ): Promise<void> {
   const ref = route.parts[1] ?? "";
+  let got: ElementGetOutput;
   let answer: T;
   try {
-    answer = await read(ref);
+    [got, answer] = await Promise.all([call("element.get", { ref }), read(ref)]);
   } catch (error) {
     if (isCurrent(route)) {
-      root.replaceChildren(
-        elementPage(
-          el(ref),
-          current,
-          route,
-          h("h1", { class: "sr" }, current === GRAPH ? "Trace graph" : "Impact of a change"),
-          errorBox(error),
-        ),
-      );
+      root.replaceChildren(elementErrorPage(current, route, name, errorBox(error)));
     }
     return;
   }
   if (!isCurrent(route)) {
     return;
   }
-  const { element, body, title } = draw(answer);
-  root.replaceChildren(elementPage(element, current, route, body));
+  const { element } = got;
+  root.replaceChildren(elementPage(got, { current, route, name }, draw(answer, element)));
   centreRoot(root);
-  document.title = `${title} · ${shownId(element) === "" ? "" : `${shownId(element)} `}${element.title ?? element.shortId} · ReqSeq`;
+  document.title = `${name} · ${shownId(element) === "" ? "" : `${shownId(element)} `}${element.title === "" ? element.shortId : element.title} · ReqSeq`;
 }
 
 async function renderGraph(root: HTMLElement, route: Route): Promise<void> {
@@ -430,7 +397,7 @@ async function renderGraph(root: HTMLElement, route: Route): Promise<void> {
   await page(
     root,
     route,
-    GRAPH,
+    { current: GRAPH, name: "Trace graph" },
     async (ref) => {
       // The same graph twice: drawn from `trace.graph`, and as the Mermaid text the copy button takes. Read up
       // front, so that the copy awaits no request after the click, which WebKit would no longer count as one.
@@ -448,27 +415,18 @@ async function renderGraph(root: HTMLElement, route: Route): Promise<void> {
       ]);
       return { graph, mermaid: text?.mermaid };
     },
-    ({ graph, mermaid }) => {
-      const first = graph.nodes[0];
-      const element: Head = first ?? { shortId: route.parts[1] ?? "" };
-      return {
-        element,
-        title: "Trace graph",
-        body: [
-          subHead(element, "Trace graph"),
-          graphControls(route, options, element, mermaid),
-          graph.truncated ? h("p", { class: "note" }, boundNote(graph.nodes.length)) : null,
-          graph.nodes.length <= 1
-            ? h("div", { class: "empty" }, h("strong", null, "Nothing is linked to it yet."))
-            : [graphView(graph, route, options), legend()],
-          graph.problems.map((p) => h("p", { class: "note" }, p.message)),
-        ],
-      };
-    },
+    ({ graph, mermaid }, element) => [
+      graphControls(route, options, element, mermaid),
+      graph.truncated ? h("p", { class: "note" }, boundNote(graph.nodes.length)) : null,
+      graph.nodes.length <= 1
+        ? h("div", { class: "empty" }, h("strong", null, "Nothing is linked to it yet."))
+        : [graphView(graph, route, options), legend()],
+      graph.problems.map((p) => h("p", { class: "note" }, p.message)),
+    ],
   );
 }
 
-const PAGE_AFFECTED = 200;
+const PAGE_AFFECTED = 5000;
 
 /** How an affected element points at the one before it on its path. */
 const viaWords = (via: TraceAffectedOutput["affected"][number]["via"]): string => {
@@ -484,22 +442,93 @@ const nameOfId = (id: string): string => {
   return e === undefined ? id : (e.identifier ?? e.title ?? e.shortId);
 };
 
+type Affected = TraceAffectedOutput["affected"][number];
+
+const isObsolete = (a: Affected): boolean => isInvalid(store.mm, el(a.id)?.status);
+
+/** An affected element: its ID, or its type where it has none, its title, and how it points at the element. */
+function affectedRow(a: Affected, from: string): HTMLElement {
+  const type = typeName(store.mm, a.type);
+  const id = shownId(a);
+  const path = a.path.slice(1, -1).map((p) => nameOfId(p.id));
+  return h(
+    "div",
+    { role: "listitem" },
+    h(
+      "a",
+      {
+        class: `it${isObsolete(a) ? " obs" : ""}`,
+        href: `${hashOf("e", el(a.id) === undefined ? a.shortId : refOf(a))}?from=${encodeURIComponent(from)}`,
+        "data-id": a.id,
+      },
+      h("span", { class: "id" }, id === "" ? type : id),
+      h("span", { class: "t" }, a.title === "" ? a.shortId : a.title),
+      h("span", null),
+      h(
+        "span",
+        { class: "m" },
+        [id === "" ? "" : type, viaWords(a.via), path.length === 0 ? "" : `via ${path.join(", ")}`]
+          .filter((part) => part !== "")
+          .join(" · "),
+      ),
+    ),
+  );
+}
+
+const stepsText = (distance: number): string =>
+  distance === 1 ? "Directly" : `${String(distance)} steps away`;
+
+/**
+ * The elements in force by their distance, then those with a status the metamodel marks invalid, folded; `part`
+ * says that they are one page of several.
+ */
+function affectedList(affected: readonly Affected[], from: string, part: boolean): Child {
+  const by = new Map<number, Affected[]>();
+  for (const a of affected.filter((x) => !isObsolete(x))) {
+    by.set(a.distance, [...(by.get(a.distance) ?? []), a]);
+  }
+  const obsolete = affected.filter(isObsolete);
+  const words = [...new Set(obsolete.map((a) => statusName(store.mm, el(a.id)?.status).toLowerCase()))];
+  const rows = (list: readonly Affected[]): HTMLElement =>
+    h(
+      "div",
+      { role: "list" },
+      list.map((a) => affectedRow(a, from)),
+    );
+  return [
+    [...by].map(([distance, list]) =>
+      h(
+        "section",
+        { class: "dist" },
+        h("h2", { class: "group" }, stepsText(distance), h("b", null, list.length)),
+        rows(list),
+      ),
+    ),
+    obsolete.length === 0
+      ? null
+      : h(
+          "details",
+          // Kept open across a redraw (`refresh` in main.ts), and open where there is nothing else.
+          { class: "dist gone", "data-open-key": "impact:obsolete", open: by.size === 0 },
+          h(
+            "summary",
+            { class: "group" },
+            `${words.join(" or ")}${part ? " on this page" : ""}`,
+            h("b", null, obsolete.length),
+          ),
+          rows(obsolete),
+        ),
+  ];
+}
+
 async function renderImpact(root: HTMLElement, route: Route): Promise<void> {
   const offset = Math.max(0, Math.floor(Number(route.params.get("offset") ?? "0")) || 0);
-  const ref = route.parts[1] ?? "";
-  const target = el(ref);
   await page(
     root,
     route,
-    IMPACT,
+    { current: IMPACT, name: "Impact of a change" },
     (r) => call("trace.affected", { ref: r, limit: PAGE_AFFECTED, offset }),
-    (answer) => {
-      const element: Head = target ?? { shortId: ref };
-      const from = fromOf(...route.parts);
-      const by = new Map<number, TraceAffectedOutput["affected"]>();
-      for (const a of answer.affected) {
-        by.set(a.distance, [...(by.get(a.distance) ?? []), a]);
-      }
+    (answer, element) => {
       const pager = (at: number, text: string): HTMLElement =>
         h(
           "a",
@@ -509,113 +538,59 @@ async function renderImpact(root: HTMLElement, route: Route): Promise<void> {
           },
           text,
         );
-      return {
-        element,
-        title: "Impact",
-        body: [
-          subHead(element, "Impact of a change"),
-          h(
-            "p",
-            { class: "lead" },
-            answer.total === 0
-              ? "Nothing points at it, so a change of it affects no other element."
-              : `${String(answer.total)} ${answer.total === 1 ? "element points" : "elements point"} at it, directly or through others. A change of it can affect ${answer.total === 1 ? "it" : "them"}.`,
-          ),
-          [...by].map(([distance, rows]) =>
-            h(
-              "section",
-              { class: "dist" },
+      return [
+        h(
+          "p",
+          { class: "lead" },
+          answer.total === 0
+            ? "Nothing points at it, so a change of it affects no other element."
+            : `${String(answer.total)} ${answer.total === 1 ? "element points" : "elements point"} at it, directly or through others. A change of it can affect ${answer.total === 1 ? "it" : "them"}.`,
+        ),
+        affectedList(answer.affected, fromOf(...route.parts), answer.total > PAGE_AFFECTED),
+        answer.total > PAGE_AFFECTED
+          ? h(
+              "div",
+              { class: "pager" },
+              offset > 0 ? pager(Math.max(0, offset - PAGE_AFFECTED), "Previous") : null,
               h(
-                "h2",
-                { class: "group" },
-                distance === 1 ? "Directly" : `${String(distance)} steps away`,
-                h("b", null, rows.length),
+                "span",
+                null,
+                `${String(offset + 1)}–${String(Math.min(answer.total, offset + PAGE_AFFECTED))} of ${String(answer.total)}`,
+              ),
+              offset + PAGE_AFFECTED < answer.total ? pager(offset + PAGE_AFFECTED, "Next") : null,
+            )
+          : null,
+        answer.records.length === 0
+          ? null
+          : h(
+              "section",
+              { class: "olderrec" },
+              h("h2", { class: "group" }, "Evidence of older versions", h("b", null, answer.records.length)),
+              h(
+                "p",
+                { class: "note" },
+                "These records were made for an earlier version of the element. Check them again against the current one.",
               ),
               h(
-                "div",
-                { role: "list" },
-                rows.map((a) =>
+                "ul",
+                null,
+                answer.records.map((r) =>
                   h(
-                    "div",
-                    { role: "listitem" },
-                    h(
-                      "a",
-                      {
-                        class: `it${isInvalid(store.mm, el(a.id)?.status) ? " obs" : ""}`,
-                        href: `${hashOf("e", el(a.id) === undefined ? a.shortId : refOf(a))}?from=${encodeURIComponent(from)}`,
-                        "data-id": a.id,
-                      },
-                      h("span", { class: "id" }, shownId(a)),
-                      h("span", { class: "t" }, a.title === "" ? a.shortId : a.title),
-                      h("span", null),
-                      h(
-                        "span",
-                        { class: "m" },
-                        `${typeName(store.mm, a.type)} · ${viaWords(a.via)}${
-                          a.path.length > 2
-                            ? ` · via ${a.path
-                                .slice(1, -1)
-                                .map((p) => nameOfId(p.id))
-                                .join(", ")}`
-                            : ""
-                        }`,
-                      ),
-                    ),
+                    "li",
+                    null,
+                    `${dateTimeText(r.date)} · ${r.result} · ${r.testCase ?? r.method ?? r.kind} · version ${r.version}`,
                   ),
                 ),
               ),
             ),
-          ),
-          answer.total > PAGE_AFFECTED
-            ? h(
-                "div",
-                { class: "pager" },
-                offset > 0 ? pager(Math.max(0, offset - PAGE_AFFECTED), "Previous") : null,
-                h(
-                  "span",
-                  null,
-                  `${String(offset + 1)}–${String(Math.min(answer.total, offset + PAGE_AFFECTED))} of ${String(answer.total)}`,
-                ),
-                offset + PAGE_AFFECTED < answer.total ? pager(offset + PAGE_AFFECTED, "Next") : null,
-              )
-            : null,
-          answer.records.length === 0
-            ? null
-            : h(
-                "section",
-                { class: "olderrec" },
-                h(
-                  "h2",
-                  { class: "group" },
-                  "Evidence of older versions",
-                  h("b", null, answer.records.length),
-                ),
-                h(
-                  "p",
-                  { class: "note" },
-                  "These records were made for an earlier version of the element. Check them again against the current one.",
-                ),
-                h(
-                  "ul",
-                  null,
-                  answer.records.map((r) =>
-                    h(
-                      "li",
-                      null,
-                      `${dateTimeText(r.date)} · ${r.result} · ${r.testCase ?? r.method ?? r.kind} · version ${r.version}`,
-                    ),
-                  ),
-                ),
-              ),
-          answer.incomplete
-            ? h(
-                "p",
-                { class: "note" },
-                "A repository of the workspace is not on this machine; elements there may point at it too.",
-              )
-            : null,
-        ],
-      };
+        answer.incomplete
+          ? h(
+              "p",
+              { class: "note" },
+              "A repository of the workspace is not on this machine; elements there may point at it too.",
+            )
+          : null,
+      ];
     },
   );
 }

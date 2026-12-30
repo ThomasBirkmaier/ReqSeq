@@ -108,13 +108,40 @@ test("the copy button puts the graph as set on the clipboard, as the Mermaid tex
   await copied((await ui.run("trace.mermaid", input)).mermaid);
 });
 
-test("the impact page lists what a change can affect, nearest first", async ({ page, open, ui }) => {
+test("the impact page lists what a change can affect: those in force nearest first, the others folded", async ({
+  page,
+  open,
+  ui,
+}) => {
   const ref = await busiest(ui.run, "need");
-  const affected = await ui.run("trace.affected", { ref, limit: 200 });
+  const affected = await ui.run("trace.affected", { ref, limit: 5000 });
   await open(`/impact/${ref}`);
   await expect(page.locator(".lead")).toContainText(String(affected.total));
   await expect(page.locator(".dist .it")).toHaveCount(affected.affected.length);
-  const first = affected.affected[0];
+  // Those with a status marked invalid stand folded at the end, with their number.
+  const mm = await ui.run("metamodel.get", {});
+  const invalid = mm.statuses.filter((s) => s.invalid === true).map((s) => s.key);
+  const { partial = [] } = await ui.run("element.list", {
+    selection: { where: { status: invalid } },
+    fields: ["title"],
+  });
+  const gone = new Set(partial.map((e) => e.id));
+  const inForce = affected.affected.filter((a) => !gone.has(a.id));
+  await expect(page.locator("section.dist .it")).toHaveCount(inForce.length);
+  const folded = page.locator("details.dist");
+  await expect(folded).toHaveCount(inForce.length === affected.affected.length ? 0 : 1);
+  if (inForce.length < affected.affected.length) {
+    await expect(folded.locator("summary")).toContainText(String(affected.affected.length - inForce.length));
+    // Going back to a row of the group finds the group open and the row focused.
+    await folded.locator("summary").click();
+    const row = folded.locator(".it").last();
+    await row.click();
+    await expect(page.locator("#card")).toBeVisible();
+    await page.goBack();
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
+  }
+  const first = inForce[0];
   if (first !== undefined) {
     await expect(page.locator(".dist .it").first()).toHaveAttribute("data-id", first.id);
   }

@@ -1,7 +1,7 @@
 // The element page (`#/e/<identifier or short ID>`): the element in its trace, its problems, the verification status
 // of each acceptance criterion, a copy of each criterion with its reference, and the decisions on its status.
-// What it points to on the left, the element in the centre, what points to it on the right. The way back to the
-// list it was opened from stays in the top bar (`?from=<route>`).
+// What it points to on the left, the element in the centre, what points to it on the right. The top bar and the head
+// are those of all pages of an element (`element-head.ts`).
 import "../css/element.css";
 import type {
   DataExportCriterionEntry,
@@ -22,9 +22,9 @@ import {
 } from "@reqseq/core/displays";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
-import { copyButton, h, icon, s } from "../dom.js";
+import { copyButton, h, s } from "../dom.js";
 import { errorBox } from "../layout.js";
-import { statusPill, verificationMark, verificationWord } from "../marks.js";
+import { verificationMark } from "../marks.js";
 import type { Metamodel } from "../meaning.js";
 import {
   cap,
@@ -57,9 +57,8 @@ import {
   verificationOf,
   viewSelection,
 } from "../store.js";
-import { backOf, elementTabs } from "../element-tabs.js";
+import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
-import { decisions, flashBox } from "./changes.js";
 
 type Incoming = NonNullable<TraceNeighbourhoodOutput["incoming"]>;
 
@@ -87,15 +86,6 @@ export const incomingOf = async (id: string): Promise<Incoming> => {
   });
   return answer.incoming ?? [];
 };
-
-/** The kind label of an element: its type, then the values of the choices its type requires. */
-const kindLabel = (mm: Metamodel, e: DataExportElement): string =>
-  [
-    typeName(mm, e.type),
-    ...kindProps(mm, e.type)
-      .filter((key) => e.properties[key] !== undefined && e.properties[key] !== "")
-      .map((key) => choiceName(mm, key, e.properties[key])),
-  ].join(" · ");
 
 /** A text as plain paragraphs: every string goes in as text. */
 const paragraphs = (text: string | undefined): HTMLElement[] =>
@@ -299,23 +289,6 @@ function rightColumn(element: DataExportElement, incoming: Incoming): HTMLElemen
           : null,
       ];
     }),
-  );
-}
-
-/** The kick line of the card: ID, kind, status and verification in the chosen view. */
-function kick(e: DataExportElement): HTMLElement {
-  const entry = e.verification?.find((v) => v.view === store.view);
-  const words =
-    entry?.criteria === undefined
-      ? undefined
-      : `${verificationWord(entry.status)}, ${String(entry.criteria.verified)} of ${String(entry.criteria.total)} criteria verified`;
-  return h(
-    "div",
-    { class: "kick" },
-    shownId(e) === "" ? null : h("b", null, shownId(e)),
-    h("span", null, kindLabel(store.mm, e)),
-    statusPill(e.status),
-    entry === undefined ? null : verificationMark(entry.status, words),
   );
 }
 
@@ -574,24 +547,14 @@ async function texts(got: ElementGetOutput, from: string): Promise<Child> {
   ];
 }
 
-/** The last line of the card: packages, verification method and version. */
+/** The last line of the card: verification method and version. */
 function meta(e: DataExportElement): HTMLElement {
   const mm = store.mm;
   const methodKey = propOfType(mm, e.type, "verification-method");
   const method = methodKey === undefined ? undefined : e.properties[methodKey];
-  const packagesKey = propKey(mm, "packages");
-  const packages = e.relations.filter((r) => r.kind === packagesKey && r.direction === "out");
   return h(
     "div",
     { class: "meta" },
-    packages.length === 0 || packagesKey === undefined
-      ? null
-      : h(
-          "span",
-          null,
-          `${nameOfProp(packagesKey)} `,
-          h("b", null, packages.map((p) => targetOf(p).title).join(", ")),
-        ),
     methodKey === undefined || method === undefined
       ? null
       : h(
@@ -611,9 +574,6 @@ function meta(e: DataExportElement): HTMLElement {
  * it again (D-030), and the hint also ends when the content matches the status version again (AK6). */
 const statusHintEnds = (e: DataExportElement): string =>
   `The status stays ${statusName(store.mm, e.status)} until someone sets it again; the hint also ends when the content matches the status version again.`;
-
-const hasStatusHint = (e: DataExportElement): boolean =>
-  (e.problems ?? []).some((p) => p.code === CHANGED_SINCE_STATUS);
 
 /** `got` with what ends the hint of an element changed since its status was set added to its message. */
 const withStatusHintEnds = (got: ElementGetOutput): ElementGetOutput =>
@@ -712,7 +672,10 @@ function problemsOf(e: DataExportElement): HTMLElement | null {
   );
 }
 
-/** The card: the element itself. The links in its texts lead back to `from` (an encoded route). */
+/**
+ * The card: the content of the element; its head stands above (`element-head.ts`). The links in its texts lead back
+ * to `from` (an encoded route).
+ */
 async function card(got: ElementGetOutput, from = fromOf("e", refOf(got.element))): Promise<HTMLElement> {
   const e = got.element;
   const entries = propEntries(store.mm, e);
@@ -720,8 +683,6 @@ async function card(got: ElementGetOutput, from = fromOf("e", refOf(got.element)
   return h(
     "article",
     { class: "card", id: "card", "aria-labelledby": "el-title", "data-id": e.id },
-    kick(e),
-    h("h1", { id: "el-title", "data-vt": refOf(e) }, e.title),
     problemsOf(e),
     prose,
     more,
@@ -818,15 +779,6 @@ let observer: ResizeObserver | undefined;
 
 async function render(root: HTMLElement, route: Route): Promise<void> {
   const ref = route.parts[1] ?? "";
-  const back = backOf(route.params.get("from"));
-  const topbar = (crumb: Child, tabs: Child = null): HTMLElement =>
-    h(
-      "header",
-      { class: "topbar" },
-      h("a", { class: "back", href: back.href }, icon.back(), h("span", null, `Back to ${back.title}`)),
-      crumb,
-      tabs,
-    );
   let got: ElementGetOutput;
   let incoming: Incoming;
   try {
@@ -834,18 +786,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     incoming = await incomingOf(got.element.id).catch((): Incoming => []);
   } catch (error) {
     if (isCurrent(route)) {
-      root.replaceChildren(
-        h(
-          "div",
-          { class: "page-bg" },
-          topbar(null),
-          h(
-            "main",
-            { id: "main", class: "form-wrap", tabindex: -1 },
-            h("div", { class: "form" }, errorBox(error)),
-          ),
-        ),
-      );
+      root.replaceChildren(elementErrorPage("e", route, "Element", errorBox(error)));
     }
     return;
   }
@@ -855,8 +796,6 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     return;
   }
   const e = got.element;
-  const packagesKey = propKey(store.mm, "packages");
-  const firstPackage = e.relations.find((r) => r.kind === packagesKey && r.direction === "out");
   const left = leftColumn(got);
   const right = rightColumn(e, incoming);
   const svg = s("svg", { class: "links", "aria-hidden": "true" });
@@ -868,42 +807,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     cardEl,
     right,
   );
-  await swap(
-    root,
-    h(
-      "div",
-      { class: "page-bg" },
-      topbar(
-        firstPackage === undefined
-          ? null
-          : h("span", { class: "crumb" }, el(firstPackage.id)?.title ?? firstPackage.title ?? ""),
-        [
-          // The decisions on its status, each after its confirmation as on the changes since a baseline, and the
-          // form of the edit area, whose way back leads here.
-          h(
-            "span",
-            { class: "el-acts" },
-            decisions(el(e.id), {
-              again: hasStatusHint(e),
-              version: e.version,
-            }),
-            h(
-              "a",
-              {
-                class: "btn sm edit-link",
-                href: `${hashOf("edit", refOf(e))}?from=${encodeURIComponent(route.hash)}`,
-              },
-              "Edit",
-            ),
-          ),
-          // The tabs end the bar, so they stay in place on the pages without these actions.
-          elementTabs(e, "e", route.params.get("from")),
-        ],
-      ),
-      h("main", { id: "main", class: "trace-wrap", tabindex: -1 }, flashBox(route), trace),
-    ),
-    refOf(e),
-  );
+  await swap(root, elementPage(got, { current: "e", route }, trace), refOf(e));
   document.title = `${shownId(e) === "" ? "" : `${shownId(e)} `}${e.title} · ReqSeq`;
   void fillCriterionStatuses(cardEl, e, route);
   void fillStatusHintDates(cardEl, e, route);

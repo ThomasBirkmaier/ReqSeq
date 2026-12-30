@@ -13,14 +13,14 @@ import { fullOnHover, shortCommits } from "../commits.js";
 import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
-import { addElementTab, elementPage } from "../element-tabs.js";
+import { elementErrorPage, elementPage } from "../element-head.js";
+import { addElementTab } from "../element-tabs.js";
 import { focusNotice } from "../focus.js";
 import { errorBox } from "../layout.js";
-import { statusPill, verificationMark } from "../marks.js";
-import { cap, isNeed, isReq, propOfType, typeName } from "../meaning.js";
+import { cap, isNeed, isReq, propOfType } from "../meaning.js";
 import type { Route } from "../router.js";
 import { addRoute, isCurrent, parseHash } from "../router.js";
-import { el, hasVariants, shownId, store, variantName } from "../store.js";
+import { hasVariants, shownId, store, variantName } from "../store.js";
 
 const ROUTE = "evidence";
 
@@ -826,33 +826,6 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
   return form;
 }
 
-/** The head of the page: ID, type, status and the verification in the chosen view, then the title. */
-function head(got: ElementGetOutput): HTMLElement {
-  const e = got.element;
-  const entry = e.verification?.find((v) => v.view === store.view);
-  return h(
-    "div",
-    { class: "sub-head" },
-    h(
-      "div",
-      { class: "kick" },
-      shownId(e) === "" ? null : h("b", null, shownId(e)),
-      h("span", null, typeName(store.mm, e.type)),
-      statusPill(e.status),
-      entry === undefined
-        ? null
-        : verificationMark(
-            entry.status,
-            entry.criteria === undefined
-              ? undefined
-              : `${ROW_WORDS[entry.status] ?? entry.status}, ${String(entry.criteria.verified)} of ${String(entry.criteria.total)} criteria verified`,
-          ),
-      hasVariants() && store.view !== "core" ? h("span", null, `in ${variantName(store.view)}`) : null,
-    ),
-    h("h1", null, "Evidence: ", e.title),
-  );
-}
-
 /** The element whose form is open; the others show the button for it. */
 let recording: string | undefined;
 
@@ -941,9 +914,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     [got, list] = await Promise.all([call("element.get", { ref }), call("evidence.list", { ref })]);
   } catch (error) {
     if (isCurrent(route)) {
-      root.replaceChildren(
-        elementPage(el(ref), ROUTE, route, h("h1", { class: "sr" }, "Evidence"), errorBox(error)),
-      );
+      root.replaceChildren(elementErrorPage(ROUTE, route, "Evidence", errorBox(error)));
     }
     return;
   }
@@ -968,10 +939,8 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   const { part, record } = recordPart(got, list.records.length === 0, rerender);
   root.replaceChildren(
     elementPage(
-      e,
-      ROUTE,
-      route,
-      head(got),
+      got,
+      { current: ROUTE, route, name: "Evidence" },
       note === undefined ? null : h("div", { id: "recorded", class: "notice ok", role: "status" }, note),
       evidenceSection(list, e.id, record),
       list.problems.map((p) => h("p", { class: "note" }, p.message)),
