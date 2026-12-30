@@ -115,6 +115,18 @@ const pick = (list: readonly { identifier: string; id?: string | undefined }[]):
   list.map((o) => o.identifier);
 
 describe("repeated ReqIF import (SR-056)", () => {
+  it("[SR-087/AK-v0p5] [SR-175/AK-bjpy] a delivery that changes an element approved in between keeps its status and status version", async () => {
+    const { workspace, ids } = await delivered();
+    const id = String(ids["REQ-1"]);
+    await run(workspace, "element.setStatus", { refs: [id], status: "approved" });
+    const approved = (await get(workspace, id)).element;
+    expect([approved.status, approved.statusVersion]).toEqual(["approved", approved.version]);
+    expect((await importOf(workspace, 2)).updated.map((e) => e.id)).toContain(id);
+    const updated = (await get(workspace, id)).element;
+    expect(updated.version).not.toBe(approved.version);
+    expect([updated.status, updated.statusVersion]).toEqual(["approved", approved.statusVersion]);
+  });
+
   it("fixtures/SR-056/imported holds delivery 1 as reqif.import writes it today (cross-access fixture)", async () => {
     const { workspace, ids } = await delivered();
     for (const n of [1, 2, 3, 4]) {
