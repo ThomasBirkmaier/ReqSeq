@@ -58,12 +58,18 @@ For an image, `reqseq element add-attachment SR-c67baa --source-path layout.png`
 
 ## API
 
-With the [local API](/concepts/cli-api-and-mcp/#api) running in the workspace, and its token, the text is set as a whole:
+With the [local API](/concepts/cli-api-and-mcp/#api) running in the workspace, and its token, the text is set as a whole. A change of the text needs the `fileSha256` of the element as you read it, so it cannot overwrite a change saved in the meantime; `element.get` gives it:
+
+```http
+POST /v1/commands/element.get
+
+{ "ref": "SR-c67baa" }
+```
 
 ```http
 POST /v1/commands/element.update
 
-{ "ref": "SR-c67baa", "text": "The station must show the wind speed, as [the need](reqseq:N-7fe707) asks." }
+{ "ref": "SR-c67baa", "text": "The station must show the wind speed, as [the need](reqseq:N-7fe707) asks.", "expectedFileSha256": "<fileSha256 of the answer>" }
 ```
 
 An image goes in with `element.addAttachment`, from a file or as base64 `content` with a `name`.
@@ -73,7 +79,13 @@ An image goes in with `element.addAttachment`, from a file or as base64 `content
 An agent connected to `reqseq mcp` calls the same commands as tools:
 
 ```json
-{ "name": "element_update", "arguments": { "ref": "SR-c67baa", "text": "The station must show the wind speed." } }
+{ "name": "element_get", "arguments": { "ref": "SR-c67baa" } }
+```
+
+The new text goes in with the `fileSha256` of that answer:
+
+```json
+{ "name": "element_update", "arguments": { "ref": "SR-c67baa", "text": "The station must show the wind speed.", "expectedFileSha256": "<fileSha256 of the answer>" } }
 ```
 
 ```json
