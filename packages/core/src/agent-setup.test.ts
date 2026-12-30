@@ -136,9 +136,11 @@ describe("setupOf", () => {
     );
     // Under the setup of every client but Claude Desktop, the call that writes the skill files, for a terminal
     // (PowerShell on Windows), started as the setup starts the server.
-    expect(setup("claude-code", mac).next).toMatch(
-      /To give Claude Code the skill files, run this in a terminal: `\/Applications\/ReqSeq\.app\/Contents\/Resources\/bin\/reqseq tool guide --skill --write --workspace \/Users\/ann\/Projects\/station`\.$/,
-    );
+    expect(setup("claude-code", mac).skillFiles).toEqual({
+      note: "To give Claude Code the skill files, run this in a terminal.",
+      command:
+        "/Applications/ReqSeq.app/Contents/Resources/bin/reqseq tool guide --skill --write --workspace /Users/ann/Projects/station",
+    });
     expect(skillCall({ ...linux, workspace: "/home/ann/my station" })).toBe(
       "/home/ann/ReqSeq/bin/reqseq tool guide --skill --write --workspace '/home/ann/my station'",
     );
@@ -160,16 +162,17 @@ describe("setupOf", () => {
       other: "your agent",
     };
     for (const [client, name] of Object.entries(who) as [keyof typeof who, string][]) {
-      expect(setup(client, linux).next, client).toMatch(
-        new RegExp(` To give ${name} the skill files, run this in a terminal: \`[^\`]+\`\\.$`),
-      );
-      expect(setup(client, linux).next, client).toContain(`\`${skillCall(linux)}\`.`);
-      expect(setup(client, windows).next, client).toContain(
-        `To give ${name} the skill files, run this in PowerShell: \`${skillCall(windows)}\`.`,
-      );
+      expect(setup(client, linux).skillFiles, client).toEqual({
+        note: `To give ${name} the skill files, run this in a terminal.`,
+        command: skillCall(linux),
+      });
+      expect(setup(client, windows).skillFiles, client).toEqual({
+        note: `To give ${name} the skill files, run this in PowerShell.`,
+        command: skillCall(windows),
+      });
     }
     for (const facts of [linux, windows, mac]) {
-      expect(setup("claude-desktop", facts).next).not.toContain("tool guide");
+      expect(setup("claude-desktop", facts).skillFiles).toBeUndefined();
     }
     expect(setup("claude-desktop", mac).setup.file).toBe(
       "/Users/ann/Library/Application Support/Claude/claude_desktop_config.json",
@@ -198,8 +201,17 @@ describe("setupOf", () => {
       'Add this entry to your client\'s MCP configuration to connect it to the workspace "Weather station".',
     );
     for (const client of CLIENTS) {
-      expect(setup(client.value, linux).next.length).toBeGreaterThan(0);
+      expect(setup(client.value, linux).note.length).toBeGreaterThan(0);
     }
+    // The steps after the setup, in order; none where the command finishes the job or the client is unknown.
+    expect(CLIENTS.map((client) => [client.value, setup(client.value, linux).steps])).toEqual([
+      ["claude-code", ["Type `/mcp` in Claude Code; it lists reqseq."]],
+      ["claude-desktop", ["Quit and restart Claude Desktop."]],
+      ["cursor", ["Restart Cursor."]],
+      ["vscode", undefined],
+      ["codex-cli", ["Start a new Codex session; it uses the server."]],
+      ["other", undefined],
+    ]);
   });
 
   // The Windows form is the assumption of #2352: the shipped node.exe and bin.js, without an environment variable.

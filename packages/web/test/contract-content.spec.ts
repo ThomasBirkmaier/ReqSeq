@@ -257,6 +257,7 @@ test("[SR-078/AK-wx9y] the server and its pages make no connection to another ma
         "/w/problems",
         "/w/export",
         "/w/settings",
+        ...["workspace", "agents", "metamodel", "appearance", "about"].map((a) => `/w/settings/${a}`),
       ]);
       await page.waitForTimeout(500);
     } finally {

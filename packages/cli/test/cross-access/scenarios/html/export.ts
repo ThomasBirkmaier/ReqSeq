@@ -231,6 +231,22 @@ scenariosOf("html.export", [
     },
   },
   {
+    tag: "[SR-231/AK-ycws]",
+    name: "an image whose path in angle brackets holds a space is copied and shown",
+    fixture: withFront("", "![one](<pics/a b.svg>)", {
+      "requirements/pics/a b.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>',
+    }),
+    input: { output: "site" },
+    expect: "output",
+    check: (results) => {
+      for (const { outcome, files } of Object.values(results)) {
+        expect(outcome).toMatchObject({ output: { problems: [] } });
+        expect(files[PAGE]).toContain(`<p><img src="../images/${WIND}-0.svg" alt="one"></p>`);
+        expect(files[`site/images/${WIND}-0.svg`]).toContain("<svg");
+      }
+    },
+  },
+  {
     tag: "[SR-235/AK-t7cw]",
     name: "a missing image stays text, and a link to another file of the repository is text without a link",
     fixture: withText("![gone](img/gone.png) and [spec](other.md)"),

@@ -28,7 +28,7 @@
 //   itself (SR-067 AK3: a walk up from the parent of a new relation that reaches its child).
 // - `elementCycleFindings` gives the hint of one element for its view (SR-026 AK3) without the
 //   whole-store pass (below).
-import type { Problem } from "../catalog.js";
+import type { CommandName, Problem } from "../catalog.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { meaningUnassignedMessage, metamodelState } from "../metamodel/index.js";
 import type { ElementRecord, ElementStore, LocatableFinding, ShortIds } from "../model/index.js";
@@ -36,6 +36,7 @@ import {
   elementLabel,
   elementStoreState,
   locateFindings,
+  PatchedMap,
   relationPath,
   shortIdState,
 } from "../model/index.js";
@@ -178,7 +179,64 @@ export interface ElementCycleContext {
   readonly metamodel: Metamodel;
   readonly store: ElementStore;
   readonly shortIds: ShortIds;
+  /** Set for an element as written or planned, which `store` does not hold yet (`ShowContext`). */
+  readonly written?: unknown;
 }
+
+const sameFile = (a: ElementRecord, b: ElementRecord): boolean =>
+  a.repository === b.repository && a.file === b.file;
+
+/** `store` with `element` in place of the record of its file. */
+const storeWith = (store: ElementStore, element: ElementRecord): ElementStore => {
+  const elements = store.elements.map((r) => (sameFile(r, element) ? element : r));
+  const copies = elements.filter((r) => r.id === element.id);
+  return { ...store, elements, byId: PatchedMap.patch(store.byId, [[element.id, copies]]) };
+};
+
+/**
+ * The findings `trace.cycle` of every element of the cycle `record` lies in, from a walk up from it
+ * on `context.store`, which holds it (see `elementCycleFindings`); none when it lies in none.
+ */
+const cycleFindingsAround = (
+  context: Omit<ElementCycleContext, "workspace">,
+  record: ElementRecord,
+  command: CommandName,
+): LocatableFinding[] => {
+  const graph = upwardGraph(context, command);
+  const up = walkDerivation(graph, [record], { direction: "up" });
+  if (!up.edges.some((edge) => edge.to === record)) {
+    return [];
+  }
+  const above = new Set(up.nodes.map((node) => node.element));
+  return cyclesOf(
+    context.store.elements.filter((e) => above.has(e)),
+    up.edges,
+  )
+    .filter((cycle) => cycle.elements.includes(record))
+    .flatMap((cycle) => cycleFindings(graph, context.shortIds, cycle));
+};
+
+/**
+ * The hints `trace.cycle` of the other elements of the cycle that `element`, as written or planned,
+ * lies in, with their lines (SR-067 AK3: the hint on a relation set names each element of the cycle
+ * with the line of its relation; the one of `element` itself comes with it, `elementCycleFindings`).
+ */
+export const otherCycleProblems = async (
+  workspace: Workspace,
+  element: ElementRecord,
+  command: CommandName,
+): Promise<readonly Problem[]> => {
+  const layout = await workspace.get(workspaceLayoutState);
+  const metamodel = await workspace.get(metamodelState);
+  const stored = await workspace.get(elementStoreState);
+  const shortIds = await workspace.get(shortIdState);
+  const store = storeWith(stored, element);
+  const findings = cycleFindingsAround({ layout, metamodel, store, shortIds }, element, command);
+  return locateFindings(
+    layout,
+    findings.filter((finding) => finding.element !== element),
+  );
+};
 
 /**
  * The kept hints `trace.cycle` of `element` at the relation they name as its file holds it now: the
@@ -209,40 +267,37 @@ const keptAtElement = (
  * of these ancestors as in the whole store (every element on a way back to it is above it), so
  * `cyclesOf` and `cycleFindings` on that graph give the same hint as the whole-store pass, before
  * its line is known. `element` may be the element as its file holds it now; it is looked up in the
- * store by repository and file. None without a relation kind with the meaning `derivation` (the
- * check gives an info then, not a hint).
+ * store by repository and file. An element just written or planned (`written`) takes the place of
+ * its record in the store, and the kept state, built before the write, does not count (SR-246 AK3).
+ * None without a relation kind with the meaning `derivation` (the check gives an info then, not a hint).
  */
 export const elementCycleFindings = async (
   context: ElementCycleContext,
   element: ElementRecord,
 ): Promise<LocatableFinding[]> => {
-  const { workspace, metamodel, store, shortIds } = context;
+  const { workspace, metamodel, store, written } = context;
   if (metamodel.meanings.derivation.length === 0) {
     return [];
   }
-  const sameFile = (p: Pick<Problem, "repository" | "file">): boolean =>
-    p.repository === element.repository && p.file === element.file;
-  const kept = await settledValue(workspace.peek(derivationCycleProblemsState));
+  const kept =
+    written === undefined ? await settledValue(workspace.peek(derivationCycleProblemsState)) : undefined;
   if (kept !== undefined) {
-    const own = kept.filter((p) => p.code === "trace.cycle" && p.elementId === element.id && sameFile(p));
+    const own = kept.filter(
+      (p) =>
+        p.code === "trace.cycle" &&
+        p.elementId === element.id &&
+        p.repository === element.repository &&
+        p.file === element.file,
+    );
     return own.length === 0 ? [] : keptAtElement(upwardGraph(context, "element.get"), element, own);
   }
-  const record = (store.byId.get(element.id) ?? []).find(sameFile);
+  const record = store.byId.get(element.id)?.find((r) => sameFile(r, element));
   if (record === undefined) {
     return [];
   }
-  const graph = upwardGraph(context, "element.get");
-  const up = walkDerivation(graph, [record], { direction: "up" });
-  if (!up.edges.some((edge) => edge.to === record)) {
-    return [];
-  }
-  const above = new Set(up.nodes.map((node) => node.element));
-  return cyclesOf(
-    store.elements.filter((e) => above.has(e)),
-    up.edges,
-  )
-    .filter((cycle) => cycle.elements.includes(record))
-    .flatMap((cycle) => cycleFindings(graph, shortIds, cycle))
-    .filter((finding) => finding.element === record)
+  const shown = written === undefined ? record : element;
+  const around = { ...context, store: written === undefined ? store : storeWith(store, element) };
+  return cycleFindingsAround(around, shown, "element.get")
+    .filter((finding) => finding.element === shown)
     .map((finding) => ({ ...finding, element }));
 };

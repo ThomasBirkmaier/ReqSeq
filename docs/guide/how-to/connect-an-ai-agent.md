@@ -34,9 +34,7 @@ It assumes Claude Code starts in that folder and finds `reqseq` on the PATH; oth
 
 ## Web UI
 
-Open **Settings** in the rail. Under **AI agents**, choose the program and click **Show setup**: the page shows the steps, the configuration file if any, and the command or JSON block with **Copy**. For Claude Code it also shows the `.mcp.json` entries.
-
-The card also says whether an agent is connected through the MCP server, and since when.
+Open **Settings** in the rail. Under **AI agents**, choose the program: the page shows the steps, with the command or JSON block to copy, for every client but Claude Desktop the command for the skill files, and for Claude Code the `.mcp.json` entries. It also says whether an agent is connected through the MCP server, and since when.
 
 Without an open workspace, [open or create one](/how-to/open-a-workspace/) first. **Create a workspace** writes the skill files too, unless you clear **Write the skill files for AI agents**.
 

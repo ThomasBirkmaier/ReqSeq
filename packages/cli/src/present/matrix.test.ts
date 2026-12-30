@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderHuman } from "../present.js";
 
 describe("renderHuman: a matrix (#629)", () => {
-  it("numbers the columns and prints the cells of each row, a dash for an empty one and [gap] for a gap (SR-153)", () => {
+  it("[SR-006/AK-fbb3] numbers the columns and prints the cells of each row, a dash for an empty one and [gap] for a gap (SR-153), and names a repository that is not here", () => {
     const row = (shortId: string, cells: unknown[][], extra: Record<string, unknown> = {}) => ({
       id: shortId,
       repository: "system",
@@ -38,7 +38,14 @@ describe("renderHuman: a matrix (#629)", () => {
                 { id: "0000-uuid", shortId: "", targetState: "missing" },
               ],
               [],
-              [],
+              [
+                {
+                  id: "u-far",
+                  repository: "platform",
+                  shortId: "UNKNOWN-9c0d1e",
+                  targetState: "inaccessible",
+                },
+              ],
             ],
             { depth: 1, testCases: [], gaps: [{ column: 0 }, "no gap", { column: "1" }] },
           ),
@@ -56,7 +63,7 @@ describe("renderHuman: a matrix (#629)", () => {
         "  3:  Refines  (refines, out)",
         "rows:",
         "    SR-a  draft  Title SR-a",
-        "    1: N-x (N-001)  [outdated], 0000-uuid  [missing] [gap]  2: –  3: –  tests: –",
+        "    1: N-x (N-001)  [outdated], 0000-uuid  [missing] [gap]  2: –  3: UNKNOWN-9c0d1e  repository platform  [inaccessible]  tests: –",
         "  SR-b  draft  Title SR-b",
         "    1: –  2: –  3: –  tests: test_b",
         "total: 2",

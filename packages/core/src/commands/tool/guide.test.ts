@@ -356,6 +356,18 @@ describe("tool.guide", () => {
     expect(section(text, "3. One test per acceptance criterion")).toContain(
       "`[<ID>/AK-<criterion key>]`, for example `[ST-1a2b3c/AK-k7f3]",
     );
+    // No requirement has a criterion the record could name: evidence.record would refuse every key.
+    const results = "5. Enrich test results";
+    expect(section(text, results)).toContain(
+      "`reqseq evidence record '<requirement>' verification passed --method inspection --item '<item>'`.",
+    );
+    expect(section(await guide(root, { names: "mcp" }), results)).toContain(
+      '`{"ref":"<requirement>","kind":"verification","result":"passed","method":"inspection","item":"<item>"}`.',
+    );
+    // Without a workspace the call is the one for the standard model.
+    for (const other of [await standard(), await folder()]) {
+      expect(section(await guide(other), results)).toContain(" --criteria '<criterion key>'`.");
+    }
   });
 
   it("[SR-229/AK-tmc3] holds each rule of the list word for word, with and without a workspace", async () => {

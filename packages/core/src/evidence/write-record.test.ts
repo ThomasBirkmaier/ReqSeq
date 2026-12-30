@@ -288,14 +288,17 @@ describe("evidence.record (SR-030)", () => {
   it("gives file.faulty and writes nothing when the element has no current version", async () => {
     const { fixture, workspace } = await open();
     await workspace.get(elementStoreState);
-    // The file no longer holds the element the store read.
-    await fs.writeFile(
-      fixture.path("requirements/SR-00000000c002.md"),
-      "---\nid: 30303030-3030-4030-8030-00000000ffff\ntype: system-requirement\nstatus: draft\ntitle: Other\n---\n",
-    );
+    const file = fixture.path("requirements/SR-00000000c002.md");
+    const text = await fs.readFile(file, "utf8");
+    // A value that counts and has no normal form (`.inf`, ADR-0005).
+    await fs.writeFile(file, text.replace("requirement-type: functional", "requirement-type: .inf"));
     const before = await entriesOf(fixture);
     const error = await failure(() => record(workspace, { ref: S2, ...INSPECTION }));
-    expect([error.code, error.details]).toEqual(["file.faulty", { elementId: S2, reason: "not-in-file" }]);
+    expect([error.code, error.details]).toEqual(["file.faulty", { elementId: S2, reason: "not-computable" }]);
+    // The file no longer holds the element the store read, which the comparison of the files finds (#2973).
+    await fs.writeFile(file, text.replace(S2, "30303030-3030-4030-8030-00000000ffff"));
+    const gone = await failure(() => record(workspace, { ref: S2, ...INSPECTION }));
+    expect([gone.code, gone.details]).toEqual(["ref.unknown", { ref: S2 }]);
     expect(await entriesOf(fixture)).toEqual(before);
   });
 

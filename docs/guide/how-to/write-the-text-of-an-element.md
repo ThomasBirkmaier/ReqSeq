@@ -8,7 +8,7 @@ The text of an element is Markdown (CommonMark with the GitHub extensions) in it
 ## Web UI
 
 1. Open the element and click **Edit**. The text is a field of plain Markdown; **Save** writes it.
-2. Type `[[` and a word of a title, or click **Link element**, for a reference to another element, and pick it in the list that opens. The link shows the title of its target, or its short ID when the target lies in another repository, so that no title leaves its repository. The reference keeps the version of its target, so it is marked outdated when the target changes. On the element's page a click on it opens the target.
+2. Type `[[` and a word of a title, or click **Link element**, for a reference to another element, and pick it in the list that opens. The link shows the title of its target, or its short ID when the target lies in another repository, so that no title leaves its repository. Mark up to 60 characters of one line without square brackets before you click **Link element**, and they are searched for and stay the text of the link; a short ID of another repository goes after them. The reference keeps the version of its target, so it is marked outdated when the target changes. On the element's page a click on it opens the target.
 3. Paste or drop an image file, or click **Add image**. ReqSeq copies the file into a folder next to the element file, named like that file without its extension, and writes a relative Markdown link. The image counts to the version too. An image from the network is never loaded.
 4. **Preview** shows the text formatted, as the element's page does.
 
@@ -58,12 +58,18 @@ For an image, `reqseq element add-attachment SR-c67baa --source-path layout.png`
 
 ## API
 
-With the [local API](/concepts/cli-api-and-mcp/#api) running in the workspace, and its token, the text is set as a whole:
+With the [local API](/concepts/cli-api-and-mcp/#api) running in the workspace, and its token, the text is set as a whole. A change of the text needs the `fileSha256` of the element as you read it, so it cannot overwrite a change saved in the meantime; `element.get` gives it:
+
+```http
+POST /v1/commands/element.get
+
+{ "ref": "SR-c67baa" }
+```
 
 ```http
 POST /v1/commands/element.update
 
-{ "ref": "SR-c67baa", "text": "The station must show the wind speed, as [the need](reqseq:N-7fe707) asks." }
+{ "ref": "SR-c67baa", "text": "The station must show the wind speed, as [the need](reqseq:N-7fe707) asks.", "expectedFileSha256": "<fileSha256 of the answer>" }
 ```
 
 An image goes in with `element.addAttachment`, from a file or as base64 `content` with a `name`.
@@ -73,7 +79,13 @@ An image goes in with `element.addAttachment`, from a file or as base64 `content
 An agent connected to `reqseq mcp` calls the same commands as tools:
 
 ```json
-{ "name": "element_update", "arguments": { "ref": "SR-c67baa", "text": "The station must show the wind speed." } }
+{ "name": "element_get", "arguments": { "ref": "SR-c67baa" } }
+```
+
+The new text goes in with the `fileSha256` of that answer:
+
+```json
+{ "name": "element_update", "arguments": { "ref": "SR-c67baa", "text": "The station must show the wind speed.", "expectedFileSha256": "<fileSha256 of the answer>" } }
 ```
 
 ```json

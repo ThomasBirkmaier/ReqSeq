@@ -4,6 +4,7 @@
 // metamodel asks for), outdated links and missing targets are marked.
 import "../css/matrix.css";
 import type { TraceMatrixOutput } from "@reqseq/core";
+import { relationText } from "@reqseq/core/displays";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
@@ -67,17 +68,15 @@ const hrefOf = (c: Choice): string => {
   return `${hashOf(MATRIX)}?${query.toString()}`;
 };
 
-/** Where the other end of a relation is, when it is not available here. */
-const TARGET_WORDS: Readonly<Record<string, string>> = {
-  missing: "not found",
-  inaccessible: "not on this machine",
-  ambiguous: "more than one match",
-  "unknown-repository": "unknown repository",
-};
-
-/** How a relation's other end is named in a cell. */
+/** How a relation's other end is named in a cell; one that is not available as `relationText` words it. */
 const labelOf = (relation: Relation): string =>
-  el(relation.id)?.identifier ?? relation.identifier ?? relation.title ?? relation.shortId ?? relation.id;
+  relation.targetState === "available"
+    ? (el(relation.id)?.identifier ??
+      relation.identifier ??
+      relation.title ??
+      relation.shortId ??
+      relation.id)
+    : relationText(relation);
 
 /** One element at the other end of a relation: a link, marked when the link is outdated or its target missing. */
 function chip(relation: Relation, from: string): HTMLElement {
@@ -85,9 +84,7 @@ function chip(relation: Relation, from: string): HTMLElement {
   const missing = relation.targetState !== "available";
   const title = target?.title ?? relation.title ?? "";
   const cls = `chip${relation.outdated === true ? " warn" : ""}${missing ? " bad" : ""}`;
-  const extra =
-    relation.outdated === true ? "changed since linked" : missing ? TARGET_WORDS[relation.targetState] : null;
-  const why = extra === null ? null : h("span", { class: "why" }, extra);
+  const why = relation.outdated === true ? h("span", { class: "why" }, "changed since linked") : null;
   return missing || target === undefined
     ? h("span", { class: cls, title }, labelOf(relation), why)
     : h(

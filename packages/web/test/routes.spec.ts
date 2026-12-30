@@ -101,7 +101,14 @@ test("the frame pages fit the window, so the window itself does not scroll", asy
   // Low enough that the overview's verification by package runs past the bottom of its pane.
   await page.setViewportSize({ width: 1280, height: 640 });
   const problems: string[] = [];
-  for (const route of ["/q/overview", ...QUEUES.map((q) => `/q/${q}`), "/l/all", "/matrix", "/w/settings"]) {
+  for (const route of [
+    "/q/overview",
+    ...QUEUES.map((q) => `/q/${q}`),
+    "/l/all",
+    "/matrix",
+    "/w/settings/agents",
+    "/w/settings/metamodel",
+  ]) {
     await open(route);
     const { height, window } = await page.evaluate(() => ({
       height: document.documentElement.scrollHeight,
