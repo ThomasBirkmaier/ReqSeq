@@ -4,7 +4,7 @@ description: "Works with needs, requirements, acceptance criteria, tests and evi
 metadata:
   generator: "ReqSeq"
   reqseq-version: "0.21.1"
-  reqseq-checksum: "sha256:2366441ab558b0304d63b9605066b8a9ab5cd3220a27e116cbf08485eaef15b8"
+  reqseq-checksum: "sha256:91f393cc2a3648a2a99f6a87e2bed4e498f6be6c333f8e763f22f5e5533a4a98"
 ---
 
 # Managing requirements with ReqSeq
@@ -39,7 +39,7 @@ This workflow applies while the workspace has no element yet, which About ReqSeq
 1. Check the impact first, as the agent guide describes it, for the requirement: read it with the targets of its relations and references (`element_get` with `{"ref":"<element>"}` or `reqseq element get '<element>'`) and its open hints (`hint_list` with `{"ref":"<element>"}` or `reqseq hint list --ref '<element>'`), query its affected elements (`trace_affected` with `{"ref":"<element>"}` or `reqseq trace affected '<element>'`), search for each new or changed term and for its identifier (`element_search` with `{"query":"<term>"}` or `reqseq element search '<term>'`), and read what you find against the change, with the records (`evidence_list` with `{"ref":"<requirement>"}` or `reqseq evidence list '<requirement>'`).
 2. Read the requirement and the reference of each acceptance criterion: `element_get` with `{"ref":"<requirement>"}` or `reqseq element get '<requirement>'`.
 3. Write one test per acceptance criterion, with the reference of its criterion in its name, as the agent guide shows.
-4. Run the tests with JUnit XML output and enrich the result into a new file in an evidence location: `evidence_enrichJunit` with `{"file":"<junit.xml>","item":"<item>","output":"<evidence location>/<run>.xml"}` or `reqseq evidence enrich-junit '<junit.xml>' '<item>' --output '<evidence location>/<run>.xml'`.
+4. Run the tests with JUnit XML output and enrich the result into a new file in an evidence location: `evidence_enrichJunit` with `{"file":"<junit.xml>","item":"<item>","output":"<evidence location>/<run>.xml"}` or `reqseq evidence enrich-junit '<junit.xml>' '<item>' --output '<evidence location>/<run>.xml'`. Give all files of one run the same `date`, or a passed test can hide a failed one (`--date` on the command line).
 5. For an acceptance criterion with another verification method than test, record the check: `evidence_record` with `{"ref":"<requirement>","kind":"verification","result":"<result>"}` or `reqseq evidence record '<requirement>' verification '<result>'`.
 6. Check the verification degree: `evidence_degree` or `reqseq evidence degree`.
 

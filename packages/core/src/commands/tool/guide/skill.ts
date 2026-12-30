@@ -238,7 +238,7 @@ const skillBody = (
       impactCheck(both, "the requirement"),
       `Read the requirement and the reference of each acceptance criterion: ${both({ command: "element.get", input: { ref: "<requirement>" } })}.`,
       "Write one test per acceptance criterion, with the reference of its criterion in its name, as the agent guide shows.",
-      `Run the tests with JUnit XML output and enrich the result into a new file in an evidence location: ${both({ command: "evidence.enrichJunit", input: { file: "<junit.xml>", item: "<item>", output: "<evidence location>/<run>.xml" } })}.`,
+      `Run the tests with JUnit XML output and enrich the result into a new file in an evidence location: ${both({ command: "evidence.enrichJunit", input: { file: "<junit.xml>", item: "<item>", output: "<evidence location>/<run>.xml" } })}. Give all files of one run the same \`date\`, or a passed test can hide a failed one (\`--date\` on the command line).`,
       `For an acceptance criterion with another verification method than test, record the check: ${both({ command: "evidence.record", input: { ref: "<requirement>", kind: "verification", result: "<result>" } })}.`,
       `Check the verification degree: ${degree}.`,
     ],

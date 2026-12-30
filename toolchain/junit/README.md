@@ -14,12 +14,13 @@ export CHECKOUT="$PWD"
 export EXAMPLE="$HOME/reqseq-example"
 export REQSEQ_WORKSPACE="$EXAMPLE/workspace"
 export BUILD=build-1
+export DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 mkdir -p "$EXAMPLE"
 cp -R toolchain/junit/workspace "$REQSEQ_WORKSPACE"
 reqseq element list --workspace "$REQSEQ_WORKSPACE"
 pnpm exec vitest run --root toolchain/junit/vitest --outputFile.junit="$EXAMPLE/results.xml"
 cd "$EXAMPLE"
-reqseq evidence enrich-junit results.xml "$BUILD" --workspace "$REQSEQ_WORKSPACE" --output "$REQSEQ_WORKSPACE/evidence/ci/results-$BUILD.xml"
+reqseq evidence enrich-junit results.xml "$BUILD" --date "$DATE" --workspace "$REQSEQ_WORKSPACE" --output "$REQSEQ_WORKSPACE/evidence/ci/results-$BUILD.xml"
 reqseq evidence status --workspace "$REQSEQ_WORKSPACE"
 ```
 
@@ -30,8 +31,9 @@ The pytest example comes with the JUnit file of a real run (`pytest/results.xml`
 <!-- tested: try-pytest -->
 ```sh
 export BUILD=build-2
+export DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 cp "$CHECKOUT/toolchain/junit/pytest/results.xml" results.xml
-reqseq evidence enrich-junit results.xml "$BUILD" --workspace "$REQSEQ_WORKSPACE" --output "$REQSEQ_WORKSPACE/evidence/ci/results-$BUILD.xml"
+reqseq evidence enrich-junit results.xml "$BUILD" --date "$DATE" --workspace "$REQSEQ_WORKSPACE" --output "$REQSEQ_WORKSPACE/evidence/ci/results-$BUILD.xml"
 reqseq evidence status --workspace "$REQSEQ_WORKSPACE"
 ```
 

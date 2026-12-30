@@ -3,15 +3,16 @@ title: Record test results in CI
 description: Add the one pipeline step that ties the JUnit file of a test run to the requirements, in GitHub Actions, GitLab CI or any other CI service.
 ---
 
-After the tests, the pipeline runs one line per JUnit file, `reqseq evidence enrich-junit results.xml "$BUILD" --workspace "$REQSEQ_WORKSPACE" --output "$REQSEQ_WORKSPACE/evidence/ci/results-$BUILD.xml"`, as in the snippets below. In PowerShell, write `$env:BUILD` for `$BUILD`. The machine needs the `reqseq` command line on its path ([Install ReqSeq](/how-to/install-reqseq/)) and a checkout of the workspace at the state the tests test against.
+After the tests, the pipeline runs one line per JUnit file, `reqseq evidence enrich-junit results.xml "$BUILD" --date "$DATE" --workspace "$REQSEQ_WORKSPACE" --output "$REQSEQ_WORKSPACE/evidence/ci/results-$BUILD.xml"`, as in the snippets below. In PowerShell, write `$env:BUILD` for `$BUILD`, and so on. The machine needs the `reqseq` command line on its path ([Install ReqSeq](/how-to/install-reqseq/)) and a checkout of the workspace at the state the tests test against.
 
 - `results.xml` is the JUnit file of the test tool, and `$BUILD` what was tested (the item under test), such as the build number.
+- `--date` is the start of the test run, the same for all its files. The newest result decides, and at the same date a failed one; without `--date`, a passed test can hide one that failed earlier in the run.
 - `--workspace` is the folder with `reqseq-workspace.yaml`.
 - `--output` is where the enriched file goes: a folder below an evidence folder of the workspace, one file per run, so `$BUILD` is part of the name. Without it the file is enriched in place. The folder must exist; Git keeps no empty folders, so commit it with an empty `.gitkeep`, or run `mkdir -p` before the line.
 
 The line exits with 1 when a test names an ID the workspace does not have, or acceptance criteria none of which holds in its view (the core without `--variant`), and lists those test cases, so the step fails; the others are enriched. A high `withoutReference` count may mean tests name their requirement in a form ReqSeq does not read ([Name the requirement in a test](/how-to/name-the-requirement-in-a-test/)).
 
-Run the line once per JUnit file, each with its own `--output` name, for example `results-$BUILD-unit.xml` and `results-$BUILD-api.xml`: the same `--output` twice silently keeps only the last file. Tools that write a folder of files, such as Maven Surefire and Gradle, need one line per file or their single-file option. An enriched test case keeps its version, so a second run on the output changes nothing.
+Run the line once per JUnit file, each with the same `--date` and its own `--output` name, for example `results-$BUILD-unit.xml` and `results-$BUILD-api.xml`: the same `--output` twice silently keeps only the last file. Maven Surefire and Gradle write a folder of files: use one line per file or their single-file option.
 
 On a runner whose system is a variant, add `--variant core --variant <variant> --skip-not-in-view`: a result counts where its requirement applies, there for the named criteria that hold; a requirement that applies, or whose named criteria hold, in neither view is left out ([Record evidence for a variant](/how-to/record-evidence-for-a-variant/)). Its mark `reqseq:not-in-view` is no criterion's `not-in`.
 
@@ -31,6 +32,8 @@ jobs:
         with:
           repository: your-org/requirements
           path: requirements
+      - name: Note the start of the test run
+        run: echo "DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npx vitest run
       - name: Make the evidence folder (Git keeps no empty folders)
@@ -43,7 +46,7 @@ jobs:
         env:
           BUILD: build-${{ github.run_number }}
           REQSEQ_WORKSPACE: requirements
-        run: reqseq evidence enrich-junit results.xml "$BUILD" --workspace "$REQSEQ_WORKSPACE" --output "$REQSEQ_WORKSPACE/evidence/ci/results-$BUILD.xml"
+        run: reqseq evidence enrich-junit results.xml "$BUILD" --date "$DATE" --workspace "$REQSEQ_WORKSPACE" --output "$REQSEQ_WORKSPACE/evidence/ci/results-$BUILD.xml"
       - name: Keep the file as an artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -71,25 +74,26 @@ evidence:
   when: always
   variables:
     BUILD: build-$CI_PIPELINE_IID
+    DATE: $CI_PIPELINE_CREATED_AT
     REQSEQ_WORKSPACE: requirements
   script:
     # The requirements, at the state the tests test against: pin it with --branch <branch or tag>.
     - git clone --depth 1 --branch main https://git.example.com/your-org/requirements.git requirements
     - mkdir -p "$REQSEQ_WORKSPACE/evidence/ci"
-    - reqseq evidence enrich-junit results.xml "$BUILD" --workspace "$REQSEQ_WORKSPACE" --output "$REQSEQ_WORKSPACE/evidence/ci/results-$BUILD.xml"
+    - reqseq evidence enrich-junit results.xml "$BUILD" --date "$DATE" --workspace "$REQSEQ_WORKSPACE" --output "$REQSEQ_WORKSPACE/evidence/ci/results-$BUILD.xml"
   artifacts:
     paths:
       - requirements/evidence/ci/
 ```
 
-The snippets were not run on a CI server; their `reqseq` line is tested with the JUnit files of real Vitest and pytest runs. A Vitest and a pytest example to try out come with the release, in `examples/junit/`.
+Only the `reqseq` line of the snippets is tested, with the JUnit files of real Vitest and pytest runs. Both examples come with the release, in `examples/junit/`.
 
 **When something goes wrong:**
 
 - `evidence.unknown-element`, exit 1: check the spelling with `reqseq element list`, and that `--workspace` is the right checkout.
 - `evidence.not-enriched` in `workspace check` or `evidence status`: a JUnit file in the evidence folder the line did not enrich. Run it, or move the file out.
 - A requirement stays `open` although its test ran: the test case does not name it, the test was skipped, or the file is not in the evidence folder.
-- A requirement is `outdated`: it changed after its last test run; the next run records the new version. A test that ran twice gives two results, and the newest decides.
+- A requirement is `outdated`: it changed after its last test run; the next run records the new version.
 - Files with several hundred thousand test cases can run out of memory: set `NODE_OPTIONS=--max-old-space-size=8192`.
 
 ## Web UI
@@ -98,7 +102,7 @@ A requirement's **Evidence** tab shows its verification per acceptance criterion
 
 ## CLI
 
-The same step on a new workspace, with a fixed item under test:
+The same step on a new workspace:
 
 ```sh
 reqseq workspace init . "Weather station"
@@ -138,7 +142,7 @@ evidence:
 ```
 
 ```sh
-reqseq evidence enrich-junit results.xml build-1 --workspace . --output evidence/ci/results-build-1.xml
+reqseq evidence enrich-junit results.xml build-1 --date 2026-03-02T08:15:00Z --workspace . --output evidence/ci/results-build-1.xml
 ```
 
 ```text title="Output"
@@ -157,11 +161,11 @@ No problems.
 ```http
 POST /v1/commands/evidence.enrichJunit
 
-{ "file": "results.xml", "item": "build-1", "output": "evidence/ci/results-build-1.xml" }
+{ "file": "results.xml", "item": "build-1", "date": "2026-03-02T08:15:00Z", "output": "evidence/ci/results-build-1.xml" }
 ```
 
 ## MCP
 
 ```json
-{ "name": "evidence_enrichJunit", "arguments": { "file": "results.xml", "item": "build-1", "output": "evidence/ci/results-build-1.xml" } }
+{ "name": "evidence_enrichJunit", "arguments": { "file": "results.xml", "item": "build-1", "date": "2026-03-02T08:15:00Z", "output": "evidence/ci/results-build-1.xml" } }
 ```

@@ -181,6 +181,10 @@ const v = (shell: Shell, name: string): string => {
 
 /** The lines of the try blocks that are not `reqseq` or `export`, each done here by its own means. */
 const STEPS: Readonly<Record<string, (shell: Shell) => Promise<void>>> = {
+  'export DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"': (shell) => {
+    shell.vars = { ...shell.vars, DATE: new Date().toISOString() };
+    return Promise.resolve();
+  },
   'mkdir -p "$EXAMPLE"': async (shell) => {
     await fs.mkdir(v(shell, "EXAMPLE"), { recursive: true });
   },
@@ -210,6 +214,11 @@ const STEPS: Readonly<Record<string, (shell: Shell) => Promise<void>>> = {
 /** Runs the lines of a marked block in `shell`; every `reqseq` line must exit with 0. */
 const runBlock = async (name: string, shell: Shell): Promise<void> => {
   for (const line of commandLines(await guideBlock(name))) {
+    const step = STEPS[line];
+    if (step !== undefined) {
+      await step(shell);
+      continue;
+    }
     const assignment = /^export ([A-Z_][A-Z0-9_]*)=(.+)$/.exec(line);
     if (assignment) {
       const value = argsOf(assignment[2] ?? "", shell.vars);
@@ -222,11 +231,7 @@ const runBlock = async (name: string, shell: Shell): Promise<void> => {
       expect(run.code, `${line}\n${run.stdout}${run.stderr}`).toBe(0);
       shell.runs.push({ line, run });
     } else {
-      const step = STEPS[line];
-      if (step === undefined) {
-        throw new Error(`the test does not know this line of "${name}": ${line}`);
-      }
-      await step(shell);
+      throw new Error(`the test does not know this line of "${name}": ${line}`);
     }
   }
 };
@@ -241,6 +246,9 @@ const pipelineStep = async (): Promise<string> => {
   expect(lines).toHaveLength(1);
   return lines[0] ?? "";
 };
+
+/** The start of a test run, as a pipeline gives it in `$DATE`. */
+const DATE = "2026-03-02T08:15:00Z";
 
 /** The pipeline step of the guide, with `--json`, in `cwd`. */
 const runPipelineStep = async (vars: Vars, cwd: string): Promise<Run> =>
@@ -308,7 +316,7 @@ describe("connecting a test tool by the guide record-test-results-in-ci and tool
       const vitest = await runVitest(path.join(checkout, "results.xml"));
       expect(vitest.code, vitest.stdout + vitest.stderr).toBe(0);
 
-      const step = await runPipelineStep({ BUILD: "build-1", REQSEQ_WORKSPACE: ws.root }, checkout);
+      const step = await runPipelineStep({ BUILD: "build-1", DATE, REQSEQ_WORKSPACE: ws.root }, checkout);
       expect(step.code, step.stdout + step.stderr).toBe(0);
       const out = JSON.parse(step.stdout) as EnrichOutput;
       expect(out.files).toEqual(["evidence/ci/results-build-1.xml"]);
@@ -341,7 +349,7 @@ describe("connecting a test tool by the guide record-test-results-in-ci and tool
       const checkout = await tempDir();
       await fs.copyFile(path.join(exampleDir, "pytest", "results.xml"), path.join(checkout, "results.xml"));
 
-      const step = await runPipelineStep({ BUILD: "build-2", REQSEQ_WORKSPACE: ws.root }, checkout);
+      const step = await runPipelineStep({ BUILD: "build-2", DATE, REQSEQ_WORKSPACE: ws.root }, checkout);
       expect(step.code, step.stdout + step.stderr).toBe(0);
       const out = JSON.parse(step.stdout) as EnrichOutput;
       expect(out.files).toEqual(["evidence/ci/results-build-2.xml"]);
@@ -405,7 +413,7 @@ describe("connecting a test tool by the guide record-test-results-in-ci and tool
       expect(xml).toContain("[SR-a1c0de]");
       await fs.writeFile(results, xml.replace("[SR-a1c0de]", "[SR-a1c0df]"));
 
-      const step = await runPipelineStep({ BUILD: "build-3", REQSEQ_WORKSPACE: ws.root }, checkout);
+      const step = await runPipelineStep({ BUILD: "build-3", DATE, REQSEQ_WORKSPACE: ws.root }, checkout);
       expect(step.code).toBe(1);
       const out = JSON.parse(step.stdout) as EnrichOutput;
       expect(out.unknown.map((u) => [u.testCase, u.ref])).toEqual([
@@ -455,7 +463,7 @@ describe("connecting a test tool by the guide record-test-results-in-ci and tool
       const guide = await fs.readFile(ciPagePath, "utf8");
       const ws = await exampleWorkspace();
       const step = await pipelineStep();
-      const vars = { BUILD: "build-4", REQSEQ_WORKSPACE: ws.root };
+      const vars = { BUILD: "build-4", DATE, REQSEQ_WORKSPACE: ws.root };
       const unit = await tempDir();
       const vitest = await runVitest(path.join(unit, "results.xml"));
       expect(vitest.code, vitest.stdout + vitest.stderr).toBe(0);
@@ -494,6 +502,32 @@ describe("connecting a test tool by the guide record-test-results-in-ci and tool
       expect(last.code).toBe(0);
       await fs.rm(path.join(ws.root, "evidence", "ci", "results-build-4-unit.xml"));
       expect((await statusOf(ws.root))["SR-c3c0de"]).toBe("open");
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "[SR-031/AK-cffh] a failed test of a run is not hidden by a passed one that started later, in one JUnit file or in two",
+    async () => {
+      const step = await pipelineStep();
+      // As Vitest writes them: one suite per test file, each with its own start.
+      const suiteOf = (name: string, second: number, body: string): string =>
+        `<testsuite name="${name}" timestamp="2026-03-02T08:15:0${String(second)}.000Z">` +
+        `<testcase classname="${name}" name="[SR-a1c0de] accepts a valid password">${body}</testcase></testsuite>`;
+      const failed = suiteOf("api.test.ts", 1, '<failure message="1 == 2"/>');
+      const passed = suiteOf("page.test.ts", 2, "");
+      for (const files of [[failed + passed], [failed, passed]]) {
+        const ws = await exampleWorkspace();
+        for (const [n, suites] of files.entries()) {
+          const cwd = await tempDir();
+          await fs.writeFile(path.join(cwd, "results.xml"), `<testsuites>${suites}</testsuites>`);
+          const line = step.replace("results-$BUILD.xml", `results-$BUILD-${String(n)}.xml`);
+          const vars = { BUILD: "build-5", DATE, REQSEQ_WORKSPACE: ws.root };
+          const run = await reqseq(argsOf(line, vars).slice(1), { cwd });
+          expect(run.code, run.stdout + run.stderr).toBe(0);
+        }
+        expect((await statusOf(ws.root))["SR-a1c0de"]).toBe("failed");
+      }
     },
     TIMEOUT,
   );
