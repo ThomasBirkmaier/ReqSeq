@@ -52,7 +52,9 @@ SR-c67baa  draft  Show the wind speed  [verification: core open]
 ...
 ```
 
-`reqseq:N-7fe707` without the Markdown link is no reference, nor is a reference-style link (`[the need][n]` with `[n]: reqseq:N-7fe707`); `workspace check` warns about both (`relation.not-a-link`, `relation.reference-style`). [Find mentions without a reference](/how-to/find-mentions-without-a-reference/) lists the places where a text names an element without one.
+`reqseq:N-7fe707` without the Markdown link is no reference, nor is a reference-style link (`[the need][n]` with `[n]: reqseq:N-7fe707`); `workspace check` warns about both (`relation.not-a-link`, `relation.reference-style`).
+
+[Find mentions without a reference](/how-to/find-mentions-without-a-reference/) lists the places where a text names an element by its identifier, short ID, title or synonym and has no reference to it.
 
 For an image, `reqseq element add-attachment SR-c67baa --source-path layout.png` copies the file next to the element and prints the Markdown to put into the text.
 

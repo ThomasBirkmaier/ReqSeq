@@ -339,7 +339,7 @@
       },
       "incomplete": {
         "$ref": "../common.schema.json#/$defs/incomplete",
-        "description": "A repository of the workspace is not here (SR-006 AK2): a mention of one of its elements is missing."
+        "description": "A repository of the workspace is not here (SR-006 AK2). Mentions of its elements are not found."
       }
     },
     "additionalProperties": false,

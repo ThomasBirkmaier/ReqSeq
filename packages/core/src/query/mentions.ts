@@ -71,17 +71,19 @@ const step = (walk: Walk, token: NameToken, inWord: boolean): Walk[] => {
   if (appended && token.kind !== "space") {
     return [];
   }
-  const folded = walk.letter === undefined ? foldFirst(token.key) : { key: token.key, letter: walk.letter };
   const walks: Walk[] = [];
-  const to = (key: string, more: boolean): void => {
+  // The first letter of the place is looked for without the appended letters (`3er Phasen` for `3 Phasen`).
+  const to = (written: string, more: boolean): void => {
+    const { key, letter } =
+      walk.letter === undefined ? foldFirst(written) : { key: written, letter: walk.letter };
     const next = node.next.get(key);
     if (next !== undefined) {
-      walks.push({ node: next, appended: more, letter: folded.letter });
+      walks.push({ node: next, appended: more, letter });
     }
   };
-  to(folded.key, false);
+  to(token.key, false);
   if (token.kind === "word") {
-    for (const stem of stemsOf(folded.key)) {
+    for (const stem of stemsOf(token.key)) {
       to(stem, true);
     }
     if (inWord && APPENDED.test(token.key)) {

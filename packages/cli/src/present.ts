@@ -34,7 +34,7 @@
 //   (`name`, `executions`) one line per test case with its last result and the number of executions
 //   (evidence.list, #275); `--json` and `--yaml` keep every execution.
 // - A list of mentions (`words`, `start`, `elements`; element.mentions, SR-272) is per mention its place and words,
-//   `Notes 5–12: Version` (with the number of an entry or a given text), and below it a line per element it names
+//   `Notes at 5–12: Version` (with the number of an entry or a given text), and below it a line per element it names
 //   with what it was found by, `GT-0000a3  Version  [title]`.
 // - A matrix (`columns` with `name` and `direction`, `rows` of elements with one cell per column) lists
 //   its columns numbered with the head of each (the count, or with minima `met of expected · share`,

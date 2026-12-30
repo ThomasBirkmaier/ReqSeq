@@ -1,24 +1,24 @@
 ---
 title: Find mentions without a reference
-description: Find the places where a text names a glossary term or a requirement without a reference to it, and link them.
+description: Find the places where a text names an element without a reference to it, and link them.
 ---
 
 A text often names a term or a requirement without a reference to it. `element.mentions` lists these places for one element, or for texts you give it, and writes nothing. It finds an element by (SR-272):
 
 - its **identifier**, when it ends in digits and is more than digits, such as `REQ-12`, or its **short ID**, both exactly as written;
-- its **title** or a **synonym**, when its type is a glossary (below). In the text, each word may have one or two more lower-case letters at its end: `Anemometers` names `Anemometer`. The case must be the same; only the first letter may also be upper case and, with several words, lower case. A synonym helps where the ending of a word changes.
+- its **title** or a **synonym**, when its type has the property with the meaning `synonyms` (below). In the text, each word may have one or two more lower-case letters at its end: `Anemometers` names `Anemometer`. The case must be the same; only the first letter may also be upper case and, with several words, lower case. A synonym helps where the ending of a word changes.
 
-It leaves out what stands in a link, an image, an address, code, a formula or raw HTML, elements with an invalid status, and elements the text already refers to. Where several names overlap, the longest one counts.
+It leaves out what stands in a link, an image, an address, a `reqseq:` reference, code, a formula or raw HTML, elements with an invalid status, and elements the text already refers to. Where several names overlap, the longest one counts.
 
-## Make a type a glossary
+## Add a type with synonyms
 
-A type is a glossary when it has the property with the meaning `synonyms`. The standard model has none, so there only identifiers and short IDs are found. Add a file next to it:
+Titles and synonyms count only for a type that has the property with the meaning `synonyms`. The standard model has no such property, so there only identifiers and short IDs are found. Add a file with such a type next to it:
 
 ```sh
 reqseq workspace init . "Weather station"
 ```
 
-```yaml title="metamodel/glossary.yaml"
+```yaml title="metamodel/terms.yaml"
 reqseq-metamodel: 1
 types:
   - key: term
@@ -34,7 +34,7 @@ properties:
     meaning: synonyms
 ```
 
-A type that inherits the property is a glossary too. A search for a synonym then also finds the other names of the term (SR-220).
+A type that inherits the property counts as well. A search for a synonym then also finds the other names of the term (SR-220).
 
 ## Web UI
 
@@ -70,7 +70,7 @@ reqseq element mentions --ref SR-c67baa
 ```text title="Output"
 Found 1 mention without a reference.
 mentions:
-  text 44–55: wind gauges
+  text at 44–55: wind gauges
     T-4b81d0  Anemometer  [synonym]
 ```
 

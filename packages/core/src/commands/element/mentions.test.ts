@@ -98,6 +98,8 @@ describe("element.mentions (SR-272)", () => {
       files: {
         ...term("d1", "Foo (kurz) Bar"),
         ...term("d2", "3D-Modell"),
+        ...term("d4", "3 Phasen"),
+        ...term("d5", "3 dinge"),
         // Its type has no property with the meaning synonyms.
         ...requirement("d3", "X"),
       },
@@ -121,6 +123,11 @@ describe("element.mentions (SR-272)", () => {
       ["foos (kurz)en Bars", ["foos (kurz)en Bars = d1 title"]],
       ["Foo (kurze) Bar, Foo (kurz)x5 Bar", []],
       ["ein 3d-Modell, 3D-Modells", ["3D-Modells = d2 title"]],
+      [
+        "3er Phasen, 3 phasen, 3 Dingen",
+        ["3er Phasen = d4 title", "3 phasen = d4 title", "3 Dingen = d5 title"],
+      ],
+      ["3D dinge, 3D Phasen, 3erx Phasen", []],
       // The title of a9 has no letter.
       ["123 Neu", []],
       ["Pakete laden", []],

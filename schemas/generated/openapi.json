@@ -15677,7 +15677,7 @@
                     },
                     "incomplete": {
                       "$ref": "#/components/schemas/common/$defs/incomplete",
-                      "description": "A repository of the workspace is not here: a mention of one of its elements is missing."
+                      "description": "A repository of the workspace is not here. Mentions of its elements are not found."
                     }
                   },
                   "additionalProperties": false,

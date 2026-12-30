@@ -456,13 +456,13 @@ describe("renderHuman: values", () => {
     ).toBe(
       [
         "mentions:",
-        "  text 5–9: Wind",
+        "  text at 5–9: Wind",
         "    GT-1  Wind  [title, synonym]",
-        "  Notes 5–9: Wind",
+        "  Notes at 5–9: Wind",
         "    GT-1  Wind  [title, synonym]",
-        "  Criteria 2 5–9: Wind",
+        "  Criteria 2 at 5–9: Wind",
         "    GT-1  Wind  [title, synonym]",
-        "  text 3 5–9: Wind",
+        "  text 3 at 5–9: Wind",
         "    GT-1  Wind  [title]",
         "    SR-2  Wind  [shortId]",
         "",

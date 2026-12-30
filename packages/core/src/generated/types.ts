@@ -5091,7 +5091,7 @@ export interface ElementMentionsOutput {
         readonly foundBy: readonly ("title" | "synonym" | "identifier" | "shortId")[];
       }[];
     })[];
-  /** A repository of the workspace is not here (SR-006 AK2): a mention of one of its elements is missing. */
+  /** A repository of the workspace is not here (SR-006 AK2). Mentions of its elements are not found. */
   readonly incomplete: Incomplete;
 }
 

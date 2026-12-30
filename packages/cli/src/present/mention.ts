@@ -18,9 +18,12 @@ const whereOf = (mention: Rec): string => {
   return typeof number === "number" ? `${field} ${String(number)}` : field;
 };
 
-/** `text 70–84: words`, then each element with what it was found by: `GT-0000a1  Title  [title, synonym]`. */
+/**
+ * `text at 70–84: words` or `text 2 at 0–9: words`, then each element with what it was found by:
+ * `GT-0000a1  Title  [title, synonym]`.
+ */
 export const mentionLines = (mention: Rec): string[] => [
-  `${whereOf(mention)} ${String(mention["start"])}–${String(mention["end"])}: ${text(mention["words"])}`,
+  `${whereOf(mention)} at ${String(mention["start"])}–${String(mention["end"])}: ${text(mention["words"])}`,
   ...indent(
     listOf(mention["elements"])
       .filter(isElement)
