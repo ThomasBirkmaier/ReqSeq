@@ -31,6 +31,10 @@
 // then checked file by file (size and mtime), the metamodel is read again when its folder lies
 // there, and the layout is read once and compared, so a pull that also changed the workspace file
 // is not missed (SR-007 AK2).
+//
+// Linux drops events without a word when the inotify queue is full, also the event of a new folder. A
+// batch of `OVERFLOW_EVENTS` events or more, whatever files they name, watches every folder anew and then
+// counts as an event without a file name in every repository (SR-007 AK1, #2972).
 import type { FSWatcher } from "node:fs";
 import fs from "node:fs";
 import path from "node:path";
@@ -116,6 +120,14 @@ const DEBOUNCE_MS = 100;
 /** What `#update` gives when the store was read in full: every element may have changed. */
 const EVERY_ELEMENT = Symbol("every element");
 const MAX_WAIT_MS = 1000;
+
+/**
+ * From this many events in one batch on, the inotify queue may have overflowed (#2972). An overflow always
+ * lies in one batch: the queue (16,384 events by default, one per process) is delivered in one turn of the
+ * event loop, less the events of watches closed meanwhile. A quarter of it leaves room for those; a checkout
+ * causes about three events per file.
+ */
+export const OVERFLOW_EVENTS = 4096;
 
 /** Folders whose content never counts (as in the element walk, discover.ts). */
 const SKIPPED_NAMES = new Set([".git", "node_modules"]);
@@ -252,6 +264,8 @@ interface ElementChanges {
 }
 
 interface Batch {
+  /** The events of a watch per folder, whatever they name (`OVERFLOW_EVENTS`). */
+  events: number;
   layout: boolean;
   /**
    * The layout is read and compared: the OS dropped names in the main repository (an overflow), or
@@ -265,6 +279,7 @@ interface Batch {
 }
 
 const emptyBatch = (): Batch => ({
+  events: 0,
   layout: false,
   checkLayout: false,
   metamodel: false,
@@ -293,6 +308,33 @@ const elementChanges = (batch: Batch, layout: WorkspaceLayout): Map<string, Set<
     batch.elements = { layout, repositories: new Map() };
   }
   return batch.elements.repositories;
+};
+
+/** Marks everything below the watched folder `folder`: the OS dropped the names of its changes (an overflow). */
+const markAllBelow = (
+  batch: Batch,
+  layout: WorkspaceLayout,
+  metamodel: MetamodelFolder,
+  evidence: EvidenceFolders,
+  folder: string,
+): void => {
+  const changes = elementChanges(batch, layout);
+  const below = availableRepositories(layout).filter((r) => within(folder, r.folder));
+  for (const repository of below) {
+    changes.set(repository.name, null);
+  }
+  // Anything below this folder may have changed, the metamodel folder itself too.
+  if (metamodel.holdsMetamodel(folder)) {
+    batch.metamodel ||= metamodel.exists;
+    batch.checkLayout = true;
+  }
+  if (evidence.touches(folder)) {
+    batch.evidence = "all";
+  }
+  // The repository folders are real paths; the root is the path the workspace was opened with.
+  if (below.some((r) => r.main)) {
+    batch.checkLayout = true;
+  }
 };
 
 /** Whether a path relative to the main repository is the workspace file or in `.reqseq` (the local file). */
@@ -461,6 +503,7 @@ class Watcher implements WorkspaceWatcher {
     const generation = this.#generation;
     this.#closeHandles();
     this.#batch.elements = undefined;
+    this.#batch.events = 0;
     let layout: WorkspaceLayout | undefined;
     try {
       this.#layout = this.#workspace.get(workspaceLayoutState);
@@ -553,6 +596,22 @@ class Watcher implements WorkspaceWatcher {
     }
   }
 
+  /** Counts an event of a watch per folder; the one that makes an overflow possible marks every repository. */
+  #countEvent(layout: WorkspaceLayout, metamodel: MetamodelFolder, evidence: EvidenceFolders): void {
+    if (this.#recursive) {
+      return;
+    }
+    this.#mark((b) => {
+      b.events += 1;
+      if (b.events === OVERFLOW_EVENTS) {
+        // The queue is one for all repositories.
+        for (const { folder } of availableRepositories(layout)) {
+          markAllBelow(b, layout, metamodel, evidence, folder);
+        }
+      }
+    });
+  }
+
   /** Sorts one event of a repository watcher into the batch. */
   #onEvent(
     layout: WorkspaceLayout,
@@ -566,25 +625,10 @@ class Watcher implements WorkspaceWatcher {
       return;
     }
     const repositories = availableRepositories(layout);
+    this.#countEvent(layout, metamodel, evidence);
     if (name === null) {
-      // The OS dropped the names (an overflow): anything below this folder may have changed.
       this.#mark((b) => {
-        const changes = elementChanges(b, layout);
-        for (const r of repositories.filter((r) => within(folder, r.folder))) {
-          changes.set(r.name, null);
-        }
-        // Anything below this folder may have changed, the metamodel folder itself too.
-        if (metamodel.holdsMetamodel(folder)) {
-          b.metamodel ||= metamodel.exists;
-          b.checkLayout = true;
-        }
-        if (evidence.touches(folder)) {
-          b.evidence = "all";
-        }
-        // The repository folders are real paths; the root is the path the workspace was opened with.
-        if (repositories.some((r) => r.main && within(folder, r.folder))) {
-          b.checkLayout = true;
-        }
+        markAllBelow(b, layout, metamodel, evidence, folder);
       });
       return;
     }
@@ -669,11 +713,7 @@ class Watcher implements WorkspaceWatcher {
       return;
     }
     try {
-      if (
-        batch.layout ||
-        this.#workspace.peek(workspaceLayoutState) !== this.#layout ||
-        (batch.checkLayout && (await this.#layoutChanged()))
-      ) {
+      if (await this.#needsLayout(batch)) {
         await this.#workspace.reset(workspaceLayoutState);
         await this.#start();
         this.#emit("workspace", NO_ELEMENTS);
@@ -712,6 +752,21 @@ class Watcher implements WorkspaceWatcher {
     forgetOwnEvidenceWrites(this.#workspace);
     await this.#workspace.reset(evidenceFilesState);
     return true;
+  }
+
+  /**
+   * Whether `batch` needs the layout read again. After a possible overflow with the same layout, every folder
+   * is watched anew first: the event of a new or replaced folder may be lost too. That is before anything is
+   * read, so a change from then on gives an event.
+   */
+  async #needsLayout(batch: Batch): Promise<boolean> {
+    if (batch.layout || this.#workspace.peek(workspaceLayoutState) !== this.#layout) {
+      return true;
+    }
+    if (batch.events >= OVERFLOW_EVENTS) {
+      await this.#start();
+    }
+    return batch.checkLayout && (await this.#layoutChanged());
   }
 
   /** Whether the workspace and local files now give another layout than the watched one. */

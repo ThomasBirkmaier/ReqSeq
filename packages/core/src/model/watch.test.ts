@@ -18,6 +18,7 @@ import type { ElementStore } from "./store.js";
 import { applyStoreChange, elementStoreState } from "./store.js";
 import type { WatchFunction, WatcherOptions, WorkspaceChange, WorkspaceWatcher } from "./watch.js";
 import {
+  OVERFLOW_EVENTS,
   compareElementFiles,
   restartWatcher,
   startWatcher,
@@ -207,6 +208,28 @@ describe("watching a workspace with the file system (SR-007)", () => {
     await fixture.write("moved/deep/SR-0c1d2e3f4a5b.md", requirement(OTHER, "Moved"));
     expect(await titleShown(workspace, OTHER, "Moved")).toBeLessThanOrEqual(SAVE_LIMIT_MS);
   });
+
+  it.runIf(process.platform === "linux")(
+    "[SR-007/AK-p383] shows an element saved, and one in a folder created, after the inotify queue overflowed (#2972)",
+    async () => {
+      const { fixture, workspace } = await opened();
+      await fixture.write("code/a.ts", "");
+      await fixture.write("code/b.ts", "");
+      await watching(fixture, workspace);
+      const limit = Number(await fs.readFile("/proc/sys/fs/inotify/max_queued_events", "utf8"));
+      // Without a turn of the event loop nobody reads the queue, so it is full before the last two changes.
+      // In turns, because Linux merges equal events in a row.
+      for (let i = 0; i <= limit / 2; i += 1) {
+        nodeFs.appendFileSync(fixture.path("code/a.ts"), "x");
+        nodeFs.appendFileSync(fixture.path("code/b.ts"), "x");
+      }
+      nodeFs.writeFileSync(fixture.path(NEED_FILE), need(NEED, "Saved in the overflow"));
+      nodeFs.mkdirSync(fixture.path("needs/new"));
+      expect(await titleShown(workspace, NEED, "Saved in the overflow")).toBeLessThan(SAVE_LIMIT_MS);
+      await fixture.write("needs/new/N-0c1d2e3f4a5b.md", need(OTHER, "In the new folder"));
+      expect(await titleShown(workspace, OTHER, "In the new folder")).toBeLessThan(SAVE_LIMIT_MS);
+    },
+  );
 
   it("[SR-007/AK-p383] shows saves within 2 seconds in a folder that a checkout replaced", async () => {
     const { fixture, workspace } = await opened({ git: true });
@@ -646,6 +669,20 @@ describe("the watcher's rules (SR-007)", () => {
     fake.only().send(REQUIREMENT_FILE);
     await watcher.settled();
     expect(workspace.peek(elementStoreState)).toBeUndefined();
+  });
+
+  it("compares nothing more for a large batch of a recursive watch, whose overflow gives an event without a name (#2972)", async () => {
+    const { fixture, workspace } = await opened();
+    await workspace.get(elementStoreState);
+    const { fake, watcher } = await watched(workspace);
+    const first = fake.only();
+    await fixture.write(REQUIREMENT_FILE, requirement(REQUIREMENT, "Changed without an event"));
+    for (let i = 0; i < OVERFLOW_EVENTS; i += 1) {
+      first.send("reqseq-code.ts");
+    }
+    await watcher.settled();
+    expect(await title(workspace, REQUIREMENT)).not.toBe("Changed without an event");
+    expect(fake.only()).toBe(first);
   });
 
   it("checks every file when the operating system gives no file name", async () => {
@@ -1371,6 +1408,48 @@ describe("the watcher's watch per folder (SR-007, Linux)", () => {
       "vendor",
       "vendor/sub",
     ]);
+  });
+
+  it("compares every file and watches every folder anew from 4,096 events in one batch on, not below (#2972)", async () => {
+    const { fixture, workspace } = await treeFixture();
+    await workspace.get(elementStoreState);
+    const { fake, watcher } = await perFolder(workspace);
+    const changes = changesOf(watcher);
+    // Changed in another repository than the events, and without an event.
+    await fixture.write("vendor/sub/SR-0c1d2e3f4a5b.md", requirement(OTHER, "Changed without an event"));
+    await fs.mkdir(fixture.path("needs/new"));
+    const burst = async (events: number): Promise<void> => {
+      const root = fake.of(workspace.root);
+      for (let i = 0; i < events; i += 1) {
+        root.send("code.ts");
+      }
+      await watcher.settled();
+    };
+    // The path is gone, so the batch below the bound walks its own repository, and only that one.
+    await burst(OVERFLOW_EVENTS - 1);
+    expect(await title(workspace, OTHER)).toBe("Sub");
+    expect(folders(fake, workspace.root)).not.toContain("needs/new");
+    const before = fake.open();
+    await burst(OVERFLOW_EVENTS);
+    expect(await title(workspace, OTHER)).toBe("Changed without an event");
+    expect(folders(fake, workspace.root)).toContain("needs/new");
+    expect(before.every((handle) => handle.closed)).toBe(true);
+    // The metamodel is read again as well.
+    expect(changes).toEqual([{ scope: "metamodel", elements: elements([], [OTHER]) }]);
+  });
+
+  it("reads the layout again when 4,096 events in one batch may hide a changed workspace file (#2972)", async () => {
+    const { fixture, workspace } = await treeFixture();
+    await workspace.get(elementStoreState);
+    const { fake, watcher } = await perFolder(workspace);
+    const text = await fs.readFile(fixture.path("reqseq-workspace.yaml"), "utf8");
+    await fixture.write("reqseq-workspace.yaml", text.replace("name: W", "name: Changed"));
+    const root = fake.of(workspace.root);
+    for (let i = 0; i < OVERFLOW_EVENTS; i += 1) {
+      root.send("code.ts");
+    }
+    await watcher.settled();
+    expect((await workspace.get(workspaceLayoutState)).name).toBe("Changed");
   });
 
   it("keeps the metamodel folder watched below an ignore glob when the workspace file spells it in another Unicode normal form (ThomasBirkmaier/ReqSeq-archive#225)", async () => {
