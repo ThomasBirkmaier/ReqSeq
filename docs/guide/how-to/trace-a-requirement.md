@@ -8,7 +8,7 @@ A system requirement traces to the need it meets through a relation stored in it
 ## Web UI
 
 1. Create the need with **New element**, then each requirement with **New element**: under **Derives from**, type a word of the need's title and pick it.
-2. An element's page lists the elements it relates to, in both directions. Its **Trace graph** tab shows the whole chain of derivations: what the element comes from on the left, what is derived from it on the right. Blocks that touch are linked, and a dashed strip repeats an element for a further direct link. Each requirement shows how many of its acceptance criteria are verified, or the children it waits for; a need the share of its requirements that are verified. A click on a block marks everything its element comes from and leads to, and lists its other relations below. **Copy as Mermaid** copies the chain as a Mermaid flowchart (SR-151).
+2. An element's page lists the elements it relates to, in both directions. Its **Trace graph** tab shows the whole derivation chain: parents on the left, children on the right. Blocks that touch are linked; a dashed strip repeats an element for a further direct link. A requirement shows its verified acceptance criteria or the children it waits for, a need its verified share. A click marks an element's chain and lists its other relations. **Copy as Mermaid** copies the graph (SR-151).
 3. Its **Impact** tab lists the elements a change of it can affect, nearest first.
 4. **Trace matrix** in the rail shows the elements of one type, one column per relation kind and direction.
 
