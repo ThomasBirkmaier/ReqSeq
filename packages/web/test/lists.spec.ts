@@ -223,7 +223,10 @@ test("a list is saved as a filter, renamed and deleted", async ({ page, open, ui
   await expect(page.getByRole("heading", { level: 1, name: "Narrowed list" })).toBeVisible();
   await expect(rows(page)).toHaveCount(shown);
   const rail = page.getByRole("navigation", { name: "Workspace" });
-  await expect(rail.getByRole("link", { name: "Narrowed list" })).toBeVisible();
+  const savedFilters = rail
+    .getByRole("group", { name: "Lists", exact: true })
+    .getByRole("group", { name: "Saved filters" });
+  await expect(savedFilters.getByRole("link", { name: "Narrowed list" })).toBeVisible();
   const { filters } = await ui.run("filter.list", {});
   const saved = filters.find((f) => f.name === "Narrowed list");
   const listed = await ui.run("element.list", {

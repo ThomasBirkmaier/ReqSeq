@@ -363,7 +363,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
 addRoute(MATRIX, render);
 addPlace(MATRIX, () => "Trace matrix");
 addRailSection({
-  order: 34,
-  title: "Trace",
+  order: 52,
+  title: "Review",
   links: () => [{ href: hashOf(MATRIX), key: MATRIX, name: "Trace matrix" }],
 });

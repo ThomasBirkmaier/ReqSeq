@@ -1,4 +1,4 @@
-// The quick finder: ⌘K (Ctrl+K) on every workspace page opens a box that finds a list (a queue, a type, a
+// The quick finder: ⌘K (Ctrl+K) on every workspace page, or the search field of the rail, opens a box that finds a list (a queue, a type, a
 // package, a saved filter, a perspective) by its name and an element by `element.search`; Enter opens it, and the
 // last entry opens the whole search.
 import "../css/palette.css";
@@ -216,6 +216,13 @@ function openFinder(): void {
     () => undefined,
   );
 }
+
+// The search field of the rail.
+document.addEventListener("click", (event) => {
+  if (event.target instanceof Element && event.target.closest("button[data-find]") !== null) {
+    openFinder();
+  }
+});
 
 document.addEventListener("keydown", (event) => {
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {

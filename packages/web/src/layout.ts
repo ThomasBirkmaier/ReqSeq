@@ -6,6 +6,7 @@ import { announce, h, icon } from "./dom.js";
 import { preference, setPreference } from "./preferences.js";
 import { hasVariants, setView, store, variantName } from "./store.js";
 import { namesOf, typesWith } from "./meaning.js";
+import { hashOf, parseHash } from "./router.js";
 
 /** A link of the rail: where it leads, the key of the page it marks as current, its name and its count. */
 export interface RailLink {
@@ -20,7 +21,14 @@ export interface RailLink {
 export interface RailSection {
   /** Sections stand in this order. */
   readonly order: number;
+  /** What several areas add under the same title is one section. */
   readonly title: string;
+  /** Names these links within their section. */
+  readonly caption?: string;
+  /** Folded until the person opens it; its heading then shows how many links it has. */
+  readonly folded?: boolean;
+  /** The links stand at the foot of the rail, which never scrolls away. */
+  readonly foot?: boolean;
   /** Reads what `links` needs; every page with the rail awaits it first (`prepareRail`). */
   readonly prepare?: () => Promise<void>;
   readonly links: () => readonly RailLink[];
@@ -82,25 +90,84 @@ const viewPicker = (): Child => {
   );
 };
 
+/** ⌘K on macOS, Ctrl+K elsewhere: what opens the finder (`palette.ts`). */
+const finderKey = (): { readonly text: string; readonly keys: string } =>
+  navigator.platform.includes("Mac") ? { text: "⌘K", keys: "Meta+K" } : { text: "Ctrl+K", keys: "Control+K" };
+
+/** The search field, which opens the finder, and the new element, whose form leads back to the page shown. */
+const railFind = (): HTMLElement => {
+  const key = finderKey();
+  return h(
+    "div",
+    { class: "rail-find" },
+    h(
+      "button",
+      { type: "button", "data-find": true, "aria-haspopup": "dialog", "aria-keyshortcuts": key.keys },
+      icon.search(),
+      h("span", null, "Search"),
+      " ",
+      h("kbd", null, key.text),
+    ),
+    h(
+      "a",
+      {
+        href: `${hashOf("new")}?from=${encodeURIComponent(parseHash(location.hash).hash)}`,
+        "aria-label": "New element",
+        title: "New element",
+      },
+      icon.plus(),
+    ),
+  );
+};
+
 /** The titles of the folded rail sections, one per line; a preference, so a fold lasts across pages. */
 const FOLDED = "rail.folded";
 
+/** The folded sections: what the person folded, or before the first fold the sections that start folded. */
 const foldedSections = (): Set<string> =>
   new Set(
-    preference(FOLDED, "")
+    preference(
+      FOLDED,
+      sections
+        .filter((section) => section.folded === true)
+        .map((section) => section.title)
+        .join("\n"),
+    )
       .split("\n")
       .filter((t) => t !== ""),
   );
+
+/** Links of one section that belong together, under their caption when they have one. */
+interface RailPart {
+  readonly caption: string | undefined;
+  readonly links: readonly RailLink[];
+}
+
+interface DrawnSection {
+  readonly title: string;
+  readonly counted: boolean;
+  readonly parts: RailPart[];
+}
+
+/** The sections that have links, each with what all areas add under its title. */
+const drawnSections = (): DrawnSection[] => {
+  const byTitle = new Map<string, DrawnSection>();
+  for (const { title, caption, folded = false, foot = false, links: read } of sections) {
+    const links = foot ? [] : read();
+    if (links.length > 0) {
+      const section = byTitle.get(title) ?? { title, counted: folded, parts: [] };
+      section.parts.push({ caption, links });
+      byTitle.set(title, section);
+    }
+  }
+  return [...byTitle.values()];
+};
 
 /**
  * One rail section: its heading folds and unfolds its links. Folded, it keeps the link of the page shown, so the
  * rail still says where the person is.
  */
-const railSection = (section: RailSection, at: number, current: string, folded: boolean): Child => {
-  const links = section.links();
-  if (links.length === 0) {
-    return null;
-  }
+const railSection = (section: DrawnSection, at: number, current: string, folded: boolean): Child => {
   const id = `rs-${String(at)}`;
   return h(
     "div",
@@ -117,12 +184,27 @@ const railSection = (section: RailSection, at: number, current: string, folded: 
           "data-fold": section.title,
         },
         section.title,
+        // Shown while the section is folded.
+        section.counted
+          ? h("b", null, " ", String(section.parts.reduce((sum, part) => sum + part.links.length, 0)))
+          : null,
       ),
     ),
     h(
       "div",
       { role: "group", id: `${id}-g`, class: folded ? "folded" : null, "aria-labelledby": id },
-      links.map((link) => railLink(link, current)),
+      section.parts.map(({ caption, links }, part) => {
+        const drawn = links.map((link) => railLink(link, current));
+        const captionId = `${id}-c${String(part)}`;
+        return caption === undefined
+          ? drawn
+          : h(
+              "div",
+              { role: "group", "aria-labelledby": captionId },
+              h("p", { class: "rcap", id: captionId }, caption),
+              drawn,
+            );
+      }),
     ),
   );
 };
@@ -146,7 +228,7 @@ const showFolds = (rail: HTMLElement, folded: ReadonlySet<string>): void => {
 /** The rail; `current` is the key of the page shown. */
 export function rail(current: string): HTMLElement {
   const folded = foldedSections();
-  const titles = sections.filter((section) => section.links().length > 0).map((section) => section.title);
+  const drawn = drawnSections();
   const nav = h(
     "nav",
     { class: "rail", "aria-label": "Workspace" },
@@ -159,13 +241,21 @@ export function rail(current: string): HTMLElement {
       h("button", { type: "button", class: "rail-all", "data-fold-all": true }, icon.fold()),
     ),
     viewPicker(),
+    railFind(),
     h(
       "div",
       { class: "rail-scroll" },
-      sections.map((section, at) => railSection(section, at, current, folded.has(section.title))),
+      drawn.map((section, at) => railSection(section, at, current, folded.has(section.title))),
       store.view === "core"
         ? null
         : h("p", { class: "viewnote" }, `Verification shown for ${variantName(store.view)}.`),
+    ),
+    h(
+      "div",
+      { class: "rail-foot" },
+      sections
+        .filter((section) => section.foot === true)
+        .flatMap((section) => section.links().map((link) => railLink(link, current))),
     ),
   );
   nav.addEventListener("click", (event) => {
@@ -184,7 +274,7 @@ export function rail(current: string): HTMLElement {
         now.add(title);
       }
     } else if (button.getAttribute("data-mode") === "fold") {
-      titles.forEach((title) => now.add(title));
+      drawn.forEach((section) => now.add(section.title));
     } else {
       now.clear();
     }

@@ -262,6 +262,7 @@ addPlace(VARIANT, (route) => (route.parts[1] === undefined ? undefined : el(rout
 addRailSection({
   order: 40,
   title: "Variants",
+  folded: true,
   links: () =>
     hasVariants()
       ? store.variants.map((v) => ({

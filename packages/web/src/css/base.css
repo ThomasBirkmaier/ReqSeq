@@ -290,7 +290,7 @@ main:focus {
   min-height: 0;
   overflow-y: auto;
   margin: 0 -12px;
-  padding: 0 12px 16px;
+  padding: 0 12px 6px;
 }
 .ws {
   display: flex;
@@ -386,6 +386,60 @@ main:focus {
     opacity: 1;
   }
 }
+/* The search field, which opens the finder, and the new element. */
+.rail-find {
+  display: flex;
+  gap: 8px;
+  margin: 0 2px 6px 10px;
+}
+.rail-find > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
+  background: var(--pane);
+  color: var(--accent);
+  transition: border-color var(--fast);
+}
+.rail-find > button {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.rail-find > :hover {
+  border-color: var(--ink);
+}
+.rail-find > button:hover {
+  color: var(--ink);
+}
+.rail-find kbd {
+  margin-left: auto;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+/* Below the sections and out of their scroll. */
+.rail-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin: 0 -12px;
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--line);
+}
+.rail-foot .q {
+  min-height: 30px;
+  font-size: 13px;
+}
+.rail-foot .q:not(:hover, [aria-current="page"]) {
+  color: var(--dim);
+}
 /* A section heading stays at the top of the rail while its links scroll under it; the next section pushes it
    away. */
 .rsec {
@@ -410,7 +464,7 @@ main:focus {
   align-items: center;
   gap: 7px;
   width: 100%;
-  padding: 20px 10px 6px;
+  padding: 12px 10px 4px;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -436,13 +490,22 @@ main:focus {
   transform: rotate(-45deg);
   margin-top: 0;
 }
+/* How many links a section has, while it is folded. */
+.rs b {
+  margin-left: auto;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.rs button[aria-expanded="true"] b {
+  display: none;
+}
 /* The links of a section hang in a hairline bracket with soft corners. */
-.rsec [role="group"] {
+.rsec > [role="group"] {
   position: relative;
   margin-left: 12px;
   padding: 3px 0 3px 10px;
 }
-.rsec [role="group"]::before {
+.rsec > [role="group"]::before {
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
@@ -453,14 +516,21 @@ main:focus {
   pointer-events: none;
   transition: border-color var(--fast);
 }
-.rsec:has(.q:hover, .rs button:hover) [role="group"]::before {
+.rsec:has(.q:hover, .rs button:hover) > [role="group"]::before {
   border-color: var(--field);
 }
-.rsec [role="group"] .q {
-  min-height: 32px;
+.rsec > [role="group"] .q {
+  min-height: 30px;
   padding-left: 10px;
 }
+.rcap {
+  padding: 8px 10px 3px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--dim);
+}
 /* Folded, a section keeps the link of the page shown, so the rail still says where the person is. */
+.rsec .folded .rcap,
 .rsec .folded .q:not([aria-current="page"]),
 .rsec .folded:not(:has([aria-current="page"])) {
   display: none;
@@ -850,9 +920,6 @@ main:focus {
     display: none;
     border-right: 0;
   }
-  .rail-scroll {
-    overflow: visible;
-  }
   .mobile-nav {
     display: flex;
     align-items: center;
@@ -901,6 +968,17 @@ main:focus {
     inset: 0;
     background: var(--scrim);
     z-index: 29;
+  }
+}
+
+/* A low window (also a high zoom) has no room beside the parts that stay: the rail scrolls as a whole. */
+@media (max-height: 520px) {
+  .rail {
+    overflow-y: auto;
+  }
+  .rail-scroll {
+    flex: none;
+    overflow: visible;
   }
 }
 

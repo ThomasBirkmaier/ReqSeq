@@ -13,7 +13,7 @@ import type { InputOf } from "../api.js";
 import { call, explain } from "../api.js";
 import type { Child } from "../dom.js";
 import { announce, h, icon } from "../dom.js";
-import { addRailSection, errorBox } from "../layout.js";
+import { errorBox } from "../layout.js";
 import { statusPill } from "../marks.js";
 import type { Metamodel } from "../meaning.js";
 import {
@@ -1918,16 +1918,3 @@ function page(route: Route, d: Draft | undefined | null, body: HTMLElement): HTM
 
 addRoute("new", render);
 addRoute("edit", render);
-
-addRailSection({
-  order: 90,
-  title: "Write",
-  // The way back of the form leads to the page the rail stands on.
-  links: () => [
-    {
-      href: `${hashOf("new")}?from=${encodeURIComponent(parseHash(location.hash).hash)}`,
-      key: "new",
-      name: "New element",
-    },
-  ],
-});

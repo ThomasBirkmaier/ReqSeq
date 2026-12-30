@@ -1697,8 +1697,8 @@ function showCount(): void {
 }
 
 addRailSection({
-  order: 92,
-  title: "Workspace",
+  order: 54,
+  title: "Review",
   // The rail waits for the check a short time only, so a large workspace does not hold every page: a later answer
   // fills in the count. A failed check leaves the count out, never the page.
   prepare: async () => {
@@ -1718,9 +1718,17 @@ addRailSection({
       ...(checked?.epoch === store.epoch ? { count: brokenCount() } : {}),
       warn: problemsNow().some((p) => p.severity === "error"),
     },
-    { href: hashOf(AREA, "export"), key: "w-export", name: "Export" },
-    { href: hashOf(AREA, "import"), key: "w-import", name: "Import ReqIF" },
+  ],
+});
+
+addRailSection({
+  order: 90,
+  title: "Workspace",
+  foot: true,
+  links: () => [
     { href: hashOf(AREA, "open"), key: "w-open", name: "Workspaces" },
     { href: hashOf(AREA, "settings"), key: "w-settings", name: "Settings" },
+    { href: hashOf(AREA, "export"), key: "w-export", name: "Export" },
+    { href: hashOf(AREA, "import"), key: "w-import", name: "Import" },
   ],
 });
