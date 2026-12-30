@@ -1,5 +1,8 @@
 // The overview and its queues: what needs a look or a decision, as ReqSeq counts it.
+import type { InputOf } from "../src/api.js";
 import { expect, test } from "./fixtures.js";
+
+type DegreeInput = InputOf<"evidence.degree">;
 
 const elementsWith = (hints: readonly { code: string; elementId?: string }[], code: string): number =>
   new Set(hints.filter((h) => h.code === code).map((h) => h.elementId)).size;
@@ -91,8 +94,10 @@ test("the overview counts the changes since the newest baseline and opens their 
   // The same count as the rail, from the same command.
   const { counts } = baseline;
   const count = counts.changed + counts.superseded + (counts.added ?? 0) + (counts.removed ?? 0);
-  await expect(since).toContainText(
-    count === 0 ? "Nothing has changed" : `${String(count)} ${count === 1 ? "change" : "changes"} since`,
+  await expect(since.locator(".note")).toHaveText(
+    count === 0
+      ? /^Nothing has changed since the baseline of .+\. Compare$/
+      : new RegExp(`^${String(count)} ${count === 1 ? "change" : "changes"} since the baseline of [^.]+\\.$`),
   );
   if (count > 0) {
     await expect(
@@ -103,29 +108,88 @@ test("the overview counts the changes since the newest baseline and opens their 
   await expect(page.getByRole("heading", { level: 1, name: `Changes since ${baseline.name}` })).toBeVisible();
 });
 
+test("the overview does not say that nothing changed when the comparison leaves something open", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { baseline } = await ui.run("baseline.changes", { limit: 1 });
+  test.skip(baseline === undefined, "the workspace has no baseline");
+  await page.route("**/baseline.changes", async (route) => {
+    const response = await route.fetch();
+    const out = (await response.json()) as { baseline?: { counts: object; selectionKnown?: boolean } };
+    const { baseline: newest } = out;
+    if (newest !== undefined) {
+      newest.counts = { changed: 0, superseded: 0, missing: 2, inaccessible: 1 };
+      newest.selectionKnown = false;
+    }
+    await route.fulfill({ response, json: out });
+  });
+  await open();
+  const note = page.locator(".ov-since .note");
+  await expect(note).toContainText("0 changes since the baseline");
+  await expect(note).toContainText(
+    "2 of its elements were not found. 1 could not be compared, because their repository is not on this machine. " +
+      "It does not say whether elements were added or removed.",
+  );
+});
+
+test("the overview says that the open ones are still in the initial status only where all are", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { degree } = await ui.run("evidence.degree", {});
+  const { statuses, types } = await ui.run("metamodel.get", {});
+  const initial = statuses.filter((s) => s.initial === true).map((s) => s.key);
+  const requirement = types.filter((t) => t.meaning === "requirement").map((t) => t.key);
+  const { partial = [] } = await ui.run("element.list", {
+    limit: 5000,
+    fields: ["title"],
+    selection: {
+      where: {
+        all: [{ type: requirement }, { status: initial }, { verification: ["failed", "outdated", "open"] }],
+      },
+    },
+  });
+  const count = degree.counts.failed + degree.counts.outdated + degree.counts.open;
+  await open();
+  const sentence = page
+    .locator(".ov")
+    .getByText(count === 1 ? /^The open one is still / : /^The \d+ open ones are still /);
+  await expect(sentence).toHaveCount(count > 0 && partial.length === count ? 1 : 0);
+});
+
 test("the overview lists the packages with something open, most open first, each with the list of it", async ({
   page,
   open,
   ui,
 }) => {
-  const { types, statuses } = await ui.run("metamodel.get", {});
+  const { types, statuses, properties } = await ui.run("metamodel.get", {});
   const typed = types.filter((t) => t.meaning === "package" && !t.abstract).map((t) => t.key);
   const invalid = new Set(statuses.filter((s) => s.invalid === true).map((s) => s.key));
+  const property = properties.find((p) => p.meaning === "packages")?.key ?? "";
   const { partial = [] } = await ui.run("element.list", {
     limit: 5000,
     fields: ["title", "status"],
     selection: { where: { type: typed } },
   });
+  const degreeOf = async (selection: NonNullable<DegreeInput["selection"]>) => {
+    const { degree } = await ui.run("evidence.degree", { selection });
+    const { failed, outdated, open: unverified } = degree.counts;
+    return { total: degree.total, open: failed + outdated + unverified };
+  };
   const packages = await Promise.all(
-    partial
-      .filter((p) => !invalid.has(p.status ?? ""))
-      .map(async (p) => {
-        const { degree } = await ui.run("evidence.degree", { selection: { package: p.id } });
-        const { failed, outdated, open: unverified } = degree.counts;
-        return { title: p.title ?? "", total: degree.total, open: failed + outdated + unverified };
-      }),
+    partial.map(async (p) => ({
+      title: p.title ?? "",
+      retired: invalid.has(p.status ?? ""),
+      ...(await degreeOf({ package: p.id })),
+    })),
   );
-  const left = packages.filter((p) => p.open > 0);
+  // The requirements in no package have a row too, so nothing open is left out.
+  const without = await degreeOf({ where: { property, op: "unfilled" } });
+  const left = [...packages, { title: "Without ", ...without }].filter((p) => p.open > 0);
+  expect(left.reduce((sum, p) => sum + p.open, 0)).toBeGreaterThanOrEqual((await degreeOf({})).open);
   expect(left.length).toBeGreaterThan(0);
   await open();
   const section = page.getByRole("region", { name: "Where something is open" });
@@ -139,14 +203,19 @@ test("the overview lists the packages with something open, most open first, each
       `${String(count)} of ${String(total)} open`,
     );
   }
-  for (const { title } of packages.filter((p) => p.total > 0 && p.open === 0)) {
+  for (const { title } of packages.filter((p) => p.total > 0 && p.open === 0 && !p.retired)) {
     await expect(section.locator(".note")).toContainText(title);
   }
   // A package opens the list of exactly its open elements.
-  const first = section.getByRole("link").first();
-  const count = parseInt((await first.locator(".pv").textContent()) ?? "", 10);
-  await first.click();
-  await expect(page.locator("#main .it")).toHaveCount(count);
+  for (const link of [section.getByRole("link").first(), section.getByRole("link", { name: /^Without / })]) {
+    if ((await link.count()) > 0) {
+      const count = parseInt((await link.locator(".pv").textContent()) ?? "", 10);
+      await link.click();
+      await expect(page.locator("#main .it")).toHaveCount(count);
+      await page.goBack();
+      await expect(section).toBeVisible();
+    }
+  }
 });
 
 test("where the panel is hidden, the list header still counts the verified requirements and the changes", async ({

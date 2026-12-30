@@ -4,6 +4,7 @@
 // element page.
 import "../css/overview.css";
 import type { DataExportVerificationDegree } from "@reqseq/core";
+import type { InputOf } from "../api.js";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
@@ -127,7 +128,8 @@ const verifiedSentence = (d: DataExportVerificationDegree): string =>
   `${String(d.counts.verified + d.counts.indirect)} of ${String(d.total)} ${reqWords(store.mm)} are verified.`;
 
 interface PackageDegree {
-  readonly id: string;
+  /** `null` for the requirements in no package. */
+  readonly id: string | null;
   readonly title: string;
   readonly degree: DataExportVerificationDegree;
 }
@@ -135,22 +137,41 @@ interface PackageDegree {
 let packageDegrees:
   { readonly epoch: number; readonly view: string; readonly rows: readonly PackageDegree[] } | undefined;
 
-/** The verification degree of each package that is not retired, as ReqSeq gives it per package. */
+/**
+ * The verification degree of each package, as ReqSeq gives it per package: of a retired one only while it holds
+ * something open. Requirements in no package stand in a row of their own, so nothing open is left out.
+ */
 async function packagesDegree(): Promise<readonly PackageDegree[]> {
   if (packageDegrees?.epoch === store.epoch && packageDegrees.view === store.view) {
     return packageDegrees.rows;
   }
-  const packages = [...store.byId.values()].filter(
-    (e) => typesWith(store.mm, "package").includes(e.type ?? "") && !isInvalid(store.mm, e.status),
+  const packages = [...store.byId.values()].filter((e) =>
+    typesWith(store.mm, "package").includes(e.type ?? ""),
   );
-  const rows = await Promise.all(
-    packages.map(async (p) => ({
+  const property = propKey(store.mm, "packages");
+  const degree = async (
+    selection: NonNullable<InputOf<"evidence.degree">["selection"]>,
+  ): Promise<DataExportVerificationDegree> =>
+    (await call("evidence.degree", { selection: { ...selection, ...viewSelection() } })).degree;
+  const rows = await Promise.all([
+    ...packages.map(async (p) => ({
       id: p.id,
       title: p.title ?? p.shortId,
-      degree: (await call("evidence.degree", { selection: { package: p.id, ...viewSelection() } })).degree,
+      retired: isInvalid(store.mm, p.status),
+      degree: await degree({ package: p.id }),
     })),
-  );
-  const shown = rows.filter((r) => r.degree.total > 0);
+    ...(packages.length === 0 || property === undefined
+      ? []
+      : [
+          (async () => ({
+            id: null,
+            title: `Without a ${packageWord(store.mm).toLowerCase()}`,
+            retired: false,
+            degree: await degree({ where: { property, op: "unfilled" } }),
+          }))(),
+        ]),
+  ]);
+  const shown = rows.filter((r) => r.degree.total > 0 && (!r.retired || openOf(r.degree) > 0));
   packageDegrees = { epoch: store.epoch, view: store.view, rows: shown };
   return shown;
 }
@@ -178,25 +199,27 @@ const openOf = (d: DataExportVerificationDegree): number =>
   OPEN.reduce((sum, status) => sum + d.counts[status], 0);
 
 /**
- * The list of the requirements the degree counts with one of `verification`, in the whole workspace or in one
- * package: it leaves the retired ones out.
+ * The list of the requirements the degree counts with one of `verification`, in the whole workspace, in one package
+ * or in none (`null`): it leaves the retired ones out.
  */
-function verificationList(verification: readonly string[], packageId?: string): string {
+function verificationList(verification: readonly string[], packageId?: string | null): string {
   const types = typesWith(store.mm, "requirement");
   const only = types.length === 1 ? types[0] : undefined;
   const statuses = new Set(types.flatMap((type) => typeDef(store.mm, type)?.statuses ?? []));
-  const byType = packageId === undefined && only !== undefined;
+  const inPackage = typeof packageId === "string";
+  const byType = !inPackage && only !== undefined;
   const params = new URLSearchParams([
     ...(byType ? [] : types.map((key) => ["type", key])),
     ...[...statuses].filter((key) => !isInvalid(store.mm, key)).map((key) => ["status", key]),
     ...verification.map((status) => ["verification", status]),
+    // As the facet "No value" of the list.
+    ...(packageId === null ? [[`p.${propKey(store.mm, "packages") ?? ""}`, "null"]] : []),
   ]);
-  const list =
-    packageId !== undefined
-      ? hashOf("l", "package", packageId)
-      : byType
-        ? hashOf("l", "type", only)
-        : hashOf("l", "all");
+  const list = inPackage
+    ? hashOf("l", "package", packageId)
+    : byType
+      ? hashOf("l", "type", only)
+      : hashOf("l", "all");
   return `${list}?${params.toString()}`;
 }
 
@@ -261,7 +284,7 @@ function degreePart(degree: DataExportVerificationDegree): Child {
         ? h(
             "span",
             null,
-            `${open === 1 ? "It is" : "All"} still ${statusName(store.mm, initialStatus(store.mm))}.`,
+            `${open === 1 ? "The open one is" : `The ${String(open)} open ones are`} still ${statusName(store.mm, initialStatus(store.mm))}.`,
           )
         : null,
     ),
@@ -272,7 +295,7 @@ function degreePart(degree: DataExportVerificationDegree): Child {
 }
 
 /** The packages with something open, most open first, each a link to exactly these elements. */
-function openPart(packages: readonly PackageDegree[]): Child {
+function openPart(packages: readonly PackageDegree[], degree: DataExportVerificationDegree): Child {
   if (packages.length === 0) {
     return null;
   }
@@ -280,32 +303,42 @@ function openPart(packages: readonly PackageDegree[]): Child {
     .map((p) => ({ ...p, open: openOf(p.degree), total: p.degree.total }))
     .sort((a, b) => b.open - a.open || b.open / b.total - a.open / a.total || a.title.localeCompare(b.title));
   const open = rows.filter((p) => p.open > 0);
-  const complete = rows.filter((p) => p.open === 0).sort((a, b) => a.title.localeCompare(b.title));
+  const complete = rows
+    .filter((p) => p.open === 0 && p.id !== null)
+    .sort((a, b) => a.title.localeCompare(b.title));
+  const all = openOf(degree);
   const word = packageWord(store.mm).toLowerCase();
   return h(
     "section",
     { class: "ov-open", "aria-labelledby": "open-h" },
-    h("h3", { id: "open-h" }, open.length === 0 ? `Verified, by ${word}` : "Where something is open"),
+    h("h3", { id: "open-h" }, all === 0 ? `Verified, by ${word}` : "Where something is open"),
     open.length === 0
-      ? null
+      ? all === 0
+        ? null
+        : h(
+            "p",
+            { class: "note" },
+            h("a", { href: verificationList(OPEN) }, `${String(all)} open`),
+            `, in no ${word}.`,
+          )
       : h(
           "ul",
           null,
           open.map((p) => {
-            const fill = h("i", { "data-bar": `pk:${p.id}` });
+            const fill = h("i", { "data-bar": `pk:${p.id ?? "none"}` });
             fill.style.setProperty("width", `${(((p.total - p.open) / p.total) * 100).toFixed(1)}%`);
             return h(
               "li",
               null,
               h(
                 "a",
-                { href: verificationList(OPEN, p.id), "data-id": p.id },
+                { href: verificationList(OPEN, p.id), "data-id": p.id ?? undefined },
                 h("span", { class: "pn" }, p.title),
                 h("span", { class: "pb", "aria-hidden": "true" }, fill),
                 h(
                   "span",
                   { class: "pv num" },
-                  h("span", { "data-num": `pko:${p.id}` }, p.open),
+                  h("span", { "data-num": `pko:${p.id ?? "none"}` }, p.open),
                   ` of ${String(p.total)} open`,
                 ),
               ),
@@ -318,12 +351,27 @@ function openPart(packages: readonly PackageDegree[]): Child {
   );
 }
 
+/** What the comparison with the newest baseline leaves open: then "nothing has changed" would claim too much. */
+const notCompared = (changes: Newest): string =>
+  [
+    changes.missing === undefined || changes.missing === 0
+      ? ""
+      : `${String(changes.missing)} of its elements ${changes.missing === 1 ? "was" : "were"} not found.`,
+    changes.inaccessible === undefined || changes.inaccessible === 0
+      ? ""
+      : `${String(changes.inaccessible)} could not be compared, because their repository is not on this machine.`,
+    changes.selectionKnown === false ? "It does not say whether elements were added or removed." : "",
+  ]
+    .filter((text) => text !== "")
+    .join(" ");
+
 /** One line on the changes since the newest baseline. */
 function sincePart(changes: Newest): Child {
   if (changes.count === undefined || changes.name === undefined) {
     return null;
   }
   const when = changes.date === undefined ? "" : ` of ${dateText(changes.date)}`;
+  const rest = notCompared(changes);
   return h(
     "section",
     { class: "ov-since", "aria-labelledby": "since-h" },
@@ -331,7 +379,7 @@ function sincePart(changes: Newest): Child {
     h(
       "p",
       { class: "note" },
-      changes.count === 0
+      changes.count === 0 && rest === ""
         ? [`Nothing has changed since the baseline${when}. `, h("a", { href: hashOf("c") }, "Compare")]
         : [
             h(
@@ -341,6 +389,7 @@ function sincePart(changes: Newest): Child {
               changes.count === 1 ? " change" : " changes",
             ),
             ` since the baseline${when}.`,
+            rest === "" ? null : ` ${rest}`,
           ],
     ),
   );
@@ -351,7 +400,8 @@ const overviewPanel = (
   degree: DataExportVerificationDegree,
   packages: readonly PackageDegree[],
   changes: Newest,
-): HTMLElement => h("div", { class: "ov" }, degreePart(degree), openPart(packages), sincePart(changes));
+): HTMLElement =>
+  h("div", { class: "ov" }, degreePart(degree), openPart(packages, degree), sincePart(changes));
 
 /** The page of one queue: all its elements, in groups where it has them. */
 function queueList(queue: Queue): HTMLElement {

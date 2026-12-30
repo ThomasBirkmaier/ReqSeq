@@ -1,9 +1,12 @@
 /* The overview: the head of each queue on the left, the verification degree as a sentence and a bar, the packages
    with something open and the changes since the baseline on the right. */
 .ov {
-  max-width: 720px;
   padding: 44px 40px 56px;
   overflow-y: auto;
+}
+/* The width is that of the content, so the whole area scrolls. */
+.ov > * {
+  max-width: 640px;
 }
 .headline {
   font-size: 34px;
