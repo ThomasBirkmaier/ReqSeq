@@ -27,6 +27,7 @@ export {
   derivationCycleFindings,
   derivationCycleProblemsState,
   elementCycleFindings,
+  otherCycleProblems,
 } from "./cycles.js";
 export type { ElementCycleContext } from "./cycles.js";
 export type {

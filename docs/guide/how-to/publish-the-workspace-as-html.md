@@ -14,7 +14,7 @@ The HTML export writes the workspace into a folder of pages for readers without 
 
 Open `index.html` from the folder (`file://`), or put the folder under any path of a web server: every link between the pages leads to a file of the folder, and no page asks for an address outside it (SR-231 AK2). ReqSeq publishes nothing: where you put the pages decides who reads them (D-080). What the pages show: [The HTML export](/concepts/the-html-export/).
 
-What would run, load or link outside the folder is text and a problem: raw HTML, links with another scheme than http, https or mailto, images from the network, from a `data:` address or from outside the element's repository, and Mermaid diagrams with click actions or HTML labels (SR-235 AK4). An image that is missing or not readable stays as text, and a link to another file of the repository is text without a link (SR-235 AK5).
+What would run, load or link outside the folder is text and a problem: raw HTML, links with another scheme than http, https or mailto, images from the network, from a `data:` address or from outside the element's repository, and Mermaid diagrams with click actions, HTML labels, images or styles that load a file (SR-235 AK4). An image that is missing or not readable stays as text, and a link to another file of the repository is text without a link (SR-235 AK5).
 
 ReqSeq writes into a new folder, an empty one, or the folder of an earlier export. There it replaces and removes only the files the marker file names, and names every other file as a problem. A folder that is not empty and has no marker file is refused, as is a folder inside `.git`, and nothing is changed (SR-235 AK1 to AK3). When an export fails, an earlier one stays as it was (SR-235 AK6).
 

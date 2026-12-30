@@ -5959,17 +5959,51 @@
             ],
             "description": "What the user pastes. Only with a client."
           },
+          "note": {
+            "title": "Note",
+            "type": "string",
+            "minLength": 1,
+            "description": "What to mind when entering the setup, such as the folder to run the command in. Only with a client."
+          },
+          "steps": {
+            "title": "Steps after the setup",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "What to do after entering the setup, in order. Left out when ReqSeq names none for the client."
+          },
           "valid": {
             "title": "Valid",
             "type": "string",
             "minLength": 1,
             "description": "That the setup holds as long as ReqSeq stays where it is, with that place. Only with a client."
           },
-          "next": {
-            "title": "Next",
-            "type": "string",
-            "minLength": 1,
-            "description": "How to go on after pasting the setup; for every client but Claude Desktop also the command-line call, with the program of the setup, that writes the skill files, as a command for the terminal (PowerShell on Windows). Only with a client."
+          "skillFiles": {
+            "title": "Skill files",
+            "type": "object",
+            "properties": {
+              "note": {
+                "title": "Note",
+                "type": "string",
+                "minLength": 1,
+                "description": "What the command is for and where to run it."
+              },
+              "command": {
+                "title": "Command",
+                "type": "string",
+                "minLength": 1,
+                "description": "The call of `tool guide --skill --write` for the workspace, with the program of the setup."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "note",
+              "command"
+            ],
+            "description": "The command for the terminal (PowerShell on Windows) that writes the skill files. For every client but Claude Desktop."
           },
           "mcpJson": {
             "title": "Project MCP entry",
@@ -16121,7 +16155,7 @@
           "problems": {
             "title": "Problems",
             "type": "array",
-            "description": "Warnings: a title, property or relation the import writes over another value (reqif.replaces-local), a repository not on this machine, an element file that cannot be read.",
+            "description": "Warnings: a title, property or relation the import writes over another value, for a conflict only when the delivery is taken (reqif.replaces-local), a repository not on this machine, an element file that cannot be read.",
             "items": {
               "$ref": "#/$defs/common/$defs/problem"
             },
@@ -16443,6 +16477,10 @@
               "description": "Copied image or saved mapping file, relative to the workspace root."
             }
           },
+          "incomplete": {
+            "$ref": "#/$defs/common/$defs/incomplete",
+            "description": "A repository of the workspace is not on this machine, so the file lacks its elements."
+          },
           "problems": {
             "title": "Problems",
             "type": "array",
@@ -16459,7 +16497,8 @@
           "elements",
           "relations",
           "exportedElements",
-          "elementsWithoutStatement"
+          "elementsWithoutStatement",
+          "incomplete"
         ]
       }
     },

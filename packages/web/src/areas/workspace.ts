@@ -1,17 +1,14 @@
 // The workspace area: open, create and switch workspaces (`#/w/open`), the problems ReqSeq finds in the workspace
 // (`#/w/problems` and the queue `problems`), exports into the repositories (`#/w/export`), the ReqIF import
-// (`#/w/import`) and the settings (`#/w/settings`). Every result is what a catalog command answers; the page writes
+// (`#/w/import`) and the settings (`#/w/settings`, settings.ts). Every result is what a catalog command answers; the page writes
 // no file and reads none itself.
 import "../css/workspace.css";
 import type { InputOf, OutputOf } from "../api.js";
 import { ReqSeqError, call, openWorkspace } from "../api.js";
-import { fullOnHover, shortCommits } from "../commits.js";
-import { dateText, dateTimeText } from "../dates.js";
+import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { announce, h } from "../dom.js";
-import { focusNotice } from "../focus.js";
 import { addRailSection, errorBox, frame, prepareRail, showNotMarked } from "../layout.js";
-import { relKind, statusName, typeName } from "../meaning.js";
 import { addQueue } from "../queues.js";
 import type { QueueRow } from "../queues.js";
 import type { Route } from "../router.js";
@@ -21,16 +18,15 @@ import { absoluteFolder, pathField } from "../shell.js";
 import { mappingFields } from "../reqif-editor.js";
 import type { Mapping } from "../reqif-mapping.js";
 import { datatypeNote, emptyMapping, withChoices, withOmitOthers } from "../reqif-mapping.js";
-import type { Theme } from "../theme.js";
-import { setTheme, theme } from "../theme.js";
+import { refreshSettings, settingsPage, settingsTitle } from "./settings.js";
+import type { Problem } from "./workspace-parts.js";
+import { PIN_FINDINGS, button, onPress, path, problemList, result } from "./workspace-parts.js";
 
 const AREA = "w";
 /** The page to open or create a workspace; the only page while the server has none open. */
 export const WORKSPACES = "/w/open";
 /** Raised on the window when this page opened a workspace and the store has read it. */
 export const WORKSPACE_OPENED = "reqseq:workspace-opened";
-
-type Problem = OutputOf<"workspace.check">["problems"][number];
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shared pieces
@@ -68,66 +64,6 @@ const card = (title: string, ...body: Child[]): HTMLElement => {
   const id = `wc-${String(cards)}`;
   return h("section", { class: "wcard", "aria-labelledby": id }, h("h2", { id }, title), body);
 };
-
-/** The text of a path as ReqSeq wrote it, selectable. */
-const path = (text: string): HTMLElement => h("code", { class: "wpath" }, text);
-
-const problemList = (problems: readonly Problem[] | undefined): Child =>
-  problems === undefined || problems.length === 0
-    ? null
-    : h(
-        "ul",
-        { class: "wproblems" },
-        problems.map((p) =>
-          h("li", { class: `sev-${p.severity}` }, h("span", { class: "sev" }, p.severity), p.message),
-        ),
-      );
-
-/** The answer of a command: ReqSeq's sentence, then what the page adds. */
-const result = (answer: string, ...more: Child[]): HTMLElement =>
-  h("div", { class: "notice wok", role: "status" }, h("p", null, answer), more);
-
-/**
- * Runs `action` when `button` is pressed: the button waits, and the answer or the error goes into `out`, which
- * is a live region; until then `waiting` stands there. The answer takes the focus, since `out` can lie outside the
- * view.
- */
-function onPress(
-  button: HTMLButtonElement,
-  out: HTMLElement,
-  action: () => Promise<HTMLElement | null>,
-  waiting: string | null = null,
-): void {
-  button.addEventListener("click", () => {
-    // Not `disabled`, which would take the focus from the button; a second press while it runs does nothing.
-    if (button.getAttribute("aria-disabled") === "true") {
-      return;
-    }
-    void (async () => {
-      button.setAttribute("aria-disabled", "true");
-      button.setAttribute("aria-busy", "true");
-      out.replaceChildren(...(waiting === null ? [] : [h("p", { class: "note" }, waiting)]));
-      try {
-        const shown = await action();
-        if (shown !== null) {
-          out.replaceChildren(shown);
-          // Unless the action moved the focus itself.
-          if (document.activeElement === button || document.activeElement === document.body) {
-            focusNotice(shown);
-          }
-        }
-      } catch (error) {
-        out.replaceChildren(errorBox(error));
-      } finally {
-        button.removeAttribute("aria-disabled");
-        button.removeAttribute("aria-busy");
-      }
-    })();
-  });
-}
-
-const button = (text: string, primary = true): HTMLButtonElement =>
-  h("button", { type: "button", class: primary ? "btn primary" : "btn" }, text);
 
 const textField = (
   label: string,
@@ -250,13 +186,6 @@ const SEVERITIES: readonly { readonly key: Problem["severity"]; readonly title: 
 /** Rows a group shows at most; the rest is counted. */
 const SHOWN = 500;
 
-/** The findings on the pinned ReqSeq version (SR-255 AK2, AK3), which the settings show next to it and
- * the page Problems links to the settings, where they are pinned. */
-const PIN_FINDINGS: readonly string[] = [
-  "workspace.pinned-version-mismatch",
-  "workspace.pinned-version-missing",
-];
-
 const where = (p: Problem): string =>
   [
     p.repository,
@@ -315,7 +244,7 @@ function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
                   "span",
                   { class: "pe" },
                   "Next: ",
-                  h("a", { href: hashOf(AREA, "settings") }, "Pin ReqSeq version"),
+                  h("a", { href: hashOf(AREA, "settings", "workspace") }, "Pin ReqSeq version"),
                 )
               : null,
             where(p) === "" ? null : h("span", { class: "pw" }, where(p)),
@@ -393,10 +322,26 @@ const placedProblems = (problems: readonly Problem[]): Child =>
  */
 const PINNABLE = /^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$/;
 
+/** A button that puts `text` on the clipboard and says whether it could. */
+function copyButton(label: string, text: string): HTMLButtonElement {
+  const copy = button(label, false);
+  copy.addEventListener("click", () => {
+    void navigator.clipboard.writeText(text).then(
+      () => {
+        announce("Copied.");
+      },
+      () => {
+        announce("The browser did not allow copying. Select the text and copy it.");
+      },
+    );
+  });
+  return copy;
+}
+
 /** The pages of the next steps after `workspace.init` (SR-226 AK2), by command, with the command's title. */
 const NEXT_STEPS: Readonly<Record<string, { readonly title: string; readonly href: string }>> = {
-  "metamodel.get": { title: "Show metamodel", href: hashOf(AREA, "settings") },
-  "workspace.connectAgent": { title: "Connect AI agent", href: hashOf(AREA, "settings") },
+  "metamodel.get": { title: "Show metamodel", href: hashOf(AREA, "settings", "metamodel") },
+  "workspace.connectAgent": { title: "Connect AI agent", href: hashOf(AREA, "settings", "agents") },
   "element.create": { title: "Create element", href: "#/new" },
 };
 
@@ -1218,417 +1163,18 @@ function importForm(
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Settings: the workspace, its metamodel (read only), AI agents, the theme and the version
-
-const table = (headers: readonly string[], rows: readonly (readonly Child[])[]): HTMLElement =>
-  h(
-    "div",
-    { class: "tscroll" },
-    h(
-      "table",
-      { class: "wtable" },
-      h(
-        "thead",
-        null,
-        h(
-          "tr",
-          null,
-          headers.map((x) => h("th", { scope: "col" }, x)),
-        ),
-      ),
-      h(
-        "tbody",
-        null,
-        rows.map((r) =>
-          h(
-            "tr",
-            null,
-            r.map((c) => h("td", null, c)),
-          ),
-        ),
-      ),
-    ),
-  );
-
-const names = (keys: readonly string[] | undefined, name: (key: string) => string): string =>
-  (keys ?? []).map(name).join(", ");
-
-function metamodelCard(mermaid: OutputOf<"metamodel.mermaid"> | undefined): HTMLElement {
-  const mm = store.mm;
-  const prop = (key: string): string => mm.properties.find((p) => p.key === key)?.name ?? key;
-  return card(
-    "Metamodel",
-    h(
-      "p",
-      { class: "note" },
-      "The types, properties, relations and statuses of this workspace. They are read only here.",
-    ),
-    h("h3", null, "Types"),
-    table(
-      ["Type", "Prefix", "Properties", "Statuses"],
-      mm.types
-        .filter((t) => !t.abstract)
-        .map((t) => [
-          t.name,
-          t.prefix,
-          names(t.properties, prop),
-          names(t.statuses, (s) => statusName(mm, s)),
-        ]),
-    ),
-    h("h3", null, "Properties"),
-    table(
-      ["Property", "Kind", "Description"],
-      mm.properties.map((p) => [p.name, p.many === true ? `${p.kind}, many` : p.kind, p.description ?? ""]),
-    ),
-    h("h3", null, "Relations"),
-    table(
-      ["Relation", "From", "To"],
-      mm.relations.map((r) => [
-        relKind(mm, r.key)?.name ?? r.key,
-        names(r["source-types"], (t) => typeName(mm, t)) || "Any type",
-        names(r["target-types"], (t) => typeName(mm, t)) || "Any type",
-      ]),
-    ),
-    h("h3", null, "Statuses"),
-    table(
-      ["Status", "Role", "Description"],
-      mm.statuses.map((s) => [
-        s.name,
-        s.initial === true ? "New elements get it" : s.invalid === true ? "No longer valid" : "",
-        s.description ?? "",
-      ]),
-    ),
-    mermaid === undefined
-      ? null
-      : h(
-          "details",
-          { class: "refs" },
-          h("summary", null, "Diagram source (Mermaid)"),
-          h("pre", { class: "wpre" }, mermaid.mermaid),
-        ),
-  );
-}
-
-/** A button that puts `text` on the clipboard and says whether it could. */
-function copyButton(label: string, text: string): HTMLButtonElement {
-  const copy = button(label, false);
-  copy.addEventListener("click", () => {
-    void navigator.clipboard.writeText(text).then(
-      () => {
-        announce("Copied.");
-      },
-      () => {
-        announce("The browser did not allow copying. Select the text and copy it.");
-      },
-    );
-  });
-  return copy;
-}
-
-function agentsCard(
-  agents: OutputOf<"workspace.agents"> | undefined,
-  clients: OutputOf<"workspace.connectAgent"> | undefined,
-): HTMLElement {
-  const choices = clients?.clients ?? [];
-  const select = h(
-    "select",
-    { id: "agent-client" },
-    choices.map((c) => h("option", { value: c.value }, c.title)),
-  );
-  const show = button("Show setup", false);
-  show.disabled = choices.length === 0;
-  const out = h("div", { "aria-live": "polite" });
-  onPress(show, out, async () => {
-    const setup = await call("workspace.connectAgent", {
-      client: select.value as NonNullable<OutputOf<"workspace.connectAgent">["client"]>,
-    });
-    const text = setup.setup?.text ?? "";
-    const mcpJson = setup.mcpJson;
-    return h(
-      "div",
-      { class: "notice wok", role: "status" },
-      h("p", null, setup.answer),
-      setup.setup?.file === undefined ? null : h("p", null, "Configuration file: ", path(setup.setup.file)),
-      h("pre", { class: "wpre", "data-setup": true }, text),
-      copyButton("Copy", text),
-      setup.valid === undefined ? null : h("p", { class: "note" }, setup.valid),
-      setup.next === undefined ? null : h("p", { class: "note" }, setup.next),
-      mcpJson === undefined
-        ? null
-        : h(
-            "div",
-            { "data-mcp-json": true },
-            h("h3", null, "Entry for .mcp.json"),
-            h("p", null, "Folder of .mcp.json: ", path(mcpJson.folder)),
-            mcpJson.entries.map((entry) =>
-              h(
-                "div",
-                { "data-systems": entry.systems },
-                h("p", null, `For ${entry.title}:`),
-                h("pre", { class: "wpre" }, entry.text),
-                copyButton(`Copy for ${entry.title}`, entry.text),
-              ),
-            ),
-            mcpJson.windowsMissing === undefined ? null : h("p", { class: "note" }, mcpJson.windowsMissing),
-            h("p", { class: "note" }, mcpJson.note),
-          ),
-    );
-  });
-  const connected = agents?.connected ?? [];
-  return card(
-    "AI agents",
-    agents === undefined
-      ? null
-      : h(
-          "p",
-          null,
-          connected.length > 0
-            ? `Connected now: ${connected.map((c) => `${c.client ?? "an agent"} since ${dateTimeText(c.since)}`).join(", ")}.`
-            : agents.last === null
-              ? "No agent was connected to this workspace yet."
-              : `No agent is connected now. Last connected: ${agents.last.client ?? "an agent"}, ${dateTimeText(agents.last.at)}.`,
-        ),
-    h(
-      "p",
-      { class: "note" },
-      "An agent works on this workspace through ReqSeq's MCP server. Choose its program to see how to connect it.",
-    ),
-    h(
-      "div",
-      { class: "frow" },
-      h("div", { class: "fld" }, h("label", { for: "agent-client" }, "Program"), select),
-      show,
-    ),
-    out,
-  );
-}
-
-function themeCard(): HTMLElement {
-  const options: readonly [Theme, string][] = [
-    ["system", "As the system"],
-    ["light", "Light"],
-    ["dark", "Dark"],
-  ];
-  const chosen = theme();
-  return card(
-    "Appearance",
-    h(
-      "fieldset",
-      { class: "radios" },
-      h("legend", null, "Colours"),
-      options.map(([value, label]) => {
-        const input = h("input", {
-          type: "radio",
-          name: "theme",
-          id: `theme-${value}`,
-          value,
-          checked: chosen === value,
-        });
-        input.addEventListener("change", () => {
-          if (input.checked) {
-            setTheme(value);
-          }
-        });
-        return h("span", { class: "radio" }, input, h("label", { for: `theme-${value}` }, label));
-      }),
-    ),
-    h("p", { class: "note" }, "Kept in this browser."),
-  );
-}
-
-/** The pinned ReqSeq version of the workspace file as the settings show it. */
-const pinnedText = (pinned: string | null): string => pinned ?? "None";
-
-/**
- * The pinned ReqSeq version in the settings (SR-255): what the workspace file pins next to the running ReqSeq version,
- * the finding of `workspace.status` on it, and, when its output names "Pin ReqSeq version" as the next step,
- * the button that pins the running ReqSeq version after a confirmation. `shownAlso` are the other places of the page
- * that show the pinned ReqSeq version; they are updated after the pin.
- */
-function pinRows(
-  status: OutputOf<"workspace.status">,
-  info: OutputOf<"tool.info">,
-  shownAlso: readonly HTMLElement[],
-): { readonly row: Child; readonly box: HTMLElement } {
-  const running = info.versions.cli;
-  const value = h("span", null, pinnedText(info.workspace.pinnedVersion));
-  const row = [
-    h("dt", null, "Pinned ReqSeq version"),
-    h(
-      "dd",
-      { "data-pinned": true },
-      value,
-      h("span", { class: "fhelp inl" }, ` · this is ReqSeq ${running}`),
-    ),
-  ];
-  const box = h("div", { class: "wpin" });
-  const out = h("div", { "aria-live": "polite" });
-  const findings = (status.problems ?? []).filter((p) => PIN_FINDINGS.includes(p.code));
-  const canPin = (status.next ?? []).some((step) => step.command === "workspace.pinVersion");
-
-  const pinButton = button(`Pin ReqSeq ${running}`, false);
-  const confirm = h(
-    "div",
-    { class: "notice", role: "group", "aria-label": "Pin ReqSeq version" },
-    h(
-      "p",
-      null,
-      `Everyone who works on this workspace, and its pipeline, then needs ReqSeq ${running}. Decide this with them; an AI agent only proposes it.`,
-    ),
-  );
-  const ok = button(`Pin ReqSeq ${running}`);
-  const cancel = button("Cancel", false);
-  confirm.append(h("div", { class: "pinrow" }, ok, cancel));
-  const ask = h("div", { class: "pinrow" }, pinButton);
-
-  pinButton.addEventListener("click", () => {
-    ask.replaceWith(confirm);
-    ok.focus();
-  });
-  cancel.addEventListener("click", () => {
-    confirm.replaceWith(ask);
-    pinButton.focus();
-  });
-  onPress(ok, out, async () => {
-    const pinned = await call("workspace.pinVersion");
-    for (const shown of [value, ...shownAlso]) {
-      shown.textContent = pinnedText(pinned.pinnedVersion);
-    }
-    box.replaceChildren(out);
-    return result(pinned.answer, h("p", null, path(pinned.file)));
-  });
-
-  box.append(
-    ...findings.map((p) =>
-      h("div", { class: p.severity === "warning" ? "notice wwarn" : "notice" }, h("p", null, p.message)),
-    ),
-    ...(canPin ? [ask] : []),
-    out,
-  );
-  return { row, box };
-}
-
-function versionCard(info: OutputOf<"tool.info">, pinned: HTMLElement): HTMLElement {
-  const delivered = info.build.development !== true && info.build.commit !== undefined;
-  const build = !delivered
-    ? "Built from a checkout"
-    : `Commit ${shortCommits(info.build.commit)}${info.build.date === undefined ? "" : `, ${dateText(info.build.date)}`}`;
-  return card(
-    "ReqSeq version",
-    h(
-      "dl",
-      { class: "facts-list" },
-      h("dt", null, "Command line"),
-      h("dd", null, info.versions.cli),
-      h("dt", null, "MCP server"),
-      h("dd", null, info.versions.mcp),
-      h("dt", null, "Pinned ReqSeq version"),
-      pinned,
-      h("dt", null, "Build"),
-      h("dd", delivered ? fullOnHover(info.build.commit ?? "") : null, build),
-      h("dt", null, "Operating system"),
-      h("dd", null, `${info.build.platform} ${info.build.arch}, Node ${info.runtime.node}`),
-      h("dt", null, "Documentation"),
-      h("dd", null, path(info.documentation.online)),
-      h("dt", null, "Releases"),
-      h("dd", null, path(info.documentation.releases)),
-    ),
-    h(
-      "div",
-      { class: "licence" },
-      info.license.notice.map((line) => h("p", null, line)),
-    ),
-  );
-}
-
-async function settingsPage(route: Route): Promise<HTMLElement | undefined> {
-  const [status, info, mermaid, agents, clients] = await Promise.all([
-    call("workspace.status"),
-    call("tool.info"),
-    call("metamodel.mermaid").catch(() => undefined),
-    call("workspace.agents").catch(() => undefined),
-    call("workspace.connectAgent").catch(() => undefined),
-  ]);
-  if (!isCurrent(route)) {
-    return undefined;
-  }
-  const pinnedInVersion = h("dd", { "data-pinned": true }, pinnedText(info.workspace.pinnedVersion));
-  const pin = pinRows(status, info, [pinnedInVersion]);
-  return page(
-    "w-settings",
-    "Settings",
-    "The workspace, its metamodel, AI agents, the appearance and the ReqSeq version.",
-    card(
-      "Workspace",
-      h(
-        "dl",
-        { class: "facts-list" },
-        h("dt", null, "Name"),
-        h("dd", null, status.name),
-        h("dt", null, "Folder"),
-        h("dd", null, path(info.workspace.path)),
-        h("dt", null, "Metamodel"),
-        h(
-          "dd",
-          null,
-          `${status.metamodel.repository}: `,
-          path(status.metamodel.path),
-          status.metamodel.valid ? null : " (faulty)",
-        ),
-        h("dt", null, "Elements"),
-        h("dd", { class: "num" }, String(info.workspace.elements)),
-        pin.row,
-      ),
-      pin.box,
-      status.readOnly
-        ? h(
-            "p",
-            { class: "notice bad" },
-            "The workspace opens read only: its metamodel is missing or faulty.",
-          )
-        : null,
-      h("h3", null, "Repositories"),
-      table(
-        ["Repository", "Place", "State"],
-        status.repositories.map((r) => [
-          r.name,
-          r.absolutePath === undefined ? (r.path === undefined ? "" : path(r.path)) : path(r.absolutePath),
-          !r.available ? "Not on this machine" : r.readOnly === true ? "Read only" : "Available",
-        ]),
-      ),
-      status.evidence.length === 0
-        ? null
-        : [
-            h("h3", null, "Evidence"),
-            table(
-              ["Repository", "Folder", "State"],
-              status.evidence.map((e) => [
-                e.repository,
-                path(e.folder ?? e.path),
-                e.available ? "Read" : "Not read",
-              ]),
-            ),
-          ],
-      problemList((status.problems ?? []).filter((p) => !PIN_FINDINGS.includes(p.code))),
-    ),
-    metamodelCard(mermaid),
-    agentsCard(agents, clients),
-    themeCard(),
-    versionCard(info, pinnedInVersion),
-  );
-}
-
-// ---------------------------------------------------------------------------------------------------------------
 // Routes and rail
 
 const PAGES: Readonly<
   Record<
     string,
     {
-      readonly title: string;
+      readonly title: string | ((route: Route) => string);
       readonly draw: (route: Route) => Promise<HTMLElement | undefined>;
       /** A page with forms and their answers: a change of the workspace does not draw it again. */
       readonly form?: boolean;
+      /** What such a page still brings up to date in its place. */
+      readonly refresh?: (route: Route, page: HTMLElement) => Promise<void>;
     }
   >
 > = {
@@ -1642,7 +1188,7 @@ const PAGES: Readonly<
   },
   export: { title: "Export", draw: () => Promise.resolve(exportPage()), form: true },
   import: { title: "Import ReqIF", draw: () => Promise.resolve(importPage()), form: true },
-  settings: { title: "Settings", draw: settingsPage, form: true },
+  settings: { title: settingsTitle, draw: settingsPage, form: true, refresh: refreshSettings },
 };
 
 async function render(root: HTMLElement, route: Route): Promise<void> {
@@ -1662,6 +1208,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     kept.dataset["ws"] === store.workspaceName &&
     (kept.closest(".app") !== null) === isOpen()
   ) {
+    await shown.refresh?.(route, kept);
     return;
   }
   if (isOpen()) {
@@ -1672,7 +1219,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     return;
   }
   root.replaceChildren(drawn);
-  document.title = `${shown.title} · ReqSeq`;
+  document.title = `${typeof shown.title === "string" ? shown.title : shown.title(route)} · ReqSeq`;
 }
 
 addRoute(AREA, render);

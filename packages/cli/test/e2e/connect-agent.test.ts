@@ -38,7 +38,7 @@ interface Server {
 interface Output {
   readonly server: Server;
   readonly setup: { readonly form: "command" | "json"; readonly shell?: string; readonly text: string };
-  readonly next: string;
+  readonly skillFiles?: { readonly command: string };
   readonly mcpJson?: {
     readonly folder: string;
     readonly entries: readonly { readonly systems: string; readonly text: string }[];
@@ -335,7 +335,7 @@ describe("reqseq workspace connect-agent", () => {
   it("[SR-227/AK-fx6t] the call under the setup of every client but Claude Desktop, run as pasted, writes the skill files into the workspace", async () => {
     const outputs = await Promise.all(CLIENTS.map((client) => connectAgent(client)));
     const calls = new Map<string, string>(
-      CLIENTS.map((client, i) => [client, /`([^`]+)`\.$/.exec(outputs[i]?.next ?? "")?.[1] ?? ""]),
+      CLIENTS.map((client, i) => [client, outputs[i]?.skillFiles?.command ?? ""]),
     );
     expect(calls.get("claude-desktop")).toBe("");
     calls.delete("claude-desktop");

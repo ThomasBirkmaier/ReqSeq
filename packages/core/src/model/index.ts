@@ -343,7 +343,13 @@ export type { UndatedReason, UndatedRepository, UndatedVersion } from "./undated
 export type { ChangedFiles, ChangedInput, Changes, Restriction, RestrictionContext } from "./changed.js";
 export type { IncomingIndex, IncomingLink, IncomingReference, IncomingRelation } from "./incoming.js";
 export { directLinks, directlyAffectedCount } from "./affected.js";
-export { restartWatcher, startWatcher, watchWorkspace, watcherProblems } from "./watch.js";
+export {
+  compareElementFiles,
+  restartWatcher,
+  startWatcher,
+  watchWorkspace,
+  watcherProblems,
+} from "./watch.js";
 export { MODEL_CACHE_FILE, RACY_MS, changeStamp } from "./model-cache.js";
 export { warmModel } from "./warm.js";
 export { FolderTree } from "./watch-tree.js";
@@ -423,5 +429,6 @@ export { LayeredMap } from "./layered-map.js";
 export type { VersionForms } from "../version/version.js";
 export { NORMAL_FORM, formOf, sameVersion, storedForms } from "../version/version.js";
 export { PatchedMap } from "./patched-map.js";
+export { withPlannedNames } from "./planned-names.js";
 export { byPath } from "./path-order.js";
 export { recordsById } from "./by-id.js";

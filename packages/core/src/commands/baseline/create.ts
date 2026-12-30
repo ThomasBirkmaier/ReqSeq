@@ -22,12 +22,14 @@
 // - No selection, or `null` (SR-050 AK10, #2549): `{}`, every element of the workspace in no view, stored as
 //   the empty selection, so baseline.get reads every later element as added. A missing repository makes
 //   the output `incomplete`, never the file (AK11, `Selected.incomplete`).
+// - The element files are compared first (`compareElementFiles`): a server may not know of a pull yet, and the
+//   file names the commit of now (#2973).
 import type { CommandOutput } from "../../catalog.js";
 import { defineCommand } from "../../catalog.js";
 import { createBaseline } from "../../baselines/index.js";
 import type { BaselineStoredSelection, ElementSelection } from "../../generated/types.js";
 import type { ElementRecord } from "../../model/index.js";
-import { resolveInRepository, resolveRef, titleKeyOrEmpty } from "../../model/index.js";
+import { compareElementFiles, resolveInRepository, resolveRef, titleKeyOrEmpty } from "../../model/index.js";
 import type { QueryContext, Selected } from "../../query/index.js";
 import { canonicalCondition, resolveSelection } from "../../query/index.js";
 import { invalidAt } from "../../query/context.js";
@@ -142,6 +144,7 @@ export default defineCommand({
     if (refused !== undefined) {
       throw invalidAt({ command }, refused.field, refused.message);
     }
+    await compareElementFiles(workspace);
     const selected = await resolveSelection(ctx, selection, command);
     const layout = await workspace.get(workspaceLayoutState);
     const context: QueryContext = { ...selected, workspace, command, view: undefined };

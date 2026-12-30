@@ -56,6 +56,13 @@ export const MERMAID_SETTINGS = {
   theme: "base",
 } as const;
 
+/**
+ * The policy a page adds before Mermaid draws (`page-script.ts`), besides its own: no image, font or stylesheet but
+ * `data:` and inline styles. `img-src` covers `url()` and `image-set()` in styles too, and the page's own policy
+ * refuses connections, frames and objects. Under `file://` its `'self'` takes every file, so it is not enough.
+ */
+export const DRAWING_POLICY = "img-src data:; font-src data:; style-src 'unsafe-inline'";
+
 /** The greys a diagram is drawn with, by their role. */
 export type DiagramToken = "text" | "muted" | "rule" | "edge" | "sheet" | "raised";
 

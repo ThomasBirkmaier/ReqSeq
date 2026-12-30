@@ -25,7 +25,7 @@ The left side lists where to go, with a count where there is one:
 - **Write:** a new element.
 - **Workspace:** its problems, export, the ReqIF import, the workspaces to open or create, and the settings.
 
-Workspaces open on the overview: queue heads, how much is verified, and how much changed since the newest baseline.
+Workspaces open on the overview: queues, how much is verified, where something is open, changes since the newest baseline.
 
 ![The overview: the rail, the drafts to decide, and how many system requirements are verified.](../images/ui-overview.png)
 
@@ -51,4 +51,4 @@ Only people set a status. An element's page has **Approve**, **Set status** and 
 
 ## Settings
 
-**Settings** shows workspace, metamodel, agent setup, colours and ReqSeq version; with none or an older one pinned, **Pin ReqSeq** asks, then pins the running one (SR-255 AK2, AK3).
+**Settings** holds **Workspace**, **AI agents**, **Metamodel**, **Appearance** and **About ReqSeq**. With no or an older version pinned, **Pin ReqSeq** asks, then pins the running one (SR-255 AK2, AK3).

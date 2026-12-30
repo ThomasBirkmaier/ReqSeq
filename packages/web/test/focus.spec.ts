@@ -98,9 +98,3 @@ test("a list that was narrowed or searched announces its count", async ({ page, 
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.locator("#live")).toHaveText(/^\d+ hits?/);
 });
-
-test("the answer of a command on a workspace page takes the focus", async ({ page, open }) => {
-  await open("/w/settings");
-  await page.getByRole("button", { name: "Show setup" }).press("Enter");
-  await expect(page.locator(".notice.wok")).toBeFocused();
-});
