@@ -71,7 +71,7 @@ Next to a change:
 
 - An edit changes the lines of the blocks it touches. Inside such a block, characters may be escaped where they were not; a trial that wrote all of `spec/` anew did so in 20 of 2,247 blocks, with the same meaning.
 - A list or quote that holds code or a table is source as a whole.
-- `math-syntax.ts` moves from `html-export` to the new block `markdown-edit`, which stands directly above `model`; `html-export` may import it. The block table and its test change with the module.
+- The new block `markdown-edit` stands directly above `model`. `math-syntax.ts` moves from `html-export` to `model`, where `query` can use it too (#3040). The block table and its test change with the module.
 - The editor packages come with the component: pinned exactly, at least two weeks old, recorded in ADR-0015. `prosemirror-view` releases often and has one npm publisher, so an upgrade needs the browser tests green.
 - The page loads the editor only on "Edit".
 - A real IME and a real screen reader need a check by a person, also in the engines of the desktop shell (ADR-0021). If ProseMirror fails there, the page's mapping is replaced and core's module stays.
