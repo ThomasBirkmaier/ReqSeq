@@ -218,16 +218,21 @@ export interface Picture {
   readonly height: number;
 }
 
+/** The least height of a block with a line of small text below its title. */
+const TALL = 64;
 /** The height of a full row: the more rows, the lower, so that the usual chain fits on a screen. */
 const rowHeight = (rows: number): number =>
   rows === 1 ? 96 : rows <= 4 ? 88 : rows <= 7 ? 74 : rows <= 10 ? 60 : 46;
 
-/** Places the blocks of `plan`: each as high as what touches it outside, with the spare height in the full rows. */
-export function placed({ parents, children }: Plan): Picture {
+/**
+ * Places the blocks of `plan`: each as high as what touches it outside, with the spare height in the full rows. The
+ * elements in `tall` need room for a line more than their title.
+ */
+export function placed({ parents, children }: Plan, tall: ReadonlySet<string> = new Set()): Picture {
   const row = rowHeight(Math.max(parents.rows, children.rows));
   const least = (b: Block): number =>
     Math.max(
-      b.slim ? SLIM : row,
+      b.slim ? SLIM : tall.has(b.id) ? Math.max(row, TALL) : row,
       b.next.reduce((sum, x) => sum + least(x), 0),
     );
   const height = Math.max(least(parents), least(children));

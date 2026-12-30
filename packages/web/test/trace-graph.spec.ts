@@ -50,7 +50,7 @@ test("without a derivation in the metamodel the relations stand below, a target 
 }) => {
   await on(
     "SR-089/missing-targets",
-    async ({ url }) => {
+    async ({ url, run }) => {
       await open(page, url, "/graph/SR-c4d5e6f7a8b9");
       await expect(page.locator(".gblock[data-id]")).toHaveCount(1);
       await expect(group(page, "Derives from").getByRole("link")).toHaveCount(2);
@@ -60,9 +60,62 @@ test("without a derivation in the metamodel the relations stand below, a target 
       await expect(
         page.getByText("A repository of the workspace is not on this machine", { exact: false }),
       ).toBeVisible();
+      // An element without any relation keeps the notes that its graph may not be whole.
+      const { element } = await run("element.create", { type: "need", title: "Stand alone" });
+      await open(page, url, `/graph/${element.shortId}`);
+      await expect(page.getByText("Nothing is linked to it yet.")).toBeVisible();
+      await expect(page.locator(".note")).toHaveCount(3);
     },
     "system",
   );
+});
+
+/** `count` new requirements that derive from `target`, created one after the other. */
+async function children(run: Run, target: string, count: number): Promise<string[]> {
+  const ids: string[] = [];
+  for (let at = 1; at <= count; at += 1) {
+    const { element } = await run("element.create", {
+      type: "system-requirement",
+      title: `Further ${String(at)}`,
+      relations: { "derives-from": [target] },
+    });
+    ids.push(element.id);
+  }
+  return ids;
+}
+
+test("the groups count what the graph leaves out, each element once, and fold a long list", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await on("SR-136/graph", async ({ url, run }) => {
+    // More children than ReqSeq lists in one group of `trace.neighbourhood`.
+    const ids = await children(run, "SR-00b101", 105);
+    await run("relation.add", { source: "SR-00b111", kind: "refines", target: "SR-00b101" });
+    // The three of the fixture and all but the one in the middle, whose graph this is.
+    await open(page, url, `/graph/${ids.at(-1) ?? ""}`);
+    await block(page, "Show the wind").click();
+    const others = group(page, "Other children");
+    await expect(others.getByRole("heading")).toHaveText("Other children 107");
+    await expect(others.getByRole("link")).toHaveCount(8);
+    await others.getByRole("button", { name: "Show 99 more" }).click();
+    await expect(others.getByRole("link")).toHaveCount(107);
+    await expect(others.getByRole("link", { name: "Show wind speed" })).toHaveCount(1);
+  });
+});
+
+test("a block with what it waits for has room for it in a chain of many rows", async ({ page }) => {
+  await on("SR-136/graph", async ({ url, run }) => {
+    await children(run, "N-00a001", 3);
+    await open(page, url, "/graph/N-00a001");
+    const cut = await block(page, "Show reading 10").evaluate((x) => {
+      const outer = x.getBoundingClientRect();
+      return [...x.children]
+        .map((c) => c.getBoundingClientRect())
+        .some((r) => r.top < outer.top || r.bottom > outer.bottom);
+    });
+    expect(cut).toBe(false);
+  });
 });
 
 test("a block says its verification in words, and an open requirement what it waits for", async ({
@@ -174,6 +227,10 @@ test("other parents are those of the chosen view", async ({ page }) => {
     await open(page, url, "/graph/SR-0000000000a3");
     await expect(block(page, "Show the temperature")).toBeVisible();
     await expect(block(page, "Show the temperature")).not.toContainText("other parents");
+    // Nor does the list below its own graph name the parent the variant excludes.
+    await open(page, url, "/graph/SR-0000000000a4");
+    await expect(page.locator(".garound h2")).toContainText("Show the temperature");
+    await expect(page.getByText("Measure the wind")).toHaveCount(0);
   });
 });
 
@@ -209,9 +266,36 @@ test("a click marks what an element comes from and leads to, and a second one, a
     await page.keyboard.press("Escape");
     await expect(child).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator(".garound h2")).toContainText("See the weather");
+    // The focus stays below the picture when its button goes.
+    await parent.click();
+    await page.getByRole("link", { name: "Centre the graph here" }).focus();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("link", { name: "Open element" })).toBeFocused();
     // A double click makes it the centre.
     await parent.dblclick();
     await expect(page.locator(".gblock.root .gt")).toHaveText("Show reading 10");
+  });
+});
+
+test("the text of an element that mentions another shows below both, and a count includes what hangs on a superseded child", async ({
+  page,
+}) => {
+  await on("SR-136/graph", async ({ url, run }) => {
+    const { fileSha256 } = await run("element.get", { ref: "SR-00b111" });
+    await run("element.update", {
+      ref: "SR-00b111",
+      text: "See [the need](reqseq:N-00a002).",
+      expectedFileSha256: fileSha256,
+    });
+    await open(page, url, "/graph/SR-00b111");
+    await expect(group(page, "Mentions").getByRole("link")).toHaveText("Keep the old reading");
+    await group(page, "Mentions").getByRole("link").click();
+    await expect(page.locator(".gblock.root .gt")).toHaveText("Keep the old reading");
+    await expect(group(page, "Mentioned by").getByRole("link")).toHaveText("Show wind speed");
+    // One in force that derives from the superseded child only.
+    await children(run, "SR-00b202", 1);
+    await open(page, url, "/graph/SR-00b101");
+    await expect(page.getByLabel("Show superseded (2)")).toBeVisible();
   });
 });
 

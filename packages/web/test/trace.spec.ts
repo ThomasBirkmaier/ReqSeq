@@ -305,5 +305,5 @@ test("on a phone the graph opens at the element it is about", async ({ page, ope
   }
   expect(block.x).toBeGreaterThanOrEqual(frame.x);
   expect(block.x + block.width).toBeLessThanOrEqual(frame.x + frame.width);
-  expect(block.width).toBeGreaterThanOrEqual(150);
+  expect(Math.round(block.width)).toBeGreaterThanOrEqual(158);
 });

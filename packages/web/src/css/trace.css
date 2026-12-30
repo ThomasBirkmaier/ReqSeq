@@ -21,7 +21,7 @@
 .gcanvas,
 .gheads {
   position: relative;
-  min-width: calc(var(--columns) * 158px);
+  min-width: calc(var(--columns) * 160px);
   max-width: calc(var(--columns) * 460px);
   margin: 0 auto;
 }
@@ -101,6 +101,19 @@
 }
 .gcanvas.hot .gblock:not(.on) {
   opacity: 0.38;
+}
+/* A forced palette drops the fills and shadows: the outlines say which element is in the middle or marked. */
+@media (forced-colors: active) {
+  .gblock:is(.root, .same) {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+  .gblock.near {
+    border: 2px solid Highlight;
+  }
+  .glegend span:not(.slim)::before {
+    display: none;
+  }
 }
 /* A strip: the same element once more, for one link. */
 .gblock.slim {

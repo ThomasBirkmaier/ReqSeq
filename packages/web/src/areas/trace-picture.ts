@@ -12,12 +12,15 @@ import { SLIM, placed, planOf, reach } from "../trace-blocks.js";
 
 export type Node = TraceGraphOutput["nodes"][number];
 
+/** The parents of each element of the graph, with the words for one that is not on this machine. */
+export type Parents = ReadonlyMap<string, readonly { readonly id: string; readonly missing?: string }[]>;
+
 /** What the picture draws, and where its clicks go. */
 export interface PictureInput {
   readonly chain: Chain;
   readonly nodes: ReadonlyMap<string, Node>;
   /** The parents of an element, also those outside the picture. */
-  readonly parents: ReadonlyMap<string, readonly string[]>;
+  readonly parents: Parents;
   /** A click on a block, or on an empty spot. */
   readonly pick: (id: string | undefined) => void;
   /** A double click on another element than the one in the middle. */
@@ -155,7 +158,7 @@ function fullBox({ block, side, ...at }: Placed, node: Node, outside: readonly s
   const type = typeName(store.mm, node.type);
   const missing = (node.verification?.[0]?.missingChildren ?? []).map(nameOf);
   const waits = missing.length === 0 ? "" : `waits for ${missing.join(", ")}`;
-  const also = outside.length === 0 ? "" : `other parents: ${outside.map(nameOf).join(", ")}`;
+  const also = outside.length === 0 ? "" : `other parents: ${outside.join(", ")}`;
   const roomy = also !== "" && at.height >= 74;
   // As many lines of the title as the block has room for: 18 px each, 16 px for each further line of small text.
   const room = at.height - 26 - (waits === "" ? 0 : 16) - (roomy ? 16 : 0);
@@ -235,6 +238,9 @@ function pastBoxes(
   return { boxes, bottom: top };
 }
 
+/** The upper part of a high block in whose middle its words stand, in CSS pixels. */
+const WORDS_WITHIN = 560;
+
 /** The button of `box`, in its place. */
 function button({ id, links, cls, title, at, content }: Box): HTMLElement {
   const made = h(
@@ -252,6 +258,11 @@ function button({ id, links, cls, title, at, content }: Box): HTMLElement {
     content,
   );
   const top = Math.round(at.top);
+  // The words stand in the middle of the block, in a very high one near its top, where the page opens.
+  made.style.setProperty(
+    "padding-bottom",
+    `${String(Math.max(0, Math.round(at.height) - WORDS_WITHIN) + 4)}px`,
+  );
   made.style.setProperty("--column", String(at.column));
   made.style.setProperty("--span", String(at.columns));
   made.style.setProperty("top", `${String(top + 1)}px`);
@@ -273,7 +284,8 @@ const heads = (middle: number, columns: number): HTMLElement => {
 
 export function drawPicture({ chain, nodes, parents, pick, centre }: PictureInput): Picture {
   const plan = planOf(chain);
-  const { blocks, columns, middle, height } = placed(plan);
+  const waiting = [...nodes.values()].filter((n) => n.verification?.[0]?.missingChildren !== undefined);
+  const { blocks, columns, middle, height } = placed(plan, new Set(waiting.map((n) => n.id)));
   const shown = new Set(chain.ids);
   const boxes = blocks.flatMap((at): Box[] => {
     const { id, link, slim } = at.block;
@@ -287,7 +299,7 @@ export function drawPicture({ chain, nodes, parents, pick, centre }: PictureInpu
         : fullBox(
             at,
             node,
-            (parents.get(id) ?? []).filter((p) => !shown.has(p)),
+            (parents.get(id) ?? []).filter((p) => !shown.has(p.id)).map((p) => p.missing ?? nameOf(p.id)),
             id === chain.root,
           ),
     ];

@@ -18,14 +18,17 @@ import { centreGraph } from "./trace-picture.js";
 
 const IMPACT = "impact";
 
-/** Draws `draw` for the element of the route, or the error of a command. `current` is the page, `name` its name. */
+/**
+ * Draws `draw` for the element of the route, or the error of a command. `current` is the page, `name` its name. Gives
+ * whether it drew the element: not after the person moved on.
+ */
 async function page<T>(
   root: HTMLElement,
   route: Route,
   { current, name }: { readonly current: string; readonly name: string },
   read: (ref: string) => Promise<T>,
   draw: (answer: T, element: ElementGetOutput["element"]) => Child,
-): Promise<void> {
+): Promise<boolean> {
   const ref = route.parts[1] ?? "";
   let got: ElementGetOutput;
   let answer: T;
@@ -35,21 +38,24 @@ async function page<T>(
     if (isCurrent(route)) {
       root.replaceChildren(elementErrorPage(current, route, name, errorBox(error)));
     }
-    return;
+    return false;
   }
   if (!isCurrent(route)) {
-    return;
+    return false;
   }
   const { element } = got;
   root.replaceChildren(elementPage(got, { current, route, name }, draw(answer, element)));
   document.title = `${name} · ${shownId(element) === "" ? "" : `${shownId(element)} `}${element.title === "" ? element.shortId : element.title} · ReqSeq`;
+  return true;
 }
 
 async function renderGraph(root: HTMLElement, route: Route): Promise<void> {
-  await page(root, route, { current: GRAPH, name: "Trace graph" }, readGraph, (data, element) =>
+  const shown = await page(root, route, { current: GRAPH, name: "Trace graph" }, readGraph, (data, element) =>
     graphPage(data, element, route, root),
   );
-  centreGraph(root);
+  if (shown) {
+    centreGraph(root);
+  }
 }
 
 const PAGE_AFFECTED = 5000;

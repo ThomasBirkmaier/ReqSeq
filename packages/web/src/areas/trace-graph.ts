@@ -16,6 +16,7 @@ import { parseHash } from "../router.js";
 import { el, hasVariants, shownId, store, viewSelection } from "../store.js";
 import type { Chain } from "../trace-blocks.js";
 import { chainOf } from "../trace-blocks.js";
+import type { Parents } from "./trace-picture.js";
 import { drawPicture, fillOf, markedIn, nameOf, titleOf } from "./trace-picture.js";
 
 export const GRAPH = "graph";
@@ -29,9 +30,13 @@ const GROUP_ROWS = 8;
 type Relation = ElementGetOutput["element"]["relations"][number];
 type Neighbourhood = OutputOf<"trace.neighbourhood">;
 
-/** What points to an element, and the inline references of its own text. */
+/** What stands around an element in the chosen view. */
 interface Around {
+  /** What points to it but its children, by kind; ReqSeq lists at most a hundred of each. */
   readonly incoming: NonNullable<Neighbourhood["incoming"]>;
+  readonly children: readonly string[];
+  readonly parents: ReadonlySet<string>;
+  /** The inline references of its own text. */
   readonly mentions: readonly string[];
 }
 
@@ -40,12 +45,16 @@ export interface GraphData {
   readonly graph: TraceGraphOutput;
   readonly mermaid: string | undefined;
   /** The parents of each element of the graph that the chosen view holds, in the order of its relations. */
-  readonly parents: ReadonlyMap<string, readonly string[]>;
+  readonly parents: Parents;
   readonly around: Around;
 }
 
+/** The relations of `all` without a second one to the same element. */
+const once = <T extends { readonly id: string }>(all: readonly T[]): T[] =>
+  [...new Map([...all].reverse().map((r) => [r.id, r])).values()].reverse();
+
 /** The parents of the elements `ids`, which can lie outside the graph. */
-async function parentsOf(ids: readonly string[]): Promise<GraphData["parents"]> {
+async function parentsOf(ids: readonly string[]): Promise<Parents> {
   const { partial = [] } = await call("element.list", {
     selection: { ids: [...ids] },
     fields: ["relations"],
@@ -78,43 +87,43 @@ async function parentsOf(ids: readonly string[]): Promise<GraphData["parents"]> 
   return new Map(
     all.map((e) => [
       e.id,
-      [
-        ...new Set(
-          e.relations.filter((r) => r.targetState !== "available" || shown.has(r.id)).map((r) => r.id),
-        ),
-      ],
+      once(e.relations)
+        .filter((r) => r.targetState !== "available" || shown.has(r.id))
+        .map((r) => (r.targetState === "available" ? { id: r.id } : { id: r.id, missing: relationText(r) })),
     ]),
   );
 }
 
-/** What stands around `ref`: what points to it by kind, and what its own text mentions. */
 async function readAround(ref: string): Promise<Around> {
-  const [down, up] = await Promise.all([
+  const near = { ref, maxDepth: 1, ...viewSelection() };
+  const [down, children, up] = await Promise.all([
     call("trace.neighbourhood", {
-      ref,
+      ...near,
       direction: "down",
-      maxDepth: 1,
       kinds: [
-        ...store.mm.relations.map((r) => r.key),
+        ...store.mm.relations.filter((r) => r.meaning !== "derivation").map((r) => r.key),
         ...store.mm.properties.filter((p) => p.kind === "relation").map((p) => p.key),
       ],
       meanings: ["reference"],
       // The groups are not paged; the nodes are not read.
       limit: 1,
-      ...viewSelection(),
     }),
+    // The children one by one, since those the picture shows are left out of the list and its number.
+    call("trace.neighbourhood", { ...near, direction: "down", meanings: ["derivation"], limit: 5000 }),
     call("trace.neighbourhood", {
-      ref,
+      ...near,
       direction: "up",
-      maxDepth: 1,
-      meanings: ["reference"],
+      meanings: ["reference", "derivation"],
       limit: 5000,
-      ...viewSelection(),
     }),
   ]);
+  const targets = (link: "reference" | "relation"): Set<string> =>
+    new Set(up.edges.filter((e) => e.link === link).map((e) => e.target));
   return {
     incoming: down.incoming ?? [],
-    mentions: [...new Set(up.edges.filter((e) => e.link === "reference").map((e) => e.target))],
+    children: children.nodes.filter((n) => n.depth === 1).map((n) => n.id),
+    parents: targets("relation"),
+    mentions: [...targets("reference")],
   };
 }
 
@@ -180,7 +189,7 @@ const inName = ({ link, kind, property }: Around["incoming"][number]): string =>
 /** The relations of `element` that the picture does not show, in the order ReqSeq gives them. */
 function groupsOf(
   element: ElementGetOutput["element"],
-  { incoming, mentions }: Around,
+  { incoming, children, parents, mentions }: Around,
   inPicture: ReadonlySet<string>,
   centre: (id: string) => string,
 ): Group[] {
@@ -193,28 +202,34 @@ function groupsOf(
       groups.set(name, group);
     }
   };
-  for (const r of element.relations.filter((x) => x.direction === "out")) {
-    const derivation = r.meaning === "derivation";
-    if (!derivation || !inPicture.has(r.id)) {
-      add(derivation ? "Other parents" : outName(r), [
-        r.targetState === "available"
-          ? groupRow(r.id, r.outdated === true, centre)
-          : // No link: there is no one element to centre on.
-            h("p", { class: "grow bad" }, relationText(r)),
-      ]);
-    }
+  const out = element.relations.filter((r) => r.direction === "out");
+  const row = (r: Relation): HTMLElement =>
+    r.targetState === "available"
+      ? groupRow(r.id, r.outdated === true, centre)
+      : // No link: there is no one element to centre on.
+        h("p", { class: "grow bad" }, relationText(r));
+  add(
+    "Other parents",
+    once(out.filter((r) => r.meaning === "derivation"))
+      .filter((r) => r.targetState !== "available" || (parents.has(r.id) && !inPicture.has(r.id)))
+      .map(row),
+  );
+  for (const r of out.filter((x) => x.meaning !== "derivation")) {
+    add(outName(r), [row(r)]);
   }
+  add(
+    "Other children",
+    children.filter((id) => !inPicture.has(id)).map((id) => groupRow(id, false, centre)),
+  );
   add(
     "Mentions",
     mentions.map((id) => groupRow(id, false, centre)),
   );
   for (const g of incoming) {
-    const derivation = g.meaning === "derivation";
-    const others = g.elements.filter((e) => !derivation || !inPicture.has(e.id));
     add(
-      derivation ? "Other children" : inName(g),
-      others.map((e) => groupRow(e.id, false, centre)),
-      g.count - (g.elements.length - others.length),
+      inName(g),
+      g.elements.map((e) => groupRow(e.id, false, centre)),
+      g.count,
     );
   }
   return [...groups.values()];
@@ -291,6 +306,9 @@ function groupsPart(
     ];
     const name = nameOf(id);
     const title = titleOf(id);
+    const focused = box.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset["ctl"]
+      : null;
     box.replaceChildren(
       h(
         "header",
@@ -300,6 +318,11 @@ function groupsPart(
       ),
       h("div", { class: "ggroups" }, content),
     );
+    if (focused !== null) {
+      // The control that had the focus can be gone, such as the button of an element no longer marked.
+      const links = [...box.querySelectorAll<HTMLElement>("header a")];
+      (links.find((x) => x.dataset["ctl"] === focused) ?? links[0])?.focus({ preventScroll: true });
+    }
     box.setAttribute("aria-busy", "false");
   };
   const sections = (element: ElementGetOutput["element"], around: Around): Child => {
@@ -309,6 +332,10 @@ function groupsPart(
       : groups.map(groupSection);
   };
   const read = async (id: string): Promise<void> => {
+    if (box.childElementCount === 0) {
+      // On a page drawn again the buttons stand at once, so that one of them keeps the focus.
+      draw(id, null);
+    }
     box.setAttribute("aria-busy", "true");
     let content: Child;
     try {
@@ -378,7 +405,19 @@ function supersededSwitch(gone: number, hides: boolean, go: (hide: boolean) => s
 const isAlone = (element: ElementGetOutput["element"], { graph, around }: GraphData): boolean =>
   graph.nodes.length <= 1 &&
   !element.relations.some((r) => r.direction === "out") &&
-  around.incoming.length + around.mentions.length === 0;
+  around.incoming.length + around.children.length + around.mentions.length === 0;
+
+/** What ReqSeq says about a graph that is not whole. */
+const notes = (graph: TraceGraphOutput): Child => [
+  graph.incomplete
+    ? h(
+        "p",
+        { class: "note" },
+        "A repository of the workspace is not on this machine; elements there may belong to the chain too.",
+      )
+    : null,
+  graph.problems.map((p) => h("p", { class: "note" }, p.message)),
+];
 
 /** The body of the graph page of `element`; `before` holds the page drawn until now. */
 export function graphPage(
@@ -388,7 +427,10 @@ export function graphPage(
   before: ParentNode,
 ): Child {
   if (isAlone(element, data)) {
-    return h("div", { class: "empty" }, h("strong", null, "Nothing is linked to it yet."));
+    return [
+      h("div", { class: "empty" }, h("strong", null, "Nothing is linked to it yet.")),
+      notes(data.graph),
+    ];
   }
   const { graph } = data;
   const hides = route.params.get(HIDE) === "hide";
@@ -423,7 +465,6 @@ export function graphPage(
     },
   });
   const groups = groupsPart({ element, around: data.around }, inPicture, centre, route.hash);
-  groups.show(undefined);
   release = () => {
     if (picture.frame.isConnected) {
       mark(undefined);
@@ -433,6 +474,8 @@ export function graphPage(
   const kept = markedIn(before, graph.root);
   if (kept !== undefined && inPicture.has(kept)) {
     mark(kept);
+  } else {
+    groups.show(undefined);
   }
   const toggle = supersededSwitch(whole.ids.length - inForce.ids.length, hides, (hide) =>
     tabHref(GRAPH, element, route.params.get("from"), params(hide)),
@@ -441,13 +484,6 @@ export function graphPage(
     controls(graph, chain, picture.strips, toggle, data.mermaid),
     graph.truncated ? h("p", { class: "note" }, boundNote(graph.nodes.length)) : null,
     h("div", { class: "gframe" }, picture.frame, groups.box),
-    graph.incomplete
-      ? h(
-          "p",
-          { class: "note" },
-          "A repository of the workspace is not on this machine; elements there may belong to the chain too.",
-        )
-      : null,
-    graph.problems.map((p) => h("p", { class: "note" }, p.message)),
+    notes(graph),
   ];
 }
