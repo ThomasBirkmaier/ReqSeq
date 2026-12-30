@@ -30,6 +30,40 @@ const shows = async (page: Page, id: string): Promise<void> => {
   await expect(page.locator("#app")).toHaveAttribute("aria-busy", "false");
 };
 
+/** Changes the text of the element `id` outside of the page. */
+const changeOutside = async (ui: Ui, id: string): Promise<void> => {
+  const { element, fileSha256 } = await ui.run("element.get", { ref: id });
+  await ui.run("element.update", {
+    ref: id,
+    text: `${element.text ?? ""}\n\nChanged outside of the page.`,
+    expectedFileSha256: fileSha256,
+  });
+};
+/** Waits until the page was drawn again for a change outside of it, which `act` makes. */
+const drawnAgain = async (page: Page, act: () => Promise<void>): Promise<void> => {
+  await panel(page).evaluate((x: HTMLElement) => {
+    x.dataset["before"] = "";
+  });
+  await act();
+  await expect(page.locator("[data-before]")).toHaveCount(0);
+  await expect(page.locator("#app")).toHaveAttribute("aria-busy", "false");
+};
+/** Elements other elements point to. */
+const targets = async (ui: Ui, count: number): Promise<string[]> => {
+  const { partial = [] } = await ui.run("element.list", { limit: 500, fields: ["type"] });
+  const found: string[] = [];
+  for (const { id } of partial) {
+    const { element } = await ui.run("element.get", { ref: id });
+    if (element.relations.some((r) => r.direction === "in")) {
+      found.push(id);
+      if (found.length === count) {
+        break;
+      }
+    }
+  }
+  return found;
+};
+
 test("a queue shows its first element beside the list, and previous and next walk through it", async ({
   page,
   open,
@@ -67,6 +101,14 @@ test("a queue shows its first element beside the list, and previous and next wal
     .click();
   await shows(page, await idOf(page, total - 1));
   await expect(next).toBeDisabled();
+
+  // On a narrow window the list is hidden, so going back gives the heading the focus and not a row.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Previous" }).click();
+  await shows(page, await idOf(page, total - 2));
+  await page.goBack();
+  await shows(page, await idOf(page, total - 1));
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
 test("Approve asks in place, sets the status once and shows the next element of the queue", async ({
@@ -160,6 +202,125 @@ test("Set status offers the choice of the element page and goes on in the queue"
   await expect(page.locator(".list [data-flash]")).toContainText("is now ");
 });
 
+test("a queue read while the workspace changes again shows the elements ReqSeq lists now", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const [one = "", two = ""] = await targets(ui, 2);
+  await open("/q/links");
+  let asked = 0;
+  await page.route("**/hint.list", async (route) => {
+    asked += 1;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    await route.continue();
+  });
+  await changeOutside(ui, one);
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await changeOutside(ui, two);
+  const { hints } = await ui.run("hint.list", { limit: 5000, kind: ["relation.outdated"] });
+  const listed = new Set(hints.map((x) => x.elementId)).size;
+  expect(listed).toBeGreaterThan(1);
+  await expect(page.locator(".list .it")).toHaveCount(listed, { timeout: 20_000 });
+  await expect(page.locator('[data-num="q:links"]')).toHaveText(String(listed));
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("a change from outside keeps the open question and the error of a write that runs", async ({
+  page,
+  open,
+  ui,
+}) => {
+  await open(DRAFTS);
+  const [id, other] = [await idOf(page, 0), await idOf(page, 1)];
+  await shows(page, id);
+  await panel(page).getByRole("button", { name: "Approve", exact: true }).click();
+  const question = panel(page).locator(".qask");
+  await drawnAgain(page, () => changeOutside(ui, other));
+  await expect(question).toBeVisible();
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+
+  // The write runs while the page is drawn again, then fails.
+  let refuse = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    refuse = resolve;
+  });
+  await page.route("**/element.setStatus", async (route) => {
+    await held;
+    await route.abort();
+  });
+  const confirm = question.getByRole("button", { name: "Approve and go on" });
+  await confirm.click();
+  await drawnAgain(page, () => changeOutside(ui, other));
+  await expect(confirm).toHaveAttribute("aria-busy", "true");
+  refuse();
+  await expect(question.getByRole("alert")).toBeVisible();
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(panel(page).getByRole("button", { name: "Approve", exact: true })).toBeFocused();
+
+  // A question about a text that changed meanwhile falls away.
+  await panel(page).getByRole("button", { name: "Approve", exact: true }).click();
+  await drawnAgain(page, () => changeOutside(ui, id));
+  await expect(question).toHaveCount(0);
+});
+
+test("a decision written after the person moved on leaves the page they are on alone", async ({
+  page,
+  open,
+}) => {
+  await open(DRAFTS);
+  let go = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    go = resolve;
+  });
+  await page.route("**/element.setStatus", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await panel(page).getByRole("button", { name: "Approve", exact: true }).click();
+  await panel(page).getByRole("button", { name: "Approve and go on" }).click();
+  await open("/l/search");
+  const search = page.getByRole("searchbox", { name: "Search for" });
+  await search.fill("half a wo");
+  go();
+  await expect(page.locator("#live")).toHaveText(/ is now [^.]+\.$/);
+  await expect(page.locator("#app")).toHaveAttribute("aria-busy", "false");
+  await expect(search).toHaveValue("half a wo");
+  await expect(search).toBeFocused();
+});
+
+test("an element that got another ID in its form is shown in the queue on the way back", async ({
+  page,
+  open,
+  ui,
+}) => {
+  await open(DRAFTS);
+  const id = await idOf(page, 0);
+  await shows(page, id);
+  const mm = await ui.run("metamodel.get", {});
+  const key = mm.properties.find((p) => p.meaning === "identifier")?.key ?? "";
+  await panel(page).getByRole("link", { name: "Edit" }).click();
+  await page.locator(`#f-${key}`).fill("SR-9999");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await shows(page, id);
+  await expect(page).toHaveURL(/#\/q\/drafts\/SR-9999$/);
+});
+
+test("an element that left the queue offers the one that followed it", async ({ page, open, ui }) => {
+  await open(DRAFTS);
+  const [id, following] = [await idOf(page, 1), await idOf(page, 2)];
+  await page.locator(".list .it").nth(1).click();
+  await shows(page, id);
+  const mm = await ui.run("metamodel.get", {});
+  const { element } = await ui.run("element.get", { ref: id });
+  const other = mm.types.find((t) => t.key === element.type)?.statuses.find((s) => s !== element.status);
+  await drawnAgain(page, async () => {
+    await ui.run("element.setStatus", { refs: [id], status: other ?? null });
+  });
+  await panel(page).getByRole("link", { name: "Next in this queue" }).click();
+  await shows(page, following);
+});
+
 test("the last element decided leaves a queue that says nothing is left", async ({ page, open, ui }) => {
   await open(DRAFTS);
   const last = await idOf(page, 0);
@@ -206,17 +367,8 @@ test("a queue that no status settles shows ReqSeq's message above the element an
 
 test("marking the links of an element as reviewed goes on in the queue", async ({ page, open, ui }) => {
   // A target that changes after it was linked gives its source a link to review.
-  const { partial = [] } = await ui.run("element.list", { limit: 500, fields: ["type"] });
-  for (const { id } of partial) {
-    const { element, fileSha256 } = await ui.run("element.get", { ref: id });
-    if (element.relations.some((r) => r.direction === "in")) {
-      await ui.run("element.update", {
-        ref: id,
-        text: `${element.text ?? ""}\n\nChanged after it was linked.`,
-        expectedFileSha256: fileSha256,
-      });
-      break;
-    }
+  for (const id of await targets(ui, 1)) {
+    await changeOutside(ui, id);
   }
   await open("/q/links");
   await page.reload();
@@ -225,6 +377,8 @@ test("marking the links of an element as reviewed goes on in the queue", async (
   const total = await page.locator(".list .it").count();
   const review = panel(page).locator(".qbody > .dsec");
   await expect(review.getByRole("heading", { name: "Links to review" })).toBeVisible();
+  // Each link is told here, and not again among the problems of the element.
+  await expect(panel(page).locator('.probs li[data-code="relation.outdated"]')).toHaveCount(0);
   await review.getByRole("button", { name: /^Mark \d+ links? as reviewed$/ }).click();
   await expect(page.locator("[data-flash]")).toContainText("as reviewed.");
   await expect(page.locator(".list .it")).toHaveCount(total - 1);

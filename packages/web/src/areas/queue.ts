@@ -7,10 +7,11 @@ import "../css/queue.css";
 import { elementPageDisplay, relationGroupLabel } from "@reqseq/core/displays";
 import type { DataExportElement, Problem } from "@reqseq/core";
 import type { Child } from "../dom.js";
+import { explain } from "../api.js";
 import { announce, h, icon } from "../dom.js";
 import { tabHref } from "../element-tabs.js";
 import { keepFocusOn } from "../focus.js";
-import { errorBox, frame, prepareRail } from "../layout.js";
+import { REDRAW, errorBox, frame, prepareRail } from "../layout.js";
 import { statusName } from "../meaning.js";
 import { animateValues, swap } from "../motion.js";
 import type { Queue, QueueRow } from "../queues.js";
@@ -49,6 +50,18 @@ const hrefOf = (queue: Queue, row: QueueRow): string => hashOf("q", queue.key, r
 /** `href` with the way back to `route`. */
 const via = (href: string, route: Route): string => `${href}?from=${encodeURIComponent(route.hash)}`;
 
+/**
+ * Reads what the queues and the rail show, for the store as it is when this returns: a store that was loaded again
+ * meanwhile has newer elements than what was read, so it is read again.
+ */
+async function ready(): Promise<void> {
+  let epoch: number;
+  do {
+    epoch = store.epoch;
+    await prepareRail();
+  } while (epoch !== store.epoch);
+}
+
 // ---------- The list ----------
 
 /** The list of a queue as it was drawn; it stays on the page while the person goes from element to element. */
@@ -62,6 +75,21 @@ interface List {
 }
 
 let drawnList: List | undefined;
+
+/** The rows of each queue as they were when one of its elements was shown last: what followed an element that left. */
+const orders = new Map<string, readonly QueueRow[]>();
+
+/** The first of `now` that came after the element `id` in `order`. */
+function followingIn(
+  order: readonly QueueRow[],
+  id: string | undefined,
+  now: readonly QueueRow[],
+): QueueRow | undefined {
+  const at = order.findIndex((r) => r.id === id);
+  const left = new Map(now.map((r) => [r.id, r]));
+  const next = at === -1 ? undefined : order.slice(at + 1).find((r) => left.has(r.id));
+  return next === undefined ? undefined : left.get(next.id);
+}
 
 function rowLink(queue: Queue, row: QueueRow): HTMLElement {
   const e = elementOf(row);
@@ -136,23 +164,24 @@ async function decided(
   problems: Parameters<Written>[1] = [],
 ): Promise<void> {
   const read = await loadAfterWrite()
-    .then(() => prepareRail())
+    .then(ready)
     .then(
       () => true,
       () => false,
     );
-  const now = rowsOf(queue);
-  const left = new Map(now.map((r) => [r.id, r]));
-  const same = left.get(row.id);
-  const following = rows.slice(rows.findIndex((r) => r.id === row.id) + 1).find((r) => left.has(r.id));
-  const next = same !== undefined && !written.goOn ? same : (following ?? same ?? now.at(-1));
-  const text = `${written.said(read)}${next === undefined || next.id === row.id ? "" : ` Next: ${nameOf(next)}.`}`;
-  announce(text);
+  const said = written.said(read);
   if (!isCurrent(route)) {
-    // The person moved on: the page shown is drawn again with what was written.
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    // The person moved on: the page shown is drawn again with what was written, and stays as the person left it.
+    announce(said);
+    window.dispatchEvent(new Event(REDRAW));
     return;
   }
+  const now = rowsOf(queue);
+  const same = now.find((r) => r.id === row.id);
+  const next =
+    same !== undefined && !written.goOn ? same : (followingIn(rows, row.id, now) ?? same ?? now.at(-1));
+  const text = `${said}${next === undefined || next.id === row.id ? "" : ` Next: ${nameOf(next)}.`}`;
+  announce(text);
   const to = next === undefined ? hashOf("q", queue.key) : hrefOf(queue, next);
   setFlash(parseHash(to).hash, text, problems);
   if (parseHash(to).hash === route.hash) {
@@ -212,61 +241,55 @@ function steps({ queue, rows, row }: At): HTMLElement[] {
 }
 
 /** The question before a status is set, in place of the bar's buttons: it names the element and both statuses. */
-function question(
-  { queue, rows, row, route }: At,
-  target: StatusTarget,
-  version: string | undefined,
-  cancelled: () => void,
-): { readonly box: HTMLElement; readonly focus: () => void } {
+interface Question {
+  /** Where the element stands as it was drawn last. */
+  at: At;
+  readonly target: StatusTarget;
+  /** Whether the element has the status already, so it is set for the current version. */
+  readonly again: boolean;
+  /** The version and the status the element had when the person was asked. */
+  readonly version: string | undefined;
+  readonly status: string | undefined;
+  state: "open" | "running" | "failed";
+  readonly box: HTMLElement;
+}
+
+/**
+ * The question that is open. It is no part of the panel, which every change of the workspace draws again: the same
+ * element gets the same question back, with a write that runs or its error (`putQuestion`).
+ */
+let asked: Question | undefined;
+
+// A question is left with its page; one whose write runs is kept, so that its error is there on the way back.
+window.addEventListener("hashchange", () => {
+  if (asked !== undefined && asked.state !== "running" && !isCurrent(asked.at.route)) {
+    asked = undefined;
+  }
+});
+
+/** Puts the buttons of the bar back in place of the question, with the focus on the one that asked. */
+function closeQuestion(question: Question, normal: HTMLElement, words: string): void {
+  asked = undefined;
+  question.box.replaceWith(normal);
+  [...normal.querySelectorAll("button")].find((b) => b.textContent === words)?.focus();
+}
+
+/** Asks in place of `normal`, the buttons of the bar, whether the element gets the status of `target`. */
+function ask(at: At, target: StatusTarget, version: string | undefined, normal: HTMLElement): void {
   const mm = store.mm;
+  const { row } = at;
   const status = el(row.id)?.status;
   const again = status === target.status;
+  const words = again ? "Approve again" : "Approve";
   const to = h("b", null, statusName(mm, target.status));
   const id = "q-ask";
   const cancel = h("button", { class: "btn sm", type: "button", "aria-describedby": id }, "Cancel");
   const confirm = h(
     "button",
     { class: "btn sm primary", type: "button", "aria-describedby": id },
-    `${again ? "Approve again" : "Approve"}${rows.length > 1 ? " and go on" : ""}`,
+    `${words}${at.rows.length > 1 ? " and go on" : ""}`,
   );
   const failed = h("div", { class: "qfailed" });
-  let running = false;
-  const close = (): void => {
-    if (!running) {
-      cancelled();
-    }
-  };
-  cancel.addEventListener("click", close);
-  confirm.addEventListener("click", () => {
-    if (running) {
-      return;
-    }
-    running = true;
-    confirm.setAttribute("aria-busy", "true");
-    failed.replaceChildren();
-    setStatuses([target]).then(
-      (problems) =>
-        decided(
-          queue,
-          rows,
-          row,
-          route,
-          {
-            said: () =>
-              again
-                ? `${nameOf(row)} is set to ${statusName(mm, target.status)} again.`
-                : `${nameOf(row)} is now ${statusName(mm, target.status)}.`,
-            goOn: true,
-          },
-          problems,
-        ),
-      (error: unknown) => {
-        running = false;
-        confirm.removeAttribute("aria-busy");
-        failed.replaceChildren(problemBox(error));
-      },
-    );
-  });
   const box = h(
     "div",
     { class: "qask", role: "group", "aria-labelledby": id },
@@ -282,17 +305,90 @@ function question(
     h("span", { class: "qacts" }, cancel, confirm),
     failed,
   );
+  const question: Question = { at, target, again, version, status, state: "open", box };
+  const close = (): void => {
+    if (question.state !== "running") {
+      closeQuestion(question, replaced.get(box) ?? normal, words);
+    }
+  };
+  cancel.addEventListener("click", close);
   box.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       close();
     }
   });
-  return {
-    box,
-    focus: () => {
-      cancel.focus();
-    },
+  confirm.addEventListener("click", () => {
+    if (question.state === "running") {
+      return;
+    }
+    question.state = "running";
+    confirm.setAttribute("aria-busy", "true");
+    failed.replaceChildren();
+    setStatuses([target]).then(
+      (problems) => {
+        if (asked === question) {
+          asked = undefined;
+        }
+        const { queue, rows, route } = question.at;
+        const name = nameOf(row);
+        const said = again
+          ? `${name} is set to ${statusName(mm, target.status)} again.`
+          : `${name} is now ${statusName(mm, target.status)}.`;
+        return decided(queue, rows, row, route, { said: () => said, goOn: true }, problems);
+      },
+      (error: unknown) => {
+        question.state = "failed";
+        confirm.removeAttribute("aria-busy");
+        failed.replaceChildren(problemBox(error));
+        if (!box.isConnected) {
+          announce(`The status of ${nameOf(row)} was not set. ${explain(error).what}`);
+        }
+      },
+    );
+  });
+  asked = question;
+  replaced.set(box, normal);
+  normal.replaceWith(box);
+  cancel.focus();
+}
+
+/** The buttons of the bar that a question stands in place of, on the panel drawn last. */
+const replaced = new WeakMap<HTMLElement, HTMLElement>();
+
+/**
+ * Puts the open question into the panel drawn anew for the same element, and returns what gives it its focus back
+ * once the panel is on the page. A question the person has not answered yet falls away when the element itself
+ * changed: it would be about a text the person has not read.
+ */
+function putQuestion(panel: HTMLElement, at: At, read: ElementCard | undefined): () => void {
+  const normal = panel.querySelector<HTMLElement>(".qnormal");
+  if (asked === undefined || normal === null || asked.at.row.id !== at.row.id || !isCurrent(asked.at.route)) {
+    return () => undefined;
+  }
+  const status = el(at.row.id)?.status;
+  const changed = status !== asked.status || (read !== undefined && read.element.version !== asked.version);
+  if (changed && asked.state === "open") {
+    asked = undefined;
+    return () => undefined;
+  }
+  const { box } = asked;
+  const focused = box.contains(document.activeElement) ? document.activeElement : null;
+  asked.at = at;
+  replaced.set(box, normal);
+  normal.replaceWith(box);
+  return () => {
+    if (focused instanceof HTMLElement) {
+      focused.focus();
+    }
   };
+}
+
+/** Keeps the list of links whose review is being written, so that an error has its place. */
+function keepReview(root: HTMLElement, panel: HTMLElement, id: string): void {
+  const shown = root.querySelector(`.qpanel[data-row="${CSS.escape(id)}"] .qbody > .dsec`);
+  if (shown !== null && shown.querySelector("button:disabled") !== null) {
+    panel.querySelector(".qbody > .dsec")?.replaceWith(shown);
+  }
 }
 
 /** The bar over the element: the way through the queue, the decisions on its status, and the ways to its pages. */
@@ -302,17 +398,6 @@ function barOf(at: At, read: ElementCard | undefined): HTMLElement {
   const e = el(row.id);
   const settledBy = queue.settledBy ?? "status";
   const version = read?.element.version;
-  const ask = (target: StatusTarget): void => {
-    const opener = document.activeElement;
-    const asked = question(at, target, version, () => {
-      asked.box.replaceWith(normal);
-      if (opener instanceof HTMLElement) {
-        opener.focus();
-      }
-    });
-    normal.replaceWith(asked.box);
-    asked.focus();
-  };
   const done: Written = (text, problems) => {
     void decided(
       queue,
@@ -330,7 +415,12 @@ function barOf(at: At, read: ElementCard | undefined): HTMLElement {
   const buttons = decisions(read === undefined ? undefined : e, {
     again: read?.again === true,
     version,
-    inPlace: { ask, done },
+    inPlace: {
+      ask: (target) => {
+        ask(at, target, version, normal);
+      },
+      done,
+    },
   });
   if (settledBy !== "status") {
     for (const button of buttons) {
@@ -366,6 +456,10 @@ function barOf(at: At, read: ElementCard | undefined): HTMLElement {
  */
 const reported = (queue: Queue, row: QueueRow): readonly Problem[] =>
   (queue.settledBy ?? "status") === "status" ? [] : (row.problems ?? []);
+
+/** Whether two problems of one element are the same; the hint of a link has more words in `hint.list`. */
+const sameProblem = (a: Problem, b: Problem): boolean =>
+  a.code === b.code && (a.hintId === undefined ? a.message === b.message : a.hintId === b.hintId);
 
 /** Why the element is in the queue, in ReqSeq's words, with the button that marks its links as reviewed. */
 function whyOf({ queue, rows, row, route }: At): Child {
@@ -443,29 +537,47 @@ async function relations(element: DataExportElement, route: Route): Promise<HTML
       );
 }
 
-const panelBox = (bar: HTMLElement, ...body: Child[]): HTMLElement =>
-  h("section", { class: "qpanel" }, bar, h("div", { class: "qbody" }, body));
+const panelBox = (row: string | null, bar: HTMLElement, ...body: Child[]): HTMLElement =>
+  h("section", { class: "qpanel", "data-row": row }, bar, h("div", { class: "qbody" }, body));
 
-/** The panel of `row`, and what it reads once it is drawn. */
-async function panelOf(at: At, done: Child): Promise<{ box: HTMLElement; fill: (route: Route) => void }> {
+/** A panel, and the element it shows, where it could be read. */
+interface Panel {
+  readonly box: HTMLElement;
+  readonly at?: At;
+  readonly read?: ElementCard;
+}
+
+/** The panel of `row`. */
+async function panelOf(at: At, done: Child): Promise<Panel> {
   const { queue, row, route } = at;
   try {
-    const told = reported(queue, row).map((p) => p.message);
-    const read = await elementCard(row.id, fromOf(...route.parts), told);
+    const told = reported(queue, row);
+    const read = await elementCard(row.id, fromOf(...route.parts), (p) =>
+      told.some((t) => sameProblem(t, p)),
+    );
     return {
-      box: panelBox(barOf(at, read), done, whyOf(at), read.card, await relations(read.element, route)),
-      fill: read.fill,
+      box: panelBox(
+        row.id,
+        barOf(at, read),
+        done,
+        whyOf(at),
+        read.card,
+        await relations(read.element, route),
+      ),
+      at,
+      read,
     };
   } catch (error) {
     return {
       box: panelBox(
+        row.id,
         barOf(at, undefined),
         done,
         h("h1", null, elementOf(row)?.title ?? row.id),
         whyOf(at),
         errorBox(error),
       ),
-      fill: () => undefined,
+      at,
     };
   }
 }
@@ -473,8 +585,10 @@ async function panelOf(at: At, done: Child): Promise<{ box: HTMLElement; fill: (
 /** The panel for an address whose element is not in the queue, for example because its status was set meanwhile. */
 function notHere(queue: Queue, rows: readonly QueueRow[], ref: string, route: Route): HTMLElement {
   const e = el(ref);
-  const [first] = rows;
+  const following = followingIn(orders.get(queue.key) ?? [], e?.id, rows);
+  const go = following ?? rows[0];
   return panelBox(
+    null,
     h(
       "div",
       { class: "qbar" },
@@ -482,9 +596,13 @@ function notHere(queue: Queue, rows: readonly QueueRow[], ref: string, route: Ro
       h(
         "span",
         { class: "qacts" },
-        first === undefined
+        go === undefined
           ? null
-          : h("a", { class: "btn sm primary", href: hrefOf(queue, first) }, "First of this queue"),
+          : h(
+              "a",
+              { class: "btn sm primary", href: hrefOf(queue, go) },
+              following === undefined ? "First of this queue" : "Next in this queue",
+            ),
         e === undefined
           ? null
           : h("a", { class: "btn sm", href: via(hashOf("e", refOf(e)), route) }, "Open page"),
@@ -547,24 +665,30 @@ async function elementPage(
   const id = el(ref)?.id;
   const row = list.rows.find((r) => r.id === id || refOfRow(r) === ref);
   const done = flashBox(route);
-  const panel =
+  const panel: Panel =
     row === undefined
-      ? { box: notHere(queue, list.rows, ref, route), fill: (): void => undefined }
+      ? { box: notHere(queue, list.rows, ref, route) }
       : await panelOf({ queue, rows: list.rows, row, route }, narrow.matches ? done : null);
-  // A page that finishes after the person moved on must not draw over the new one.
-  if (!isCurrent(route)) {
+  // A page that finishes after the person moved on, or after a newer reading was drawn, must not draw over it.
+  if (!isCurrent(route) || drawnList !== list) {
     return;
   }
   list.done.replaceChildren(narrow.matches ? "" : (done ?? ""));
+  if (row !== undefined) {
+    orders.set(queue.key, list.rows);
+    keepReview(root, panel.box, row.id);
+  }
+  const focus = panel.at === undefined ? undefined : putQuestion(panel.box, panel.at, panel.read);
   await putPanel(root, queue, list, panel.box);
+  focus?.();
   markRow(list, row?.id);
   document.title = `${row === undefined ? queue.title() : label(elementOf(row), row.id)} · ReqSeq`;
-  panel.fill(route);
+  panel.read?.fill(route);
 }
 
 /** Draws the page of `queue` for `route`. */
 export async function renderQueue(root: HTMLElement, route: Route, queue: Queue): Promise<void> {
-  await prepareRail();
+  await ready();
   if (!isCurrent(route)) {
     return;
   }

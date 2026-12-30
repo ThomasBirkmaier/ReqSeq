@@ -8,6 +8,7 @@ import type {
   DataExportElement,
   DataExportRelation,
   ElementGetOutput,
+  Problem,
   TraceNeighbourhoodOutput,
 } from "@reqseq/core";
 import type { CriteriaCopy, ProblemGroupDisplay } from "@reqseq/core/displays";
@@ -727,14 +728,18 @@ export interface ElementCard {
 }
 
 /**
- * Reads the element `ref` and draws its card for the page of `from` (an encoded route), without the problems whose
- * messages (`told`) that page shows itself.
+ * Reads the element `ref` and draws its card for the page of `from` (an encoded route), without the problems
+ * that page tells itself (`told`).
  */
-export async function elementCard(ref: string, from: string, told: readonly string[]): Promise<ElementCard> {
+export async function elementCard(
+  ref: string,
+  from: string,
+  told: (problem: Problem) => boolean,
+): Promise<ElementCard> {
   const read = await call("element.get", { ref });
   const got = withStatusHintEnds(read);
   const { element } = read;
-  const problems = (got.element.problems ?? []).filter((p) => !told.includes(p.message));
+  const problems = (got.element.problems ?? []).filter((p) => !told(p));
   const cardEl = await card({ ...got, element: { ...got.element, problems } }, from);
   return {
     element,

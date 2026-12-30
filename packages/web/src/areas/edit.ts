@@ -578,12 +578,14 @@ function reread(): void {
 /** The way back from a saved form: where it names the element by an ID that changed, by the new one. */
 function backAfter(d: Draft, saved: { readonly identifier?: string; readonly shortId: string }): string {
   const { parts } = parseHash(d.back);
+  // The route of a queue names the queue before its element.
+  const at = parts[0] === "q" ? 2 : 1;
   const before = el(d.id);
-  if (before === undefined || refOf(before) === refOf(saved) || el(parts[1])?.id !== d.id) {
+  if (before === undefined || refOf(before) === refOf(saved) || el(parts[at])?.id !== d.id) {
     return d.back;
   }
   const query = d.back.indexOf("?");
-  return `${hashOf(parts[0] ?? "e", refOf(saved), ...parts.slice(2))}${query === -1 ? "" : d.back.slice(query)}`;
+  return `${hashOf(...parts.slice(0, at), refOf(saved), ...parts.slice(at + 1))}${query === -1 ? "" : d.back.slice(query)}`;
 }
 
 /**
