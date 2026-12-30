@@ -54,14 +54,14 @@ const resultMark = (result: string): HTMLElement =>
 
 const viewWord = (view: string): string => (view === "core" ? "Core" : variantName(view));
 
-/** The records of `positions`, one table row each. */
+/** The records of `positions`, one table row each; a narrow window scrolls the table on its own. */
 function recordTable(
   records: readonly DataExportEvidenceRecord[],
   positions: readonly number[],
 ): HTMLElement {
   const shown = positions.flatMap((at) => (records[at] === undefined ? [] : [records[at]]));
   const views = hasVariants() && shown.some((r) => r.variant !== undefined);
-  return h(
+  const table = h(
     "table",
     { class: "recs" },
     h(
@@ -109,6 +109,7 @@ function recordTable(
       ),
     ),
   );
+  return h("div", { class: "recbox", role: "region", "aria-label": "Records", tabindex: 0 }, table);
 }
 
 /** How many test cases of one file a row shows before "Show … more". */
@@ -153,16 +154,30 @@ const resultsText = (cases: readonly Case[]): string => {
     .join(", ");
 };
 
+/**
+ * What a person opened or closed on the page of one element, kept across a redraw of the page: the rows, and the
+ * files whose test cases all show.
+ */
+let unfolded:
+  { readonly id: string; readonly rows: Map<string, boolean>; readonly all: Set<string> } | undefined;
+
+const unfoldedOf = (id: string): NonNullable<typeof unfolded> =>
+  unfolded?.id === id ? unfolded : (unfolded = { id, rows: new Map(), all: new Set() });
+
+const rowKey = (row: Row): string => `${row.kind}:${row.key ?? String(row.criterion ?? "")}`;
+
 /** The test cases of one file (or the checks without one): first those that did not pass, a long list cut. */
 function caseGroup(
   name: string | undefined,
   cases: readonly Case[],
   row: Row,
   records: readonly DataExportEvidenceRecord[],
+  id: string,
 ): HTMLElement {
+  const key = `${rowKey(row)}\n${name ?? ""}`;
   const sorted = [...cases].sort((a, b) => Number(a.result === PASSED) - Number(b.result === PASSED));
   // One more line takes no more room than the button.
-  const first = sorted.length <= CASES + 1 ? sorted.length : CASES;
+  const first = sorted.length <= CASES + 1 || unfoldedOf(id).all.has(key) ? sorted.length : CASES;
   const group = h(
     "div",
     { class: "cases" },
@@ -177,6 +192,7 @@ function caseGroup(
   if (sorted.length > first) {
     const more = h("button", { type: "button", class: "more" }, `Show ${String(sorted.length - first)} more`);
     more.addEventListener("click", () => {
+      unfoldedOf(id).all.add(key);
       const rest = sorted.slice(first).map((c) => caseLine(c, row, records));
       more.replaceWith(...rest);
       rest[0]?.querySelector("summary")?.focus();
@@ -195,16 +211,11 @@ function casesByFile(row: Row): ReadonlyMap<string | undefined, readonly Case[]>
   return by;
 }
 
-const rowKey = (row: Row): string => `${row.kind}:${row.key ?? String(row.criterion ?? "")}`;
-
-/** The rows a person opened or closed on the page of one element, kept across a redraw of the page. */
-let unfolded: { readonly id: string; readonly rows: Map<string, boolean> } | undefined;
-
-/** The status of a row in each view: one sentence where it is the same in all of them. */
+/** The status of a row in each view it holds in: one sentence where it is the same in all of them. */
 function viewsLine(row: Row): HTMLElement | null {
   const views = hasVariants() ? (row.views ?? []) : [];
   const [first] = views;
-  if (first === undefined || views.length < 2) {
+  if (first === undefined) {
     return null;
   }
   return views.every((v) => v.status === first.status)
@@ -233,10 +244,10 @@ function rowBlock(
   rows: readonly Row[],
   records: readonly DataExportEvidenceRecord[],
   id: string,
-  record: (criterion: number | undefined) => void,
+  record: (row: Row) => void,
 ): HTMLElement {
   const name = row.kind === "validation" ? "Validation" : "Verification";
-  const kept = unfolded?.id === id ? unfolded.rows.get(rowKey(row)) : undefined;
+  const kept = unfoldedOf(id).rows.get(rowKey(row));
   const block = h(
     "details",
     // A criterion that holds in none of the views has no status (SR-031 AK16); the app shows its validity with #2777.
@@ -269,7 +280,7 @@ function rowBlock(
       viewsLine(row),
       row.cases.length === 0
         ? h("p", { class: "none" }, "No test case or record covers it yet.")
-        : [...casesByFile(row)].map(([file, cases]) => caseGroup(file, cases, row, records)),
+        : [...casesByFile(row)].map(([file, cases]) => caseGroup(file, cases, row, records, id)),
     ),
   );
   const add = h(
@@ -278,14 +289,11 @@ function rowBlock(
     row.criterion === undefined ? "Record a check" : "Record a check for this criterion",
   );
   add.addEventListener("click", () => {
-    record(row.criterion);
+    record(row);
   });
   block.querySelector(".ein")?.append(add);
   block.addEventListener("toggle", () => {
-    if (unfolded?.id !== id) {
-      unfolded = { id, rows: new Map() };
-    }
-    unfolded.rows.set(rowKey(row), block.open);
+    unfoldedOf(id).rows.set(rowKey(row), block.open);
   });
   return block;
 }
@@ -303,21 +311,40 @@ const sharedText = (shared: Display["shared"]): string => {
   return parts.length === 0 ? "" : `${parts.join(" · ")}.`;
 };
 
+/** The results from worst to best, as `display` orders them. */
+const RESULTS: readonly string[] = ["failed", "inconclusive", PASSED];
+
+/**
+ * The test cases of all rows, one that covers several criteria once: each row holds the records of the views its
+ * criterion holds in, so a test case has all of them and the worst of their results.
+ */
+function allCases(
+  rows: readonly Row[],
+): readonly { readonly named: boolean; readonly result: string; readonly records: ReadonlySet<number> }[] {
+  const by = new Map<string, { named: boolean; result: string; records: Set<number> }>();
+  for (const c of rows.flatMap((row) => row.cases)) {
+    const key = `${c.className ?? ""}\n${c.testCase ?? `#${String(c.records[0])}`}`;
+    const known = by.get(key);
+    by.set(key, {
+      named: c.testCase !== undefined,
+      result:
+        known !== undefined && RESULTS.indexOf(known.result) < RESULTS.indexOf(c.result)
+          ? known.result
+          : c.result,
+      records: new Set([...(known?.records ?? []), ...c.records]),
+    });
+  }
+  return [...by.values()];
+}
+
 /** One line on the whole section: how many test cases there are, how they ended, and when the last one ran. */
 function summaryLine(list: EvidenceListOutput): HTMLElement | null {
   const { rows, shared } = list.display;
-  // A test case that covers several criteria counts once.
-  const cases = [
-    ...new Map(
-      rows.flatMap((row) =>
-        row.cases.map((c) => [`${c.className ?? ""}\n${c.testCase ?? String(c.records[0])}`, c] as const),
-      ),
-    ).values(),
-  ];
+  const cases = allCases(rows);
   if (cases.length === 0) {
     return null;
   }
-  const named = cases.filter((c) => c.testCase !== undefined).length;
+  const named = cases.filter((c) => c.named).length;
   const others = cases.length - named;
   const counted = [
     named === 0 ? "" : casesText(named),
@@ -326,7 +353,7 @@ function summaryLine(list: EvidenceListOutput): HTMLElement | null {
   const open = cases.filter((c) => c.result !== PASSED).length;
   const ended = open > 0 ? `${String(open)} not passed` : cases.length === 1 ? "passed" : "all passed";
   const last = cases
-    .flatMap((c) => c.records.map((at) => list.records[at]?.date ?? ""))
+    .flatMap((c) => [...c.records].map((at) => list.records[at]?.date ?? ""))
     .reduce((a, b) => (a === "" || Date.parse(b) > Date.parse(a) ? b : a), "");
   return h(
     "p",
@@ -337,12 +364,8 @@ function summaryLine(list: EvidenceListOutput): HTMLElement | null {
   );
 }
 
-/** The evidence section: the rows, then the older runs. `record` opens the form, for one criterion or for all. */
-function evidenceSection(
-  list: EvidenceListOutput,
-  id: string,
-  record: (criterion: number | undefined) => void,
-): Child {
+/** The evidence section: the rows, then the older runs. `record` opens the form for one of them. */
+function evidenceSection(list: EvidenceListOutput, id: string, record: (row: Row) => void): Child {
   const display = list.display;
   if (list.records.length === 0) {
     return h(
@@ -834,51 +857,80 @@ function head(got: ElementGetOutput): HTMLElement {
 let recording: string | undefined;
 
 /**
- * The form behind its button, and what opens it: for one criterion, which it ticks, or for all. It stands open from
- * the start where the element has no evidence yet, and stays open across a redraw of the page.
+ * Sets the form for a check of `row`: its kind, only its criterion ticked, and a view it holds in, since ReqSeq
+ * refuses a record of a criterion for a view in which it does not hold.
+ */
+function setRow(form: HTMLElement, row: Row): void {
+  form.querySelectorAll<HTMLInputElement>("input[type=radio][name=kind]").forEach((radio) => {
+    radio.checked = radio.value === row.kind;
+  });
+  // The rows of the criteria stand in their order, whatever the value of their boxes is.
+  form.querySelectorAll<HTMLInputElement>(".crits input[name=criteria]").forEach((box, at) => {
+    box.checked = at + 1 === row.criterion;
+  });
+  const views = (row.views ?? []).map((v) => v.view);
+  const variant = form.querySelector<HTMLSelectElement>("select[name=variant]");
+  if (variant !== null && views.length > 0) {
+    variant.value = views.includes(store.view) ? store.view : (views[0] ?? "core");
+  }
+  form.dispatchEvent(new Event("change"));
+}
+
+/**
+ * The form behind its button, and what opens it: for one row of the section, which it is then set for, or for all.
+ * It stands open from the start where the element has no evidence yet, and stays open across a redraw of the page.
  */
 function recordPart(
   got: ElementGetOutput,
   empty: boolean,
   rerender: () => Promise<void>,
-): { readonly part: HTMLElement; readonly record: (criterion: number | undefined) => void } {
+): { readonly part: HTMLElement; readonly record: (row?: Row) => void } {
   const id = got.element.id;
-  const form = recordForm(got, async () => {
-    recording = undefined;
-    await rerender();
-  });
   const button = h("button", { type: "button", class: "btn rec-open" }, "Record a check");
+  const newForm = (): HTMLElement => {
+    const form = recordForm(got, async () => {
+      recording = undefined;
+      await rerender();
+    });
+    // What is typed keeps the form open, also when a record from elsewhere ends "no evidence yet".
+    form.addEventListener("input", () => {
+      recording = id;
+    });
+    if (!empty) {
+      const cancel = h("button", { type: "button", class: "btn" }, "Cancel");
+      cancel.addEventListener("click", () => {
+        recording = undefined;
+        draft = undefined;
+        // The next check starts from an empty form.
+        const next = newForm();
+        form.replaceWith(next);
+        shown = next;
+        show(false);
+        button.focus();
+      });
+      form.querySelector(".actions")?.append(cancel);
+    }
+    return form;
+  };
+  let shown = newForm();
   const show = (open: boolean): void => {
-    form.hidden = !open;
+    shown.hidden = !open;
     button.hidden = open;
   };
-  const record = (criterion: number | undefined): void => {
+  const record = (row?: Row): void => {
     recording = id;
     show(true);
-    if (criterion !== undefined) {
-      // The rows of the criteria stand in their order, whatever the value of their boxes is.
-      form.querySelectorAll<HTMLInputElement>(".crits input[name=criteria]").forEach((box, at) => {
-        box.checked = at === criterion - 1;
-      });
-      form.dispatchEvent(new Event("change"));
+    if (row !== undefined) {
+      setRow(shown, row);
     }
-    form.querySelector<HTMLElement>("input:not([type=hidden]), select")?.focus();
-    form.scrollIntoView({ block: "nearest" });
+    shown.querySelector<HTMLElement>("input:not([type=hidden]), select")?.focus();
+    shown.scrollIntoView({ block: "nearest" });
   };
   button.addEventListener("click", () => {
-    record(undefined);
+    record();
   });
   show(empty || recording === id);
-  if (!empty) {
-    const cancel = h("button", { type: "button", class: "btn" }, "Cancel");
-    cancel.addEventListener("click", () => {
-      recording = undefined;
-      show(false);
-      button.focus();
-    });
-    form.querySelector(".actions")?.append(cancel);
-  }
-  return { part: h("div", null, button, form), record };
+  return { part: h("div", null, button, shown), record };
 }
 
 async function render(root: HTMLElement, route: Route): Promise<void> {

@@ -4,8 +4,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import type { EvidenceListOutput } from "@reqseq/core";
+import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { Run } from "./start-ui.js";
-import { expect, test } from "./fixtures.js";
+import { expect, open as openPage, test } from "./fixtures.js";
+import { runOn, startUi } from "./start-ui.js";
 
 type Row = EvidenceListOutput["display"]["rows"][number];
 
@@ -36,7 +38,7 @@ async function checkRow(block: Locator, row: Row): Promise<void> {
     `${String(row.cases.length)} test ${row.cases.length === 1 ? "case" : "cases"}`,
   );
   // What is not verified stands open; a verified criterion opens to its test cases.
-  if (row.status !== undefined && row.status !== "verified") {
+  if (row.status !== undefined && row.status !== "verified" && row.status !== "validated") {
     await expect(block).toHaveAttribute("open");
   }
   if ((await block.getAttribute("open")) === null) {
@@ -146,8 +148,15 @@ test("a check recorded on the page is written by ReqSeq and shown", async ({ pag
   const after = await ui.run("evidence.list", { ref: target });
   expect(after.records.length).toBe(before + 1);
   expect(after.records.some((r) => r.testCase === "review with the team")).toBe(true);
-  // Where the element had no evidence, its only line stands open.
-  await expect(page.locator(".erow, .older").getByText("review with the team").first()).toBeAttached();
+  // Its line stands open where it is the only one; another one opens on a click.
+  const row = page
+    .locator(".erow, .older")
+    .filter({ has: page.getByText("review with the team", { exact: true }) })
+    .first();
+  if (before > 0 && (await row.getAttribute("open")) === null) {
+    await row.locator("> summary").click();
+  }
+  await expect(row.getByText("review with the team", { exact: true }).first()).toBeVisible();
 });
 
 test("ReqSeq's refusal of a record is shown on the form", async ({ page, open, ui }) => {
@@ -283,4 +292,62 @@ test("[SR-030/AK-x088] a criterion whose key is malformed or carried twice is ti
   await expect(rows).toHaveCount(4);
   await expect(form.getByRole("checkbox", { checked: true })).toHaveCount(1);
   await expect(rows.nth(3).getByRole("checkbox")).toBeChecked();
+});
+
+test("with variants, each criterion names its views, the summary counts what failed, and the form fits the criterion it is opened for", async ({
+  page,
+}) => {
+  const workspace = await createFixtureWorkspace({ fixture: "SR-261/views" });
+  const run = runOn(workspace.root);
+  const server = await startUi(workspace.root);
+  try {
+    // Criterion 1 holds everywhere, 2 only in Coast, 3 not in Mountain.
+    const ref = "SR-0000d1";
+    const mountain = "26126126-0000-4000-8000-0000000000b2";
+    const wind = { ref, kind: "verification", method: "test", item: "build 1", testCase: "wind" } as const;
+    await run("evidence.record", { ...wind, result: "passed", evidence: `reports/${"long-".repeat(20)}` });
+    await run("evidence.record", { ...wind, result: "failed", variant: mountain, item: "build 2" });
+    await run("evidence.record", { ref, kind: "validation", result: "passed", testCase: "review" });
+    await openPage(page, server.url, `/evidence/${ref}`);
+    const rows = page.locator(".erow");
+    await expect(rows).toHaveCount(4);
+    // The test case failed for Mountain, where only criterion 1 holds of the two it covers.
+    await expect(page.locator(".shared")).toContainText("1 not passed");
+    const coast = rows.nth(1);
+    if ((await coast.getAttribute("open")) === null) {
+      await coast.locator("> summary").click();
+    }
+    await expect(coast.locator(".eviews")).toContainText("in Coast.");
+
+    const form = page.getByRole("form", { name: "Record a check" });
+    await coast.getByRole("button", { name: "Record a check for this criterion" }).click();
+    await expect(form.getByRole("checkbox", { checked: true })).toHaveCount(1);
+    await expect(form.getByLabel("Holds for").locator("option:checked")).toHaveText("Coast");
+    // After Cancel the next check starts from an empty form.
+    await form.getByRole("button", { name: "Cancel" }).click();
+    await page.locator(".rec-open").click();
+    await expect(form.getByRole("checkbox", { checked: true })).toHaveCount(0);
+    await expect(form.getByLabel("Holds for").locator("option:checked")).toHaveText("Core");
+    await form.getByRole("button", { name: "Cancel" }).click();
+    // The line of the validation records a validation.
+    const validation = rows.nth(3);
+    await validation.locator("> summary").click();
+    await validation.getByRole("button", { name: "Record a check" }).click();
+    await expect(form.getByRole("radio", { name: /^Validation/ })).toBeChecked();
+    await expect(form.getByRole("group", { name: "Criteria it covers" })).toBeHidden();
+
+    // On a phone the table of the records scrolls on its own, and the page does not.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const test1 = rows.nth(0).locator(".case").first();
+    await test1.locator("summary").click();
+    const box = test1.getByRole("region", { name: "Records" });
+    await expect(box).toBeVisible();
+    expect(await box.evaluate((x) => x.scrollWidth > x.clientWidth)).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
+    ).toBe(true);
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
 });
