@@ -387,8 +387,25 @@ function evidenceSection(
   ];
 }
 
-/** What the person typed into the form, kept across a redraw of the page (another change of the workspace). */
-let draft: { readonly id: string; readonly values: Readonly<Record<string, string>> } | undefined;
+/** A criterion the form offers: the value of its checkbox, its number and its text. */
+interface CriterionChoice {
+  /** The criterion key, which stays when the list changes; the number where no key names this criterion alone. */
+  readonly value: string;
+  readonly n: number;
+  readonly text: string;
+}
+
+/**
+ * What the person typed into the form, kept across a redraw of the page (another change of the workspace), and the
+ * criteria the form offered, so that a ticked one the element no longer has can be named.
+ */
+let draft:
+  | {
+      readonly id: string;
+      readonly values: Readonly<Record<string, string>>;
+      readonly criteria: readonly CriterionChoice[];
+    }
+  | undefined;
 /** What the last record wrote, shown once on the page of its element. */
 let recorded: { readonly hash: string; readonly text: string } | undefined;
 
@@ -416,20 +433,59 @@ const select = (name: string, options: readonly (readonly [string, string])[]): 
     options.map(([value, text]) => h("option", { value }, text)),
   );
 
-/** The criteria of the element's current version, for the form: number and text. */
-const criteriaOf = (got: ElementGetOutput): { readonly n: number; readonly text: string }[] => {
-  const key = propOfType(store.mm, got.element.type, "acceptance-criteria");
-  const value = key === undefined ? undefined : got.element.properties[key];
-  return (Array.isArray(value) ? (value as unknown[]) : []).map((item, at) => ({
-    n: at + 1,
-    text:
-      typeof item === "string"
-        ? item
-        : typeof item === "object" && item !== null && typeof (item as { text?: unknown }).text === "string"
-          ? (item as { text: string }).text
-          : "",
-  }));
+/** The criteria of the element's current version, for the form, with the keys `element.get` gives as valid. */
+const criteriaOf = (got: ElementGetOutput): CriterionChoice[] => {
+  const property = propOfType(store.mm, got.element.type, "acceptance-criteria");
+  const value = property === undefined ? undefined : got.element.properties[property];
+  const keys = (got.criterionReferences?.criteria ?? []).map((c) => c.key);
+  return (Array.isArray(value) ? (value as unknown[]) : []).map((item, at) => {
+    const key = keys[at];
+    const text =
+      typeof item === "object" && item !== null ? (item as { readonly text?: unknown }).text : item;
+    return {
+      value: key !== undefined && keys.indexOf(key) === keys.lastIndexOf(key) ? key : String(at + 1),
+      n: at + 1,
+      text: typeof text === "string" ? text : "",
+    };
+  });
 };
+
+/** Before the value of a criterion that is gone, so that no criterion of the list has it. */
+const GONE = "gone:";
+
+/**
+ * The ticks of the kept form of the element `id`, for the list `criteria`: `ticked` those that stay, `gone` the
+ * criteria whose tick has no place any more. A key keeps its tick; a number only while its text is the same, since
+ * after a change it can name another criterion.
+ */
+function keptTicks(
+  id: string,
+  criteria: readonly CriterionChoice[],
+): { readonly ticked: readonly string[]; readonly gone: readonly CriterionChoice[] } {
+  if (draft?.id !== id) {
+    return { ticked: [], gone: [] };
+  }
+  const values = (draft.values["criteria"] ?? "").split("\n");
+  const before = draft.criteria.filter((c) => values.includes(c.value));
+  const stays = (c: CriterionChoice): boolean =>
+    criteria.some((now) => now.value === c.value && (now.value !== String(now.n) || now.text === c.text));
+  return {
+    ticked: before.filter(stays).map((c) => c.value),
+    gone: before
+      .filter((c) => !stays(c))
+      .map((c) => ({ ...c, value: c.value.startsWith(GONE) ? c.value : `${GONE}${c.value}` })),
+  };
+}
+
+/** The row of a criterion in the form; one the element no longer has (`gone`) has no number. */
+const criterionRow = (c: CriterionChoice, gone = false): HTMLElement =>
+  h(
+    "label",
+    { class: "check" },
+    h("input", { type: "checkbox", name: "criteria", value: c.value, "data-gone": gone }),
+    h("b", null, gone ? "\u2013" : String(c.n)),
+    h("span", null, c.text),
+  );
 
 /** The text of the field `name`, or undefined when it is empty. */
 const textOf = (data: FormData, name: string): string | undefined => {
@@ -467,7 +523,11 @@ function inputOf(form: HTMLFormElement, id: string): EvidenceRecordInput {
 /** The fields only a verification record has: method, variant and criteria. */
 function verificationOf(data: FormData): Pick<EvidenceRecordInput, "method" | "variant" | "criteria"> {
   const variant = textOf(data, "variant");
-  const criteria = data.getAll("criteria").map((v) => Number(v));
+  // A key starts with a letter (SR-204); everything else is the number of a criterion without a key of its own.
+  const criteria = data
+    .getAll("criteria")
+    .filter((v) => typeof v === "string")
+    .map((v) => (/^\d+$/.test(v) ? Number(v) : v));
   return {
     method: (textOf(data, "method") ?? "test") as NonNullable<EvidenceRecordInput["method"]>,
     ...(variant === undefined || variant === "core" ? {} : { variant }),
@@ -572,6 +632,7 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
     ["validation", "Validation: is it what is needed?"],
   ];
   const criteria = criteriaOf(got);
+  const { ticked, gone } = keptTicks(e.id, criteria);
   const status = h("div", { class: "rec-status", id: "rec-status", role: "status" });
   const form = h(
     "form",
@@ -661,32 +722,35 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
         "wide",
       ),
     ),
-    criteria.length === 0
+    criteria.length + gone.length === 0
       ? null
       : h(
           "fieldset",
           { class: "crits v-only" },
           h("legend", null, "Criteria it covers"),
           h("p", { class: "fh" }, "None chosen: every criterion."),
-          criteria.map((c) =>
-            h(
-              "label",
-              { class: "check" },
-              h("input", { type: "checkbox", name: "criteria", value: c.n }),
-              h("b", null, String(c.n)),
-              h("span", null, c.text),
-            ),
-          ),
+          criteria.map((c) => criterionRow(c)),
+          gone.length === 0
+            ? null
+            : h(
+                "div",
+                { class: "notice bad", role: "alert" },
+                "The criteria changed, and the ticks below no longer belong to one of them. Choose again what the check covers.",
+              ),
+          gone.map((c) => criterionRow(c, true)),
         ),
     status,
     h("div", { class: "actions" }, h("button", { class: "btn primary", type: "submit" }, "Record the check")),
   );
   const sync = (): void => {
-    draft = { id: e.id, values: syncForm(form) };
+    draft = { id: e.id, values: syncForm(form), criteria: [...criteria, ...gone] };
   };
   // A redraw keeps what the person typed.
   if (draft?.id === e.id) {
-    restore(form, draft.values);
+    restore(form, {
+      ...draft.values,
+      criteria: [...ticked, ...gone.map((c) => c.value)].join("\n"),
+    });
   }
   form.addEventListener("input", (event) => {
     if (event.target instanceof Element && event.target.getAttribute("aria-invalid") === "true") {
@@ -705,6 +769,21 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
     button?.setAttribute("aria-disabled", "true");
     status.replaceChildren();
     unmark(form.querySelectorAll("[aria-invalid]"));
+    // Without the criterion that is gone, the record would hold for every criterion.
+    const left = form.querySelector<HTMLElement>(".crits:not([hidden]) [data-gone]:checked");
+    if (left !== null) {
+      status.replaceChildren(
+        h(
+          "div",
+          { class: "notice bad", role: "alert" },
+          h("strong", null, "Not recorded."),
+          " Untick what no longer belongs to a criterion.",
+        ),
+      );
+      left.focus();
+      button?.removeAttribute("aria-disabled");
+      return;
+    }
     void Promise.resolve()
       .then(() => call("evidence.record", inputOf(form, e.id)))
       .then((out) => {
