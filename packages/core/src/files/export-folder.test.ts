@@ -1,5 +1,6 @@
 // The folder of an export (SR-235 AK1, AK2, AK6): what opening it refuses, the lock, the writes the
 // staging refuses, and what happens when putting the files in place or cleaning up fails.
+import nodeFs from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -311,12 +312,12 @@ describe("an export folder", () => {
 
   it("removes its staging folder when the marker cannot be written at the start", async () => {
     const target = await earlier({ "index.html": "old" });
-    const rename = fs.rename.bind(fs);
-    vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+    const rename = nodeFs.renameSync;
+    vi.spyOn(nodeFs, "renameSync").mockImplementation((from, to) => {
       if (String(to).endsWith(SPEC.file)) {
         throw Object.assign(new Error("no space"), { code: "ENOSPC" });
       }
-      return rename(from, to);
+      rename(from, to);
     });
     await expect(openExportFolder(target, SPEC)).rejects.toThrow();
     vi.restoreAllMocks();
