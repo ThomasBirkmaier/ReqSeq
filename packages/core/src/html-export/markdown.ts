@@ -105,28 +105,45 @@ const stylesDecoded = (source: string): string =>
     hex === undefined ? String(character) : characterOf(hex),
   );
 
-/** Where a statement of Mermaid can start within a line: after a `;` that ends no entity (`#quot;`) or after `end`. */
-const WITHIN = String.raw`(?:(?<!#\w+);|\bend\b)\s*`;
+/** Where a statement of Mermaid can start: at a line start, after a `;` that ends no entity (`#quot;`), after `end`. */
+const START = String.raw`(?:^|(?<!#\w+);)[^\S\r\n]*(?:end\b[^\S\r\n]*)*`;
+/** The name of an element in a click statement. */
+const NAME = String.raw`[^\s"\])}|]+`;
 const CLICKS: readonly RegExp[] = [
   // Not `\s*`, which takes minutes on a long run of empty lines.
   /^[^\S\r\n]*(?:click|link|links|callback|href)\b/imu,
-  // `click <id> "<address>"` anywhere, as a state diagram needs nothing before it, `href` and `call` too.
-  /\bclick\s+[^\s"]+[^\S\n]+(?:href[^\S\n]+)?"/iu,
-  /\bclick\s+[^\s"]+[^\S\n]+call\s/iu,
-  // `click <id> <function>`, with or without a tooltip.
-  new RegExp(String.raw`${WITHIN}click\s+[^\s"]+[^\S\n]+[\w.]+(?:[^\S\n]*(?:;|$)|[^\S\n]+")`, "imu"),
+  // An address, `call f()`, or the name of a function, with or without a tooltip.
+  new RegExp(
+    String.raw`${START}click\s+${NAME}\s+(?:(?:href\s*)?"|call\s|[\w.]+(?:[^\S\r\n]*(?:;|$)|\s+"))`,
+    "imu",
+  ),
 ];
-const SEQUENCE_LINK = new RegExp(String.raw`(?:${WITHIN}|\bsequenceDiagram\s+|\}\s*)links?\b`, "iu");
-const isSequence = (source: string): boolean => /\bsequenceDiagram\b/u.test(source);
+/** A click statement of a state diagram, which needs nothing before it; after a `:` it is a description. */
+const STATE_CLICK = new RegExp(String.raw`^[^:\n]*\bclick\s+${NAME}\s+(?:href\s*)?"`, "imu");
+/** A statement of a sequence diagram with `keyword`: also right after the header or the brace of `accDescr`. */
+const sequenceStatement = (keyword: string): RegExp =>
+  new RegExp(
+    String.raw`(?:${START}|\bsequenceDiagram[^\S\r\n]+|\}[^\S\r\n]*)${keyword}[^\S\r\n]+[^:\n;}]+:`,
+    "imu",
+  );
+const SEQUENCE_LINK = sequenceStatement("links?");
+const SEQUENCE_DETAILS = sequenceStatement("details");
+
+/** Whether `source` is a diagram of the type `type`: its first word after empty lines and comments. */
+const isDiagram = (source: string, type: string): boolean =>
+  /^(?:\s|%%[^\n]*\n)*(\w+)/u.exec(source)?.[1] === type;
 
 /** The risks of a diagram, tested on its source and on the source with the escapes of its keys decoded. */
 const MERMAID_RISKS: readonly (readonly [string, (source: string) => boolean])[] = [
   [
     "a click action",
     (source) =>
-      CLICKS.some((click) => click.test(source)) || (isSequence(source) && SEQUENCE_LINK.test(source)),
+      CLICKS.some((click) => click.test(source)) ||
+      (isDiagram(source, "stateDiagram") && STATE_CLICK.test(source)) ||
+      (isDiagram(source, "sequenceDiagram") && SEQUENCE_LINK.test(source)),
   ],
-  ["an HTML label", (source) => /<\s*\/?[A-Za-z!]|#lt;|&lt;|&#|#\d+;/u.test(source)],
+  // `</` and `<?` before anything: a browser drops such a tag and joins what stands around it.
+  ["an HTML label", (source) => /<(?:\s*\/?[A-Za-z!]|[/?])|#lt;|&lt;|&#|#\d+;/u.test(source)],
   ["its own configuration", (source) => /%%\s*\{|^[^\S\r\n]*---[^\S\r\n]*$/mu.test(source)],
   // A node with `img`, a participant with the property `icon`. The words anywhere, not only as a key: YAML can name
   // the key by an anchor on a value.
@@ -134,16 +151,21 @@ const MERMAID_RISKS: readonly (readonly [string, (source: string) => boolean])[]
     "an image",
     (source) =>
       (source.includes("@{") && /\bimg\b/u.test(source)) ||
-      (isSequence(source) && /\bproperties\b/iu.test(source) && /\bicon\b/u.test(source)),
+      (isDiagram(source, "sequenceDiagram") && /\bproperties\b/iu.test(source) && /\bicon\b/u.test(source)),
+  ],
+  // `details <participant>: <id>` reads links and properties from the element of the page with that id.
+  [
+    "details from the page",
+    (source) => isDiagram(source, "sequenceDiagram") && SEQUENCE_DETAILS.test(source),
   ],
 ];
 /** The functions of CSS that load a file, `-webkit-image-set` too. */
 const STYLE_LOAD = /\b(?:url|image-set)\(/iu;
 
 /**
- * What of a Mermaid diagram would act, load a file or change how it is drawn, or undefined for none: the page draws
- * the diagram in its own document, so an image or a style loads what it names, also a file outside the export (SR-235
- * AK4). It errs on the side of showing the source, as it does not parse the diagram.
+ * What of a Mermaid diagram would act, load a file or change how it is drawn, or undefined for none, so that the
+ * export shows the diagram as text and reports it (SR-235 AK4). It does not parse the diagram and need not find every
+ * disguise: that a drawing loads nothing is what the policy of the page ensures (`DRAWING_POLICY`).
  */
 export const mermaidRisk = (source: string): string | undefined => {
   const texts = [source, keysDecoded(source)];
@@ -151,9 +173,9 @@ export const mermaidRisk = (source: string): string | undefined => {
   if (risk !== undefined) {
     return risk;
   }
-  return STYLE_LOAD.test(source) || STYLE_LOAD.test(stylesDecoded(source))
-    ? "a style that loads a file"
-    : undefined;
+  // Mermaid drops a `;` within a style.
+  const styles = [source, stylesDecoded(source), stylesDecoded(source.replaceAll(";", ""))];
+  return styles.some((style) => STYLE_LOAD.test(style)) ? "a style that loads a file" : undefined;
 };
 
 /** Text or an attribute value as HTML: `&`, `<`, `>` and `"` escaped. */

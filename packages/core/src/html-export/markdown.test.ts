@@ -209,7 +209,22 @@ describe("renderMarkdown (SR-235 AK4, AK5)", () => {
     ["a click action", "sequenceDiagram; participant A; link A: D @ https://example.org"],
     ["a click action", 'sequenceDiagram links A: {"D": "https://example.org"}'],
     ["a click action", "sequenceDiagram\n  loop x\n  A->>A: y\n  end link A: D @ https://example.org"],
-    // An HTML label by its escapes.
+    ["a click action", 'graph TD; A-->B; click A\n"https://example.org"'],
+    ["a click action", 'graph TD; A-->B; click A href"https://example.org"'],
+    ["a click action", "graph TD; A-->B; click A\ncall f()"],
+    ["a click action", "%% a comment\n\nsequenceDiagram\n  accDescr { x } links A: {}"],
+    // A `;` within a style, which Mermaid drops.
+    ["a style that loads a file", "block-beta\n  A\n  style A mask-image:ur;l(//server/x.png)"],
+    [
+      "a style that loads a file",
+      'stateDiagram-v2\n  A\n  classDef c mask-image:image-se;t("//server/x.png" 1x)',
+    ],
+    // JSON from an element of the page.
+    ["details from the page", "sequenceDiagram\n  participant A\n  details A: overview"],
+    ["details from the page", "sequenceDiagram; participant A; details A: overview"],
+    // An HTML label by its escapes, and tags a browser drops, which join a key.
+    ["an HTML label", 'sequenceDiagram\n  properties A: {"ic<?>on": "//server/x.png"}'],
+    ["an HTML label", 'sequenceDiagram\n  properties A: {"ic</1>on": "//server/x.png"}'],
     ["an HTML label", 'flowchart TD\n  A@{ label: "\\u003cimg src=x\\u003e" }'],
   ])("[SR-235/AK-f3tk] finds %s in a Mermaid diagram: %j", (risk, source) => {
     expect(mermaidRisk(source)).toBe(risk);
@@ -226,6 +241,12 @@ describe("renderMarkdown (SR-235 AK4, AK5)", () => {
     'flowchart TD\n  A["img"] --> B["properties of an icon"]',
     'flowchart TD\n  A@{ label: "\\U0011ffff" }',
     "stateDiagram-v2\n  A\n  classDef c content:\\110000 x",
+    'sequenceDiagram\n  User->>App: click the "Save" button',
+    "sequenceDiagram\n  A->>B: The front end links the account",
+    "sequenceDiagram\n  A->>B: The front end links the account: yes",
+    "sequenceDiagram\n  A->>B: all details of B: done\n  details->>B: x",
+    'stateDiagram-v2\n  A --> B : click on "Save"',
+    "flowchart TD\n  %% not a sequenceDiagram, properties, icon\n  A --> B",
     "sequenceDiagram\n  A->>B: the link of B\n  B->>A: all properties",
     "mindmap\n  root\n    properties\n    ::icon(fa fa-book)",
   ])("draws a harmless Mermaid diagram: %j", (source) => {
