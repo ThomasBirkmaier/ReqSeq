@@ -33,9 +33,16 @@ export const test = base.extend<{ open: (route?: string) => Promise<void> }, Opt
   },
 });
 
-/** Waits until the page drew `route` (`#app` names the route it drew last and is no longer busy). */
+/**
+ * Waits until the page drew `route` (`#app` names the route it drew last and is no longer busy). A queue goes on to
+ * the route of its first element.
+ */
 export const drawn = async (page: Page, route: string): Promise<void> => {
-  await expect(page.locator(`#app[data-route="${route}"][aria-busy="false"]`)).toBeAttached();
+  const names = [
+    `[data-route="${route}"]`,
+    ...(/^\/q\/[^/]+$/.test(route) ? [`[data-route^="${route}/"]`] : []),
+  ];
+  await expect(page.locator(`#app:is(${names.join(", ")})[aria-busy="false"]`)).toBeAttached();
 };
 
 /**

@@ -166,7 +166,10 @@ export async function newestChanges(): Promise<Newest> {
 
 // ---------- Words ----------
 
-const label = (e: Pick<ElementPart, "identifier" | "title" | "shortId"> | undefined, id: string): string => {
+export const label = (
+  e: Pick<ElementPart, "identifier" | "title" | "shortId"> | undefined,
+  id: string,
+): string => {
   if (e === undefined) {
     return id;
   }
@@ -240,10 +243,18 @@ export const flashBox = (route: Route): HTMLElement | null => {
   );
 };
 
+/** Keeps the message of a write for the page of the route `route`, which shows it with `flashBox`. */
+export const setFlash = (route: string, text: string, problems: readonly Problem[]): void => {
+  flash = { route, text, notes: problems.map((p) => p.message) };
+};
+
+/** What a page does after a decision was written: `text` says what, `problems` are ReqSeq's notes on it. */
+export type Written = (text: string, problems?: readonly Problem[]) => void;
+
 /** After a write: the message, the data read again, and the page drawn again. */
 export function written(text: string, problems: readonly Problem[] = []): void {
   writes += 1;
-  flash = { route: parseHash(location.hash).hash, text, notes: problems.map((p) => p.message) };
+  setFlash(parseHash(location.hash).hash, text, problems);
   announce(text);
   // The store is read again first, so the page never shows the status from before the write.
   void loadAfterWrite()
@@ -320,7 +331,7 @@ export function actButton(words: string, act: () => Promise<void>): HTMLButtonEl
 }
 
 /** Plain words for the refusals of this area, else those of every page; ReqSeq's own text under "Details". */
-function problemBox(error: unknown): HTMLElement {
+export function problemBox(error: unknown): HTMLElement {
   if (!(error instanceof ReqSeqError)) {
     return errorBox(error);
   }
@@ -379,7 +390,7 @@ function refusalWords(error: ReqSeqError): { what: string; todo: string; list: s
 
 // ---------- Status ----------
 
-interface StatusTarget {
+export interface StatusTarget {
   readonly id: string;
   readonly status: string;
 }
@@ -426,7 +437,7 @@ function targetList(
 }
 
 /** Writes the statuses of `targets`: one call per status, after the confirmation. */
-async function setStatuses(targets: readonly StatusTarget[]): Promise<readonly Problem[]> {
+export async function setStatuses(targets: readonly StatusTarget[]): Promise<readonly Problem[]> {
   const by = new Map<string, string[]>();
   for (const t of targets) {
     by.set(t.status, [...(by.get(t.status) ?? []), t.id]);
@@ -539,7 +550,7 @@ function statusDialog(
 }
 
 /** "Set status": the person chooses a status that all the elements' types have; the list shows what each gets. */
-function setStatusDialog(ids: readonly string[]): void {
+function setStatusDialog(ids: readonly string[], done: Written = written): void {
   // A superseded element gets no status here: it is left out and named, as in "Approve".
   const superseded = ids
     .filter((id) => isInvalid(store.mm, el(id)?.status))
@@ -566,7 +577,7 @@ function setStatusDialog(ids: readonly string[]): void {
       const problems = await setStatuses(targets);
       d.close();
       selected.clear();
-      written(`${statusSentence(targets)}.`, problems);
+      done(`${statusSentence(targets)}.`, problems);
     } catch (error) {
       d.fail(error);
     }
@@ -1292,9 +1303,9 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
   return parts;
 }
 
-/** The open links to review about the element, and the button that marks them reviewed. */
-function linksToReview(data: Since, id: string): HTMLElement | null {
-  const hints = data.hints.filter((x) => x.elementId === id && x.hintId !== undefined);
+/** The open links to review among the hints of one element, and the button that marks them reviewed. */
+export function linksToReview(all: readonly Problem[], done: Written = written): HTMLElement | null {
+  const hints = all.filter((x) => x.hintId !== undefined);
   if (hints.length === 0) {
     return null;
   }
@@ -1302,7 +1313,7 @@ function linksToReview(data: Since, id: string): HTMLElement | null {
   const button = actButton(`Mark ${plural(ids.length, "link", "links")} as reviewed`, async () => {
     try {
       await call("hint.confirm", { hintIds: ids, expected: ids.length });
-      written(`Marked ${plural(ids.length, "link", "links")} as reviewed.`);
+      done(`Marked ${plural(ids.length, "link", "links")} as reviewed.`);
     } catch (error) {
       failed.replaceChildren(problemBox(error));
     }
@@ -1344,11 +1355,21 @@ async function differenceBody(baseline: string, entry: Entry, route: Route): Pro
  * The decisions on one element: approve, set its status, supersede it; none for a superseded one. The difference
  * here and the element page offer them, so a status can be set before the first baseline too. With `again` (the
  * element page, where ReqSeq reports the element as changed since its status was set) "Approve again" comes first;
- * `version` is the current version it records.
+ * `version` is the current version it records. A page that asks for the approval in place (`queue.ts`) gives
+ * `inPlace`: `ask` in place of the dialog, and `done` for what follows a status set in the dialog; it offers no
+ * "Supersede".
  */
 export function decisions(
   e: ElementPart | undefined,
-  { again = false, version }: { readonly again?: boolean; readonly version?: string | undefined } = {},
+  {
+    again = false,
+    version,
+    inPlace,
+  }: {
+    readonly again?: boolean;
+    readonly version?: string | undefined;
+    readonly inPlace?: { readonly ask: (target: StatusTarget) => void; readonly done: Written };
+  } = {},
 ): HTMLButtonElement[] {
   if (e === undefined || isInvalid(store.mm, e.status)) {
     return [];
@@ -1366,7 +1387,11 @@ export function decisions(
           button(
             "Approve again",
             () => {
-              approveAgainDialog(e, version);
+              if (inPlace === undefined || e.status === undefined) {
+                approveAgainDialog(e, version);
+              } else {
+                inPlace.ask({ id: e.id, status: e.status });
+              }
             },
             approval === undefined || e.status === approval,
           ),
@@ -1377,7 +1402,11 @@ export function decisions(
           button(
             "Approve",
             () => {
-              approveDialog([e.id]);
+              if (inPlace === undefined) {
+                approveDialog([e.id]);
+              } else {
+                inPlace.ask({ id: e.id, status: approval });
+              }
             },
             true,
           ),
@@ -1387,11 +1416,11 @@ export function decisions(
     ...(commonStatuses(store.mm, [e.type]).some((s) => s !== e.status)
       ? [
           button("Set status", () => {
-            setStatusDialog([e.id]);
+            setStatusDialog([e.id], inPlace?.done);
           }),
         ]
       : []),
-    ...(statusesOf(store.mm, e.type).some((s) => isInvalid(store.mm, s))
+    ...(inPlace === undefined && statusesOf(store.mm, e.type).some((s) => isInvalid(store.mm, s))
       ? [
           button("Supersede", () => {
             supersedeDialog(e.id);
@@ -1429,7 +1458,7 @@ async function detail(data: Since, baseline: string, entry: Entry, route: Route)
         : h("a", { class: "btn sm", href: via(hashOf("e", refOf(e)), route) }, "Open element"),
     ),
     body,
-    linksToReview(data, entry.id),
+    linksToReview(data.hints.filter((x) => x.elementId === entry.id)),
   );
 }
 
