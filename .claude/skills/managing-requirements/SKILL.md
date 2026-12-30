@@ -4,7 +4,7 @@ description: "Works with needs, requirements, acceptance criteria, tests and evi
 metadata:
   generator: "ReqSeq"
   reqseq-version: "0.21.2"
-  reqseq-checksum: "sha256:6586468e6565714a8520c9159bf524fc5d6477e4b901b91ead2abfa663eca1e3"
+  reqseq-checksum: "sha256:d38f7bf771432ec39b13bb3873e9fbc45db25eeb4be07af6e10bc4b0b156172c"
 ---
 
 # Managing requirements with ReqSeq
@@ -40,7 +40,7 @@ This workflow applies while the workspace has no element yet, which About ReqSeq
 2. Read the requirement and the reference of each acceptance criterion: `element_get` with `{"ref":"<requirement>"}` or `reqseq element get '<requirement>'`.
 3. Write one test per acceptance criterion, with the reference of its criterion in its name, as the agent guide shows.
 4. Run the tests with JUnit XML output and enrich the result into a new file in an evidence location: `evidence_enrichJunit` with `{"file":"<junit.xml>","item":"<item>","output":"<evidence location>/<run>.xml"}` or `reqseq evidence enrich-junit '<junit.xml>' '<item>' --output '<evidence location>/<run>.xml'`. Give all files of one run the same `date`, or a passed test can hide a failed one (`--date` on the command line).
-5. For an acceptance criterion with another verification method than test, record the check: `evidence_record` with `{"ref":"<requirement>","kind":"verification","result":"<result>"}` or `reqseq evidence record '<requirement>' verification '<result>'`.
+5. For an acceptance criterion with another verification method than test, record the check: `evidence_record` with `{"ref":"<requirement>","kind":"verification","result":"<result>","method":"<method>","item":"<item>","criteria":["<criterion key>"]}` or `reqseq evidence record '<requirement>' verification '<result>' --method '<method>' --item '<item>' --criteria '<criterion key>'`. Without `criteria` it counts for every criterion.
 6. Check the verification degree: `evidence_degree` or `reqseq evidence degree`.
 
 ## Check before finishing
