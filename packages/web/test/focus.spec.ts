@@ -3,6 +3,7 @@
 import type { Page } from "@playwright/test";
 import type { Ui } from "./fixtures.js";
 import { expect, test } from "./fixtures.js";
+import type { Run } from "./start-ui.js";
 
 /** Changes an element on disk and waits until `page` was drawn again for it. */
 async function changeOutside(page: Page, ui: Ui): Promise<void> {
@@ -66,16 +67,28 @@ test("a closed dialog gives the focus to the button drawn in place of the one th
   await expect(save).toBeFocused();
 });
 
+/** An element with a child whose status is marked invalid. */
+async function withSupersededChild(run: Run): Promise<string> {
+  const { statuses } = await run("metamodel.get", {});
+  const { partial = [] } = await run("element.list", {
+    limit: 5000,
+    fields: ["relations"],
+    selection: { where: { status: statuses.filter((s) => s.invalid === true).map((s) => s.key) } },
+  });
+  const parent = partial
+    .flatMap((e) => e.relations ?? [])
+    .find((r) => r.direction === "out" && r.meaning === "derivation" && r.targetState === "available");
+  if (parent === undefined) {
+    throw new Error("The workspace has no superseded element with a parent");
+  }
+  return parent.id;
+}
+
 test("a control that changes what the page shows keeps the focus", async ({ page, open, ui }) => {
-  const { partial = [] } = await ui.run("element.list", { limit: 1, fields: ["title"] });
-  await open(`/graph/${partial[0]?.shortId ?? ""}`);
-  await page.getByLabel("Depth").selectOption("2");
-  await expect(page).toHaveURL(/depth=2/);
-  await expect(page.locator("#app")).toHaveAttribute("data-route", /depth=2/);
-  await expect(page.getByLabel("Depth")).toBeFocused();
-  await page.getByLabel("Show evidence").press("Space");
-  await expect(page.locator("#app")).toHaveAttribute("data-route", /evidence/);
-  await expect(page.getByLabel("Show evidence")).toBeFocused();
+  await open(`/graph/${await withSupersededChild(ui.run)}`);
+  await page.getByLabel(/^Show superseded/).press("Space");
+  await expect(page.locator("#app")).toHaveAttribute("data-route", /superseded=hide/);
+  await expect(page.getByLabel(/^Show superseded/)).toBeFocused();
 
   await open("/matrix");
   await page.getByLabel("Rows").selectOption({ index: 1 });

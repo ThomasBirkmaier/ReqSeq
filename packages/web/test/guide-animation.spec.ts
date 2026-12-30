@@ -3,7 +3,7 @@
 // overview, a system requirement found with ⌘K (Ctrl+K), the list of system requirements narrowed to the approved
 // ones, sorted by title and grouped by package, and the trace graph of a need. The elements are chosen by rule, so
 // that the animation follows the specification as it changes: the need is an approved one whose system requirements
-// are 2 to 4 approved ones that derive from it, so that they fit in one row below it, the most first, then the lowest
+// are 2 to 4 approved ones that derive from it, so that they fit beside it, the most first, then the lowest
 // spec-id; the requirement found with ⌘K is its first by spec-id.
 //
 // Each step is a frame with the time it stays, and typing is a frame every two letters. It runs only with
@@ -247,16 +247,14 @@ test("the README animation: the web UI on spec/, a list narrowed, sorted and gro
     await settled(page);
     await frame(HOLD.loaded);
 
-    // The end: the need and its system requirements, as a trace graph of the derivations.
+    // The end: the need and its system requirements, in the trace graph.
     await find(need);
     await frame(800);
     await page.getByRole("link", { name: "Trace graph" }).click();
     await settled(page);
-    await page.getByLabel("Derivations only").check();
-    await settled(page);
     for (const requirement of requirements) {
       await expect(
-        page.locator(".gnode").getByText(requirement.title ?? "", { exact: true }),
+        page.locator(".gblock[data-id]").getByText(requirement.title ?? "", { exact: true }),
       ).toBeInViewport();
     }
     await frame(3000);
