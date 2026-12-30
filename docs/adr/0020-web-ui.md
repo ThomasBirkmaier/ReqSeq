@@ -122,6 +122,7 @@ A refused request runs nothing and gets 403 (Host, Origin, fetch site) or 401 (t
   - A `reqseq:` reference becomes a hash route to its element.
 - **Links:** only http, https and mailto. They open only on a click, in a new browsing context without opener.
 - **Images:** an embedded image of the repository is read with `element.readImage` (SR-251), and the page shows it from a `blob:` URL it makes of the bytes (SR-247 AK9), revoked once the image has loaded; an image that cannot be read stays its Markdown text. The server serves no workspace file itself (SR-248 AK2).
+- **In the editor** of an element, ADR-0022 says how the same rules for links and images hold.
 - **Formulas and diagrams:** KaTeX as in the export. Mermaid runs with `securityLevel: "strict"` and without HTML labels; it is pinned exactly, and an upgrade is reviewed, because it runs in the token's origin.
 
 ### Status and Git
