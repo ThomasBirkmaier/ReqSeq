@@ -17,12 +17,12 @@ import nodeFs from "node:fs";
 import fs from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { Problem } from "../catalog.js";
-import type { StateChange } from "../runtime/workspace.js";
+import type { StateChange, Workspace } from "../runtime/workspace.js";
 import { evidenceFilesState, registerEvidenceCheck } from "../model/index.js";
 import { defineWorkspaceState } from "../runtime/workspace.js";
 import type { WorkspaceLayout } from "../workspace/index.js";
 import { workspaceLayoutState } from "../workspace/index.js";
-import type { EvidenceExtension, EvidenceFile, EvidenceFiles } from "./folders.js";
+import type { EvidenceExtension, EvidenceFile } from "./folders.js";
 import { evidenceFiles } from "./folders.js";
 import { JUNIT_READER } from "./junit.js";
 import { MARKDOWN_READER } from "./markdown.js";
@@ -77,24 +77,54 @@ const stampOf = (absolute: string): string | undefined => {
   }
 };
 
-/** What was listed for a read, and size and time of each file from before it was read, by its absolute path. */
-export interface EvidenceStamps {
-  listed?: EvidenceFiles;
+/** What a read found on disk: the problems of the walk, and size and time of each file it could read, by absolute path. */
+interface EvidenceStamps {
+  problems: readonly Problem[];
   readonly files: Map<string, string | undefined>;
 }
 
-/** What changed below the evidence locations of `layout` since the read that filled `stamps` (`EvidenceCheck`). */
+/** The stamps of the last read of each workspace (`changedSince`). */
+const stampsOf = new WeakMap<Workspace, EvidenceStamps>();
+
+/**
+ * What changed below the evidence locations of `layout` since the read of `workspace` (`EvidenceCheck`):
+ * nothing without a read, `unknown` when the walk skips other folders or no longer lists a file that was read.
+ * A file that could not be read counts as changed.
+ */
 const changedSince = async (
+  workspace: Workspace,
   layout: WorkspaceLayout,
-  { listed, files }: EvidenceStamps,
+  { problems, files }: EvidenceStamps,
 ): Promise<readonly string[] | "unknown"> => {
+  // A read that fails is dropped by the workspace; one that runs has not stamped all files yet.
+  if ((await workspace.peek(evidenceReadState)?.catch(() => undefined)) === undefined) {
+    return [];
+  }
   const now = await evidenceFiles(layout);
-  // Another folder missing, unreadable or skipped, or a read that failed before it listed.
-  if (!isDeepStrictEqual(now.problems, listed?.problems)) {
+  const listed = new Set(now.files.map((file) => file.absolute));
+  if (!isDeepStrictEqual(now.problems, problems) || [...files.keys()].some((file) => !listed.has(file))) {
     return "unknown";
   }
-  const all = new Set([...files.keys(), ...now.files.map((file) => file.absolute)]);
-  return [...all].filter((file) => !files.has(file) || files.get(file) !== stampOf(file));
+  return [...listed].filter((file) => {
+    const stamp = files.get(file);
+    return stamp === undefined || stamp !== stampOf(file);
+  });
+};
+
+/**
+ * Stamps the file at `absolute`, which this process wrote and put into the kept read of `workspace` (`evidence.record`), as if
+ * that read had found it; `kept` says which problems of the walk are left.
+ */
+export const stampOwnWrite = (
+  workspace: Workspace,
+  absolute: string,
+  kept: (problem: Problem) => boolean,
+): void => {
+  const stamps = stampsOf.get(workspace);
+  if (stamps !== undefined) {
+    stamps.files.set(absolute, stampOf(absolute));
+    stamps.problems = stamps.problems.filter(kept);
+  }
 };
 
 /** The bytes of one file, or `file.unreadable` when it cannot be read. */
@@ -126,7 +156,7 @@ export const readEvidence = async (
 ): Promise<EvidenceRead> => {
   const listed = await evidenceFiles(layout);
   if (stamps !== undefined) {
-    stamps.listed = listed;
+    stamps.problems = listed.problems;
   }
   const byExtension = new Map(readers.map((r) => [r.extension, r]));
   const jobs = listed.files.flatMap((file) => {
@@ -136,11 +166,15 @@ export const readEvidence = async (
   const reads: EvidenceFileRead[] = [];
   for (let start = 0; start < jobs.length; start += PARALLEL_READS) {
     const batch = jobs.slice(start, start + PARALLEL_READS);
-    // Before the read, so a change during it counts as one.
-    for (const { file } of batch) {
-      stamps?.files.set(file.absolute, stampOf(file.absolute));
-    }
-    const loaded = await Promise.all(batch.map(async (job) => ({ ...job, bytes: await bytesOf(job.file) })));
+    const loaded = await Promise.all(
+      batch.map(async (job) => {
+        // Before the read, so a change during it counts as one.
+        const stamp = stampOf(job.file.absolute);
+        const bytes = await bytesOf(job.file);
+        stamps?.files.set(job.file.absolute, bytes instanceof Uint8Array ? stamp : undefined);
+        return { ...job, bytes };
+      }),
+    );
     for (const { file, reader, bytes } of loaded) {
       reads.push(
         bytes instanceof Uint8Array ? await reader.read(file, bytes) : { records: [], problems: [bytes] },
@@ -160,14 +194,10 @@ export const evidenceReadState = defineWorkspaceState(
   "evidence-read",
   async (workspace): Promise<EvidenceRead> => {
     const layout = await workspace.get(workspaceLayoutState);
-    const stamps: EvidenceStamps = { files: new Map() };
-    const read = readEvidence(layout, EVIDENCE_READERS, stamps);
-    registerEvidenceCheck(workspace, async () => {
-      // A failed read is dropped by the workspace; what it did not come to counts as changed.
-      await read.catch(() => undefined);
-      return changedSince(layout, stamps);
-    });
-    return read;
+    const stamps: EvidenceStamps = { problems: [], files: new Map() };
+    stampsOf.set(workspace, stamps);
+    registerEvidenceCheck(workspace, () => changedSince(workspace, layout, stamps));
+    return readEvidence(layout, EVIDENCE_READERS, stamps);
   },
   // The watcher resets `evidenceFilesState` when a file of an evidence folder changed outside (#785).
   { dependsOn: [workspaceLayoutState, evidenceFilesState] },

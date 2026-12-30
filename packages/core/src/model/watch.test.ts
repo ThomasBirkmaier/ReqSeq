@@ -2495,6 +2495,110 @@ describe("the watcher's rules for evidence files (#785)", () => {
     expect(changes).toHaveLength(4);
   });
 
+  describe("after an overflow, what the evidence read holds (#2972)", () => {
+    const opened = async (files: Readonly<Record<string, string>> = {}) => {
+      const { fixture, workspace } = await openedRecords(files);
+      await workspace.get(elementStoreState);
+      const { fake, watcher } = await watched(workspace);
+      const changes = changesOf(watcher);
+      /** Whether the overflow after a lost event resets the read, and how many changes it tells. */
+      const overflow = async (): Promise<[reset: boolean, told: number]> => {
+        const before = workspace.peek(evidenceReadState);
+        changes.length = 0;
+        fake.only().send(null);
+        await watcher.settled();
+        return [workspace.peek(evidenceReadState) !== before, changes.length];
+      };
+      const record = async (folder: string): Promise<string> => {
+        const { files: written } = (await invoke(
+          "evidence.record",
+          {
+            ref: "SR-00c002",
+            kind: "verification",
+            result: "passed",
+            method: "inspection",
+            item: "a",
+            folder,
+          },
+          { workspace },
+        )) as { files: readonly string[] };
+        return fixture.path(String(written[0]));
+      };
+      return { fixture, workspace, overflow, record };
+    };
+
+    it("notices that a record of evidence.record is gone, and keeps the read with one in a folder it created", async () => {
+      const { fixture, workspace, overflow, record } = await opened();
+      await fs.rm(fixture.path("reviews"), { recursive: true, force: true });
+      await workspace.get(evidenceReadState);
+      const file = await record("reviews");
+      // The first one also tells that the element store lists the new Markdown file.
+      expect((await overflow())[0]).toBe(false);
+      expect(await overflow()).toEqual([false, 0]);
+      await fs.rm(file);
+      expect(await overflow()).toEqual([true, 1]);
+      expect((await workspace.get(evidenceReadState)).records.map((r) => r.file)).not.toContain(
+        path.relative(fixture.root, file).split(path.sep).join("/"),
+      );
+    });
+
+    it("reads a file again that could not be read", async () => {
+      const file = "reviews/2026-11-02-SR-00c002-test.md";
+      const { fixture, workspace, overflow } = await opened({ [file]: s2Record("build-31") });
+      const read = fs.readFile;
+      const spy = vi.spyOn(fs, "readFile").mockImplementation(async (...args: Parameters<typeof read>) => {
+        if (args[0] === fixture.path(file)) {
+          throw Object.assign(new Error("busy"), { code: "EBUSY" });
+        }
+        return read(...args);
+      });
+      expect((await workspace.get(evidenceReadState)).problems.map((p) => p.code)).toEqual([
+        "file.unreadable",
+      ]);
+      spy.mockRestore();
+      expect(await overflow()).toEqual([true, 1]);
+      expect((await workspace.get(evidenceReadState)).problems).toEqual([]);
+    });
+
+    it("reads a file again whose size and time could not be taken", async () => {
+      const file = "reviews/2026-11-02-SR-00c002-test.md";
+      const { fixture, workspace, overflow } = await opened({ [file]: s2Record("build-31") });
+      const lstat = nodeFs.lstatSync;
+      const spy = vi.spyOn(nodeFs, "lstatSync").mockImplementation((...args: Parameters<typeof lstat>) => {
+        if (args[0] === fixture.path(file)) {
+          throw Object.assign(new Error("busy"), { code: "EBUSY" });
+        }
+        return lstat(...args);
+      });
+      await workspace.get(evidenceReadState);
+      spy.mockRestore();
+      expect(await overflow()).toEqual([true, 1]);
+    });
+
+    it("notices files the walk no longer lists, also an own record", async () => {
+      const file = "reviews/ci/2026-11-02-SR-00c002-test.md";
+      const { fixture, workspace, overflow, record } = await opened({ [file]: s2Record("build-31") });
+      await workspace.get(evidenceReadState);
+      await fixture.write("reviews/ci/.git", "gitdir: elsewhere\n");
+      expect(await overflow()).toEqual([true, 1]);
+      await workspace.get(evidenceReadState);
+      await record("reviews/own");
+      await fixture.write("reviews/own/.git", "gitdir: elsewhere\n");
+      expect(await overflow()).toEqual([true, 1]);
+    });
+
+    it("compares with nothing once the read is reset, until the next read", async () => {
+      const { fixture, workspace, overflow } = await opened();
+      await workspace.get(evidenceReadState);
+      await fixture.write("reviews/2026-11-02-SR-00c002-test.md", s2Record("build-31"));
+      expect(await overflow()).toEqual([true, 1]);
+      expect(await overflow()).toEqual([false, 0]);
+      const read = workspace.get(evidenceReadState);
+      expect(await overflow()).toEqual([false, 0]);
+      expect(workspace.peek(evidenceReadState)).toBe(read);
+    });
+  });
+
   it("shows the status of a record written outside the tool through the commands", async () => {
     const { fixture, workspace } = await openedRecords();
     const before = await s2Verification(workspace);
