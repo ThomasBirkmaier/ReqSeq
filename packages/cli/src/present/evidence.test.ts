@@ -111,10 +111,10 @@ describe("renderHuman: a graph with evidence (SR-111 AK3)", () => {
     ).toBe(
       lines(
         "nodes:",
-        "  SR-00000a  draft  Title SR-00000a",
+        "  0  SR-00000a  draft  Title SR-00000a",
         "    evidence: 2 test cases, 1 record · 2 passed, 1 failed",
-        "  N-00000b  draft  Title N-00000b",
-        "  CR-00000c  draft  Title CR-00000c",
+        "  -1  N-00000b  draft  Title N-00000b",
+        "  1  CR-00000c  draft  Title CR-00000c",
         "    evidence: 1 test case · 1 skipped",
         "root: a",
         "No problems.",
@@ -125,12 +125,30 @@ describe("renderHuman: a graph with evidence (SR-111 AK3)", () => {
   it("[SR-111/AK-h6n9] counts records alone, and shows nodes without evidence as a list", () => {
     const summary = { id: "a", repository: "system", level: 1, testCases: 0, records: 2, results: {} };
     expect(renderHuman({ nodes: [graphNode("a", "SR-00000a", 0)], evidence: [summary] })).toBe(
-      lines("nodes:", "  SR-00000a  draft  Title SR-00000a", "    evidence: 2 records"),
+      lines("nodes:", "  0  SR-00000a  draft  Title SR-00000a", "    evidence: 2 records"),
     );
     expect(renderHuman({ nodes: [graphNode("a", "SR-00000a", 0)] })).toBe(
-      lines("nodes:", "  SR-00000a  draft  Title SR-00000a"),
+      lines("nodes:", "  0  SR-00000a  draft  Title SR-00000a"),
     );
     expect(renderHuman({ nodes: [], evidence: [] })).toBe(lines("nodes: none", "evidence: none"));
+  });
+});
+
+describe("renderHuman: the level and the marks of a graph node (SR-111)", () => {
+  const { depth: _depth, ...base } = node("a", "SR-00000a", 0);
+  const nodes = [
+    { ...base, level: 0, marks: ["outdated", "superseded"] },
+    { ...base, id: "b", shortId: "N-00000b", level: -1, marks: [] },
+  ];
+
+  it("[SR-111/AK-g4rk] [SR-111/AK-kq3w] gives the level in front and the marks behind the title", () => {
+    expect(renderHuman({ nodes })).toBe(
+      lines(
+        "nodes:",
+        "  0  SR-00000a  draft  Title SR-00000a  [outdated]  [superseded]",
+        "  -1  N-00000b  draft  Title SR-00000a",
+      ),
+    );
   });
 });
 
