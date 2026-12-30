@@ -156,11 +156,11 @@ describe("hints at the element equal the hints hint.list lists for it (SR-026 AK
   });
 
   it("[SR-026/AK-w590] [SR-025/AK-tmds] shows outdated evidence at its element, alone and from the kept state", async () => {
-    const A = "5e025a7d-2b4f-4c61-9d08-0b0000000001";
+    const B = "5e025a7d-2b4f-4c61-9d08-0b0000000002";
     const records: EvidenceRecord[] = [
       {
         kind: "verification",
-        element: A,
+        element: B,
         version: "n1:0000000000000000",
         date: "2026-01-02T10:00:00Z",
         result: "passed",
@@ -175,13 +175,13 @@ describe("hints at the element equal the hints hint.list lists for it (SR-026 AK
       await workspace.replace(evidenceRecordsState, empty, Promise.resolve(records));
       return workspace;
     };
-    const alone = await shown(await seeded(), A);
+    const alone = await shown(await seeded(), B);
     expect(alone.map((p) => [p.code, p.file, p.line, p.elementFile])).toEqual([
-      ["evidence.outdated", "evidence/results.xml", 7, "requirements/SR-0b0000000001.md"],
+      ["evidence.outdated", "evidence/results.xml", 7, "requirements/SR-0b0000000002.md"],
     ]);
     const workspace = await seeded();
-    expect(await listed(workspace, A)).toEqual(alone);
+    expect(await listed(workspace, B)).toEqual(alone);
     expect(await workspace.get(outdatedEvidenceProblemsState)).toHaveLength(1);
-    expect(await shown(workspace, A)).toEqual(alone);
+    expect(await shown(workspace, B)).toEqual(alone);
   });
 });
