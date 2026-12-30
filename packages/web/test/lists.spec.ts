@@ -184,8 +184,13 @@ test("a pick of No value lists the elements of a type that has the property, and
   await expect(page.locator(`[data-facet="p.${key}"][data-value="null"]`)).toBeChecked();
   // The pick lists exactly the elements the facet counted without a value (`unfilled`).
   await expect(page.locator(".count")).toHaveAttribute("data-count", String(property?.missing));
-  await page.locator(`[data-facet="p.${key}"][data-value="null"]`).uncheck();
+  // No `uncheck()`: it reads the box again after the click, and the box is gone where every element has a value.
+  const none = page.locator(`[data-facet="p.${key}"][data-value="null"]`);
+  await none.click();
   await settle(page);
+  // The values stay open, with the focus on the box, or on the button of the facet when the box is gone.
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect((await none.count()) === 0 ? button : none).toBeFocused();
   await expect(page.locator(".count")).toHaveAttribute("data-count", String(all.total));
 
   // A type without the property picked as well: no element, and no count lists the property at all.
