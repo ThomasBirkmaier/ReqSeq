@@ -434,6 +434,9 @@ const listRun: BoundedRun = createBoundedRunner(EXISTS_SLOTS);
 /** The existence check of this process for the roots of the list (`listRun`). */
 const listCheck: ExistenceChecker = createExistenceChecker({ run: listRun });
 
+/** The slot for reading the names: its own, so that a read that hangs never makes an existence check wait. */
+const nameRun: BoundedRun = createBoundedRunner(1);
+
 /** The name the workspace file at `root` gives, else undefined; never rejects. The file is not checked otherwise. */
 const nameAt = async (root: string): Promise<string | undefined> => {
   try {
@@ -447,7 +450,7 @@ const nameAt = async (root: string): Promise<string | undefined> => {
 
 /**
  * The list with whether each root still holds a workspace (`createExistenceChecker`) and the name of each that
- * does, read in the same slots and with a time limit of its own; never rejects.
+ * does, read in a slot and with a time limit of its own (`nameRun`); never rejects.
  */
 export async function recentWorkspaceStates(
   options: { readonly environment?: CacheEnvironment; readonly check?: ExistenceChecker } = {},
@@ -460,7 +463,7 @@ export async function recentWorkspaceStates(
         return { ...entry, exists: false };
       }
       // In an object, so that a workspace named "timeout" is not taken for one.
-      const read = await listRun(async () => ({ name: await nameAt(entry.root) }), EXISTS_TIMEOUT_MS);
+      const read = await nameRun(async () => ({ name: await nameAt(entry.root) }), EXISTS_TIMEOUT_MS);
       return read === "timeout" || read.name === undefined
         ? { ...entry, exists: true }
         : { ...entry, exists: true, name: read.name };
