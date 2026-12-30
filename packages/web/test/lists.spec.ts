@@ -795,7 +795,8 @@ test("every facet can be picked, also those behind More, and its values stay ope
   await folded.first().locator("summary").click();
   const box = folded.first().locator("input").first();
   const value = (await box.getAttribute("data-value")) ?? "";
-  await box.check();
+  // No `check()`: it reads the box again after the click, and then the box stands in the row, not here.
+  await box.click();
   await settle(page);
   // Picked, the facet stands in the row, with its values open and the focus where it was.
   await expect(control(page, `f-${keys[0] ?? ""}`)).toHaveAttribute("aria-expanded", "true");
