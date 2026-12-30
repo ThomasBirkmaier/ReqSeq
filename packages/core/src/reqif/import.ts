@@ -147,7 +147,7 @@ const draftOf = (
     repository: existing?.record.repository ?? repository.name,
     ...(existing === undefined ? {} : { existing }),
     current: existing === undefined ? "" : String(existing.version),
-    mapped: mapped.map((d) => d.key),
+    mapped: [...new Set(mapped.map((d) => d.key))],
     uncounted: mapped.filter((d) => d.content !== true).map((d) => d.key),
     case: "new",
     deliveryWins: true,
