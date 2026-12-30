@@ -1,6 +1,6 @@
 # ADR-0020: Web UI: server, token, packages and release without Electron
 
-Status: Accepted · Based on: D-083, D-019, D-029, D-030, D-033, D-036, D-068 · SRs: SR-078, SR-080, SR-142, SR-226, SR-247, SR-248, SR-249, SR-250 · Supersedes: ADR-0010, ADR-0014 · Changes: ADR-0001, ADR-0008, ADR-0009, ADR-0011, ADR-0015, ADR-0016 · Changed by [ADR-0021](0021-desktop-shell.md) (#2376): second `shell` implementation, `REQSEQ_UI_END_WITH_STDIN`, save-dialog consequence settled by SR-253 AK2
+Status: Accepted · Based on: D-083, D-019, D-029, D-030, D-033, D-036, D-068 · SRs: SR-078, SR-080, SR-142, SR-226, SR-247, SR-248, SR-249, SR-250 · Supersedes: ADR-0010, ADR-0014 · Changes: ADR-0001, ADR-0008, ADR-0009, ADR-0011, ADR-0015, ADR-0016 · Changed by [ADR-0021](0021-desktop-shell.md) (#2376): second `shell` implementation, `REQSEQ_UI_END_WITH_STDIN`, save-dialog consequence settled by SR-253 AK2 · Changed by [ADR-0022](0022-markdown-editor.md): the editor, its packages and the subpath `markdown-edit`
 
 ## Context
 
@@ -19,7 +19,8 @@ The Electron app (ADR-0010) and its delivery (ADR-0014) stay until the web UI sh
 
 - **`packages/web` holds the pages:** browser code in TypeScript, styles, fonts and their build. It holds no program logic (ADR-0002): it calls catalog commands and shows their outputs. It imports only:
   - the generated command types of `@reqseq/core`;
-  - core's browser-safe subpaths: `displays` (ADR-0019) and `markdown` (below).
+  - core's browser-safe subpaths: `displays` (ADR-0019), `markdown` (below) and `markdown-edit` (ADR-0022);
+  - in the editor component, the editor packages of ADR-0022.
 - **`packages/api` holds the UI server,** `src/ui-server.ts`, next to the API server. It shares these parts of the API with it:
   - the loopback Host rule (`loopback.ts`);
   - the token comparison and the parsing of the bearer header;
@@ -205,5 +206,5 @@ A refused request runs nothing and gets 403 (Host, Origin, fetch site) or 401 (t
 - **Token in a cookie:** the browser sends it on requests from other sites, and SR-247 AK6 excludes it.
 - **Token in the query string:** it would appear in request lines and logs.
 - **Plain JavaScript with type comments:** D-083 asks for TypeScript, and the generated command types catch a schema change in the UI.
-- **`markdown-it`:** a second Markdown renderer next to the export's.
+- **`markdown-it`:** a second Markdown renderer next to the export's. This holds for the editor too: core parses and writes its Markdown (ADR-0022).
 - **A separate repository for the UI:** two versions and two CIs for one delivery, and the contract tests need server and core together.

@@ -27,3 +27,4 @@ Format: context, decision, consequences, rejected alternatives. Status `Proposed
 | [0019](0019-shared-display-model.md) | One display model per display, shared by the app and the HTML export | D-029, D-078, D-080, N-036 |
 | [0020](0020-web-ui.md) | Web UI: server, token, packages and release without Electron | D-083, SR-247..SR-250 |
 | [0021](0021-desktop-shell.md) | Desktop shell: Tauri host, test seam and lean CI | D-084, SR-252, SR-253 |
+| [0022](0022-markdown-editor.md) | Editor of the web UI: ProseMirror for the page, Markdown in core | D-015, D-027, D-074, D-083 |
