@@ -1,5 +1,6 @@
 // metamodel.addStatus (SR-240 AK1) on the small model of the test helper, and the frame of the
 // metamodel commands (SR-236) as the status commands show it.
+import nodeFs from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createFixtureWorkspace } from "@reqseq/testkit";
@@ -246,14 +247,14 @@ describe("metamodel commands: the frame as the status commands show it (SR-236)"
     const { workspace, read } = await own();
     const before = [await read(TYPES), await read(STATUSES)];
     // The second write (types.yaml) fails, the first (statuses.yaml) is put back.
-    const rename = fs.rename.bind(fs);
+    const rename = nodeFs.renameSync;
     let calls = 0;
-    vi.spyOn(fs, "rename").mockImplementation(async (a, b) => {
+    vi.spyOn(nodeFs, "renameSync").mockImplementation((a, b) => {
       calls += 1;
       if (calls === 2) {
         throw Object.assign(new Error("EIO"), { code: "EIO" });
       }
-      return rename(a, b);
+      rename(a, b);
     });
     const failed = await failure(workspace, "metamodel.addStatus", { type: "need", name: "Review" });
     expect([failed.code, failed.message]).toEqual(["internal", "Not written: model/types.yaml (EIO)"]);
