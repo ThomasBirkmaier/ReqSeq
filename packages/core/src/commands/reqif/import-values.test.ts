@@ -242,7 +242,7 @@ describe("reqif.import of each datatype (SR-053)", () => {
       "review-dates": ["2026-11-05"],
       platforms: ["linux"],
       priority: "low",
-      "acceptance-criteria": ["It works."],
+      "acceptance-criteria": ["Low", "High"],
       note: "High",
     });
     expect(await properties(workspace, two)).toMatchObject({ due: "2026-11-02", note: "Low" });
@@ -269,6 +269,7 @@ describe("reqif.import of each datatype (SR-053)", () => {
       ["O-1", "date-time", "Due: the time of 2026-11-02T10:30:00+01:00 is left out; 2026-11-02 is kept"],
       ["O-1", "omitted-value", "Platforms: the mapping omits the value Mac"],
       ["O-1", "omitted-value", "Priority: priority holds one choice, so high is left out"],
+      ["O-1", "unused-attribute", "Criteria has a value, but acceptance-criteria is taken from Tags"],
       ["O-2", "omitted-value", "Weight: INF is no finite number"],
       ["O-2", "omitted-value", "Platforms: the mapping omits the value Mac"],
       ["O-3", "omitted-value", "Platforms: the value dt-os-None is not defined in the file"],
@@ -297,6 +298,21 @@ describe("reqif.import of each datatype (SR-053)", () => {
       one,
       undefined,
       undefined,
+    ]);
+  });
+
+  it("[SR-053/AK-fkgr] takes a property from the next attribute when the conversion of the first one fails, and lists that loss", async () => {
+    const items = item("F-1", { "a-name": "Failed", "a-weight": "heavy", "a-count": "7" });
+    const workspace = await open(
+      MAPPING,
+      METAMODEL,
+      DELIVERY.replace("</SPEC-OBJECTS>", `${items}</SPEC-OBJECTS>`),
+    );
+    const out = (await invoke("reqif.import", INPUT, { workspace })) as Imported;
+    const id = out.created.find((c) => c.identifier === "F-1")?.id;
+    expect(await properties(workspace, id)).toMatchObject({ weight: 7 });
+    expect(out.losses.filter((l) => l.identifier === "F-1").map((l) => [l.code, l.reason])).toEqual([
+      ["omitted-value", 'Weight: "heavy" is no REAL'],
     ]);
   });
 
