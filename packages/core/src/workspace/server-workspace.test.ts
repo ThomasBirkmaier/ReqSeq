@@ -753,7 +753,6 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
       await held;
       return [workspace.root, workspace.closed];
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
     const first = source.switchTo({ path: b });
     // A second switch runs after the first and compares with what it left.
     const second = source.switchTo({ path: b });
@@ -774,6 +773,24 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
     await source.close();
   });
 
+  it("[SR-271/AK-s2h8] runs calls and switches that arrive without a pause in their order", async () => {
+    const a = await station("a");
+    const b = await station("b");
+    await opened(b, a);
+    const source = WorkspaceSource.of(new Workspace(a), recent());
+    const root = (): Promise<string> =>
+      source.run("element.get", (workspace) => Promise.resolve(workspace.root));
+    const switched = async (to: string): Promise<boolean> => (await source.switchTo({ path: to })).switched;
+    expect(await Promise.all([root(), switched(b), root(), switched(a), root()])).toEqual([
+      a,
+      true,
+      b,
+      true,
+      a,
+    ]);
+    await source.close();
+  });
+
   it("[SR-271/AK-s2h8] lets a call that writes during the switch write only in the old workspace", async () => {
     const a = await station("a");
     const b = await station("b");
@@ -787,7 +804,6 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
       await held;
       await fs.writeFile(path.join(workspace.root, "written.txt"), "x");
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
     const switching = source.switchTo({ path: b });
     await new Promise((resolve) => setTimeout(resolve, 20));
     release();
@@ -865,7 +881,6 @@ describe("WorkspaceSource.switchTo (SR-271)", () => {
         }),
     });
     const call = source.run("element.get", (workspace) => Promise.resolve(workspace.root));
-    await new Promise((resolve) => setTimeout(resolve, 0));
     const switching = source.switchTo({});
     await new Promise((resolve) => setTimeout(resolve, 20));
     release();
