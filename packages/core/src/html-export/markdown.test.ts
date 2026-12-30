@@ -89,6 +89,40 @@ describe("renderMarkdown (SR-235 AK4, AK5)", () => {
     ]);
   });
 
+  it("[SR-231/AK-ycws] copies an image whose path in angle brackets holds a space, like the same path with %20", async () => {
+    const links: ImageLink[] = [];
+    const { html, findings } = await render(
+      "![one](<pics/a b.png>) ![two](pics/a%20b.png) ![three][pic]\n\n[pic]: <pics/a b.png>",
+      context((link) => {
+        links.push(link);
+        return { src: "../images/x-0.png" };
+      }),
+    );
+    expect(links.map((link) => link.path)).toEqual(["pics/a b.png", "pics/a b.png", "pics/a b.png"]);
+    expect(html).toBe(
+      ["one", "two", "three"]
+        .map((alt) => `<img src="../images/x-0.png" alt="${alt}">`)
+        .join(" ")
+        .replace(/^.*$/u, "<p>$&</p>"),
+    );
+    expect(findings).toEqual([]);
+  });
+
+  it("[SR-235/AK-f3tk] shows an image with a space in a network, data or file address, or with a control character, as text", async () => {
+    const text =
+      "![net](<https://example.org/a b.png>) ![data](<data:image/svg+xml,<svg x>>) ![file](<file:///etc/a b.png>) ![share](<//server/a b.png>) ![up](<../../a b.png>) ![tab](<pics/a&Tab;b.png>)";
+    const { html, findings } = await render(text.replace("<svg x>", "a b"));
+    expect(html).not.toContain("<img");
+    expect(findings.map((f) => f.message)).toEqual([
+      "an image with an address in the network is shown as text",
+      "an image with a data: address is shown as text",
+      "an image with an address in the network is shown as text",
+      "an image with a path outside the element's repository is shown as text",
+      "an image with a path outside the element's repository is shown as text",
+      "an image with a control character in its path is shown as text",
+    ]);
+  });
+
   it("shows a copied image by its copy, once per file, and resolves link and image references", async () => {
     const seen: string[] = [];
     const { html } = await render(
