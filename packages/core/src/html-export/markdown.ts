@@ -75,14 +75,13 @@ export interface RenderedText {
 const SCHEME = /^([A-Za-z][A-Za-z0-9+.-]*):/;
 const LINK_SCHEMES: ReadonlySet<string> = new Set(["http", "https", "mailto"]);
 
-/** The scheme of `url` in lower case, `""` for none; a URL with whitespace or a control character counts as `unsafe`. */
-const schemeOf = (url: string): string => {
+/** The scheme of `url` in lower case, `""` for none. */
+const schemeOf = (url: string): string => SCHEME.exec(url)?.[1]?.toLowerCase() ?? "";
+
+/** The scheme of the link address `url`; one with whitespace or a control character counts as `unsafe`. */
+const linkSchemeOf = (url: string): string =>
   // eslint-disable-next-line no-control-regex -- control characters are what the test looks for
-  if (/[\s\u0000-\u001f\u007f]/u.test(url)) {
-    return "unsafe";
-  }
-  return SCHEME.exec(url)?.[1]?.toLowerCase() ?? "";
-};
+  /[\s\u0000-\u001f\u007f]/u.test(url) ? "unsafe" : schemeOf(url);
 
 /** A click action, an HTML label or a configuration of a Mermaid diagram, or undefined for none. */
 export const mermaidRisk = (source: string): string | undefined => {
@@ -128,7 +127,7 @@ const KEPT: Readonly<Record<string, (p: Properties, made: ReadonlySet<string>) =
     if (href?.startsWith("#") === true || (href !== undefined && made.has(href))) {
       return [["href", href]];
     }
-    return href !== undefined && LINK_SCHEMES.has(schemeOf(href))
+    return href !== undefined && LINK_SCHEMES.has(linkSchemeOf(href))
       ? [
           ["href", href],
           ["rel", "noopener noreferrer"],
@@ -355,7 +354,7 @@ const changesOf = (text: string, context: TextContext, definitions: ReadonlyMap<
     return "note" in outcome ? { kind: "append", text: ` (${outcome.note})` } : { kind: "unwrap" };
   };
   const linkOutcome = (node: Nodes, url: string): Change | undefined => {
-    const scheme = schemeOf(url);
+    const scheme = linkSchemeOf(url);
     if (LINK_SCHEMES.has(scheme)) {
       return undefined;
     }
@@ -370,16 +369,19 @@ const changesOf = (text: string, context: TextContext, definitions: ReadonlyMap<
     return shown(node);
   };
   const imageOutcome = (node: Nodes, url: string, alt: string): void => {
-    // A one-letter scheme is a drive of Windows: a path outside the repository.
+    // A one-letter scheme is a drive of Windows: a path outside the repository. A space is part of a path
+    // (`<pics/a b.png>`); the page gets the address of the copy, never this one.
     const scheme = /^[a-z]$/u.test(schemeOf(url)) ? "drive" : schemeOf(url);
     const link = scheme === "" ? imageLink(context.elementFile, url, context.ignored) : undefined;
     if (link === undefined) {
       const where =
         scheme === "data"
           ? "a data: address"
-          : scheme === "" || scheme === "drive"
-            ? "a path outside the element's repository"
-            : "an address in the network";
+          : scheme !== "" && scheme !== "drive"
+            ? "an address in the network"
+            : /\p{Cc}/u.test(url)
+              ? "a control character in its path"
+              : "a path outside the element's repository";
       report(node, "html.unsafe-content", `an image with ${where} is shown as text`);
       replaced.set(node, shown(node));
       return;
