@@ -165,6 +165,37 @@ describe("fieldDifference (SR-232 AK7)", () => {
   });
 });
 
+describe("fieldDifference of the versions references store (SR-051 AK5, SR-232 AK7)", () => {
+  const see = (version: string, word = "Speed"): string => `See [${word}](reqseq:${A}?version=${version}).`;
+  const content = (version: string, word?: string): ElementContent =>
+    requirement(
+      {
+        "acceptance-criteria": [{ key: "k1aa", text: see(version, word) }],
+        "requirement-type": see(version, word),
+      },
+      see(version, word),
+    );
+  const OLD = "n2:0000000000000000";
+  const NEW = "n2:1111111111111111";
+
+  it("[SR-051/AK-v9hv] [SR-232/AK-dywy] a newer version of a reference in the text, a criterion or a property is no difference", async () => {
+    expect(fieldDifference(await standard(), content(OLD), content(NEW))).toEqual({
+      criteria: [],
+      properties: [],
+      addedRelations: [],
+      removedRelations: [],
+    });
+  });
+
+  it("[SR-051/AK-v9hv] a changed wording beside it is listed as written, with the stored versions", async () => {
+    const difference = fieldDifference(await standard(), content(OLD), content(NEW, "Gusts"));
+    const wording = { before: see(OLD), after: see(NEW, "Gusts") };
+    expect(difference.text).toEqual(wording);
+    expect(difference.criteria).toEqual([{ key: "k1aa", numberBefore: 1, numberAfter: 1, ...wording }]);
+    expect(difference.properties).toEqual([{ key: "requirement-type", ...wording }]);
+  });
+});
+
 describe("fieldDifference of a criterion's own validity (SR-051 AK8)", () => {
   const C = "05105105-0000-4000-8000-0000000000c1";
   const D = "05105105-0000-4000-8000-0000000000d1";
