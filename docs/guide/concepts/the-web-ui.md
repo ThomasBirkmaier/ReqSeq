@@ -35,7 +35,7 @@ Ctrl+K (⌘K on macOS) finds a list or an element by name, short ID or title wor
 
 ![The search over the overview, with "wind" typed: the need "See the wind speed" and the search for the word.](../images/ui-search.png)
 
-A list narrows by the values on its right, sorts and groups. **Save as filter** and **Save as perspective** keep it for the rail ([Find and filter elements](/how-to/find-and-filter-elements/)).
+Buttons narrow and group a list; its column heads sort it. **Save as filter** and **Save as perspective** keep it for the rail ([Find and filter elements](/how-to/find-and-filter-elements/)).
 
 ## An element
 

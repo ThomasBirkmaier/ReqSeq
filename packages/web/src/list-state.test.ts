@@ -4,6 +4,7 @@ import {
   allOf,
   changesList,
   isPicked,
+  namesInvalid,
   parseState,
   pickConditions,
   queryOf,
@@ -79,5 +80,15 @@ describe("list state", () => {
     expect(allOf([{ status: ["s"] }, { invalid: false }])).toEqual({
       all: [{ status: ["s"] }, { invalid: false }],
     });
+  });
+
+  it("finds a status marked invalid, or the mark, anywhere in the conditions of a list", () => {
+    const names = (...conditions: Parameters<typeof namesInvalid>[0]): boolean =>
+      namesInvalid(conditions, (status) => status === "obsolete");
+    expect(names()).toBe(false);
+    expect(names({ status: ["draft"] }, { type: ["req"] })).toBe(false);
+    expect(names({ status: ["draft", "obsolete"] })).toBe(true);
+    expect(names({ all: [{ any: [{ type: ["req"] }, { not: { status: ["obsolete"] } }] }] })).toBe(true);
+    expect(names({ invalid: true })).toBe(true);
   });
 });

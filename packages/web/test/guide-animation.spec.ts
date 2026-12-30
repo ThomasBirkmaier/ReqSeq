@@ -231,16 +231,19 @@ test("the README animation: the web UI on spec/, a list narrowed, sorted and gro
         view: "core",
       },
     });
+    await page.locator('[data-ctl="f-status"]').click();
     await page.locator(`[data-facet="status"][data-value='"approved"']`).check();
     await settled(page);
     await expect(page.locator(".count")).toHaveAttribute("data-count", String(approved.total));
     await frame(HOLD.choice);
+    await page.keyboard.press("Escape");
 
     // Sorted by title, then grouped by package.
-    await page.locator('[data-ctl="sort"]').selectOption("title");
+    await page.locator('[data-ctl="sort-title"]').click();
     await settled(page);
     await frame(HOLD.choice);
-    await page.locator('[data-ctl="group"]').selectOption("package");
+    await page.locator('[data-ctl="group"]').click();
+    await page.locator('.pop [data-choice="package"]').click();
     await settled(page);
     await frame(HOLD.loaded);
 
