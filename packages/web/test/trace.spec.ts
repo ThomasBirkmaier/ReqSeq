@@ -17,19 +17,28 @@ const coreView = async (run: Run): Promise<{ view?: string }> =>
   (await run("metamodel.get", {})).properties.some((p) => p.meaning === "validity") ? { view: "core" } : {};
 
 /**
- * The element of the types with `meaning` that most elements point at, so its graph and impact are not empty; with
- * `derived` only what derives from it counts.
+ * The element of the types with `meaning` that most elements of the core point at, so its graph and impact are not
+ * empty; with `derived` only what derives from it counts.
  */
 async function busiest(run: Run, meaning: string, derived = false): Promise<string> {
+  const types = await typesWith(run, meaning);
+  const { relations } = await run("metamodel.get", {});
+  const derivation = new Set(relations.filter((r) => r.meaning === "derivation").map((r) => r.key));
   const { partial = [] } = await run("element.list", {
     limit: 5000,
-    fields: ["identifier", "relations"],
-    selection: { where: { type: await typesWith(run, meaning) } },
+    fields: ["identifier", "type", "relations"],
+    selection: await coreView(run),
   });
-  const incoming = (e: (typeof partial)[number]): number =>
-    (e.relations ?? []).filter((r) => r.direction === "in" && (!derived || r.meaning === "derivation"))
-      .length;
-  const top = [...partial].sort((a, b) => incoming(b) - incoming(a))[0];
+  // An element lists only its own relations, so each is counted at its target.
+  const incoming = new Map<string, number>();
+  for (const r of partial.flatMap((e) => e.relations ?? [])) {
+    if (!derived || derivation.has(r.kind)) {
+      incoming.set(r.id, (incoming.get(r.id) ?? 0) + 1);
+    }
+  }
+  const top = partial
+    .filter((e) => types.includes(e.type ?? ""))
+    .sort((a, b) => (incoming.get(b.id) ?? 0) - (incoming.get(a.id) ?? 0))[0];
   if (top === undefined) {
     throw new Error(`The workspace has no element of the meaning ${meaning}`);
   }
