@@ -1,0 +1,618 @@
+/* The settings: a menu of areas beside the area shown. A narrow window shows one of the two: the menu, or with an
+   area in the address (`.one`) that area with a way back. */
+.app.wset {
+  grid-template-columns: 256px 268px minmax(0, 1fr);
+}
+
+/* ---------- Menu ---------- */
+.smenu {
+  background: var(--pane);
+  border-right: 1px solid var(--line);
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 24px;
+}
+.smenu .lh {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+.smenu .smh {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  margin: 0;
+}
+.sgroup {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--dim);
+  padding: 16px 22px 6px;
+}
+.smenu ul {
+  list-style: none;
+  padding: 0 10px;
+  display: grid;
+  gap: 2px;
+}
+.smenu a {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 0 11px;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 7px;
+  color: var(--ink);
+  transition: background var(--fast);
+}
+.smenu a:hover {
+  background: var(--hover);
+}
+.smenu a[aria-current] {
+  background: var(--sel);
+}
+.smenu svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.smenu a[aria-current] svg {
+  stroke: var(--accent);
+}
+.smenu strong,
+.smenu small {
+  display: block;
+}
+.smenu strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.smenu small {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--dim);
+}
+.smenu small.warn {
+  color: var(--warn);
+}
+.smenu small.warn::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--warn-line);
+}
+
+/* ---------- The area ---------- */
+.sarea .back {
+  display: none;
+}
+.sarea .lh {
+  padding: 20px 28px 16px;
+}
+.sarea .sah {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.sarea .wbody {
+  gap: 0;
+  max-width: 780px;
+  padding: 4px 28px 64px;
+}
+.sp {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sp:last-child {
+  border-bottom: 0;
+}
+.sp > h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.shint {
+  font-size: 13px;
+  color: var(--dim);
+  max-width: 66ch;
+}
+.sp > h2 + .shint {
+  margin-top: -8px;
+}
+.sarea fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.sstate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 9px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.sstate strong {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.sstate::before {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.sstate.none::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--open);
+}
+.sstate.warn::before {
+  background: var(--warn-line);
+}
+.sfolder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.srows {
+  list-style: none;
+  padding: 0;
+  border-top: 1px solid var(--line-soft);
+}
+.srows li {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13.5px;
+}
+.srows li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.srows small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.sst {
+  color: var(--ok);
+}
+.sst.off {
+  color: var(--warn);
+}
+
+/* The pinned ReqSeq version (SR-255): a warning on it, the button and its confirmation. */
+.spin {
+  display: grid;
+  gap: 10px;
+}
+.spin > div[aria-live]:empty {
+  position: absolute;
+}
+.sbtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.notice > p + .sbtns {
+  margin-top: 10px;
+}
+
+/* ---------- Choices ---------- */
+.sprogs,
+.sthemes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sthemes {
+  gap: 16px;
+}
+.sarea fieldset label {
+  position: relative;
+  cursor: pointer;
+}
+.sarea fieldset input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.sarea fieldset input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sprogs span {
+  display: block;
+  padding: 7px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.sprogs label:hover span {
+  background: var(--sunk);
+}
+.sprogs input:checked + span {
+  border-color: var(--accent);
+  background: var(--sel);
+  color: var(--accent-ink);
+}
+.sseg {
+  display: inline-flex;
+  justify-self: start;
+}
+.sarea .sseg {
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 2px;
+}
+.sseg span {
+  display: block;
+  padding: 4px 12px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.sseg input:checked + span {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+
+/* ---------- Agent setup ---------- */
+.ssteps {
+  list-style: none;
+  padding: 0;
+  margin-top: 6px;
+  counter-reset: step;
+  display: grid;
+  gap: 18px;
+}
+.ssteps > li {
+  counter-increment: step;
+  position: relative;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 36px;
+  font-size: 14px;
+}
+.ssteps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -1px;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--dim);
+}
+.ssteps code,
+.shint code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+.scopy {
+  position: relative;
+  min-width: 0;
+}
+.scopy .wpre {
+  margin: 0;
+  padding-right: 84px;
+}
+.scopy .btn {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+}
+.sfolds {
+  margin-top: 18px;
+}
+.sfold {
+  border-top: 1px solid var(--line-soft);
+}
+.sfold:last-child {
+  border-bottom: 1px solid var(--line-soft);
+}
+.sp > .sfold {
+  border: 0;
+  margin: -10px 0;
+}
+.sfold > summary,
+.stype > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.sfold > summary::-webkit-details-marker,
+.stype > summary::-webkit-details-marker {
+  display: none;
+}
+.sfold > summary::before,
+.stype > summary::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 0 2px;
+  border: solid var(--dim);
+  border-width: 0 1.4px 1.4px 0;
+  transform: rotate(-45deg);
+}
+.sfold[open] > summary::before,
+.stype[open] > summary::before {
+  transform: rotate(45deg);
+}
+.sfold > div,
+.sfold [data-mcp-json] {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.sfold > div {
+  padding: 2px 0 16px 21px;
+}
+
+/* ---------- Metamodel ---------- */
+.stype {
+  border-bottom: 1px solid var(--line-soft);
+}
+.stype:last-child {
+  border-bottom: 0;
+}
+.stype > summary {
+  font-size: 14px;
+}
+.stype > summary strong {
+  font-weight: 500;
+}
+.stype > summary:hover strong {
+  color: var(--accent);
+}
+.stype > summary code {
+  flex: none;
+  width: 44px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--dim);
+}
+.spills {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.spills .pill {
+  height: 20px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+.stype > div {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  padding: 2px 0 22px 75px;
+}
+.stype h3 {
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.sprops {
+  display: grid;
+  grid-template-columns: minmax(120px, 190px) minmax(0, 1fr);
+  gap: 6px 16px;
+  font-size: 13.5px;
+}
+.sprops dt {
+  overflow-wrap: anywhere;
+}
+.sprops dd,
+.srels span {
+  color: var(--dim);
+}
+.sprops small {
+  display: block;
+  font-size: 12.5px;
+}
+.srels {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+  font-size: 13.5px;
+}
+
+/* ---------- Appearance and About ---------- */
+.sthemes label > span {
+  display: grid;
+  gap: 8px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  text-align: center;
+}
+.sthemes svg {
+  display: block;
+  width: 164px;
+  height: 104px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+}
+.sthemes input:checked + span {
+  font-weight: 500;
+}
+.sthemes input:checked + span svg {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* The miniatures show both looks whatever look the page has. */
+.mini-light .mp {
+  fill: #fff;
+}
+.mini-light .mb {
+  fill: #eef0f1;
+}
+.mini-light .mi {
+  fill: #14181d;
+}
+.mini-light .ml {
+  fill: #cdd2d7;
+}
+.mini-light .ma {
+  fill: #0b6b61;
+}
+.mini-dark .mp {
+  fill: #212429;
+}
+.mini-dark .mb {
+  fill: #1a1d21;
+}
+.mini-dark .mi {
+  fill: #cdd1d5;
+}
+.mini-dark .ml {
+  fill: #3d434a;
+}
+.mini-dark .ma {
+  fill: #6bb8aa;
+}
+.sver {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13.5px;
+  color: var(--dim);
+}
+.sver svg {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.sver strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.licence {
+  display: grid;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+
+@media (max-width: 1180px) {
+  .app.wset {
+    grid-template-columns: 232px 248px minmax(0, 1fr);
+  }
+}
+@media (max-width: 1020px) {
+  .app.wset {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+  .app.wset .sarea,
+  .app.wset.one .smenu {
+    display: none;
+  }
+  .app.wset.one .sarea {
+    display: flex;
+  }
+  .sarea .back {
+    display: inline-flex;
+    margin: -6px 0 6px -8px;
+  }
+  .smenu a[aria-current] {
+    background: none;
+  }
+}
+@media (max-width: 720px) {
+  .app.wset {
+    grid-template-columns: minmax(0, 1fr);
+    background: var(--pane);
+  }
+  .smenu {
+    border-right: 0;
+  }
+  .sgroup {
+    padding-left: 16px;
+  }
+  .smenu ul {
+    padding: 0 4px;
+  }
+  .sarea .lh,
+  .sarea .wbody {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .srows li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .srows li > :nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .stype > summary {
+    flex-wrap: wrap;
+  }
+  .spills {
+    width: 100%;
+    margin-left: 75px;
+    justify-content: flex-start;
+  }
+  .stype > div {
+    padding-left: 21px;
+  }
+  .sprops {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .sprops dd {
+    margin-bottom: 6px;
+  }
+  .sthemes svg {
+    width: 138px;
+    height: 88px;
+  }
+}
+@media (forced-colors: active) {
+  .smenu a[aria-current],
+  .sarea fieldset input:checked + span {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

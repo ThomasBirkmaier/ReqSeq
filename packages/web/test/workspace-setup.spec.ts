@@ -303,12 +303,13 @@ test("[SR-255/AK-dt1j] [SR-255/AK-k0qq] [SR-161/AK-hbxy] Settings show the pinne
     expect(status.next?.map((s) => s.command)).toEqual(["workspace.pinVersion"]);
 
     await open(page, server.url, "/w/settings");
-    const card = page.getByRole("region", { name: "Workspace", exact: true });
-    await expect(card.locator("[data-pinned]")).toHaveText(`0.0.1 · this is ReqSeq ${running}`);
-    await expect(card.locator(".wpin .notice.wwarn")).toHaveText(warning?.message ?? "");
-    await expect(page.getByRole("region", { name: "ReqSeq version" }).locator("[data-pinned]")).toHaveText(
-      "0.0.1",
-    );
+    const card = page.getByRole("region", { name: "ReqSeq version for this workspace" });
+    await expect(card.locator("[data-pinned]")).toHaveText(`0.0.1 you use ${running}`);
+    await expect(card.locator(".spin .notice.wwarn")).toHaveText(warning?.message ?? "");
+    const state = page
+      .getByRole("navigation", { name: "Settings" })
+      .getByRole("link", { name: /^Workspace/ });
+    await expect(state).toHaveText("Workspace ReqSeq version differs");
 
     // The button asks first; Cancel writes nothing.
     const file = path.join(root, "reqseq-workspace.yaml");
@@ -326,14 +327,14 @@ test("[SR-255/AK-dt1j] [SR-255/AK-k0qq] [SR-161/AK-hbxy] Settings show the pinne
     await card.getByRole("button", { name: `Pin ReqSeq ${running}` }).click();
     await confirm.getByRole("button", { name: `Pin ReqSeq ${running}` }).click();
     await expect(card.getByRole("status")).toContainText("reqseq-workspace.yaml");
+    // The answer takes the focus, as every answer of a command on a workspace page.
+    await expect(card.locator(".notice.wok")).toBeFocused();
     expect(await fs.readFile(file, "utf8")).toBe(
       before.replace("reqseq-version: 0.0.1", `reqseq-version: ${running}`),
     );
-    await expect(card.locator("[data-pinned]")).toHaveText(`${running} · this is ReqSeq ${running}`);
-    await expect(card.locator(".wpin .notice.wwarn")).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "ReqSeq version" }).locator("[data-pinned]")).toHaveText(
-      running,
-    );
+    await expect(card.locator("[data-pinned]")).toHaveText(`${running} the version you use`);
+    await expect(card.locator(".spin .notice.wwarn")).toHaveCount(0);
+    await expect(state).not.toContainText("ReqSeq version");
     expect((await run("tool.info")).workspace.pinnedVersion).toBe(running);
   } finally {
     await server.close();
@@ -353,8 +354,8 @@ test("[SR-255/AK-dt1j] a pinned ReqSeq version newer than the running one is a w
     expect(status.next).toBeUndefined();
 
     await open(page, server.url, "/w/settings");
-    const card = page.getByRole("region", { name: "Workspace", exact: true });
-    await expect(card.locator(".wpin .notice.wwarn")).toHaveText(warning?.message ?? "");
+    const card = page.getByRole("region", { name: "ReqSeq version for this workspace" });
+    await expect(card.locator(".spin .notice.wwarn")).toHaveText(warning?.message ?? "");
     await expect(card.getByRole("button", { name: /^Pin ReqSeq/ })).toHaveCount(0);
 
     await open(page, server.url, "/w/problems");
@@ -383,10 +384,10 @@ test("[SR-255/AK-g2kw] a workspace without a pinned ReqSeq version shows the inf
     const row = page.locator('.plist[data-severity="info"] li', { hasText: info?.message ?? "" });
     await expect(row).toContainText("reqseq-workspace.yaml");
     await row.getByRole("link", { name: "Pin ReqSeq version" }).click();
-    await drawn(page, "/w/settings");
-    const card = page.getByRole("region", { name: "Workspace", exact: true });
-    await expect(card.locator("[data-pinned]")).toContainText("None");
-    await expect(card.locator(".wpin .notice")).toHaveText(info?.message ?? "");
+    await drawn(page, "/w/settings/workspace");
+    const card = page.getByRole("region", { name: "ReqSeq version for this workspace" });
+    await expect(card.locator("[data-pinned]")).toContainText("None pinned");
+    await expect(card.locator(".spin .notice")).toHaveText(info?.message ?? "");
     await expect(card.getByRole("button", { name: /^Pin ReqSeq / })).toBeVisible();
   } finally {
     await server.close();
