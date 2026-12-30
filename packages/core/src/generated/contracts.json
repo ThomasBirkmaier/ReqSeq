@@ -15480,7 +15480,7 @@
             "text": {
               "type": "string",
               "contentMediaType": "text/markdown",
-              "description": "Markdown text of the element, written below the frontmatter after one blank line; that blank line after the closing `---` is not part of the text. A final line break is added. Another element is named by a Markdown link, `[Title](reqseq:N-6010df)` with its UUID, short ID or identifier, which is written as UUID and version; `reqseq:N-6010df` alone is no link and counts for nothing."
+              "description": "Markdown text of the element, written below the frontmatter after one blank line; that blank line after the closing `---` is not part of the text. A final line break is added. A Markdown link names another element, `[Title](reqseq:N-6010df)` (another repository: its short ID), by UUID, short ID or identifier, written as UUID and version; `reqseq:N-6010df` alone counts for nothing."
             },
             "properties": {
               "description": "Values of the properties of the type, by key.",
@@ -19866,7 +19866,7 @@
             "text": {
               "type": "string",
               "contentMediaType": "text/markdown",
-              "description": "New Markdown text of the element; the blank line after the closing `---` is not part of the text, so the text element.get gives can be passed back unchanged. A changed text gets a final line break. Another element is named by a Markdown link, `[Title](reqseq:N-6010df)` with its UUID, short ID or identifier, which is written as UUID and version; `reqseq:N-6010df` alone is no link and counts for nothing."
+              "description": "New Markdown text of the element; the blank line after the closing `---` is not part of the text, so the text element.get gives can be passed back unchanged. A changed text gets a final line break. A Markdown link names another element, `[Title](reqseq:N-6010df)` (another repository: its short ID), by UUID, short ID or identifier, written as UUID and version; `reqseq:N-6010df` alone counts for nothing."
             },
             "set": {
               "description": "New values by key.",
