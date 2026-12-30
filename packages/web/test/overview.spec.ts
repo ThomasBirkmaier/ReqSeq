@@ -1,6 +1,7 @@
 // The overview and its queues: what needs a look or a decision, as ReqSeq counts it.
 import type { InputOf } from "../src/api.js";
-import { expect, test } from "./fixtures.js";
+import { expect, open as openAt, test } from "./fixtures.js";
+import { createWorkspace, startUi } from "./start-ui.js";
 
 type DegreeInput = InputOf<"evidence.degree">;
 
@@ -255,6 +256,11 @@ test("the rail folds a section on its heading and all sections with one toggle, 
   await lists.click();
   await expect(rail.getByRole("link", { name: /^All elements/ })).toBeVisible();
 
+  // With one section folded the toggle unfolds all, also the sections that start folded.
+  await lists.click();
+  await rail.getByRole("button", { name: "Expand all" }).click();
+  await expect(rail.locator('button[data-fold][aria-expanded="false"]')).toHaveCount(0);
+
   // One toggle folds all; the folded Inbox keeps the link of the page shown.
   await rail.getByRole("button", { name: "Collapse all" }).click();
   await expect(inbox).toHaveAttribute("aria-expanded", "false");
@@ -271,4 +277,134 @@ test("the rail folds a section on its heading and all sections with one toggle, 
   await rail.getByRole("button", { name: "Expand all" }).click();
   await expect(rail.getByRole("link", { name: /^All elements/ })).toBeVisible();
   await expect(rail.getByRole("button", { name: "Collapse all" })).toBeVisible();
+});
+
+test("the sections of the rail stand in one order, and packages and variants are folded with their count until opened", async ({
+  page,
+  open,
+  ui,
+}) => {
+  await open();
+  const rail = page.getByRole("navigation", { name: "Workspace" });
+  const heads = rail.locator("button[data-fold]");
+  const packages = await rail.locator('a[href^="#/l/package/"]').count();
+  const variants = await rail.locator('a[href^="#/variant/"]').count();
+  const mm = await ui.run("metamodel.get", {});
+  // The section has the name of the type's own list.
+  const packageType = mm.types.find((t) => t.meaning === "package" && !t.abstract)?.key ?? "";
+  const packagesName = packages > 0 ? rail.locator(`a[href="#/l/type/${packageType}"] .qn`) : undefined;
+  const startFolded = [
+    ...(packagesName === undefined ? [] : [`${await packagesName.innerText()} ${String(packages)}`]),
+    ...(variants > 0 ? [`Variants ${String(variants)}`] : []),
+  ];
+  expect(startFolded.length).toBeGreaterThan(0);
+  await expect(rail.locator('button[data-fold][aria-expanded="false"]')).toHaveText(startFolded);
+  await expect(heads).toHaveText(["Inbox", "Lists", ...startFolded, "Review"]);
+
+  // Opened, a section stays open after a reload, and the heading no longer repeats its count.
+  const first = rail.locator('button[data-fold][aria-expanded="false"]').first();
+  const key = (await first.getAttribute("data-fold")) ?? "";
+  await first.click();
+  await page.reload();
+  const opened = rail.locator(`button[data-fold="${key}"]`);
+  await expect(opened).toHaveAttribute("aria-expanded", "true");
+  await expect(opened.locator("b")).toBeHidden();
+  await expect(rail.locator('button[data-fold][aria-expanded="false"]')).toHaveCount(startFolded.length - 1);
+
+  // Folds stored before these sections started folded count as they are.
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem("reqseq.rail.folded", "Inbox");
+  });
+  await page.reload();
+  await expect(rail.locator('button[data-fold][aria-expanded="false"]')).toHaveText(["Inbox"]);
+  // A fold changed since goes before them; the others stay.
+  await rail.getByRole("button", { name: "Lists", exact: true }).click();
+  await page.reload();
+  await expect(rail.locator('button[data-fold][aria-expanded="false"]')).toHaveText(["Inbox", "Lists"]);
+});
+
+test("a fold in one workspace leaves the other sections of a workspace with other type names as they start", async ({
+  page,
+  open,
+  kind,
+}) => {
+  await open();
+  const rail = page.getByRole("navigation", { name: "Workspace" });
+  const packages = rail.locator('button[data-fold="packages"]');
+  await rail.getByRole("button", { name: "Inbox", exact: true }).click();
+  const here = await packages.innerText();
+  const stored = await page.evaluate(() => localStorage.getItem("reqseq.rail.folds") ?? "");
+
+  // The same browser on another workspace, whose package type has another name.
+  const workspace = await createWorkspace(kind === "orbit" ? "no-identifier" : "orbit");
+  const server = await startUi(workspace.root);
+  try {
+    await page.addInitScript((folds) => {
+      localStorage.setItem("reqseq.rail.folds", folds);
+    }, stored);
+    await openAt(page, server.url);
+    await expect(rail.getByRole("button", { name: "Inbox", exact: true })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect((await packages.innerText()).replace(/\s*\d+$/, "")).not.toBe(here.replace(/\s*\d+$/, ""));
+    await expect(packages).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
+test("the search field, the new element and the foot of the rail stay in view, whatever is unfolded", async ({
+  page,
+  open,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await open();
+  const rail = page.getByRole("navigation", { name: "Workspace" });
+  await rail.getByRole("button", { name: "Expand all" }).click();
+  const foot = rail.locator(".rail-foot");
+  await expect(foot.getByRole("link")).toHaveText(["Workspaces", "Settings", "Export", "Import"]);
+  await rail.locator(".rail-scroll").evaluate((x) => {
+    x.scrollTop = x.scrollHeight;
+  });
+  for (const link of [
+    ...(await foot.getByRole("link").all()),
+    rail.getByRole("link", { name: "New element" }),
+  ]) {
+    await expect(link).toBeInViewport({ ratio: 1 });
+  }
+  const search = rail.getByRole("button", { name: /^Search (⌘K|Ctrl\+K)$/ });
+  await expect(search).toBeInViewport({ ratio: 1 });
+
+  // The field opens the finder; closed again, the field has the focus.
+  await search.click();
+  await expect(page.getByRole("combobox", { name: "Find a list or an element" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+
+  // On a phone, Escape closes only the finder; the menu behind it stays with the focus on the field.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Menu" }).click();
+  await search.click();
+  await expect(page.getByRole("combobox", { name: "Find a list or an element" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Find" })).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(rail).toBeHidden();
+
+  // The page of a search marks the field.
+  await open("/l/search");
+  await expect(page.locator('.rail [aria-current="page"]')).toHaveText(/^Search/);
+
+  // In a low window every link is still reached by scrolling the rail.
+  await page.setViewportSize({ width: 390, height: 300 });
+  await page.getByRole("button", { name: "Menu" }).click();
+  await foot.getByRole("link", { name: "Import" }).scrollIntoViewIfNeeded();
+  await expect(foot.getByRole("link", { name: "Import" })).toBeInViewport({ ratio: 1 });
+  await rail.getByRole("link", { name: "Problems" }).scrollIntoViewIfNeeded();
+  await rail.getByRole("link", { name: "Problems" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Problems" })).toBeVisible();
 });

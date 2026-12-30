@@ -63,7 +63,7 @@ No problems.
 
 `N-7fe707` is its short ID; use yours in its place below. A new element starts as draft; only people change a status.
 
-In the web UI: click **New element** in the rail, choose the type Need, type the title and the text, and click **Create**.
+In the web UI: click **+** (New element) in the rail, choose the type Need, type the title and the text, and click **Create**.
 
 ## Derive a system requirement
 
