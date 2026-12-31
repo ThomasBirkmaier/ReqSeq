@@ -41,6 +41,8 @@ test("[SR-248/AK-spzg] programs and workspace files only in a command, the open 
       await page.getByRole("button", { name: "Edit", exact: true }).click();
       await page.getByRole("textbox", { name: "Title", exact: true }).fill("Changed in the web UI");
       await page.getByRole("button", { name: "Save", exact: true }).click();
+      // The heading is what was typed; the bar goes once it is saved.
+      await expect(page.locator(".wr-bar")).toHaveCount(0);
       await expect(page.locator(".ehead h1")).toHaveText("Changed in the web UI");
       // A change outside the server: its watcher takes it over, and the page shows it.
       const other = await run("element.get", { ref: second.id });
