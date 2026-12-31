@@ -21,6 +21,7 @@ import { toHast } from "mdast-util-to-hast";
 import { toMarkdown } from "mdast-util-to-markdown";
 import { gfm } from "micromark-extension-gfm";
 import type { ReqifLoss } from "../generated/types.js";
+import { joinTexts, linkHandlers, referencesOnOneLine } from "../model/link-destination.js";
 import type { XhtmlElement, XhtmlNode } from "./model.js";
 import { XHTML_NAMESPACE } from "./model.js";
 
@@ -507,13 +508,7 @@ const joinRuns = (children: readonly MdastNodes[]): MdastNodes[] => {
   const joined: MdastNodes[] = [];
   for (const child of children) {
     const last = joined.at(-1);
-    const blank = isAttention(child) ? blankText(child) : undefined;
-    if (blank !== undefined) {
-      // As one text, so no emphasis nested in it is left to write as bare delimiters.
-      if (blank !== "") {
-        joined.push({ type: "text", value: blank });
-      }
-    } else if (isAttention(child) && last !== undefined && isAttention(last) && last.type === child.type) {
+    if (isAttention(child) && last !== undefined && isAttention(last) && last.type === child.type) {
       const into = last.children as MdastNodes[];
       for (const inner of child.children) {
         into.push(inner);
@@ -529,7 +524,7 @@ const joinRuns = (children: readonly MdastNodes[]): MdastNodes[] => {
  * Moves white space at the start and end of an emphasis, strong or strike-through out of it
  * (`<em> text</em>` is ` *text*`): Markdown cannot open or close one next to white space, so
  * mdast-util-to-markdown would write character references (`&#x20;`). Inner nodes go first, so
- * white space of a nested one moves out of every one around it.
+ * white space of a nested one, also of one that holds nothing else, moves out of every one around it.
  */
 const moveSpaceOut = (tree: MdastNodes): void => {
   const parents: MdastParent[] = [];
@@ -541,9 +536,18 @@ const moveSpaceOut = (tree: MdastNodes): void => {
     }
   }
   for (const parent of parents.reverse()) {
-    parent.children = parent.children.flatMap((child) =>
-      isAttention(child) && blankText(child) === undefined ? spaceOutside(child) : [child],
-    ) as typeof parent.children;
+    const moved = parent.children.flatMap((child): MdastNodes[] => {
+      if (!isAttention(child)) {
+        return [child];
+      }
+      const blank = blankText(child);
+      if (blank === undefined) {
+        return spaceOutside(child);
+      }
+      // As one text, so no emphasis nested in it is left to write as bare delimiters.
+      return blank === "" ? [] : [{ type: "text", value: blank }];
+    });
+    parent.children = joinTexts(moved) as typeof parent.children;
   }
 };
 /** `node` with the white space of its first and last text before and after it. */
@@ -622,10 +626,12 @@ export const prepareMarkdown = (value: readonly XhtmlNode[]): PreparedMarkdown =
             : ({ type: "html", value: "<br>" } satisfies Html),
       },
     });
+    referencesOnOneLine(mdast);
     moveSpaceOut(mdast);
     joinAttention(mdast);
     const text = toMarkdown(mdast, {
       extensions: [gfmToMarkdown()],
+      handlers: linkHandlers,
       bullet: "-",
       emphasis: "*",
       strong: "*",

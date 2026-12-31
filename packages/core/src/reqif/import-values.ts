@@ -22,7 +22,7 @@ import { choiceOf } from "./import-coverage.js";
 import { ImageNames } from "./images.js";
 import { valueName } from "./value-names.js";
 import { ownOnly } from "./import-own.js";
-import { heldReferences, unescapedReferences } from "./import-references.js";
+import { heldReferences } from "./import-references.js";
 
 const MIDNIGHT = /^T00:00:00(?:\.0+)?(?:Z|[+-]00:00)?$/;
 
@@ -78,8 +78,7 @@ const markdownOf = async (
       links.push(undefined);
     }
   }
-  const text = prepared.markdown((_image, at) => links[at]);
-  return context.own ? unescapedReferences(text) : text;
+  return prepared.markdown((_image, at) => links[at]);
 };
 
 /**

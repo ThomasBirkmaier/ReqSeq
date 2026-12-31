@@ -90,17 +90,6 @@ export const pointedText = (context: Context, repository: string, text: string):
   });
 
 /**
- * `text`, Markdown made of XHTML, with each reference as a file of ReqSeq holds it: the conversion
- * writes `\&` in a destination, and a version runs to the next `&`, so it would end in the backslash.
- */
-export const unescapedReferences = (text: string): string =>
-  eachReference(
-    text,
-    ({ from, start, end, to, destination }) =>
-      `${text.slice(from, start)}${destination.replaceAll("\\&", "&")}${text.slice(end, to)}`,
-  );
-
-/**
  * `nodes` with the references their texts hold as Markdown replaced by a mark, and `restore`, which
  * puts them back into the converted text: the export writes the items of a text property as they are,
  * so where another tool adds an element to one, the conversion would escape them as plain text.
