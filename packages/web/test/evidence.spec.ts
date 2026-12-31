@@ -138,6 +138,254 @@ test("a criterion offers the form with only its box ticked, and Cancel closes it
   await expect(page.locator(".rec-open")).toBeFocused();
 });
 
+/** A workspace with variants whose evidence folder is empty. */
+async function withoutEvidence() {
+  const workspace = await createFixtureWorkspace({ fixture: "SR-261/views" });
+  const run = runOn(workspace.root);
+  const [evidence] = (await run("workspace.status")).evidence;
+  const folder = path.join(workspace.root, evidence?.folder ?? "evidence");
+  await fs.rm(folder, { recursive: true, force: true });
+  await fs.mkdir(folder, { recursive: true });
+  const server = await startUi(workspace.root);
+  return {
+    run,
+    server,
+    folder,
+    done: async (): Promise<void> => {
+      await server.close();
+      await workspace.cleanup();
+    },
+  };
+}
+
+test("a requirement without evidence lists its criteria, each with its reference, and keeps the form closed", async ({
+  page,
+}) => {
+  const { run, server, done } = await withoutEvidence();
+  try {
+    const ref = "SR-0000d1";
+    expect((await run("evidence.list", { ref })).records).toEqual([]);
+    const criteria = (await run("element.get", { ref })).criterionReferences?.criteria ?? [];
+    await openPage(page, server.url, `/evidence/${ref}`);
+    const rows = page.locator(".erow");
+    await expect(rows).toHaveCount(criteria.length);
+    for (const [at, { text, key }] of criteria.entries()) {
+      const row = rows.nth(at);
+      await expect(row.locator("> summary")).toContainText(text);
+      await expect(row.locator("> summary")).toContainText("Not yet verified");
+      await expect(row.locator(".refs code")).toHaveText(`[${ref}/AK-${key ?? ""}]`);
+      await expect(
+        row.getByRole("button", { name: `Copy the reference of criterion ${String(at + 1)}` }),
+      ).toBeVisible();
+    }
+    await expect(page.getByRole("form", { name: "Record a check" })).toBeHidden();
+    // The steps for an automated test stand open and name the evidence folder.
+    const [evidence] = (await run("workspace.status")).evidence;
+    await expect(page.locator(".guide")).toHaveAttribute("open");
+    await expect(page.locator(".guide li").nth(1)).toContainText(evidence?.folder ?? "under evidence");
+
+    // Criterion 2 holds only in Coast, so its check is recorded for Coast.
+    const coast = rows.nth(1);
+    if ((await coast.getAttribute("open")) === null) {
+      await coast.locator("> summary").click();
+    }
+    await expect(coast.locator(".eviews")).toContainText("in Coast.");
+    await coast.getByRole("button", { name: "Record a check for this criterion" }).click();
+    await expect(page.getByLabel("Holds for").locator("option:checked")).toHaveText("Coast");
+
+    // The only criterion of this one does not hold in Coast: there a check of the whole requirement counts.
+    await openPage(page, server.url, "/evidence/SR-0000d3");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(1).locator("> summary")).toContainText("Verification");
+    await expect(rows.nth(1).locator(".eviews")).toContainText("in Coast.");
+  } finally {
+    await done();
+  }
+});
+
+const resultFile = (name: string, timestamp?: string, isFailed = false): string =>
+  `<testsuites><testsuite name="s"${timestamp === undefined ? "" : ` timestamp="${timestamp}"`}><testcase classname="s" name="${name}">${isFailed ? "<failure/>" : ""}</testcase></testsuite></testsuites>`;
+
+test("result files that are not one run keep their dates, and those of one run get one", async ({ page }) => {
+  const { run, server, folder, done } = await withoutEvidence();
+  try {
+    const ref = "SR-0000d1";
+    const name = `[${ref}/AK-kone] blows`;
+    await fs.writeFile(path.join(folder, "monday.xml"), resultFile(name, "2026-12-07T10:00:00Z", true));
+    await fs.writeFile(path.join(folder, "friday.xml"), resultFile(name, "2026-12-11T10:00:00Z"));
+    await openPage(page, server.url, `/evidence/${ref}`);
+    const unread = page.getByRole("form", { name: "New test results in 2 files" });
+    await unread.getByLabel("These files are from one test run").uncheck();
+    await unread.getByLabel("Item under test").fill("build 1");
+    await unread.getByRole("button", { name: "Read in" }).click();
+    await expect(page.locator("#read-in")).toContainText("Read in 2 test cases.");
+    const datesOf = async (item: string) =>
+      (await run("evidence.list", { ref })).records
+        .filter((r) => r.item === item)
+        .map((r) => Date.parse(r.date))
+        .sort((a, b) => a - b);
+    expect(await datesOf("build 1")).toEqual([
+      Date.parse("2026-12-07T10:00:00Z"),
+      Date.parse("2026-12-11T10:00:00Z"),
+    ]);
+
+    await fs.writeFile(path.join(folder, "one.xml"), resultFile(name, undefined, true));
+    await fs.writeFile(path.join(folder, "two.xml"), resultFile(name));
+    await unread.getByLabel("These files are from one test run").check();
+    await unread.getByLabel("Item under test").fill("build 2");
+    await unread.getByRole("button", { name: "Read in" }).click();
+    await expect.poll(async () => (await datesOf("build 2")).length).toBe(2);
+    expect(new Set(await datesOf("build 2")).size).toBe(1);
+  } finally {
+    await done();
+  }
+});
+
+test("a refused file leaves what was read in before it, and the next attempt belongs to the same run", async ({
+  page,
+}) => {
+  const { run, server, folder, done } = await withoutEvidence();
+  try {
+    const ref = "SR-0000d1";
+    await fs.writeFile(path.join(folder, "a.xml"), resultFile(`[${ref}/AK-kone] a`));
+    await fs.writeFile(path.join(folder, "b.xml"), resultFile(`[${ref}/AK-kone] b`));
+    await openPage(page, server.url, `/evidence/${ref}`);
+    let answer: (() => void) | undefined;
+    await page.route("**/evidence.enrichJunit", async (route) => {
+      if (route.request().postData()?.includes("b.xml") !== true) {
+        await route.continue();
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { code: "x", message: "refused for a test" } }),
+      });
+    });
+    const unread = page.getByRole("form", { name: /^New test results/ });
+    await unread.getByLabel("Item under test").fill("build 1");
+    await unread.getByRole("button", { name: "Read in" }).click();
+    // Another file arrives while the second one is being read, and the page is drawn again.
+    await expect.poll(() => answer === undefined).toBe(false);
+    await fs.writeFile(path.join(folder, "c.xml"), resultFile(`[${ref}/AK-kone] c`));
+    await expect(unread).toContainText("c.xml");
+    await expect(unread.getByRole("button", { name: "Read in" })).toHaveAttribute("aria-disabled", "true");
+    answer?.();
+    const notice = page.locator("#read-in");
+    await expect(notice).toContainText("Read in 1 test case.");
+    await expect(notice.getByRole("alert")).toBeVisible();
+    await expect(unread).toContainText("b.xml");
+    await expect(unread).not.toContainText("a.xml");
+
+    // The person sees that they count as that run, and can say that they do not.
+    await expect(unread.getByLabel("from the same test run as what was read in before")).toBeChecked();
+
+    await page.unroute("**/evidence.enrichJunit");
+    await unread.getByRole("button", { name: "Read in" }).click();
+    await expect(unread).toBeHidden();
+    const { records } = await run("evidence.list", { ref });
+    expect(records).toHaveLength(3);
+    expect(new Set(records.map((r) => r.date)).size).toBe(1);
+  } finally {
+    await done();
+  }
+});
+
+test("a file that arrives while a person types leaves the cursor in the field", async ({ page }) => {
+  const { server, folder, done } = await withoutEvidence();
+  try {
+    await fs.writeFile(path.join(folder, "a.xml"), resultFile("[SR-0000d1/AK-kone] a"));
+    await openPage(page, server.url, "/evidence/SR-0000d1");
+    const field = page.getByLabel("Item under test").first();
+    await field.click();
+    await page.keyboard.type("build");
+    await fs.writeFile(path.join(folder, "b.xml"), resultFile("[SR-0000d1/AK-kone] b"));
+    await expect(page.getByRole("form", { name: "New test results in 2 files" })).toBeVisible();
+    await expect(field).toBeFocused();
+    await page.keyboard.type("-42");
+    await expect(field).toHaveValue("build-42");
+  } finally {
+    await done();
+  }
+});
+
+test("the results of a test run are read in on the page and count for the criterion the test names", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { ref } = await threeCriteria(ui.run);
+  const { element } = await ui.run("element.get", { ref });
+  const evidence = (await ui.run("workspace.status")).evidence.find((e) => e.available);
+  test.skip(evidence?.folder === undefined, "The workspace has no evidence folder.");
+  const results = path.join(ui.root, evidence?.folder ?? "", "unit-tests.xml");
+  await open(`/evidence/${element.shortId}`);
+  await expect(page.locator(".erow")).toHaveCount(3);
+  await expect(page.locator(".unread")).toBeHidden();
+  const reference = await page.locator(".erow").nth(1).locator(".refs code").innerText();
+
+  // The test tool writes its file while the page is open.
+  await fs.writeFile(
+    results,
+    `<testsuites><testsuite name="s"><testcase classname="s" name="${reference} sounds"/></testsuite></testsuites>`,
+  );
+  const unread = page.getByRole("form", { name: /^New test results/ });
+  await expect(unread).toContainText("unit-tests.xml");
+  await unread.getByRole("button", { name: "Read in" }).click();
+  await expect(unread).toContainText("Fill in what the tests ran on.");
+  await expect(unread.getByLabel("Item under test")).toBeFocused();
+  await unread.getByLabel("Item under test").fill("build 42");
+  await unread.getByRole("button", { name: "Read in" }).click();
+
+  await expect(page.locator("#read-in")).toContainText("Read in 1 test case.");
+  await expect(unread).toBeHidden();
+  const row = page.locator(".erow").nth(1);
+  await expect(row.locator("> summary")).toContainText(/[1-9]\d* test cases?/);
+  const { records } = await ui.run("evidence.list", { ref });
+  expect(records.find((r) => r.item === "build 42")?.testCase).toBe(`${reference} sounds`);
+  // The row says what the test covers, so its name shows without the reference.
+  if ((await row.getAttribute("open")) === null) {
+    await row.locator("> summary").click();
+  }
+  await expect(row.locator(".case .cn").filter({ hasText: "sounds" })).toHaveText("sounds");
+  // The page Problems has nothing to read in any more.
+  await open("/w/problems");
+  await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
+  await expect(page.locator(".unread")).toBeHidden();
+});
+
+test("the page Problems reads results in too, and says which test names an element the workspace lacks", async ({
+  page,
+}) => {
+  const workspace = await createFixtureWorkspace({ fixture: "SR-261/views" });
+  const run = runOn(workspace.root);
+  const server = await startUi(workspace.root);
+  try {
+    const [evidence] = (await run("workspace.status")).evidence;
+    const folder = path.join(workspace.root, evidence?.folder ?? "evidence");
+    await fs.mkdir(folder, { recursive: true });
+    const file = (name: string): string =>
+      `<testsuites><testsuite name="s"><testcase classname="s" name="${name}"/></testsuite></testsuites>`;
+    await fs.writeFile(path.join(folder, "a.xml"), file("[SR-0000d1] blows"));
+    await fs.writeFile(path.join(folder, "b.xml"), file("[SR-0000ff] is a typo"));
+    await openPage(page, server.url, "/w/problems");
+    const unread = page.getByRole("form", { name: "New test results in 2 files" });
+    await unread.getByLabel("Item under test").fill("build 42");
+    await unread.getByRole("button", { name: "Read in" }).click();
+    const done = page.locator("#read-in");
+    await expect(done).toContainText("Read in 1 test case.");
+    await expect(done).toContainText("SR-0000ff");
+    await expect(done).toBeFocused();
+    expect((await run("evidence.list", { ref: "SR-0000d1" })).records[0]?.item).toBe("build 42");
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
 test("a check recorded on the page is written by ReqSeq and shown", async ({ page, open, ui }) => {
   const { ref, need } = await withRecords(ui.run);
   const target = need ?? ref;
@@ -148,6 +396,7 @@ test("a check recorded on the page is written by ReqSeq and shown", async ({ pag
   if (need === undefined) {
     await form.getByLabel("Item under test").fill("build 9.9.9");
   }
+  await form.getByText("Date, document and more").click();
   await form.getByLabel("Test case").fill("review with the team");
   await form.getByRole("button", { name: "Record the check" }).click();
   await expect(page.locator(".notice.ok")).toContainText("Recorded");

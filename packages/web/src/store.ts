@@ -19,6 +19,10 @@ export interface Store {
   readOnly: boolean;
   /** The repository that holds the workspace file, into which a new element is written. */
   mainRepository: string | undefined;
+  /** The absolute path of each repository on this machine, by its name. */
+  repositoryPaths: ReadonlyMap<string, string>;
+  /** The evidence folders of the workspace file, relative to the workspace root. */
+  evidenceFolders: readonly string[];
   /** `core` or the UUID of a variant: the view verification is shown for. */
   view: string;
   variants: readonly ElementPart[];
@@ -44,6 +48,8 @@ export const store: Store = {
   workspaceName: "",
   readOnly: false,
   mainRepository: undefined,
+  repositoryPaths: new Map(),
+  evidenceFolders: [],
   view: preference("view", "core"),
   variants: [],
   byId: new Map(),
@@ -69,6 +75,10 @@ export async function load(): Promise<Store> {
   store.workspaceName = status.name;
   store.readOnly = status.readOnly;
   store.mainRepository = status.repositories.find((r) => r.path === ".")?.name;
+  store.repositoryPaths = new Map(
+    status.repositories.flatMap((r) => (r.absolutePath === undefined ? [] : [[r.name, r.absolutePath]])),
+  );
+  store.evidenceFolders = status.evidence.flatMap((e) => e.folder ?? []);
   const variantTypes = typesWith(mm, "variant");
   store.variants =
     variantTypes.length === 0

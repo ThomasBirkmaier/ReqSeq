@@ -9,7 +9,7 @@ Any test tool that writes JUnit XML (Vitest, pytest, Jest, the Node test runner 
 2. The test tool writes its JUnit file into an evidence folder of the workspace, one file per run.
 3. ReqSeq enriches the file once: it adds the UUID and the current version of each named requirement, the item under test and the date. [Record test results in CI](/how-to/record-test-results-in-ci/) has the pipeline step for GitHub Actions and GitLab CI.
 
-The tests name only the ID, never the version. When a requirement changes, the next run records the new version, and until then it shows as `outdated`. For tests of a variant, and for the evidence as it stood at a baseline, see [Record evidence for a variant](/how-to/record-evidence-for-a-variant/). Dashboards and other evaluation tools read the requirements with their evidence and status from `reqseq data export`.
+The tests name only the ID, never the version. When a requirement changes, the next run records the new version, and until then it shows as `outdated`. For tests of a variant, and for the evidence as it stood at a baseline, see [Record evidence for a variant](/how-to/record-evidence-for-a-variant/).
 
 The workspace file `reqseq-workspace.yaml` must list the evidence folder, under the name of one of its repositories:
 
@@ -22,11 +22,15 @@ evidence:
 
 ## Web UI
 
-Reading a JUnit file is not possible in the web UI. A file a pipeline writes shows up without a reload.
+The **Evidence** tab of a requirement lists its acceptance criteria with their status, test cases and records.
 
-A requirement's page shows its verification status, and a list row too. Its **Evidence** tab shows, per acceptance criterion, the test cases and records with their result and view. **Record a check** there writes a record of a check that is no automated test, such as an inspection or a review.
+1. Copy the reference of the criterion (without a key, of the requirement) into the test name.
+2. Run the tests, with the JUnit file written into the evidence folder.
+3. The tab and the page **Problems** then show **New test results**, for tests that name a requirement by short ID or UUID. Enter the item under test and choose **Read in**, which enriches the files.
 
-![The evidence of a requirement whose test failed: "Failed, 0 of 1 criteria verified", criterion 1 failed with its record, and the two buttons to record a check.](../images/ui-evidence.png)
+**Record a check** records a check that is no automated test.
+
+![The evidence of a requirement whose test failed: "Failed, 0 of 1 criteria verified", criterion 1 failed, and the steps for an automated test.](../images/ui-evidence.png)
 
 ## CLI
 
