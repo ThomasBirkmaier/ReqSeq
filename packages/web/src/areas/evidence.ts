@@ -12,7 +12,7 @@ import { ReqSeqError, call, explain } from "../api.js";
 import { fullOnHover, shortCommits } from "../commits.js";
 import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
-import { h } from "../dom.js";
+import { copyButton, h } from "../dom.js";
 import { elementErrorPage, elementPage } from "../element-head.js";
 import { addElementTab } from "../element-tabs.js";
 import { focusNotice } from "../focus.js";
@@ -20,7 +20,8 @@ import { errorBox } from "../layout.js";
 import { cap, isNeed, isReq, propOfType } from "../meaning.js";
 import type { Route } from "../router.js";
 import { addRoute, isCurrent, parseHash } from "../router.js";
-import { hasVariants, shownId, store, variantName } from "../store.js";
+import { el, hasVariants, shownId, store, variantName } from "../store.js";
+import { unreadResults } from "./unread-results.js";
 
 const ROUTE = "evidence";
 
@@ -125,6 +126,18 @@ function rowCount(cases: readonly Case[]): string {
 }
 const PASSED = "passed";
 
+/** A reference to an element or its criterion at the start of a test name. */
+const REFERENCE = /^\s*\[([^\]/]+)(?:\/[^\]]+)?\]\s*/;
+
+/** The name of a test case without the references it starts with: the row it stands in says what it covers. */
+function plainName(testCase: string): string {
+  let name = testCase;
+  for (let m = REFERENCE.exec(name); m !== null && el(m[1]) !== undefined; m = REFERENCE.exec(name)) {
+    name = name.slice(m[0].length);
+  }
+  return name === "" ? testCase : name;
+}
+
 /** One test case of a row: its name, what differs from the rest of its row, and on opening its records. */
 function caseLine(c: Case, row: Row, records: readonly DataExportEvidenceRecord[]): HTMLElement {
   const everyView = (row.views ?? []).every((v) => c.views.includes(v.view));
@@ -134,7 +147,11 @@ function caseLine(c: Case, row: Row, records: readonly DataExportEvidenceRecord[
     h(
       "summary",
       null,
-      h("span", { class: "cn" }, c.testCase ?? "Record without test case"),
+      h(
+        "span",
+        { class: "cn", title: c.testCase },
+        c.testCase === undefined ? "Record without test case" : plainName(c.testCase),
+      ),
       c.result === PASSED ? null : resultMark(c.result),
       hasVariants() && !everyView ? h("span", { class: "cv" }, c.views.map(viewWord).join(", ")) : null,
       h("span", { class: "cr" }, c.records.length === 1 ? "1 record" : `${String(c.records.length)} records`),
@@ -220,7 +237,7 @@ function casesByFile(row: Row): ReadonlyMap<string | undefined, readonly Case[]>
 
 /** The status of a row in each view it holds in: one sentence where it is the same in all of them. */
 function viewsLine(row: Row): HTMLElement | null {
-  const views = hasVariants() ? (row.views ?? []) : [];
+  const views = store.variants.length > 0 ? (row.views ?? []) : [];
   const [first] = views;
   if (first === undefined) {
     return null;
@@ -242,6 +259,15 @@ function viewsLine(row: Row): HTMLElement | null {
 const opensItself = (row: Row, rows: readonly Row[]): boolean =>
   rows.length === 1 || !["verified", "validated", undefined].includes(row.status);
 
+/** A button that copies the reference a test name carries, of criterion `n` or of the whole requirement. */
+const copyReference = (reference: string, n?: number): HTMLButtonElement =>
+  copyButton(
+    "Copy",
+    n === undefined ? "Copy the reference" : `Copy the reference of criterion ${String(n)}`,
+    reference,
+    "Reference copied.",
+  );
+
 /**
  * A line of the section: an acceptance criterion (or the requirement, or its validation) with its status and the
  * number of its test cases. Opened, it shows the whole text, the views and the test cases by file.
@@ -252,6 +278,7 @@ function rowBlock(
   records: readonly DataExportEvidenceRecord[],
   id: string,
   record: (row: Row) => void,
+  reference: string | undefined,
 ): HTMLElement {
   const name = row.kind === "validation" ? "Validation" : "Verification";
   const kept = unfoldedOf(id).rows.get(rowKey(row));
@@ -298,19 +325,36 @@ function rowBlock(
   add.addEventListener("click", () => {
     record(row);
   });
-  block.querySelector(".ein")?.append(add);
+  block
+    .querySelector(".ein")
+    ?.append(
+      h(
+        "div",
+        { class: "prove" },
+        add,
+        reference === undefined
+          ? null
+          : h(
+              "p",
+              { class: "refs" },
+              "For an automated test, put ",
+              h("code", null, reference),
+              copyReference(reference, row.criterion),
+              " into its name.",
+            ),
+      ),
+    );
   block.addEventListener("toggle", () => {
     unfoldedOf(id).rows.set(rowKey(row), block.open);
   });
   return block;
 }
 
-/** What every shown record has in common, once. */
+/** What every shown record has in common, once; its version stands in the table of the records. */
 const sharedText = (shared: Display["shared"]): string => {
   const parts = [
     shared.date === undefined ? null : `Checked ${dateTimeText(shared.date)}`,
     shared.item === undefined ? null : `item ${shortCommits(shared.item)}`,
-    shared.version === undefined ? null : `version ${shared.version}`,
     shared.baselines === undefined || shared.baselines.length === 0
       ? null
       : `in ${shared.baselines.join(", ")}`,
@@ -371,15 +415,67 @@ function summaryLine(list: EvidenceListOutput): HTMLElement | null {
   );
 }
 
+/**
+ * The rows of the section. `evidence.list` gives them once there is a verification record; before, each criterion of a
+ * requirement stands there all the same, since it is what a test or a check has to cover.
+ */
+function rowsOf(list: EvidenceListOutput, got: ElementGetOutput): readonly Row[] {
+  const { rows } = list.display;
+  if (!isReq(store.mm, got.element.type) || rows.some((row) => row.kind === "verification")) {
+    return rows;
+  }
+  const references = got.criterionReferences?.criteria ?? [];
+  const criteria = criteriaOf(got).map(({ n, text }): Row => {
+    const entry = references.find((c) => c.criterion === n);
+    return {
+      kind: "verification",
+      criterion: n,
+      ...(entry?.key === undefined ? {} : { key: entry.key }),
+      text,
+      // A criterion that holds in no view has no status, as in the rows of ReqSeq.
+      ...(entry?.views?.length === 0 ? {} : { status: "open" as const }),
+      cases: [],
+    };
+  });
+  return [
+    ...(criteria.length > 0
+      ? criteria
+      : [{ kind: "verification" as const, status: "open" as const, cases: [] }]),
+    ...rows,
+  ];
+}
+
+/**
+ * The reference a test name carries for `row`: of its criterion, or of the requirement without criteria. It names the
+ * requirement by its short ID, since the check of the workspace finds results that are not read in by short IDs and
+ * UUIDs only (SR-093 AK8). A criterion ReqSeq gives no reference for has no key of its own.
+ */
+function referenceOf(row: Row, got: ElementGetOutput): string | undefined {
+  const { shortId } = got.element;
+  if (row.kind !== "verification" || row.criterion === undefined) {
+    return row.kind === "verification" ? `[${shortId}]` : undefined;
+  }
+  const entry = got.criterionReferences?.criteria.find((c) => c.criterion === row.criterion);
+  return entry?.key === undefined || entry.reference === undefined
+    ? undefined
+    : `[${shortId}/AK-${entry.key}]`;
+}
+
 /** The evidence section: the rows, then the older runs. `record` opens the form for one of them. */
-function evidenceSection(list: EvidenceListOutput, id: string, record: (row: Row) => void): Child {
-  const display = list.display;
-  if (list.records.length === 0) {
+function evidenceSection(
+  list: EvidenceListOutput,
+  rows: readonly Row[],
+  got: ElementGetOutput,
+  record: (row: Row) => void,
+): Child {
+  const { display } = list;
+  const { id } = got.element;
+  if (rows.length === 0 && display.older.length === 0) {
     return h(
       "div",
       { class: "empty" },
       h("strong", null, "No evidence yet."),
-      h("p", null, "Test results that name this element, and checks recorded here, show up here."),
+      h("p", null, "Checks recorded here show up here."),
     );
   }
   return [
@@ -387,7 +483,7 @@ function evidenceSection(list: EvidenceListOutput, id: string, record: (row: Row
     h(
       "div",
       { class: "erows" },
-      display.rows.map((row) => rowBlock(row, display.rows, list.records, id, record)),
+      rows.map((row) => rowBlock(row, rows, list.records, id, record, referenceOf(row, got))),
     ),
     display.older.length === 0
       ? null
@@ -415,6 +511,53 @@ function evidenceSection(list: EvidenceListOutput, id: string, record: (row: Row
           ),
         ),
   ];
+}
+
+/**
+ * How an automated test becomes evidence, in the three steps a person takes. It stands open while no test case covers
+ * the requirement.
+ */
+function testGuide(rows: readonly Row[], got: ElementGetOutput): HTMLElement | null {
+  const verification = rows.filter((row) => row.kind === "verification");
+  if (verification.length === 0) {
+    return null;
+  }
+  const whole = `[${got.element.shortId}]`;
+  const tested = verification.some((row) => row.cases.some((c) => c.testCase !== undefined));
+  const folders = store.evidenceFolders.flatMap((folder, at) => [
+    at === 0 ? "" : " or ",
+    h("code", null, folder),
+  ]);
+  return h(
+    "details",
+    { class: "guide", open: !tested },
+    h("summary", null, h("h2", null, "Show it with an automated test")),
+    h(
+      "ol",
+      null,
+      h(
+        "li",
+        null,
+        verification.some((row) => row.criterion !== undefined && referenceOf(row, got) !== undefined)
+          ? "Put the reference of the criterion into the name of the test. Each criterion above has a button that copies it."
+          : ["Put ", h("code", null, whole), copyReference(whole), " into the name of the test."],
+      ),
+      h(
+        "li",
+        null,
+        folders.length === 0
+          ? "Name a folder for test results under evidence in the workspace file, and let the test tool write its JUnit XML file there."
+          : ["Let the test tool write its results as a JUnit XML file into the folder ", folders, "."],
+      ),
+      h(
+        "li",
+        null,
+        "This page then shows the new results. Read them in, and they count. In a pipeline, ",
+        h("code", null, "reqseq evidence enrich-junit"),
+        " does this step.",
+      ),
+    ),
+  );
 }
 
 /** A criterion the form offers: the value of its checkbox, its number and its text. */
@@ -529,6 +672,9 @@ const textOf = (data: FormData, name: string): string | undefined => {
 
 /** The optional text fields of the form, each left out when empty, so ReqSeq takes its default. */
 const OPTIONAL = ["item", "evidence", "testCase", "folder"] as const;
+
+/** The fields folded in the form: none of them is needed for a record. */
+const MORE = ["date", "testCase", "evidence", "folder"] as const;
 
 /** The input of `evidence.record` from the form; empty fields are left out, so ReqSeq takes its defaults. */
 function inputOf(form: HTMLFormElement, id: string): EvidenceRecordInput {
@@ -668,6 +814,37 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
   const criteria = criteriaOf(got);
   const { ticked, gone } = keptTicks(e.id, criteria);
   const status = h("div", { class: "rec-status", id: "rec-status", role: "status" });
+  const more = h(
+    "details",
+    // What was typed into it shows again after a redraw.
+    {
+      class: "more-fields",
+      open: draft?.id === e.id && MORE.some((name) => (draft?.values[name] ?? "") !== ""),
+    },
+    h("summary", null, "Date, document and more"),
+    h(
+      "div",
+      { class: "grid" },
+      field("Date of the check", h("input", { name: "date", type: "datetime-local" }), "Empty: now."),
+      field(
+        "Test case",
+        h("input", { name: "testCase", type: "text", autocomplete: "off" }),
+        "A name or ID of the check.",
+      ),
+      field(
+        "Evidence document",
+        h("input", { name: "evidence", type: "text", autocomplete: "off" }),
+        "The path or address of the report or log. ReqSeq writes it as given and never opens it.",
+        "wide",
+      ),
+      field(
+        "Folder",
+        h("input", { name: "folder", type: "text", autocomplete: "off" }),
+        "An evidence folder of the workspace or one below it. Empty: the first evidence folder.",
+        "wide",
+      ),
+    ),
+  );
   const form = h(
     "form",
     { class: "rec", "aria-labelledby": "rec-h", novalidate: true },
@@ -717,7 +894,7 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
       field(
         "Item under test",
         h("input", { name: "item", type: "text", autocomplete: "off", required: true }),
-        "Required: the build, sample or document that was checked.",
+        "The build, sample or document that was checked.",
         "v-only",
       ),
       hasVariants() && store.variants.length > 0
@@ -731,29 +908,11 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
             "v-only",
           )
         : null,
-      field("Date of the check", h("input", { name: "date", type: "datetime-local" }), "Empty: now."),
-      field(
-        "Test case",
-        h("input", { name: "testCase", type: "text", autocomplete: "off" }),
-        "Optional: a name or ID of the check.",
-      ),
-      field(
-        "Evidence document",
-        h("input", { name: "evidence", type: "text", autocomplete: "off" }),
-        "Optional: the path or address of the report or log. ReqSeq writes it as given and never opens it.",
-        "wide",
-      ),
       field(
         "Reason",
         h("textarea", { name: "reason", rows: 2, required: true }),
         "Why the validation was inconclusive.",
         "wide r-only",
-      ),
-      field(
-        "Folder",
-        h("input", { name: "folder", type: "text", autocomplete: "off" }),
-        "Optional: an evidence folder of the workspace or one below it. Empty: the first evidence folder.",
-        "wide",
       ),
     ),
     criteria.length + gone.length === 0
@@ -773,6 +932,7 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
               ),
           gone.map((c) => criterionRow(c, true)),
         ),
+    more,
     status,
     h("div", { class: "actions" }, h("button", { class: "btn primary", type: "submit" }, "Record the check")),
   );
@@ -871,7 +1031,8 @@ function setRow(form: HTMLElement, row: Row): void {
 
 /**
  * The form behind its button, and what opens it: for one row of the section, which it is then set for, or for all.
- * It stands open from the start where the element has no evidence yet, and stays open across a redraw of the page.
+ * It stands open from the start where nothing else stands on the page (a need without evidence), and stays open across
+ * a redraw of the page.
  */
 function recordPart(
   got: ElementGetOutput,
@@ -957,13 +1118,15 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
       }
     }
   };
-  const { part, record } = recordPart(got, list.records.length === 0, rerender);
+  const rows = rowsOf(list, got);
+  const { part, record } = recordPart(got, rows.length === 0 && list.records.length === 0, rerender);
   root.replaceChildren(
     elementPage(
       got,
       { current: ROUTE, route, name: "Evidence" },
       note === undefined ? null : h("div", { id: "recorded", class: "notice ok", role: "status" }, note),
-      evidenceSection(list, e.id, record),
+      unreadResults(),
+      evidenceSection(list, rows, got, record),
       list.problems.map((p) => h("p", { class: "note" }, p.message)),
       list.incomplete
         ? h(
@@ -973,6 +1136,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
           )
         : null,
       part,
+      testGuide(rows, got),
     ),
   );
   document.title = `Evidence · ${shownId(e) === "" ? "" : `${shownId(e)} `}${e.title} · ReqSeq`;

@@ -138,6 +138,112 @@ test("a criterion offers the form with only its box ticked, and Cancel closes it
   await expect(page.locator(".rec-open")).toBeFocused();
 });
 
+test("a requirement without evidence lists its criteria, each with its reference, and keeps the form closed", async ({
+  page,
+}) => {
+  const workspace = await createFixtureWorkspace({ fixture: "SR-261/views" });
+  const run = runOn(workspace.root);
+  const server = await startUi(workspace.root);
+  try {
+    const ref = "SR-0000d1";
+    const criteria = (await run("element.get", { ref })).criterionReferences?.criteria ?? [];
+    await openPage(page, server.url, `/evidence/${ref}`);
+    const rows = page.locator(".erow");
+    await expect(rows).toHaveCount(criteria.length);
+    for (const [at, { text, key }] of criteria.entries()) {
+      const row = rows.nth(at);
+      await expect(row.locator("> summary")).toContainText(text);
+      await expect(row.locator("> summary")).toContainText("Not yet verified");
+      await expect(row.locator(".refs code")).toHaveText(`[${ref}/AK-${key ?? ""}]`);
+      await expect(
+        row.getByRole("button", { name: `Copy the reference of criterion ${String(at + 1)}` }),
+      ).toBeVisible();
+    }
+    await expect(page.getByRole("form", { name: "Record a check" })).toBeHidden();
+    // The steps for an automated test stand open and name the evidence folder.
+    const [evidence] = (await run("workspace.status")).evidence;
+    await expect(page.locator(".guide")).toHaveAttribute("open");
+    await expect(page.locator(".guide li").nth(1)).toContainText(evidence?.folder ?? "under evidence");
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
+test("the results of a test run are read in on the page and count for the criterion the test names", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { ref } = await threeCriteria(ui.run);
+  const { element } = await ui.run("element.get", { ref });
+  const evidence = (await ui.run("workspace.status")).evidence.find((e) => e.available);
+  test.skip(evidence?.folder === undefined, "The workspace has no evidence folder.");
+  const results = path.join(ui.root, evidence?.folder ?? "", "unit-tests.xml");
+  await open(`/evidence/${element.shortId}`);
+  await expect(page.locator(".erow")).toHaveCount(3);
+  await expect(page.locator(".unread")).toHaveCount(0);
+  const reference = await page.locator(".erow").nth(1).locator(".refs code").innerText();
+
+  // The test tool writes its file while the page is open.
+  await fs.writeFile(
+    results,
+    `<testsuites><testsuite name="s"><testcase classname="s" name="${reference} sounds"/></testsuite></testsuites>`,
+  );
+  const unread = page.getByRole("form", { name: /^New test results/ });
+  await expect(unread).toContainText("unit-tests.xml");
+  await unread.getByRole("button", { name: "Read in" }).click();
+  await expect(unread).toContainText("Fill in what the tests ran on.");
+  await expect(unread.getByLabel("Item under test")).toBeFocused();
+  await unread.getByLabel("Item under test").fill("build 42");
+  await unread.getByRole("button", { name: "Read in" }).click();
+
+  await expect(page.locator("#read-in")).toContainText("Read in 1 test case.");
+  await expect(unread).toBeHidden();
+  const row = page.locator(".erow").nth(1);
+  await expect(row.locator("> summary")).toContainText(/1 test case/);
+  const { records } = await ui.run("evidence.list", { ref });
+  expect(records.find((r) => r.item === "build 42")?.testCase).toBe(`${reference} sounds`);
+  // The row says what the test covers, so its name shows without the reference.
+  if ((await row.getAttribute("open")) === null) {
+    await row.locator("> summary").click();
+  }
+  await expect(row.locator(".case .cn").filter({ hasText: "sounds" })).toHaveText("sounds");
+  // The page Problems has nothing to read in any more.
+  await open("/w/problems");
+  await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
+  await expect(page.locator(".unread")).toHaveCount(0);
+});
+
+test("the page Problems reads results in too, and says which test names an element the workspace lacks", async ({
+  page,
+}) => {
+  const workspace = await createFixtureWorkspace({ fixture: "SR-261/views" });
+  const run = runOn(workspace.root);
+  const server = await startUi(workspace.root);
+  try {
+    const [evidence] = (await run("workspace.status")).evidence;
+    const folder = path.join(workspace.root, evidence?.folder ?? "evidence");
+    await fs.mkdir(folder, { recursive: true });
+    const file = (name: string): string =>
+      `<testsuites><testsuite name="s"><testcase classname="s" name="${name}"/></testsuite></testsuites>`;
+    await fs.writeFile(path.join(folder, "a.xml"), file("[SR-0000d1] blows"));
+    await fs.writeFile(path.join(folder, "b.xml"), file("[SR-0000ff] is a typo"));
+    await openPage(page, server.url, "/w/problems");
+    const unread = page.getByRole("form", { name: "New test results in 2 files" });
+    await unread.getByLabel("Item under test").fill("build 42");
+    await unread.getByRole("button", { name: "Read in" }).click();
+    const done = page.locator("#read-in");
+    await expect(done).toContainText("Read in 1 test case.");
+    await expect(done).toContainText("SR-0000ff");
+    await expect(done).toBeFocused();
+    expect((await run("evidence.list", { ref: "SR-0000d1" })).records[0]?.item).toBe("build 42");
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
 test("a check recorded on the page is written by ReqSeq and shown", async ({ page, open, ui }) => {
   const { ref, need } = await withRecords(ui.run);
   const target = need ?? ref;
@@ -148,6 +254,7 @@ test("a check recorded on the page is written by ReqSeq and shown", async ({ pag
   if (need === undefined) {
     await form.getByLabel("Item under test").fill("build 9.9.9");
   }
+  await form.getByText("Date, document and more").click();
   await form.getByLabel("Test case").fill("review with the team");
   await form.getByRole("button", { name: "Record the check" }).click();
   await expect(page.locator(".notice.ok")).toContainText("Recorded");
