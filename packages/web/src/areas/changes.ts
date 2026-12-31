@@ -1,13 +1,12 @@
 // Review since a baseline (`#/c`, `#/c/<identifier or short ID>`): what changed since a baseline, word by
 // word, and the decisions a person takes on it. The list names each element that changed, was added, superseded or
 // removed since the chosen baseline (`baseline.get`); the panel shows the difference of one of them
-// (`baseline.compare`, old and new wording as ReqSeq gives them, marked word by word by the HTML export's rule).
+// (`baseline.compare`, old and new wording as ReqSeq gives them, marked word by word, `marked-words.ts`).
 // People set the status of one or many elements, supersede one with its successor and change a property of many
 // with ReqSeq's preview; every status is written only after a confirmation that names the elements and the status
 // (D-030).
 import "../css/changes.css";
 import type { ElementBulkUpdateInput, Problem } from "@reqseq/core";
-import { wordDiff } from "@reqseq/core/markdown";
 import type { OutputOf } from "../api.js";
 import { ReqSeqError, call, explain } from "../api.js";
 import type { Child } from "../dom.js";
@@ -15,6 +14,7 @@ import { announce, h } from "../dom.js";
 import { keepFocusOn, rememberOpener } from "../focus.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
 import { statusPill } from "../marks.js";
+import { markedWords } from "../marked-words.js";
 import type { Metamodel } from "../meaning.js";
 import {
   cap,
@@ -1170,20 +1170,9 @@ function summary(data: Since, route: Route): HTMLElement {
   );
 }
 
-/** A wording old and new, marked word by word; built from the marks only, every text as text. */
-function wording(before: string | undefined, after: string | undefined): HTMLElement {
-  const template = document.createElement("template");
-  template.innerHTML = wordDiff(before ?? "", after ?? "");
-  const block = h("div", { class: "wd" });
-  for (const node of template.content.childNodes) {
-    if (node instanceof HTMLElement && (node.tagName === "DEL" || node.tagName === "INS")) {
-      block.append(h(node.tagName === "DEL" ? "del" : "ins", null, node.textContent));
-    } else {
-      block.append(node.textContent ?? "");
-    }
-  }
-  return block;
-}
+/** A wording old and new, marked word by word. */
+const wording = (before: string | undefined, after: string | undefined): HTMLElement =>
+  h("div", { class: "wd" }, markedWords(before ?? "", after ?? ""));
 
 const kindName = (key: string): string =>
   relKind(store.mm, key)?.name ?? sentence(propDef(store.mm, key)?.name ?? key);

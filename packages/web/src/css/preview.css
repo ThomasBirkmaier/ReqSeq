@@ -1,0 +1,87 @@
+/* What saving does, in the bar, and the changes marked on the page (src/writing/preview.ts, comparison.ts). */
+.wr-say {
+  flex: 1 1 260px;
+}
+.wr-say > p {
+  display: inline;
+  overflow-wrap: anywhere;
+  transition: opacity var(--fast) var(--ease);
+}
+.is-older .wr-say > p > span {
+  opacity: 0.75;
+}
+.wr-show {
+  margin-right: 12px;
+  color: var(--accent);
+  font-weight: 500;
+}
+.wr-show:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* The effect in full, at the end of the card. */
+.wr-effect {
+  margin-top: 26px;
+}
+.wr-effect dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 18px;
+  margin-top: 12px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.wr-effect dt {
+  color: var(--faint);
+}
+.wr-effect dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.wr-effect b {
+  font-weight: 500;
+}
+
+/* ---------- The changes on the page ---------- */
+.wr-diff {
+  white-space: pre-wrap;
+}
+.wr-diff ins {
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  text-decoration: none;
+}
+.wr-diff del {
+  color: var(--faint);
+  text-decoration-color: var(--field);
+}
+.wr-white {
+  display: block;
+  margin-top: 6px;
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--dim);
+}
+.wr-was {
+  font-size: 12.5px;
+  color: var(--dim);
+}
+/* The status and the copy button of an entry belong to its file, the switch of the fields to the fields. */
+.is-comparing .crit-st,
+.is-comparing .crit .copy {
+  visibility: hidden;
+}
+.is-comparing .topbar .wr-more {
+  display: none;
+}
+@media (max-width: 720px) {
+  /* What stands beside an entry is above its text there. */
+  .is-comparing .crit:has(.wr-new, .wr-was) > .crit-end {
+    left: 0;
+  }
+  .is-comparing .crit:has(.wr-new, .wr-was) > .ct {
+    margin-top: 25px;
+  }
+}

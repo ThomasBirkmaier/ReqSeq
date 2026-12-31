@@ -10,7 +10,7 @@ The text of an element is Markdown (CommonMark with the GitHub extensions) in it
 1. Open the element and click **Edit**, or double-click a text. Write its texts and acceptance criteria in place. Mark words to format them; **Show Markdown** shows the Markdown.
 2. In an acceptance criterion, Enter splits it, and Backspace at its start joins it to the one before; the first part keeps the criterion key. **⋯** moves or removes it.
 3. Paste or drop an image file. ReqSeq at once copies it into a folder next to the element file, named like that file without its extension, and writes a relative Markdown link. The image counts to the version too. An image from the network is never loaded.
-4. The bar below names what changed. **Save** writes only that; **Discard** drops it, but a copied image stays. When the file changed outside meanwhile, **Save** asks first.
+4. The bar says what **Save** does; **Show changes** marks the changes. **Discard** drops them, not a copied image. If the file changed outside, **Save** asks first.
 
 For a reference to another element, click **Edit** and **All fields**:
 

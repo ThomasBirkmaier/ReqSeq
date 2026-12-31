@@ -25,7 +25,8 @@ export class Bar {
   private readonly text = h("span");
   private readonly buttons: Readonly<Record<keyof BarActs, HTMLButtonElement>>;
 
-  constructor(acts: BarActs, saveKey: string) {
+  /** `lead` stands before the words. */
+  constructor(acts: BarActs, saveKey: string, lead: HTMLElement) {
     const button = (act: keyof BarActs, cls: string, ...label: (string | Node)[]): HTMLButtonElement => {
       const made = h("button", { type: "button", class: `btn ${cls}`, "data-ctl": `write-${act}` }, label);
       made.addEventListener("click", () => {
@@ -42,7 +43,7 @@ export class Bar {
     this.element = h(
       "div",
       { class: "wr-bar" },
-      h("p", { role: "status" }, this.warning, this.text),
+      h("div", { class: "wr-say" }, lead, h("p", { role: "status" }, this.warning, this.text)),
       h("div", { class: "wr-acts" }, Object.values(this.buttons)),
     );
   }

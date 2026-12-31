@@ -1,6 +1,7 @@
 // The reading page of an element while it is written: each text turns into an editor in its place, and the rest of the
 // page stays. The page holds what the person wrote until it is saved; `values.ts` says what that changes.
 import type { ElementGetOutput } from "@reqseq/core";
+import type { InputOf } from "../api.js";
 import { call, explain } from "../api.js";
 import { announce, h, icon, isMac } from "../dom.js";
 import { addImage, readImage } from "../images.js";
@@ -20,6 +21,7 @@ import type { Row, Shown } from "./list.js";
 import { ListView, rowControl } from "./list.js";
 import { mergeItems } from "./merge.js";
 import { besideOf, moved, numbersOf } from "./order.js";
+import { Preview } from "./preview.js";
 import type { Change, FileValues, OwnValues } from "./values.js";
 import { TEXT, TITLE, changesOf, propertyOf, updateFields } from "./values.js";
 import type { Names } from "./words.js";
@@ -73,6 +75,17 @@ export class Sheet {
   private readonly cells = new Set<Cell>();
   private readonly views = new Map<string, ListView>();
   private readonly bar: Bar;
+  /** What saving does, and the changes on the page. */
+  private readonly preview = new Preview(
+    () => {
+      this.update();
+    },
+    () => {
+      (this.shownCells.find((cell) => cell === this.last) ?? this.state.texts.get(TEXT))?.editor.focus();
+    },
+  );
+  /** The cell the person wrote in last. */
+  private last: Cell | undefined;
   private readonly head: readonly HTMLElement[];
   private readonly markdownButton: HTMLButtonElement;
   private page: HTMLElement | undefined;
@@ -130,6 +143,7 @@ export class Sheet {
         done: leave,
       },
       `${MOD}S`,
+      this.preview.button,
     );
     const back = h(
       "button",
@@ -242,6 +256,7 @@ export class Sheet {
   close(): void {
     this.isClosed = true;
     clearTimeout(this.timer);
+    this.preview.close();
     for (const { own, read } of this.placed.values()) {
       own.replaceWith(read);
     }
@@ -284,6 +299,9 @@ export class Sheet {
       },
     });
     this.cells.add(cell);
+    cell.editor.element.addEventListener("focusin", () => {
+      this.last = cell;
+    });
     this.history.adopt(cell.editor, () => {
       if (this.showsMarkdown) {
         cell.editor.showMarkdown(true);
@@ -532,6 +550,22 @@ export class Sheet {
     return this.shownCells.find(({ editor }) => editor.element.contains(document.activeElement));
   }
 
+  /** Gives the focus back to what has it now, a text or a button of the bar, once the page is drawn again. */
+  get giveFocus(): (() => void) | undefined {
+    const { focused } = this;
+    if (focused !== undefined) {
+      return () => {
+        focused.editor.focus();
+      };
+    }
+    const { activeElement: button } = document;
+    return button instanceof HTMLElement && this.bar.element.contains(button)
+      ? () => {
+          button.focus({ preventScroll: true });
+        }
+      : undefined;
+  }
+
   private get showsMarkdown(): boolean {
     return this.shownCells.some(({ editor }) => editor.showsMarkdown);
   }
@@ -648,6 +682,22 @@ export class Sheet {
     return words.filter((each) => each !== "").join(" ");
   }
 
+  /** What needs attention before anything else. */
+  private warningOf(isChanged: boolean): string {
+    const how = this.preview.isShown
+      ? "What you wrote is compared with its new state."
+      : "What you wrote stays, the rest is the new state.";
+    const words = [this.error || this.unread];
+    if (this.other !== undefined) {
+      words.unshift(
+        `This address leads to another element now: ${this.other}. What you wrote belongs to the one before and cannot be saved here. Copy it before you leave.`,
+      );
+    } else if (this.isElsewhere && isChanged) {
+      words.push(`The file changed outside. ${how}`);
+    }
+    return words.map((each) => (each === "" ? "" : `${each} `)).join("");
+  }
+
   private update(): void {
     clearTimeout(this.timer);
     this.settle();
@@ -656,20 +706,30 @@ export class Sheet {
     if (!isChanged && !history.canUndo && !history.canRedo) {
       this.isElsewhere = false;
     }
-    const outside = "The file changed outside. What you wrote stays, the rest is the new state.";
-    const other = `This address leads to another element now: ${this.other ?? ""}. What you wrote belongs to the one before and cannot be saved here. Copy it before you leave.`;
-    const warnings = [
-      this.other === undefined ? "" : other,
-      this.error || this.unread,
-      this.isElsewhere && isChanged && this.other === undefined ? outside : "",
-    ].filter((each) => each !== "");
+    const isBusy = this.isSaving || this.copying > 0;
+    const canSave = this.other === undefined;
+    const effect = this.preview.show({
+      got: this.got,
+      file: this.fields.values,
+      own: this.own,
+      changes,
+      placed: this.placed,
+      input: this.input,
+      isBusy,
+      canSave,
+    });
     this.bar.show({
-      warning: warnings.map((each) => `${each} `).join(""),
-      text: this.note || this.wordsOf(changes) || "Nothing changed yet.",
+      warning: this.warningOf(isChanged),
+      text: isChanged
+        ? // Marked on the page, what goes away needs no words here.
+          [this.note, this.preview.isShown ? "" : goneWords(changes, this.names), effect]
+            .filter((each) => each !== "")
+            .join(" ")
+        : this.note || "Nothing changed yet.",
       isChanged,
       canUndo: history.canUndo,
-      isBusy: this.isSaving || this.copying > 0,
-      canSave: this.other === undefined,
+      isBusy,
+      canSave,
     });
     this.markdownButton.textContent = this.showsMarkdown ? "Show formatted" : "Show Markdown";
   }
@@ -691,9 +751,20 @@ export class Sheet {
     });
   }
 
+  /** The call that saves the page. */
+  private get input(): InputOf<"element.update"> {
+    const { element: e, fileSha256 } = this.got;
+    return {
+      ref: e.id,
+      repository: e.repository,
+      expectedFileSha256: fileSha256,
+      ...updateFields(this.fields.values, this.own, this.fields.criteria),
+    };
+  }
+
   async save(): Promise<void> {
     const { changes } = this;
-    const { element: e, fileSha256 } = this.got;
+    const { fileSha256 } = this.got;
     if (changes.length === 0 || !this.canSave()) {
       return;
     }
@@ -714,12 +785,7 @@ export class Sheet {
       part.setAttribute("inert", "");
     });
     try {
-      const out = await call("element.update", {
-        ref: e.id,
-        repository: e.repository,
-        expectedFileSha256: fileSha256,
-        ...updateFields(this.fields.values, this.own, this.fields.criteria),
-      });
+      const out = await call("element.update", this.input);
       this.isSaved = true;
       announce(out.answer);
       window.dispatchEvent(new Event(REDRAW));
@@ -760,9 +826,9 @@ export class Sheet {
     }
   }
 
-  /** Escape leaves only a page without changes. */
+  /** Escape goes back from the changes to the fields; it leaves only a page without changes. */
   escape(): void {
-    if (!this.isUnsaved && !this.isSaving) {
+    if (!this.isSaving && !this.preview.back() && !this.isUnsaved) {
       this.onLeft(this.isBehind);
     }
   }
@@ -800,11 +866,17 @@ export class Sheet {
 
   /** Whether the page on the screen shows `got` already. */
   private shows(got: ElementGetOutput): boolean {
-    return this.got.fileSha256 === got.fileSha256 && this.view === store.view;
+    const isShown = this.got.fileSha256 === got.fileSha256 && this.view === store.view;
+    if (isShown) {
+      // What the element has besides its file, such as outdated evidence, can be new.
+      this.got = got;
+      this.preview.askAgain();
+    }
+    return isShown;
   }
 
   /** Goes on on `page`, which shows `got`: what the person wrote stays, the rest is the new state. */
-  refresh(got: ElementGetOutput, page: HTMLElement, focused: Cell | undefined): void {
+  refresh(got: ElementGetOutput, page: HTMLElement, giveFocus: (() => void) | undefined): void {
     const before = this.fields.values;
     const isOwn = this.isChanged();
     const isNew = this.got.fileSha256 !== got.fileSha256;
@@ -821,7 +893,7 @@ export class Sheet {
     this.mount(page);
     // What the page fills in after it is drawn, such as the statuses of the criteria, finds their rows gone.
     this.isBehind = true;
-    focused?.editor.focus();
+    giveFocus?.();
   }
 
   /** What the person did not change becomes what the file has now. */
