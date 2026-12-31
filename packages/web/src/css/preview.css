@@ -1,6 +1,7 @@
 /* What saving does, in the bar, and the changes marked on the page (src/writing/preview.ts, comparison.ts). */
 .wr-say {
-  flex: 1 1 260px;
+  flex: 1 1 230px;
+  min-width: 0;
 }
 .wr-say > p {
   display: inline;
@@ -8,7 +9,7 @@
   transition: opacity var(--fast) var(--ease);
 }
 .is-older .wr-say > p > span {
-  opacity: 0.75;
+  opacity: 0.85;
 }
 .wr-show {
   margin-right: 12px;
@@ -30,11 +31,14 @@
 .wr-mentions.is-line {
   display: flex;
   gap: 12px;
-  align-items: last baseline;
   margin-top: 1px;
 }
-.wr-mentions:not(.is-line) > span {
-  margin-right: 12px;
+/* What is cut off is underlined in the texts, and the button has the number. */
+.wr-mentions.is-line > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .wr-say > p > span:not(:empty) {
   margin-right: 4px;

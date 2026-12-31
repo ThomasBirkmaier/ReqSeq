@@ -40,6 +40,8 @@ export class Bar {
       save: button("save", "primary", "Save", h("span", { class: "k", "aria-hidden": "true" }, saveKey)),
       done: button("done", "", "Done"),
     };
+    // Where the bar is narrow, the button does not show its key.
+    this.buttons.save.title = `Save (${saveKey})`;
     this.element = h(
       "div",
       { class: "wr-bar" },

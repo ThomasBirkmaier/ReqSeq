@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Mentioned, Several } from "./mentions.js";
-import { linkLabel, placesOf, unlinkedWords } from "./mentions.js";
+import type { Mentioned } from "./mentions.js";
+import { linkLabel, meaningsOf, placesOf, unlinkedWords, wordsAlone } from "./mentions.js";
 
 const element = (id: string): Mentioned => ({
   id,
@@ -33,12 +33,19 @@ describe("placesOf", () => {
     ]);
   });
 
-  it("takes a choice as made once one of its elements is linked, and offers it again after an undo", () => {
-    const several: Several = new Map();
-    expect(placesOf([at(1, "Run", "b", "c")], several)).toHaveLength(1);
-    expect(placesOf([at(1, "Run", "c")], several)).toEqual([]);
-    expect(placesOf([at(1, "Run", "b", "c")], several)).toHaveLength(1);
-    expect(placesOf([at(1, "Run", "d")], several)).toHaveLength(1);
+  it("takes a choice as made where the words name more elements than are left without a link", () => {
+    const meanings = new Map([["Run", 2]]);
+    expect(placesOf([at(1, "Run", "b", "c")], meanings)).toHaveLength(1);
+    expect(placesOf([at(1, "Run", "c")], meanings)).toEqual([]);
+    expect(placesOf([at(1, "Tool", "a")], meanings)).toHaveLength(1);
+  });
+
+  it("asks what words name on their own, each once", () => {
+    const [first = "", ...others] = wordsAlone([at(1, "1. Run", "b"), at(2, "1. Run", "b")]);
+    expect(others).toEqual([]);
+    const start = first.indexOf("1. Run");
+    const whole = { ...at(1, "1. Run", "b", "c"), start };
+    expect(meaningsOf([whole, at(1, "x", "d")])).toEqual(new Map([["1. Run", 2]]));
   });
 
   it("leaves out what is not in the texts", () => {
@@ -56,6 +63,6 @@ describe("the words of the bar", () => {
   it("say what the button links", () => {
     expect(linkLabel(1, 1)).toBe("Link it");
     expect(linkLabel(3, 3)).toBe("Link all 3");
-    expect(linkLabel(2, 3)).toBe("Link 2 of them");
+    expect(linkLabel(2, 3)).toBe("Link 2 of 3");
   });
 });

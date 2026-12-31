@@ -318,8 +318,8 @@ test("words that fit several elements give a choice, and are never linked by the
   written,
 }) => {
   const ref = await written.begin({ text: "Ein Beleg im Tool.", criteria: ["Noch ein Beleg."] });
-  await expect(unlinked(page)).toHaveText("Not linked yet: Beleg, Tool.Link 1 of them");
-  await button(page, "Link 1 of them").click();
+  await expect(unlinked(page)).toHaveText("Not linked yet: Beleg, Tool.Link 1 of 2");
+  await button(page, "Link 1 of 2").click();
   await expect(links(page)).toHaveText("Tool");
   await expect(unlinked(page)).toHaveText("Not linked yet: Beleg.");
   await atEnd(page, "Text");
@@ -340,6 +340,25 @@ test("words that fit several elements give a choice, and are never linked by the
   expect((await written.saved(ref)).text).toBe(
     `Ein Beleg im [Tool](reqseq:${TOOL}). Der [Beleg](reqseq:${DOCUMENT})`,
   );
+});
+
+test("a word with several meanings of which one was linked before is not linked to the other", async ({
+  page,
+  written,
+}) => {
+  await written.begin({
+    text: `Ein [Nachweis](reqseq:${PROOF}) im Tool. Der Beleg.`,
+    criteria: ["Der Beleg."],
+  });
+  await expect(unlinked(page)).toHaveText("Not linked yet: Tool.Link it");
+  await button(page, "Link it").click();
+  await expect(links(page)).toHaveText(["Nachweis", "Tool"]);
+  await expect(unlinked(page)).toBeHidden();
+  // With the link gone, there is a choice again.
+  await field(page, "Text").focus();
+  await press(page, "ControlOrMeta+a");
+  await press(page, "Delete");
+  await expect(unlinked(page)).toHaveText("Not linked yet: Beleg.");
 });
 
 test("Link all is one step over all fields, writes nothing before Save, and the bar says what saving does", async ({
@@ -644,10 +663,6 @@ test("in a narrow window and in the dark the list stays in the window, and all o
   expect(y + height).toBeLessThanOrEqual(700);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(380);
   const check = async (): Promise<void> => {
-    // While a new effect is awaited, the last one is dimmed.
-    await page.waitForTimeout(700);
-    await expect(page.locator(".wr-bar")).not.toHaveClass(/is-older/u);
-    await page.waitForTimeout(200);
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations).toEqual([]);
   };
@@ -660,6 +675,30 @@ test("in a narrow window and in the dark the list stays in the window, and all o
   await expect(page.getByRole("combobox")).toBeFocused();
   await expect(options(page)).toHaveCount(1);
   await check();
+});
+
+test("a property that is written for the first time is recognised, and no menu stands beside a panel", async ({
+  page,
+  written,
+}) => {
+  await written.begin({ text: "Ein Lauf." });
+  await button(page, "Notes").click();
+  await expect(field(page, "Notes")).toBeFocused();
+  await page.keyboard.type("Das Tool");
+  await expect(offer(page)).toHaveText("Link to ToolTab");
+  await expect(underlined(page)).toHaveText(["Lauf", "Tool"]);
+  const panel = page.locator(".page-bg .pop:visible");
+  await button(page, "More for criterion 1").click();
+  await expect(panel).toHaveCount(1);
+  await expect(offer(page)).toBeHidden();
+  await field(page, "Notes").click();
+  await press(page, "ControlOrMeta+End");
+  await expect(panel).toHaveCount(0);
+  await page.keyboard.type(" @Lauf");
+  await expect(options(page)).toHaveText("Lauf");
+  await button(page, "More for criterion 1").click();
+  await expect(panel).toHaveCount(1);
+  await expect(options(page)).toHaveCount(0);
 });
 
 type Create = Partial<CommandTypes["element.create"]["input"]>;

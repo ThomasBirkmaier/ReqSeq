@@ -7,8 +7,8 @@ import type { LinkSource, MarkdownEditor } from "../markdown-editor.js";
 import type { Answer } from "./asking.js";
 import { Asking } from "./asking.js";
 import type { Cell } from "./cell.js";
-import type { Several } from "./mentions.js";
-import { linkLabel, placesOf, unlinkedWords } from "./mentions.js";
+import type { Meanings } from "./mentions.js";
+import { linkLabel, meaningsOf, placesOf, unlinkedWords, wordsAlone } from "./mentions.js";
 import type { Owner } from "./targets.js";
 import { linksOf, targetOf } from "./targets.js";
 
@@ -36,20 +36,41 @@ export interface Texts {
   readonly isChanged: boolean;
 }
 
+type Mentions = OutputOf<"element.mentions">["mentions"];
+
+/** What core finds in the texts of the page, and how many elements the words it finds name on their own. */
+interface Found {
+  readonly mentions: Mentions;
+  readonly meanings: Meanings;
+}
+
+/** The most texts `element.mentions` takes at once (SR-272 AK6). */
+const MOST = 200;
+
+async function find(input: InputOf<"element.mentions">): Promise<Found> {
+  const { mentions } = await call("element.mentions", input);
+  const words = wordsAlone(mentions);
+  const alone: Mentions[number][] = [];
+  for (let at = 0; at < words.length; at += MOST) {
+    const out = await call("element.mentions", { ...input, texts: words.slice(at, at + MOST) });
+    alone.push(...out.mentions);
+  }
+  return { mentions, meanings: meaningsOf(alone) };
+}
+
 export class Linking {
   /** What the bar says of the places without a link; it is not read out while a person types. */
   readonly element = h("span", { class: "wr-mentions" });
   readonly source: LinkSource;
   private readonly words = h("span");
   private readonly button = h("button", { type: "button", class: "wr-show", "data-ctl": "write-link-all" });
-  private readonly asking: Asking<InputOf<"element.mentions">, OutputOf<"element.mentions">>;
+  private readonly asking: Asking<InputOf<"element.mentions">, Found>;
   private readonly asStep: (link: () => number) => void;
   private texts: Texts | undefined;
   /** The cells of the texts that were asked about last, and these texts. */
   private asked: { readonly cells: readonly Cell[]; readonly markdown: readonly string[] } | undefined;
   /** The answer whose places the editors show. */
-  private marked: Answer<OutputOf<"element.mentions">> | undefined;
-  private several: Several = new Map();
+  private marked: Answer<Found> | undefined;
   /** "Link all" was pressed while the answer for the texts of now was still to come. */
   private isWanted = false;
 
@@ -60,7 +81,7 @@ export class Linking {
     asStep: (link: () => number) => void,
   ) {
     this.asStep = asStep;
-    this.asking = new Asking((input) => call("element.mentions", input), redraw, PAUSE);
+    this.asking = new Asking(find, redraw, PAUSE);
     this.source = linksOf(() => this.texts?.owner ?? { id: "", repository: "" });
     this.element.append(this.words, this.button);
     // The focus stays in the text.
@@ -80,7 +101,6 @@ export class Linking {
 
   /** Something else in the workspace changed, which what a text names can depend on. */
   again(): void {
-    this.several = new Map();
     this.asking.again();
   }
 
@@ -100,7 +120,7 @@ export class Linking {
     }
     const mentions = isWriting ? linked.flatMap(({ editor }) => editor.mentions) : [];
     this.element.hidden = !isWriting || (isChanged && mentions.length === 0);
-    this.element.classList.toggle("is-line", isChanged);
+    this.element.classList.toggle("is-line", mentions.length > 0);
     this.say(mentions, isBusy);
     if (hadFocus && (this.button.hasAttribute("hidden") || this.element.hasAttribute("hidden"))) {
       // The button went away: once the bar is drawn, its main one has the focus.
@@ -171,7 +191,7 @@ export class Linking {
     const places = placesOf(
       // What the page does not show cannot be linked on it, and is not the first place of the others.
       out.mentions.filter((each) => each.field === "texts" && each.number <= asked.cells.length),
-      this.several,
+      out.meanings,
     );
     asked.cells.forEach(({ editor }, i) => {
       editor.showMentions(

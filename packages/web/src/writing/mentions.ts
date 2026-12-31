@@ -18,17 +18,31 @@ export interface Place {
   readonly isFirst: boolean;
 }
 
-/** The elements that were one of several at the places with the same words, by these words. */
-export type Several = Map<string, ReadonlySet<string>>;
+/** How many elements words name on their own, by these words. */
+export type Meanings = ReadonlyMap<string, number>;
 
 const keyOf = ({ id, repository }: Mentioned): string => `${repository} ${id}`;
 
+/** What stands before words that are asked about alone, so that they do not begin a block of Markdown. */
+const BEFORE = "· ";
+
+/** The words of the places, each as a text of its own, to ask how many elements they name. */
+export const wordsAlone = (mentions: readonly Mention[]): string[] =>
+  [...new Set(mentions.map(({ words }) => words))].map((words) => BEFORE + words);
+
+/** Reads the answer for `wordsAlone`. */
+export const meaningsOf = (mentions: readonly Mention[]): Meanings =>
+  new Map(
+    mentions
+      .filter(({ start }) => start === BEFORE.length)
+      .map(({ words, elements }) => [words, elements.length]),
+  );
+
 /**
- * The places in the texts. Where the words named several elements before and one of them is linked meanwhile, the
- * command names only the others: that choice is made, so the place is left out. `several` keeps them from one answer to
- * the next.
+ * The places in the texts. Where words name several elements and one of them is linked already, the command names only
+ * the others (SR-272 AK5): that choice is made, so the place is left out, and none of the others is linked by itself.
  */
-export function placesOf(mentions: readonly Mention[], several: Several): Place[] {
+export function placesOf(mentions: readonly Mention[], meanings: Meanings): Place[] {
   const first = new Set<string>();
   return mentions.flatMap((mention): Place[] => {
     const { words, elements, start, end } = mention;
@@ -36,12 +50,8 @@ export function placesOf(mentions: readonly Mention[], several: Several): Place[
       return [];
     }
     const keys = elements.map(keyOf);
-    const before = several.get(words);
-    if (before !== undefined && keys.length < before.size && keys.every((key) => before.has(key))) {
+    if (keys.length < (meanings.get(words) ?? 0)) {
       return [];
-    }
-    if (keys.length > 1) {
-      several.set(words, new Set(keys));
     }
     // A choice between several elements is a place of its own, beside the first one of each of them.
     const name = keys.join("\n");
@@ -65,4 +75,8 @@ export function unlinkedWords(words: readonly string[]): string {
 
 /** What the button for `count` of `all` places says: those with several elements need a choice each. */
 export const linkLabel = (count: number, all: number): string =>
-  count < all ? `Link ${String(count)} of them` : count === 1 ? "Link it" : `Link all ${String(count)}`;
+  count < all
+    ? `Link ${String(count)} of ${String(all)}`
+    : count === 1
+      ? "Link it"
+      : `Link all ${String(count)}`;
