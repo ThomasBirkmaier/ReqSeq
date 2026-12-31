@@ -139,9 +139,6 @@ test("the form, the evidence and the graph need no side scroll at 320 pixels", a
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width, route).toBeLessThanOrEqual(320);
   }
-  // The chosen depth stays readable.
-  const depth = page.getByLabel("Depth");
-  expect(await depth.evaluate((x) => x.scrollWidth - x.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test("a forced palette still shows the current page and the active entry of the finder", async ({

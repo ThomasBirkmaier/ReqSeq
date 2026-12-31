@@ -16,96 +16,89 @@ const typesWith = async (run: Run, meaning: string): Promise<string[]> =>
 const coreView = async (run: Run): Promise<{ view?: string }> =>
   (await run("metamodel.get", {})).properties.some((p) => p.meaning === "validity") ? { view: "core" } : {};
 
-/** The element of the types with `meaning` that most elements point at, so its graph and impact are not empty. */
-async function busiest(run: Run, meaning: string): Promise<string> {
+/**
+ * The element of the types with `meaning` that most elements of the core point at, so its graph and impact are not
+ * empty; with `derived` only what derives from it counts.
+ */
+async function busiest(run: Run, meaning: string, derived = false): Promise<string> {
+  const types = await typesWith(run, meaning);
+  const { relations } = await run("metamodel.get", {});
+  const derivation = new Set(relations.filter((r) => r.meaning === "derivation").map((r) => r.key));
   const { partial = [] } = await run("element.list", {
     limit: 5000,
-    fields: ["identifier", "relations"],
-    selection: { where: { type: await typesWith(run, meaning) } },
+    fields: ["identifier", "type", "relations"],
+    selection: await coreView(run),
   });
-  const incoming = (e: (typeof partial)[number]): number =>
-    (e.relations ?? []).filter((r) => r.direction === "in").length;
-  const top = [...partial].sort((a, b) => incoming(b) - incoming(a))[0];
+  // An element lists only its own relations, so each is counted at its target.
+  const incoming = new Map<string, number>();
+  for (const r of partial.flatMap((e) => e.relations ?? [])) {
+    if (!derived || derivation.has(r.kind)) {
+      incoming.set(r.id, (incoming.get(r.id) ?? 0) + 1);
+    }
+  }
+  const top = partial
+    .filter((e) => types.includes(e.type ?? ""))
+    .sort((a, b) => (incoming.get(b.id) ?? 0) - (incoming.get(a.id) ?? 0))[0];
   if (top === undefined) {
     throw new Error(`The workspace has no element of the meaning ${meaning}`);
   }
   return refOf(top);
 }
 
-test("the trace graph shows the nodes ReqSeq gives, and a node centres the graph on it", async ({
-  page,
-  open,
-  ui,
-}) => {
-  const ref = await busiest(ui.run, "need");
-  const near = await ui.run("trace.graph", { ref, maxDepth: 1, limit: 300, ...(await coreView(ui.run)) });
-  await open(`/graph/${ref}`);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Trace graph");
-  // One level by default.
-  await expect(page.getByLabel("Depth")).toHaveValue("1");
-  await expect(page.locator(".gnode")).toHaveCount(near.nodes.length);
-  await expect(page.locator(".gnode.root")).toHaveAttribute("data-id", near.root);
-  // Two levels.
-  await page.getByLabel("Depth").selectOption("2");
-  await expect(page).toHaveURL(/depth=2/);
-  const wider = await ui.run("trace.graph", { ref, maxDepth: 2, limit: 300, ...(await coreView(ui.run)) });
-  await expect(page.locator(".gnode")).toHaveCount(wider.nodes.length);
-  await page.getByLabel("Depth").selectOption("1");
-  await expect(page.locator(".gnode")).toHaveCount(near.nodes.length);
-  // Another node becomes the centre.
-  const other = near.nodes.find((n) => n.id !== near.root);
-  expect(other).toBeDefined();
-  await page.locator(`.gnode[data-id="${other?.id ?? ""}"]`).click();
-  await expect(page.locator(".gnode.root")).toHaveAttribute("data-id", other?.id ?? "");
-  // The centre opens its element page, with the way back to the graph.
-  await page.locator(".gnode.root").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(other?.title ?? "");
+/** What the graph of `ref` asks ReqSeq for: the whole derivation chain, in the core. */
+const chainInput = async (run: Run, ref: string) => ({
+  ref,
+  allLevels: true,
+  meanings: ["derivation" as const],
+  limit: 300,
+  ...(await coreView(run)),
 });
 
-test("the copy button puts the graph as set on the clipboard, as the Mermaid text ReqSeq gives", async ({
+test("the trace graph shows the whole derivation chain ReqSeq gives, and another element becomes its centre", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const ref = await busiest(ui.run, "need", true);
+  const chain = await ui.run("trace.graph", await chainInput(ui.run, ref));
+  await open(`/graph/${ref}`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Trace graph");
+  // One full block per element, whatever its number of links.
+  const full = page.locator(".gblock[data-id]");
+  const ids = async (): Promise<string[]> =>
+    full.evaluateAll((all) => all.map((x) => x.getAttribute("data-id") ?? "").sort());
+  expect(await ids()).toEqual(chain.nodes.map((n) => n.id).sort());
+  await expect(page.locator(".gblock.root")).toHaveAttribute("data-id", chain.root);
+  // A click marks an element, and the button below makes it the centre.
+  const other = chain.nodes.find((n) => n.level === 1);
+  expect(other).toBeDefined();
+  const block = page.locator(`.gblock[data-id="${other?.id ?? ""}"]`);
+  await block.click();
+  await expect(block).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("link", { name: "Centre the graph here" }).click();
+  await expect(page.locator(".gblock.root")).toHaveAttribute("data-id", other?.id ?? "");
+  const next = await ui.run("trace.graph", await chainInput(ui.run, other?.id ?? ""));
+  expect(await ids()).toEqual(next.nodes.map((n) => n.id).sort());
+  // The element page opens from there, with the way back to the graph.
+  await page.getByRole("link", { name: "Open element" }).click();
+  await expect(page.locator("#card")).toBeVisible();
+  await expect(page.locator(".topbar .back")).toHaveAttribute("href", /^#\/graph\//);
+});
+
+test("the copy button puts the whole chain on the clipboard, as the Mermaid text ReqSeq gives", async ({
   page,
   open,
   ui,
 }) => {
   const ref = await busiest(ui.run, "need");
-  const view = await coreView(ui.run);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  const clipboard = (): Promise<string> => page.evaluate(() => navigator.clipboard.readText());
   const copy = page.getByRole("button", { name: "Copy as Mermaid" });
   await open(`/graph/${ref}`);
-  const near = await ui.run("trace.mermaid", { ref, maxDepth: 1, limit: 300, ...view });
   await copy.click();
   await expect(page.locator("#live")).toHaveText("Graph copied as Mermaid.");
   await expect(copy).toHaveText("Copied");
-  expect(await clipboard()).toBe(near.mermaid);
-  // The depth, the filter and the evidence that are set. Each change reads the graph again; the next step waits
-  // for that answer, so that it does not act on the controls of the page before.
-  const redrawn = async (change: () => Promise<void>): Promise<void> => {
-    const answered = page.waitForResponse((r) => r.url().endsWith("/api/trace.mermaid"));
-    await change();
-    await answered;
-  };
-  const copied = async (text: string): Promise<void> => {
-    await expect(async () => {
-      await page.getByRole("button", { name: "Copy as Mermaid" }).press("Enter");
-      expect(await clipboard()).toBe(text);
-    }).toPass();
-  };
-  await redrawn(() =>
-    page
-      .getByLabel("Depth")
-      .selectOption("2")
-      .then(() => undefined),
-  );
-  await redrawn(() => page.getByLabel("Derivations only").check());
-  await expect(page).toHaveURL(/depth=2/);
-  await expect(page).toHaveURL(/chain=1/);
-  const input = { ref, maxDepth: 2, meanings: ["derivation" as const], limit: 300, ...view };
-  await copied((await ui.run("trace.mermaid", input)).mermaid);
-  // Without the evidence boxes: the same text with the evidence shown.
-  await redrawn(() => page.getByLabel("Show evidence").check());
-  await expect(page).toHaveURL(/evidence=1/);
-  await copied((await ui.run("trace.mermaid", input)).mermaid);
+  const { mermaid } = await ui.run("trace.mermaid", await chainInput(ui.run, ref));
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(mermaid);
 });
 
 test("the impact page lists what a change can affect: those in force nearest first, the others folded", async ({
@@ -254,7 +247,7 @@ test("a variant shows what it adds, replaces and excludes, and a core requiremen
 /** One route of each page of this area. */
 async function routes(run: Run): Promise<string[]> {
   const req = await busiest(run, "requirement");
-  const need = await busiest(run, "need");
+  const need = await busiest(run, "need", true);
   const variantTypes = await typesWith(run, "variant");
   const { partial: variants = [] } =
     variantTypes.length === 0
@@ -266,7 +259,6 @@ async function routes(run: Run): Promise<string[]> {
         });
   return [
     ...[req, need].flatMap((ref) => ["evidence", "graph", "impact"].map((page) => `/${page}/${ref}`)),
-    `/graph/${need}?depth=all&evidence=1`,
     "/matrix",
     ...variants.map((v) => `/variant/${refOf(v)}`),
   ];
@@ -311,20 +303,16 @@ test("the pages of the trace open without errors and have no WCAG 2.1 AA violati
   expect(problems, problems.join("\n")).toEqual([]);
 });
 
-test("on a phone the graph opens at the element it is about, and its depth can be read", async ({
-  page,
-  open,
-  ui,
-}) => {
+test("on a phone the graph opens at the element it is about", async ({ page, open, ui }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const ref = await busiest(ui.run, "need");
+  const ref = await busiest(ui.run, "requirement", true);
   await open(`/graph/${ref}`);
-  const node = await page.locator(".gnode.root").boundingBox();
+  const block = await page.locator(".gblock.root").boundingBox();
   const frame = await page.locator(".gscroll").boundingBox();
-  if (node === null || frame === null) {
+  if (block === null || frame === null) {
     throw new Error("No graph");
   }
-  expect(node.x).toBeGreaterThanOrEqual(frame.x);
-  expect(node.x + node.width).toBeLessThanOrEqual(frame.x + frame.width);
-  expect((await page.locator('select[name="depth"]').boundingBox())?.width ?? 0).toBeGreaterThan(70);
+  expect(block.x).toBeGreaterThanOrEqual(frame.x);
+  expect(block.x + block.width).toBeLessThanOrEqual(frame.x + frame.width);
+  expect(Math.round(block.width)).toBeGreaterThanOrEqual(158);
 });

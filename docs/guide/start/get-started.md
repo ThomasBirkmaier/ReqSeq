@@ -123,7 +123,7 @@ The chain runs from the need to its requirements and their evidence records; the
 
 In the web UI: press Ctrl+K (⌘K), type a word of the need's title, open it, and click its **Trace graph** tab.
 
-![The trace graph of the need "See the wind speed": the need, 0 % verified, and below it the requirement derived from it, with none of its 2 acceptance criteria verified.](../images/ui-trace-graph.png)
+![The trace graph of the need "See the wind speed": the need, 0 % verified, and beside it the requirement derived from it, with none of its 2 acceptance criteria verified.](../images/ui-trace-graph.png)
 
 ## Check the workspace
 

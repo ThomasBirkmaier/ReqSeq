@@ -77,7 +77,7 @@ test("screenshots of Get started and of writing a text, on the workspace the ste
     await shot(page, "element");
 
     await open(page, server.url, "/graph/N-7fe707");
-    await expect(page.locator(".gnode")).toHaveCount(2);
+    await expect(page.locator(".gblock[data-id]")).toHaveCount(2);
     await shot(page, "trace-graph");
 
     // The text of the requirement with `[[` typed below it: the list of elements to link.
@@ -112,10 +112,10 @@ test("screenshots of the verification: the evidence of a failed requirement and 
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Show reading 7");
     await shot(page, "evidence");
 
-    // Derivations only, in a window tall enough for the requirements below the need.
+    // In a window tall enough for the ten requirements beside the need.
     await page.setViewportSize({ width: 1280, height: 1080 });
-    await open(page, server.url, "/graph/N-00a001?chain=1&depth=2");
-    await expect(page.locator(".gnode")).toHaveCount(12);
+    await open(page, server.url, "/graph/N-00a001");
+    await expect(page.locator(".gblock[data-id]")).toHaveCount(12);
     await shot(page, "verification-graph");
   } finally {
     await close();
