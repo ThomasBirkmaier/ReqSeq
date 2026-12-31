@@ -1,0 +1,713 @@
+// Links to terms and requirements while an element is written on its page: the words core finds, the search at the
+// cursor, the link of marked words, and "Link all". Each test has a small workspace of its own (fixtures/SR-272).
+import fs from "node:fs/promises";
+import path from "node:path";
+import AxeBuilder from "@axe-core/playwright";
+import type { CDPSession, Locator, Page } from "@playwright/test";
+import type { CommandTypes } from "@reqseq/core";
+import { createFixtureWorkspace } from "@reqseq/testkit";
+import { expect, open, test as base } from "./fixtures.js";
+import type { Run } from "./start-ui.js";
+import { runOn, startUi } from "./start-ui.js";
+
+const id = (end: string): string => `27227200-0000-4000-8000-0000000000${end}`;
+/** The terms and requirements of the fixture, by what the texts call them. */
+const [WORKSPACE, RUN, TOOL, PROOF, DOCUMENT, OTHER] = ["a1", "a4", "a5", "a7", "a8", "b2"].map(id) as [
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+];
+
+interface Written {
+  readonly run: Run;
+  readonly root: string;
+  /** Opens the page of a requirement with these texts and begins to write; gives its ID. */
+  begin(texts: {
+    readonly text?: string;
+    readonly criteria?: readonly string[];
+    readonly notes?: string;
+  }): Promise<string>;
+  /** The texts of the requirement as its file has them, each reference without its version. */
+  saved(ref: string): Promise<{ text: string; criteria: string[] }>;
+}
+
+const test = base.extend<{ written: Written }>({
+  written: async ({ page }, use) => {
+    const workspace = await createFixtureWorkspace({ fixture: "SR-272/mentions" });
+    const root = workspace.root;
+    const run = runOn(root);
+    const server = await startUi(root);
+    await use({
+      run,
+      root,
+      begin: async ({ text = "", criteria = ["One."], notes }) => {
+        const { element } = await run("element.create", {
+          type: "system-requirement",
+          title: "Written",
+          text,
+          properties: {
+            identifier: "REQ-9",
+            criteria: [...criteria],
+            ...(notes === undefined ? {} : { notes }),
+          },
+        });
+        await open(page, server.url, "/e/REQ-9");
+        await button(page, "Edit").click();
+        await expect(field(page, "Text")).toBeFocused();
+        return element.id;
+      },
+      saved: async (ref) => {
+        const { element } = await run("element.get", { ref });
+        const plain = (text: string): string => text.replaceAll(/\?version=[^)&]*/gu, "").trim();
+        return {
+          text: plain(element.text ?? ""),
+          criteria: (element.properties["criteria"] as (string | { text: string })[]).map((each) =>
+            plain(typeof each === "string" ? each : each.text),
+          ),
+        };
+      },
+    });
+    await server.close();
+    await workspace.cleanup();
+  },
+});
+
+const field = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
+const button = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
+const underlined = (page: Page): Locator => page.locator(".me-mention");
+const links = (page: Page): Locator => page.locator(".me a");
+const options = (page: Page): Locator => page.getByRole("option");
+const offer = (page: Page): Locator => page.locator(".me-offer");
+const unlinked = (page: Page): Locator => page.locator(".wr-mentions");
+const live = (page: Page): Locator => page.locator("#live");
+/** Two frames later the editor has heard of what the browser did. */
+const settled = (page: Page): Promise<unknown> =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }),
+  );
+const press = async (page: Page, key: string): Promise<void> => {
+  await settled(page);
+  await page.keyboard.press(key);
+};
+const save = async (page: Page): Promise<void> => {
+  await button(page, "Save").click();
+  await expect(page.locator(".wr-bar")).toHaveCount(0);
+};
+const atEnd = async (page: Page, name: string): Promise<void> => {
+  await field(page, name).focus();
+  await press(page, "ControlOrMeta+End");
+};
+
+test("words that name an element are underlined at their first place, and nothing moves", async ({
+  page,
+  written,
+}) => {
+  await written.begin({
+    text: "Der Arbeitsbereich und das Tool. Noch ein Arbeitsbereich.",
+    criteria: ["Ein Lauf im Arbeitsbereich.", "Siehe REQ-2 und REQ-9."],
+    notes: "Das Programm zeigt den Lauf.",
+  });
+  // The notes stand before the criteria on the page, so the first place of the run is there.
+  await expect(underlined(page)).toHaveText(["Arbeitsbereich", "Tool", "Lauf", "REQ-2"]);
+  await expect(unlinked(page)).toHaveText("Not linked yet: Arbeitsbereich, Tool, Lauf and 1 more.Link all 4");
+  await expect(page.locator(".me-pop:visible")).toHaveCount(0);
+  const heights = (): Promise<number[]> =>
+    page.locator(".me").evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height));
+  const before = await heights();
+  await page.evaluate(() => {
+    const style = document.createElement("style");
+    style.textContent = ".me-mention { text-decoration: none }";
+    document.head.append(style);
+  });
+  expect(await heights()).toEqual(before);
+});
+
+test("Tab links the word that was just typed, which stays as it is written; else it leaves the field", async ({
+  page,
+  written,
+}) => {
+  const ref = await written.begin({ text: "Das gilt für", criteria: ["Eins."] });
+  await atEnd(page, "Text");
+  await page.keyboard.type(" alle Arbeitsbereiche");
+  await expect(offer(page)).toHaveText("Link to ArbeitsbereichTab");
+  await expect(live(page)).toHaveText("Tab links “Arbeitsbereiche” to Arbeitsbereich, Glossary term.");
+  await press(page, "Tab");
+  await expect(links(page)).toHaveText("Arbeitsbereiche");
+  await expect(offer(page)).toBeHidden();
+  await expect(field(page, "Text")).toBeFocused();
+  await page.keyboard.type(" hier.");
+  await expect(field(page, "Text")).toHaveText("Das gilt für alle Arbeitsbereiche hier.");
+  await expect(links(page)).toHaveText("Arbeitsbereiche");
+  // Linked once, the term is not offered again.
+  await page.keyboard.type(" Arbeitsbereich");
+  await expect(unlinked(page)).toBeHidden();
+  await page.waitForTimeout(400);
+  await expect(offer(page)).toBeHidden();
+  await press(page, "Tab");
+  await expect(field(page, "Text")).not.toBeFocused();
+  // What was typed since is one step, and the link another.
+  await press(page, "ControlOrMeta+z");
+  await expect(links(page)).toHaveCount(1);
+  await press(page, "ControlOrMeta+z");
+  await expect(links(page)).toHaveCount(0);
+  await expect(field(page, "Text")).toHaveText("Das gilt für alle Arbeitsbereiche");
+  await press(page, "ControlOrMeta+y");
+  await save(page);
+  expect((await written.saved(ref)).text).toBe(`Das gilt für alle [Arbeitsbereiche](reqseq:${WORKSPACE})`);
+});
+
+test("Escape closes the offer, and Tab then leaves the field; a place the cursor only passes offers nothing", async ({
+  page,
+  written,
+}) => {
+  await written.begin({ text: "Tool", criteria: ["Eins."] });
+  await expect(underlined(page)).toHaveText("Tool");
+  await press(page, "ControlOrMeta+End");
+  await page.waitForTimeout(200);
+  await expect(offer(page)).toBeHidden();
+  await page.keyboard.type(" Lauf");
+  await expect(offer(page)).toBeVisible();
+  await press(page, "Escape");
+  await expect(offer(page)).toBeHidden();
+  await page.waitForTimeout(400);
+  await expect(offer(page)).toBeHidden();
+  await press(page, "Tab");
+  await expect(field(page, "Text")).not.toBeFocused();
+  await expect(links(page)).toHaveCount(0);
+  // Shift+Tab always goes back.
+  await atEnd(page, "Text");
+  await page.keyboard.type(" REQ-2");
+  await expect(offer(page)).toHaveText("Link to Pakete ladenTab");
+  await press(page, "Shift+Tab");
+  await expect(field(page, "Title")).toBeFocused();
+  await expect(offer(page)).toBeHidden();
+});
+
+test("a click on an underlined word says what it names and links it", async ({ page, written }) => {
+  await written.begin({ text: "Der Lauf mit REQ-2." });
+  await underlined(page).last().click();
+  const card = page.locator(".me-card");
+  await expect(card).toContainText("Pakete laden");
+  await expect(card).toContainText("REQ-2 System requirement");
+  await card.getByRole("button", { name: "Link" }).click();
+  await expect(links(page)).toHaveText("REQ-2");
+  await expect(card).toBeHidden();
+  await expect(field(page, "Text")).toBeFocused();
+  await expect(unlinked(page)).toContainText("Link it");
+});
+
+test("@ and [[ find an element at the cursor by its number, its title or an ending", async ({
+  page,
+  written,
+}) => {
+  const ref = await written.begin({ text: "Siehe" });
+  await atEnd(page, "Text");
+  await page.keyboard.type(" @");
+  await expect(page.locator(".me-list")).toHaveText("Type a term, an ID or words of a title");
+  await page.keyboard.type("2");
+  await expect(options(page)).toHaveText("REQ-2Pakete laden");
+  await expect(field(page, "Text")).toHaveAttribute("aria-activedescendant", /.+/u);
+  await press(page, "Enter");
+  await expect(page.locator(".me-list")).toBeHidden();
+  await expect(field(page, "Text")).not.toHaveAttribute("aria-activedescendant", /.*/u);
+  await page.keyboard.type(", [[arbeitsbereichs");
+  await expect(options(page).first()).toHaveText("Arbeitsbereich");
+  await press(page, "Tab");
+  await page.keyboard.type(" und @pak");
+  await expect(options(page)).toHaveText("REQ-2Pakete laden");
+  await press(page, "Escape");
+  await press(page, "ControlOrMeta+z");
+  await expect(field(page, "Text")).toHaveText("Siehe REQ-2, Arbeitsbereichs");
+  await page.keyboard.type(" @beleg");
+  await expect(options(page).nth(1)).toBeVisible();
+  await press(page, "ArrowDown");
+  await expect(options(page).nth(1)).toHaveAttribute("aria-selected", "true");
+  await press(page, "ArrowUp");
+  await expect(options(page).first()).toHaveAttribute("aria-selected", "true");
+  const chosen = (await options(page).first().textContent()) ?? "";
+  await options(page).first().click();
+  await expect(field(page, "Text")).toBeFocused();
+  await page.keyboard.type(".");
+  await expect(links(page)).toHaveText(["REQ-2", "Arbeitsbereichs", chosen]);
+  await save(page);
+  const { text } = await written.saved(ref);
+  expect(text).toContain(`Siehe [REQ-2](reqseq:${OTHER}), [Arbeitsbereichs](reqseq:${WORKSPACE})`);
+  expect([PROOF, DOCUMENT].some((each) => text.endsWith(`[${chosen}](reqseq:${each}).`))).toBe(true);
+});
+
+test("an answer that is late is waited for by Enter, and never by typing", async ({ page, written }) => {
+  await written.begin({ text: "Siehe" });
+  let release = (): void => undefined;
+  const isHeld = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/element\.search$/u, async (route) => {
+    const { query } = route.request().postDataJSON() as { query: string };
+    if (query !== "2") {
+      await isHeld;
+    }
+    await route.continue();
+  });
+  await atEnd(page, "Text");
+  await page.keyboard.type(" @Too");
+  await page.waitForTimeout(200);
+  await press(page, "Backspace");
+  await press(page, "Backspace");
+  await press(page, "Backspace");
+  await page.keyboard.type("2");
+  await expect(options(page)).toHaveText("REQ-2Pakete laden");
+  await press(page, "Backspace");
+  await page.keyboard.type("Lauf");
+  await press(page, "Enter");
+  await expect(field(page, "Text").locator("p")).toHaveCount(1);
+  release();
+  // The answers to the older queries are dropped, and the one for the last links.
+  await expect(links(page)).toHaveText("Lauf");
+  await expect(field(page, "Text")).toHaveText("Siehe Lauf");
+});
+
+test("Escape leaves what was typed, and an address or a sentence is no search", async ({ page, written }) => {
+  await written.begin({ text: "Siehe" });
+  const list = page.locator(".me-list");
+  await atEnd(page, "Text");
+  await page.keyboard.type(" @Lau");
+  await expect(options(page)).toHaveText("Lauf");
+  await press(page, "Escape");
+  await expect(list).toBeHidden();
+  await expect(button(page, "Save")).toBeVisible();
+  await page.keyboard.type("f");
+  await page.waitForTimeout(300);
+  await expect(list).toBeHidden();
+  await expect(field(page, "Text")).toHaveText("Siehe @Lauf");
+  await page.keyboard.type(" an a.b@Lauf.de");
+  await page.waitForTimeout(300);
+  await expect(list).toBeHidden();
+  // With nothing found, the sentence goes on, and Enter ends the paragraph.
+  await page.keyboard.type(" @xyz");
+  await expect(list).toHaveText("Nothing found");
+  await page.keyboard.type(" geht");
+  await expect(list).toBeHidden();
+  await press(page, "Enter");
+  await page.keyboard.type("[[xyz");
+  await expect(list).toHaveText("Nothing found");
+  await press(page, "Enter");
+  await expect(list).toBeHidden();
+  await expect(field(page, "Text").locator("p")).toHaveCount(3);
+  // An @ that stands there already opens nothing, and neither does one in code.
+  await press(page, "ArrowUp");
+  await press(page, "End");
+  await page.keyboard.type("a");
+  await page.waitForTimeout(300);
+  await expect(list).toBeHidden();
+  await press(page, "ControlOrMeta+End");
+  await page.keyboard.type("`x`");
+  await press(page, "ArrowLeft");
+  await page.keyboard.type("@Lauf");
+  await page.waitForTimeout(300);
+  await expect(list).toBeHidden();
+});
+
+test("words that fit several elements give a choice, and are never linked by themselves", async ({
+  page,
+  written,
+}) => {
+  const ref = await written.begin({ text: "Ein Beleg im Tool.", criteria: ["Noch ein Beleg."] });
+  await expect(unlinked(page)).toHaveText("Not linked yet: Beleg, Tool.Link 1 of them");
+  await button(page, "Link 1 of them").click();
+  await expect(links(page)).toHaveText("Tool");
+  await expect(unlinked(page)).toHaveText("Not linked yet: Beleg.");
+  await atEnd(page, "Text");
+  await page.keyboard.type(" Der Beleg");
+  await expect(offer(page)).toHaveText("Link to one of 2 elementsTab");
+  await press(page, "Tab");
+  await expect(options(page)).toHaveText(["NachweisGlossary term", "DokumentGlossary term"]);
+  await press(page, "ArrowDown");
+  await press(page, "Enter");
+  await expect(links(page)).toHaveText(["Tool", "Beleg"]);
+  // The choice is made for the other places with this word too.
+  await expect(unlinked(page)).toBeHidden();
+  await expect(underlined(page)).toHaveCount(0);
+  await press(page, "ControlOrMeta+z");
+  await expect(unlinked(page)).toHaveText("Not linked yet: Beleg.");
+  await press(page, "ControlOrMeta+y");
+  await save(page);
+  expect((await written.saved(ref)).text).toBe(
+    `Ein Beleg im [Tool](reqseq:${TOOL}). Der [Beleg](reqseq:${DOCUMENT})`,
+  );
+});
+
+test("Link all is one step over all fields, writes nothing before Save, and the bar says what saving does", async ({
+  page,
+  written,
+}) => {
+  const ref = await written.begin({
+    text: "Der Arbeitsbereich.",
+    criteria: ["Ein Lauf.", "Das Programm mit REQ-2."],
+  });
+  const before = await written.saved(ref);
+  await expect(unlinked(page)).toContainText("and 1 more");
+  // With the keys: the button goes away, and the focus goes on to the one that saves.
+  await button(page, "Link all 4").focus();
+  await page.keyboard.press("Enter");
+  await expect(links(page)).toHaveText(["Arbeitsbereich", "Lauf", "Programm", "REQ-2"]);
+  await expect(button(page, "Save")).toBeFocused();
+  await expect(live(page)).toHaveText("4 links set. Undo takes them back.");
+  await expect(unlinked(page)).toBeHidden();
+  await expect(page.locator(".wr-bar [role=status]")).toHaveText(
+    "Evidence, status and other elements stay as they are.",
+  );
+  expect(await written.saved(ref)).toEqual(before);
+  await button(page, "Undo").click();
+  await expect(links(page)).toHaveCount(0);
+  await expect(button(page, "Undo")).toBeHidden();
+  await expect(unlinked(page)).toContainText("Link all 4");
+  // With the mouse the focus stays in the text, and the page where it is.
+  await field(page, "Criterion 1").click();
+  await button(page, "Link all 4").click();
+  await expect(field(page, "Criterion 1")).toBeFocused();
+  await save(page);
+  expect(await written.saved(ref)).toEqual({
+    text: `Der [Arbeitsbereich](reqseq:${WORKSPACE}).`,
+    criteria: [`Ein [Lauf](reqseq:${RUN}).`, `Das [Programm](reqseq:${TOOL}) mit [REQ-2](reqseq:${OTHER}).`],
+  });
+});
+
+test("Link all waits for the places of the text as it is, and an answer to an older text is dropped", async ({
+  page,
+  written,
+}) => {
+  await written.begin({ text: "Ein Lauf." });
+  await expect(underlined(page)).toHaveText("Lauf");
+  let release = (): void => undefined;
+  const isHeld = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/element\.mentions$/u, async (route) => {
+    await isHeld;
+    await route.continue();
+  });
+  // The word is longer now, but the page has not heard of it yet.
+  await field(page, "Text").click();
+  await press(page, "ControlOrMeta+End");
+  await press(page, "ArrowLeft");
+  await page.keyboard.type("bahn im Tool");
+  await expect(underlined(page)).toHaveText("Lauf");
+  await button(page, "Link it").click();
+  await page.waitForTimeout(300);
+  await page.keyboard.type("s");
+  await expect(links(page)).toHaveCount(0);
+  release();
+  await expect(links(page)).toHaveText("Tools");
+  await expect(field(page, "Text")).toHaveText("Ein Laufbahn im Tools.");
+  await expect(underlined(page)).toHaveCount(0);
+});
+
+test("a place is linked wherever the command finds it, and a link that is there stays", async ({
+  page,
+  written,
+}) => {
+  const text = [
+    "# Der Lauf",
+    "",
+    "Ein **Arbeitsbereich** mit `Tool`, [REQ-2](https://example.com) und einer Festgelegten",
+    "Version.",
+    "",
+    "| Name | Stand |",
+    "| --- | --- |",
+    "| Programm | a |",
+    "",
+    "- eins",
+    "  - ein \\* Nachweis",
+  ].join("\n");
+  const ref = await written.begin({ text });
+  await expect(button(page, "Link all 6")).toBeVisible();
+  await expect(underlined(page)).toHaveText([
+    "Lauf",
+    "Arbeitsbereich",
+    "Festgelegten",
+    " ",
+    "Version",
+    "Stand",
+    "Programm",
+    "Nachweis",
+  ]);
+  await button(page, "Link all 6").click();
+  await save(page);
+  expect((await written.saved(ref)).text).toBe(
+    [
+      `# Der [Lauf](reqseq:${RUN})`,
+      "",
+      `Ein **[Arbeitsbereich](reqseq:${WORKSPACE})** mit \`Tool\`, [REQ-2](https://example.com) und einer [Festgelegten Version](reqseq:${id("a2")}).`,
+      "",
+      `| Name | [Stand](reqseq:${id("a3")}) |`,
+      "| --- | --- |",
+      `| [Programm](reqseq:${TOOL}) | a |`,
+      "",
+      "- eins",
+      `  - ein \\* [Nachweis](reqseq:${PROOF})`,
+    ].join("\n"),
+  );
+});
+
+test("what the page does not show counts too: a term linked there is not offered", async ({
+  page,
+  written,
+}) => {
+  const ref = await written.begin({ text: "Der Lauf im Tool." });
+  await button(page, "Done").click();
+  const { element } = await written.run("element.get", { ref });
+  const file = path.join(written.root, element.file);
+  const lines = await fs.readFile(file, "utf8");
+  await fs.writeFile(file, lines.replace("title: ", `remark: "[Lauf](reqseq:${RUN}), Tool"\ntitle: `));
+  await button(page, "Edit").click();
+  await expect(underlined(page)).toHaveText(["Tool"]);
+});
+
+test("the link of marked words searches for them, and takes an address", async ({ page, written }) => {
+  const ref = await written.begin({ text: "Der Arbeitsbereichs hier dort" });
+  const input = page.getByRole("combobox");
+  const mark = async (word: string): Promise<void> => {
+    await field(page, "Text").focus();
+    await field(page, "Text").evaluate((root, wanted) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        const at = node.textContent?.indexOf(wanted) ?? -1;
+        if (at >= 0) {
+          getSelection()?.setBaseAndExtent(node, at, node, at + wanted.length);
+          return;
+        }
+      }
+    }, word);
+    await press(page, "ControlOrMeta+k");
+    await expect(input).toBeFocused();
+  };
+  await mark("Arbeitsbereichs");
+  await expect(input).toHaveValue("Arbeitsbereichs");
+  await expect(options(page)).toHaveText("Arbeitsbereich");
+  await expect(input).toHaveAttribute("aria-expanded", "true");
+  await press(page, "Enter");
+  await expect(field(page, "Text")).toBeFocused();
+  await expect(links(page)).toHaveText("Arbeitsbereichs");
+  await mark("hier");
+  await expect(input).toHaveValue("hier");
+  await expect(page.locator(".me-bar:visible")).toContainText("Nothing found");
+  // Words that lead nowhere become no address.
+  await press(page, "Enter");
+  await expect(input).toBeFocused();
+  await input.fill("REQ-2");
+  await options(page).click();
+  await expect(links(page)).toHaveText(["Arbeitsbereichs", "hier"]);
+  await mark("dort");
+  await input.fill("https://example.com");
+  await expect(options(page)).toHaveCount(0);
+  await press(page, "Enter");
+  await expect(links(page)).toHaveCount(3);
+  // A link that is there shows its address, and Enter leaves it as it is: there is nothing to undo.
+  await press(page, "ControlOrMeta+k");
+  await expect(input).toHaveValue("https://example.com");
+  await press(page, "Enter");
+  await expect(field(page, "Text")).toBeFocused();
+  await press(page, "ControlOrMeta+z");
+  await expect(links(page)).toHaveCount(2);
+  await press(page, "ControlOrMeta+y");
+  // One to an element does not show its reference; it takes another element.
+  await mark("hier");
+  await expect(input).toHaveValue("");
+  await press(page, "Enter");
+  await expect(links(page)).toHaveCount(3);
+  await save(page);
+  expect((await written.saved(ref)).text).toBe(
+    `Der [Arbeitsbereichs](reqseq:${WORKSPACE}) [hier](reqseq:${OTHER}) [dort](https://example.com)`,
+  );
+});
+
+test("with the keys, the link of the word at the cursor offers what it names", async ({ page, written }) => {
+  await written.begin({ text: "Beleg" });
+  await expect(underlined(page)).toHaveText("Beleg");
+  await press(page, "ControlOrMeta+k");
+  await expect(options(page)).toHaveText(["NachweisGlossary term", "DokumentGlossary term"]);
+  await press(page, "Enter");
+  await expect(links(page)).toHaveText("Beleg");
+});
+
+/** Changes another element or the title of `ref` while its page is written. */
+async function outside({ run }: Written, ref: string, change: object): Promise<void> {
+  const { fileSha256 } = await run("element.get", { ref });
+  await run("element.update", { ref, expectedFileSha256: fileSha256, ...change });
+}
+
+test("a file that changes outside leaves what is open and typed, and the focus where it is", async ({
+  page,
+  written,
+}) => {
+  const ref = await written.begin({ text: "Siehe Tool" });
+  await atEnd(page, "Text");
+  await page.keyboard.type(" @Lau");
+  await expect(options(page)).toHaveText("Lauf");
+  await outside(written, ref, { title: "Another title" });
+  await expect(page.locator(".wr-bar [role=status]")).toContainText("The file changed outside.");
+  await expect(field(page, "Text")).toBeFocused();
+  await expect(options(page)).toHaveText("Lauf");
+  await page.keyboard.type("f");
+  await press(page, "Enter");
+  await expect(links(page)).toHaveText("Lauf");
+
+  await press(page, "ControlOrMeta+a");
+  await press(page, "ControlOrMeta+k");
+  const input = page.getByRole("combobox");
+  await input.fill("https://exam");
+  await outside(written, ref, { title: "A third title" });
+  await expect(field(page, "Title")).toHaveText("A third title");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("https://exam");
+  await press(page, "Escape");
+  await expect(field(page, "Text")).toBeFocused();
+  await expect(field(page, "Text")).toHaveText("Siehe Tool Lauf");
+});
+
+test("a term that changes outside is recognised by its new title", async ({ page, written }) => {
+  await written.begin({ text: "Der Lauf auf dem Pfad." });
+  await expect(underlined(page)).toHaveText("Lauf");
+  await outside(written, RUN, { title: "Pfad" });
+  await expect(underlined(page)).toHaveText("Pfad", { timeout: 20_000 });
+  await expect(field(page, "Text")).toBeFocused();
+});
+
+/** Writes with an input method, which marks a word until it is done with it. */
+const compose = (client: CDPSession, text: string): Promise<unknown> =>
+  client.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+
+test("recognition waits until an input method is done with a word", async ({ page, written }) => {
+  await written.begin({ text: "Ein Tool und ein" });
+  await expect(underlined(page)).toHaveText("Tool");
+  await atEnd(page, "Text");
+  const client = await page.context().newCDPSession(page);
+  await page.keyboard.type(" ");
+  await compose(client, "La");
+  await compose(client, "Lauf");
+  await page.waitForTimeout(500);
+  await expect(underlined(page)).toHaveText("Tool");
+  await expect(offer(page)).toBeHidden();
+  await client.send("Input.insertText", { text: "Lauf" });
+  await expect(offer(page)).toHaveText("Link to LaufTab");
+  await expect(underlined(page)).toHaveText(["Tool", "Lauf"]);
+  await press(page, "Tab");
+  await expect(links(page)).toHaveText("Lauf");
+  await expect(field(page, "Text")).toHaveText("Ein Tool und ein Lauf");
+});
+
+test("Show Markdown and Show changes hide the offers, and both come back", async ({ page, written }) => {
+  await written.begin({ text: "Der Lauf im Tool." });
+  await expect(underlined(page)).toHaveCount(2);
+  await button(page, "Show Markdown").click();
+  await expect(underlined(page)).toHaveCount(0);
+  await expect(unlinked(page)).toBeHidden();
+  await button(page, "Show formatted").click();
+  await expect(underlined(page)).toHaveCount(2);
+  await button(page, "Link all 2").click();
+  await button(page, "Show 1 change").click();
+  await expect(unlinked(page)).toBeHidden();
+  await expect(page.locator(".wr-diff ins")).toHaveText(["[Lauf](“Lauf”)", "[Tool](“Tool”)."]);
+});
+
+test("in a narrow window and in the dark the list stays in the window, and all of it is accessible", async ({
+  page,
+  written,
+}) => {
+  await page.setViewportSize({ width: 380, height: 700 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await written.begin({
+    text: "Der Arbeitsbereich.",
+    criteria: ["Ein Lauf im Tool mit REQ-2", "Der Beleg am Ende einer Zeile"],
+  });
+  await atEnd(page, "Criterion 2");
+  await page.keyboard.type(" @p");
+  await page.waitForTimeout(300);
+  await expect(page.locator(".me-list")).toHaveText("Type a term, an ID or words of a title");
+  await page.keyboard.type("a");
+  await expect(options(page).first()).toBeVisible();
+  const { x, y, width, height } = (await page.locator(".me-list").boundingBox()) ?? {
+    x: -1,
+    y: -1,
+    width: 0,
+    height: 0,
+  };
+  expect(x).toBeGreaterThanOrEqual(0);
+  expect(x + width).toBeLessThanOrEqual(380);
+  expect(y).toBeGreaterThanOrEqual(0);
+  expect(y + height).toBeLessThanOrEqual(700);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(380);
+  const check = async (): Promise<void> => {
+    // While a new effect is awaited, the last one is dimmed.
+    await page.waitForTimeout(700);
+    await expect(page.locator(".wr-bar")).not.toHaveClass(/is-older/u);
+    await page.waitForTimeout(200);
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations).toEqual([]);
+  };
+  await check();
+  await press(page, "Escape");
+  await page.keyboard.type(" Lauf");
+  await expect(offer(page)).toBeVisible();
+  await check();
+  await press(page, "ControlOrMeta+k");
+  await expect(page.getByRole("combobox")).toBeFocused();
+  await expect(options(page)).toHaveCount(1);
+  await check();
+});
+
+type Create = Partial<CommandTypes["element.create"]["input"]>;
+
+test("[SR-005/AK-spnq] a term of another repository keeps the words of the text, and its short ID follows as the link", async ({
+  page,
+}) => {
+  const workspace = await createFixtureWorkspace({ fixture: "SR-005/cross-repository" });
+  const root = workspace.path("system");
+  // The need gets a name a text can hold: the metamodel gives needs synonyms.
+  const metamodel = path.join(root, "metamodel");
+  for (const name of await fs.readdir(metamodel)) {
+    const file = path.join(metamodel, name);
+    const text = await fs.readFile(file, "utf8");
+    await fs.writeFile(
+      file,
+      text
+        .replace(/(prefix: N\n(?:.*\n)*?\s+)title,/u, "$1title, synonyms,")
+        .replace(
+          /\nproperties:\n/u,
+          "\nproperties:\n  - { key: synonyms, name: Synonyms, kind: text, many: true, meaning: synonyms }\n",
+        ),
+    );
+  }
+  const run = runOn(root);
+  const input: Create = {
+    type: "system-requirement",
+    title: "Show the wind",
+    text: "When Gusts stand out, warn.",
+  };
+  const { element } = await run("element.create", input);
+  const server = await startUi(root);
+  try {
+    await open(page, server.url, `/e/${element.shortId}`);
+    await button(page, "Edit").click();
+    await button(page, "Link it").click();
+    await expect(field(page, "Text")).toHaveText("When Gusts stand out N-9c0d1e, warn.");
+    await atEnd(page, "Text");
+    await page.keyboard.type(" @Gusts");
+    await expect(options(page).first()).toContainText("Gusts stand out");
+    await press(page, "Enter");
+    await save(page);
+    const saved = await run("element.get", { ref: element.id });
+    expect(saved.element.text).toMatch(
+      /^When Gusts stand out \[N-9c0d1e\]\(reqseq:[^)?]*\?repository=platform[^)]*\), warn\. \[N-9c0d1e\]\(reqseq:[^)?]*\?repository=platform[^)]*\)\n$/u,
+    );
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});

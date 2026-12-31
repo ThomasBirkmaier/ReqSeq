@@ -6,6 +6,8 @@ export interface Cell {
   readonly editor: MarkdownEditor;
   /** What the person wrote; undefined while the text is the one it was made of. */
   readonly text: string | undefined;
+  /** The text as Markdown. */
+  readonly markdown: string;
   /** Whether the file has another text now than the one the person changed. */
   readonly isContested: boolean;
   /** Whether nothing is written in it. */
@@ -58,6 +60,9 @@ export function cellOf(
     editor,
     get text() {
       return markdown() === start ? undefined : markdown();
+    },
+    get markdown() {
+      return markdown();
     },
     get isEmpty() {
       return editor.isEmpty;

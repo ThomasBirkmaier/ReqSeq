@@ -19,6 +19,26 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+/* The places without a link: a line of its own under what saving does. */
+.wr-mentions[hidden] {
+  display: none;
+}
+.wr-mentions .wr-show {
+  flex: none;
+  margin: 0;
+}
+.wr-mentions.is-line {
+  display: flex;
+  gap: 12px;
+  align-items: last baseline;
+  margin-top: 1px;
+}
+.wr-mentions:not(.is-line) > span {
+  margin-right: 12px;
+}
+.wr-say > p > span:not(:empty) {
+  margin-right: 4px;
+}
 /* The effect in full, at the end of the card. */
 .wr-effect {
   margin-top: 26px;

@@ -10,12 +10,12 @@ The text of an element is Markdown (CommonMark with the GitHub extensions) in it
 1. Open the element and click **Edit**, or double-click a text. Write its texts and acceptance criteria in place. Mark words to format them; **Show Markdown** shows the Markdown.
 2. In an acceptance criterion, Enter splits it, and Backspace at its start joins it to the one before; the first part keeps the criterion key. **⋯** moves or removes it.
 3. Paste or drop an image file. ReqSeq at once copies it into a folder next to the element file, named like that file without its extension, and writes a relative Markdown link. The image counts to the version too. An image from the network is never loaded.
-4. The bar says what **Save** does; **Show changes** marks the changes. **Discard** drops them, not a copied image. If the file changed outside, **Save** asks first.
+4. Type `@` or `[[` and a term, a number or words of a title to link another element; Enter takes the one marked in the list. A word that names an element is underlined with dots: Tab links it right after you typed it, a click later. **Link all** links every place that names only one element ([Find mentions without a reference](/how-to/find-mentions-without-a-reference/)).
+5. The bar says what **Save** does; **Show changes** marks the changes. **Discard** drops them, not a copied image. If the file changed outside, **Save** asks first.
 
-For a reference to another element, click **Edit** and **All fields**:
+The reference keeps the version of its target, so it is marked outdated when the target changes. A target in another repository is linked by its short ID, so that no title leaves its repository.
 
-1. Type `[[` and a word of a title, or click **Link element**, and pick it in the list that opens. The link shows the title of its target, or its short ID when the target lies in another repository, so that no title leaves its repository. Mark up to 60 characters of one line without square brackets before you click **Link element**, and they are searched for and stay the text of the link; a short ID of another repository goes after them. The reference keeps the version of its target, so it is marked outdated when the target changes. On the element's page a click on it opens the target.
-2. **Preview** shows the text formatted; **Save** writes the form.
+The form with all fields (**Edit**, then **All fields**) has the Markdown: there, `[[` or **Link element** opens the list, **Preview** shows the text formatted, and **Save** writes the form.
 
 ![The text of a requirement in the web UI with two square brackets and "wind" typed below it: the list offers the need "See the wind speed" to link.](../images/ui-edit.png)
 

@@ -38,7 +38,7 @@ A type that inherits the property counts as well. A search for a synonym then al
 
 ## Web UI
 
-Not possible in the web UI yet; use one of the other ways.
+On the page of an element, click **Edit**. The first place that names an element is underlined with dots, and the bar below names the places without a link. Click one to see what it names and to link it, or use **Link all**. A place that names several elements lets you choose. Nothing is written before **Save**. [Write the text of an element](/how-to/write-the-text-of-an-element/) has the rest.
 
 ## CLI
 

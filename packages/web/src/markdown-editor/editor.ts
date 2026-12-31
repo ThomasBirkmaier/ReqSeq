@@ -12,13 +12,17 @@ import type { Command } from "prosemirror-state";
 import { EditorState, Selection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { h } from "../dom.js";
-import type { MarkdownEditor, MarkdownEditorOptions } from "../markdown-editor.js";
+import type { MarkdownEditor, MarkdownEditorOptions, MentionPlace } from "../markdown-editor.js";
 import { editLink, formatBar } from "./bar.js";
 import { imageView } from "./image.js";
 import { lineKeys, plainKeys, textKeys } from "./keys.js";
 import { blocksOf, docOf, placeOf, positionOf, sourceOf } from "./mapping.js";
+import { pagePadding } from "./padding.js";
 import { cleaned, hasWords } from "./paste.js";
+import type { Named } from "./places.js";
+import { isFresh, linkFirsts, namedIn, showNamed, textOf } from "./places.js";
 import { isSound, lineSchema, plainSchema } from "./schema.js";
+import { suggestions } from "./suggest.js";
 import { typingAids } from "./typing.js";
 
 interface DocAttrs {
@@ -92,13 +96,6 @@ const isBlank = (node: Node): boolean => node.textBetween(0, node.content.size, 
  */
 const cutText = (text: string, isAtLineEnd: boolean): string =>
   (isAtLineEnd ? text.replace(/^(?:[^\S\n]*\r?\n)+/u, "") : text.trimStart()).trimEnd();
-
-/** The scroll padding of the page, which ProseMirror does not know, and at least 5 px. */
-const pagePadding = (): Record<"top" | "right" | "bottom" | "left", number> => {
-  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
-  const px = (padding: string): number => Math.max(5, Number.parseFloat(padding) || 0);
-  return { top: px(scrollPaddingTop), right: 5, bottom: px(scrollPaddingBottom), left: 5 };
-};
 
 /** The document of a text without Markdown. */
 const unformatted = (schema: typeof lineSchema, text: string): Node =>
@@ -192,9 +189,16 @@ class Editor implements MarkdownEditor {
       const doc = unformatted(plainSchema, withLf(markdown));
       return EditorState.create({ doc, plugins: [...plugins, ...plainKeys()] });
     }
+    const { links } = this.options;
     return EditorState.create({
       doc: docOf(markdown, readForEdit(markdown).blocks),
-      plugins: [...plugins, typingAids(), ...textKeys(editLink), formatBar(this.element)],
+      plugins: [
+        ...(links === undefined ? [] : suggestions(this.element, links)),
+        ...plugins,
+        typingAids(),
+        ...textKeys(editLink),
+        formatBar(this.element, links),
+      ],
     });
   }
 
@@ -413,6 +417,56 @@ class Editor implements MarkdownEditor {
   /** A text as the blocks this document can hold. */
   private contentOf(markdown: string): readonly Node[] {
     return this.stateOf(markdown).doc.children;
+  }
+
+  get takesMentions(): boolean {
+    return this.options.links !== undefined && !this.isUnformatted && !this.showsMarkdown;
+  }
+
+  get isComposing(): boolean {
+    return this.view.composing;
+  }
+
+  get hasMentions(): boolean {
+    return isFresh(this.view.state);
+  }
+
+  get mentions(): readonly { readonly words: string; readonly count: number }[] {
+    return namedIn(this.view.state)
+      .filter(({ isFirst }) => isFirst)
+      .map(({ words, targets }) => ({ words, count: targets.length }));
+  }
+
+  showMentions(all: readonly MentionPlace[]): void {
+    if (this.takesMentions && !this.isComposing) {
+      showNamed(this.view, all.length === 0 ? [] : this.named(all));
+    }
+  }
+
+  /** The places of the Markdown in the document. */
+  private named(all: readonly MentionPlace[]): Named[] {
+    const { doc } = this.view.state;
+    // A text nobody changed is the given one, and its blocks are the document's.
+    const written = doc.eq(this.untouched) ? undefined : this.write(doc);
+    const edit = written?.edit ?? readForEdit(this.given);
+    const positionAt = (offset: number): number | undefined => {
+      const place = placeAt(edit, offset);
+      return place && positionOf(doc, { ...place, block: written?.origins[place.block] ?? place.block });
+    };
+    return all.flatMap(({ start, end, words, targets, isFirst }) => {
+      const [from, to] = [positionAt(start), positionAt(end)];
+      if (from === undefined || to === undefined || from >= to) {
+        return [];
+      }
+      const text = textOf(doc, { from, to });
+      // A paragraph without text is not in the Markdown and can shift what comes after it in a list.
+      const isThere = text.replaceAll(/\s+/gu, " ") === words || text === edit.source.slice(start, end);
+      return isThere ? [{ from, to, words: text, targets, isFirst }] : [];
+    });
+  }
+
+  linkMentions(): number {
+    return this.takesMentions ? linkFirsts(this.view) : 0;
   }
 
   rename(name: string): void {
