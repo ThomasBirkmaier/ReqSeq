@@ -93,6 +93,16 @@ export function choicePanel(
   );
 }
 
+/** `panel` with a line above it that says what the property is for, where the metamodel says it. */
+export function aboutPanel(about: string, panel: HTMLElement): HTMLElement {
+  if (about === "") {
+    return panel;
+  }
+  const id = "wr-about";
+  panel.querySelector("input, textarea, button")?.setAttribute("aria-describedby", id);
+  return h("div", null, h("p", { class: "wr-foot wr-about", id }, about), panel);
+}
+
 export interface FindOptions {
   /** What the search looks for, for a screen reader. */
   readonly label: string;

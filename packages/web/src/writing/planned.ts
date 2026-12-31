@@ -5,7 +5,7 @@ import { elementProblemGroups } from "@reqseq/core/displays";
 import type { InputOf, OutputOf } from "../api.js";
 import { call, explain } from "../api.js";
 import { h } from "../dom.js";
-import { propLabel, propOfType, relKind, statusName, typeName } from "../meaning.js";
+import { propLabel, propOfType, relKind, statusName, typeDef, typeName } from "../meaning.js";
 import { store } from "../store.js";
 import { Asking } from "./asking.js";
 import type { IdentifierChoice, Refusal } from "./draft.js";
@@ -124,7 +124,11 @@ export class Planned implements Previewed {
     const { last, isCurrent } = this.asking;
     this.button.closest(".wr-bar")?.classList.toggle("is-older", last !== undefined && !isCurrent);
     if (last?.out !== undefined) {
-      return this.words(last.out, identifier !== undefined);
+      return this.words(
+        last.out,
+        identifier !== undefined,
+        (typeDef(store.mm, type)?.statuses.length ?? 0) > 0,
+      );
     }
     if (last === undefined) {
       return "";
@@ -138,8 +142,15 @@ export class Planned implements Previewed {
   private words(
     { element: { identifier = "", status }, problems = [] }: Created,
     hasIdentifier: boolean,
+    hasStatuses: boolean,
   ): string {
     const missing = missingOf(problems);
+    const starts =
+      status !== undefined
+        ? `Starts as ${statusName(store.mm, status)}.`
+        : hasStatuses
+          ? "Starts without a status."
+          : "Nothing is missing.";
     return [
       !hasIdentifier
         ? ""
@@ -148,7 +159,7 @@ export class Planned implements Previewed {
           : this.choice.own === undefined
             ? `Gets the next ID, now ${identifier}.`
             : `Gets the ID ${identifier}.`,
-      missing.length === 0 ? `Starts as ${statusName(store.mm, status)}.` : `Still missing: ${and(missing)}.`,
+      missing.length === 0 ? starts : `Still missing: ${and(missing)}.`,
       othersOf(problems),
     ]
       .filter((each) => each !== "")

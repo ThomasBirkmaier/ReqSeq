@@ -14,11 +14,11 @@ The view of a variant holds the core requirements it neither excludes nor replac
 
 ## Web UI
 
-1. Create the variant and its own requirement with **New element**, types Variant and System requirement. For the requirement, choose the variant under **Applies to**, and for a replacement the core requirement under **Replaces**.
+1. Create the variant and its own requirement with **New element**, types Variant and System requirement. For the requirement, choose the variant under **Add**, **Applies to**; for a replacement, the core requirement under **Add a relation**, **Replaces**.
 2. On the element page, click **Edit**: **⋯** at a criterion sets **Only in** or **Not in** some variants, or **Everywhere** (SR-261). The element page shows a criterion not holding in the chosen view without a status (SR-031 AK16).
 3. The variant's page under **Variants** in the rail lists what it adds, replaces and leaves out of the core. **Exclude a core requirement** writes the exclusion of a core requirement it does not need into the variant's file.
 4. **View** at the top of the rail shows the core or a variant in every list and count.
-5. **Check before a baseline** in the variant's view creates its baseline; commit the files first.
+5. **Check before a baseline** in the variant's view creates its baseline; commit first.
 
 ## CLI
 

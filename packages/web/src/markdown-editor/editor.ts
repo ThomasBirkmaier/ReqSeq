@@ -136,6 +136,7 @@ class Editor implements MarkdownEditor {
         class: `me ${look}${isWhole(doc) ? " me-whole" : ""}`,
         role: "textbox",
         "aria-label": this.name,
+        ...((options.about ?? "") === "" ? {} : { "aria-description": options.about }),
         "aria-multiline": String(!isLine),
         spellcheck: "true",
       }),

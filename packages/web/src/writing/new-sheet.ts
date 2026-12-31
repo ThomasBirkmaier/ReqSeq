@@ -64,8 +64,11 @@ export class NewSheet extends Sheet {
   private metamodel = metamodelNow();
   /** Between "Create" and the answer to what is asked before it. */
   private isAsking = false;
-  /** After a call without an answer: the elements there were before it. */
-  private known: ReadonlySet<string> | undefined;
+  /** After a call without an answer: what it was to create, and the elements there were before it. */
+  private sent:
+    { readonly type: string; readonly title: string; readonly known: ReadonlySet<string> } | undefined;
+  /** The metamodel was faulty: the page goes on as it was once it can be read again. */
+  private isPaused = false;
 
   constructor(
     type: string,
@@ -262,7 +265,10 @@ export class NewSheet extends Sheet {
     const { texts, lists, properties } = this.draft.left;
     const { values, relations } = properties;
     const nameOf = (kind: string): string => store.mm.relations.find(({ key }) => key === kind)?.name ?? kind;
+    const { own, prefix } = this.draft.identifier;
+    const hasLostId = this.identifier === undefined && (own ?? prefix ?? "") !== "";
     return [
+      ...(hasLostId ? ["ID"] : []),
       ...[...texts.keys(), ...lists.keys(), ...Object.keys(values)].map((field) =>
         propLabel(store.mm, propertyOf(field)),
       ),
@@ -310,14 +316,15 @@ export class NewSheet extends Sheet {
   // ---------- Creating ----------
 
   protected override write(): Promise<Written> {
-    this.known = new Set(store.byId.keys());
     const { type, identifier } = this.draft;
-    return call("element.create", createInput({ type, identifier }, this.written, this.identifier));
+    const { written } = this;
+    this.sent = { type, title: written.title ?? "", known: new Set(store.byId.keys()) };
+    return call("element.create", createInput({ type, identifier }, written, this.identifier));
   }
 
   protected override failure(error: unknown): string {
     if ((error as { readonly code?: unknown }).code !== "ui.offline") {
-      this.known = undefined;
+      this.sent = undefined;
     }
     return refusalOf(error, typeName(store.mm, this.draft.type))?.words ?? explain(error).todo;
   }
@@ -340,8 +347,8 @@ export class NewSheet extends Sheet {
 
   /** After a call without an answer the element can be there: then the person says whether to create another one. */
   private async isNotThereYet(): Promise<boolean> {
-    const { known } = this;
-    if (known === undefined) {
+    const { sent } = this;
+    if (sent === undefined) {
       return true;
     }
     try {
@@ -351,8 +358,8 @@ export class NewSheet extends Sheet {
       this.update();
       return false;
     }
-    const title = this.written.title ?? "";
-    const { type } = this.draft;
+    // What was sent, not what the page has now: it can be corrected meanwhile.
+    const { type, title, known } = sent;
     const made = [...store.byId.values()].find(
       (e) => !known.has(e.id) && e.type === type && (e.title ?? "").trim() === title.trim(),
     );
@@ -425,6 +432,13 @@ export class NewSheet extends Sheet {
       store.workspaceName === this.workspace
         ? undefined
         : "Another workspace is open now. What you wrote belongs to the one before and cannot be created here. Copy it before you leave.";
+    if (store.readOnly) {
+      // Without a metamodel nothing on the page has a name or a place: it stays, and the bar says why.
+      this.isPaused = true;
+      this.planned.askAgain();
+      this.update();
+      return;
+    }
     const metamodel = metamodelNow();
     if (this.other === undefined && metamodel !== this.metamodel) {
       if (this.isBusyIn()) {
@@ -435,6 +449,10 @@ export class NewSheet extends Sheet {
       this.drawAgain();
       // Undo would bring back a page for the metamodel before.
       this.history.rebase([]);
+      this.isPaused = false;
+    } else if (this.isPaused && !this.isBusyIn()) {
+      this.isPaused = false;
+      this.drawAgain();
     }
     this.planned.askAgain();
     this.linking.again();

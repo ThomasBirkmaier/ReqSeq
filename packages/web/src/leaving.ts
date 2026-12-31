@@ -14,6 +14,8 @@ export interface Guarded {
   readonly drop: () => void;
   /** What the person should know besides; nothing by default. */
   readonly alsoSay?: () => string;
+  /** While what it holds is being saved: whether that succeeded. */
+  readonly saving?: () => Promise<boolean> | undefined;
 }
 
 /** A question of a page: its words, and those of the buttons to stay and to go on. */
@@ -24,8 +26,8 @@ export interface Question {
   readonly go: string;
 }
 
-/** Asks `question`; resolves true to go on. */
-export function askFirst(question: Question): Promise<boolean> {
+/** Asks `question`; resolves true to go on. An `answer` that comes before the person's closes it. */
+export function askFirst(question: Question, answer?: Promise<boolean>): Promise<boolean> {
   return new Promise((resolve) => {
     const stay = h("button", { class: "btn", type: "button", autofocus: true }, question.stay);
     const leave = h("button", { class: "btn danger", type: "button" }, question.go);
@@ -36,11 +38,12 @@ export function askFirst(question: Question): Promise<boolean> {
       h("p", { id: "ask-p" }, question.text),
       h("div", { class: "ask-actions" }, stay, leave),
     );
-    const done = (answer: boolean): void => {
+    const done = (isGoing: boolean): void => {
       dialog.close();
       dialog.remove();
-      resolve(answer);
+      resolve(isGoing);
     };
+    void answer?.then(done);
     stay.addEventListener("click", () => {
       done(false);
     });
@@ -66,6 +69,18 @@ export const askLeave = (alsoSay = ""): Promise<boolean> =>
     go: "Leave without saving",
   });
 
+/** Asks while the page is saved. Once it is, there is nothing to ask; when that fails, the page stays. */
+const askWhileSaving = (saving: Promise<boolean>): Promise<boolean> =>
+  askFirst(
+    {
+      title: "Leave now?",
+      text: "What you typed is being saved. If you leave now, you do not see whether that succeeds.",
+      stay: "Stay",
+      go: "Leave now",
+    },
+    saving,
+  );
+
 const pages: Guarded[] = [];
 
 /** The page shown, when it is one that can hold a change. */
@@ -79,7 +94,8 @@ function leaveWith(page: Guarded, go: () => void): void {
     return;
   }
   isAsking = true;
-  void askLeave(page.alsoSay?.()).then((leave) => {
+  const saving = page.saving?.();
+  void (saving === undefined ? askLeave(page.alsoSay?.()) : askWhileSaving(saving)).then((leave) => {
     isAsking = false;
     if (leave) {
       page.drop();

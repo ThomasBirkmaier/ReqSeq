@@ -88,6 +88,7 @@ async function renderNew(root: HTMLElement, route: Route): Promise<void> {
     written.renewed();
     return;
   }
+  document.title = "New element · ReqSeq";
   const type = firstType(route);
   if (store.readOnly || type === undefined) {
     root.replaceChildren(refusedPage(route, "The metamodel of the workspace is missing or faulty."));
@@ -103,7 +104,6 @@ async function renderNew(root: HTMLElement, route: Route): Promise<void> {
   });
   begin(sheet);
   root.replaceChildren(sheet.begin());
-  document.title = "New element · ReqSeq";
   // Once the page has arrived, which gives the focus to its heading.
   setTimeout(() => {
     if (writtenOn(route) === sheet) {

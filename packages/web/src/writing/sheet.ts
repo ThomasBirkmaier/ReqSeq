@@ -8,7 +8,7 @@ import { IMAGES, addImage, isImage, readImage } from "../images.js";
 import { REDRAW } from "../layout.js";
 import { askFirst, askLeave } from "../leaving.js";
 import type { MarkdownEditor, MarkdownEditorOptions } from "../markdown-editor.js";
-import { isInvalid, propDef, propLabel, propOfType } from "../meaning.js";
+import { isInvalid, propAbout, propDef, propLabel, propOfType } from "../meaning.js";
 import { closePopover, isOpenIn } from "../popover.js";
 import type { Route } from "../router.js";
 import { parseHash } from "../router.js";
@@ -132,6 +132,12 @@ const isSameState = (a: State, b: State): boolean =>
     );
   });
 
+/** The name of a property that stands before `read`, its text or list on the page. */
+const labelOf = (read: Element): HTMLElement | undefined =>
+  [...(read.parentElement?.querySelectorAll<HTMLElement>(":scope > b, .sect") ?? [])].findLast(
+    (label) => (label.compareDocumentPosition(read) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+  );
+
 export class Sheet {
   readonly hash: string;
   /** Saved: the page is drawn anew without this one. */
@@ -184,6 +190,8 @@ export class Sheet {
   private readonly head: readonly HTMLElement[];
   private readonly markdownButton: HTMLButtonElement;
   protected page: HTMLElement | undefined;
+  /** The labels on the page that say what their property is for. */
+  private readonly labels: HTMLElement[] = [];
   /** By field, what stands on the page and what it took the place of; `made` was put there for it. */
   private readonly placed = new Map<
     string,
@@ -202,6 +210,8 @@ export class Sheet {
   /** Images being copied, and whether the page is being saved: nothing on it changes meanwhile. */
   private copying = 0;
   protected isSaving = false;
+  /** While the page is saved: whether that succeeded. */
+  saving: Promise<boolean> | undefined;
   /** Why the element could not be read again, and why something the person did failed. */
   private unread = "";
   protected error = "";
@@ -351,6 +361,13 @@ export class Sheet {
       read = h("div");
       made = isList ? this.listPlace(field, read) : this.notePlace(field, read);
     }
+    // What the metamodel says of the property costs no line here: its label has it.
+    const about = field === TITLE || field === TEXT ? "" : propAbout(store.mm, propertyOf(field));
+    const label = about === "" ? undefined : labelOf(read);
+    if (label !== undefined) {
+      label.title = about;
+      this.labels.push(label);
+    }
     if (!isList) {
       this.placed.set(field, { own: read, read, made });
       return true;
@@ -477,6 +494,9 @@ export class Sheet {
       own.replaceWith(read);
       made?.remove();
     }
+    this.labels.forEach((label) => {
+      label.removeAttribute("title");
+    });
     this.values?.close();
     this.relations?.close();
     this.keysNote.element.remove();
@@ -546,7 +566,8 @@ export class Sheet {
       return this.cell({ name, file, isLine: true, hint: name, keys: { Enter: enter } });
     }
     const isPlain = field !== TEXT && propDef(store.mm, propertyOf(field))?.markdown !== true;
-    return this.cell({ name, file, look: field === TEXT ? "prose" : "rt", hint: name, isPlain });
+    const about = field === TEXT ? "" : propAbout(store.mm, propertyOf(field));
+    return this.cell({ name, about, file, look: field === TEXT ? "prose" : "rt", hint: name, isPlain });
   }
 
   private rowsOf(field: string, shown: readonly (Shown | undefined)[]): Row[] {
@@ -1129,7 +1150,6 @@ export class Sheet {
       warning: this.warningOf(isChanged),
       text: this.barWords(effect, changes),
       isChanged,
-      isNew: this.isNew,
       canUndo: history.canUndo,
       isBusy,
       canSave,
@@ -1220,6 +1240,10 @@ export class Sheet {
     const active = document.activeElement;
     const parts = this.page?.querySelectorAll(".topbar, .ehead, .card, .col-left") ?? [];
     this.isSaving = true;
+    let settle: (isSaved: boolean) => void = () => undefined;
+    this.saving = new Promise((resolve) => {
+      settle = resolve;
+    });
     this.error = "";
     this.update();
     parts.forEach((part) => {
@@ -1228,6 +1252,7 @@ export class Sheet {
     try {
       const out = await this.write();
       this.isSaved = true;
+      settle(true);
       announce(out.answer);
       if (this.leadsOn(out.element)) {
         await this.follow(out.element);
@@ -1241,6 +1266,8 @@ export class Sheet {
       );
     } catch (error) {
       this.isSaving = false;
+      this.saving = undefined;
+      settle(false);
       parts.forEach((part) => {
         part.removeAttribute("inert");
       });

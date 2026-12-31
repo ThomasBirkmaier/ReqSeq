@@ -64,6 +64,7 @@ guardLeaving({
   isDirty: () => current?.isUnsaved === true && !current.isSaved,
   drop: end,
   alsoSay: () => current?.alsoSay() ?? "",
+  saving: () => current?.saving,
 });
 
 /** The control that begins writing on the page. */

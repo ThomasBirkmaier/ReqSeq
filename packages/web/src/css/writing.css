@@ -273,6 +273,11 @@
   font-size: 12.5px;
   color: var(--dim);
 }
+.wr-about {
+  max-width: 300px;
+  padding-bottom: 6px;
+  overflow-wrap: anywhere;
+}
 /* A search is the panel: its field has no box of its own, and its hits stand under it. */
 .wr-find .pick-input {
   border: 0;

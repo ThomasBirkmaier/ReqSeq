@@ -7,8 +7,6 @@ export interface BarState {
   readonly warning: string;
   readonly text: string;
   readonly isChanged: boolean;
-  /** The element is not created yet: what does that stays in sight. */
-  readonly isNew: boolean;
   readonly canUndo: boolean;
   readonly isBusy: boolean;
   readonly canSave: boolean;
@@ -27,6 +25,27 @@ export interface BarWords {
   readonly done: string;
 }
 
+/** Where the line of the cursor ends, or the control that has the focus; undefined where the page has none. */
+function cursorBottom(): number | undefined {
+  const at = document.activeElement;
+  if (at === null) {
+    return undefined;
+  }
+  if (at.closest(".sheet, .ehead, .col-left") === null || at.closest(".wr-bar") !== null) {
+    return undefined;
+  }
+  const { anchorNode } = getSelection() ?? { anchorNode: null };
+  if (!at.matches('[contenteditable="true"]') || anchorNode === null || !at.contains(anchorNode)) {
+    return at.getBoundingClientRect().bottom;
+  }
+  const range = getSelection()?.getRangeAt(0).cloneRange();
+  range?.collapse(false);
+  // An empty line has no box of its own for the cursor.
+  const box = range?.getClientRects()[0];
+  const line = anchorNode instanceof Element ? anchorNode : anchorNode.parentElement;
+  return box?.bottom ?? line?.getBoundingClientRect().bottom;
+}
+
 export class Bar {
   readonly element: HTMLElement;
   private readonly warning = h("strong");
@@ -42,11 +61,12 @@ export class Bar {
       });
       return made;
     };
+    // The one that writes is always there and stands last, so it never comes under a pointer that is on another one.
     this.buttons = {
+      done: button("done", "", words.done),
       undo: button("undo", "", "Undo"),
       discard: button("discard", "", "Discard"),
       save: button("save", "primary", words.save, h("span", { class: "k", "aria-hidden": "true" }, saveKey)),
-      done: button("done", "", words.done),
     };
     // Where the bar is narrow, the button does not show its key.
     this.buttons.save.title = `${words.save} (${saveKey})`;
@@ -58,7 +78,22 @@ export class Bar {
     );
   }
 
-  show({ warning, text, isChanged, isNew, canUndo, isBusy, canSave }: BarState): void {
+  show(state: BarState): void {
+    const cursor = cursorBottom();
+    const isClear = cursor !== undefined && cursor <= this.top;
+    this.draw(state);
+    // The answer to what saving does can make the bar higher: what a person writes at stays in sight.
+    const under = (isClear ? cursorBottom() : undefined) ?? 0;
+    if (under > this.top) {
+      window.scrollBy({ top: under - this.top + 8, behavior: "instant" });
+    }
+  }
+
+  private get top(): number {
+    return this.element.getBoundingClientRect().top;
+  }
+
+  private draw({ warning, text, isChanged, canUndo, isBusy, canSave }: BarState): void {
     // What stays is not read out again.
     for (const [place, words] of [
       [this.warning, warning],
@@ -72,7 +107,6 @@ export class Bar {
     const had = document.activeElement;
     undo.hidden = !canUndo;
     discard.hidden = !isChanged;
-    save.hidden = !isChanged && !isNew;
     done.hidden = isChanged;
     for (const button of [undo, discard, done]) {
       button.disabled = isBusy;

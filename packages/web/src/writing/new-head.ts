@@ -2,11 +2,11 @@
 // what it can be. ReqSeq gives the next identifier (SR-245); a prefix or an identifier can be typed instead.
 import { h } from "../dom.js";
 import { sameIdentifier } from "../identifier.js";
-import { creatable, propOfType, typeName } from "../meaning.js";
+import { creatable, propAbout, propOfType, typeName } from "../meaning.js";
 import { closePopover, popover } from "../popover.js";
 import { store } from "../store.js";
 import type { IdentifierChoice } from "./draft.js";
-import { option, placePanel } from "./panels.js";
+import { aboutPanel, option, placePanel } from "./panels.js";
 import type { Planning } from "./planned.js";
 
 export interface NewHeadOptions {
@@ -117,7 +117,10 @@ export class NewHead {
       place: location.hash,
       label: this.label,
       name: "ID",
-      content: () => this.panel(),
+      content: () => {
+        const key = propOfType(store.mm, this.options.type, "identifier") ?? "";
+        return aboutPanel(propAbout(store.mm, key), this.panel());
+      },
       onOpen: placePanel,
       onClose: () => {
         this.say = undefined;

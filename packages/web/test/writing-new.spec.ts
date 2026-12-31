@@ -5,8 +5,9 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 import type { CommandTypes } from "@reqseq/core";
+import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { Ui } from "./fixtures.js";
-import { drawn, expect, test as base } from "./fixtures.js";
+import { drawn, expect, open as openAt, test as base } from "./fixtures.js";
 import type { Run } from "./start-ui.js";
 import { createWorkspace, runOn, startUi } from "./start-ui.js";
 
@@ -429,6 +430,200 @@ test("a slow answer and a second press create one element", async ({ page, open,
   expect(await named(ui.run, "Created once")).toHaveLength(1);
 });
 
+test("leaving while the element is created waits for the answer", async ({ page, open, ui }) => {
+  const { type } = await worldOf(ui.run);
+  await open("/l/all");
+  await begin(page, open, `/new?type=${type.key}&from=${encodeURIComponent("/l/all")}`);
+  await page.keyboard.type("Left early");
+  let answer = (): void => undefined;
+  await page.route("**/api/element.create", async (route) => {
+    if (!(route.request().postData() ?? "").includes("dryRun")) {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+    }
+    await route.continue();
+  });
+  await create(page).click();
+  await page.evaluate(() => {
+    history.back();
+  });
+  const dialog = page.getByRole("dialog", { name: "Leave now?" });
+  await expect(dialog).toContainText("What you typed is being saved.");
+  await expect(dialog).not.toContainText("lost");
+  // The answer settles it: there is nothing to ask any more.
+  answer();
+  await expect(dialog).toHaveCount(0);
+  await drawn(page, "/l/all");
+  expect(await named(ui.run, "Left early")).toHaveLength(1);
+});
+
+const edgesOf = (page: Page, name: string): Promise<{ left: number; right: number }> =>
+  control(page, name).evaluate((x) => {
+    const { left, right } = x.getBoundingClientRect();
+    return { left, right };
+  });
+
+test("the button that writes never comes where another one was", async ({ page, open, ui }) => {
+  const { type } = await worldOf(ui.run);
+  const { element } = await ui.run("element.create", { type: type.key, title: "Has a bar" });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const route of [`/new?type=${type.key}`, `/e/${element.shortId}`]) {
+      await open(route);
+      if (route.startsWith("/e/")) {
+        await button(page, "Edit").click();
+      }
+      await field(page, "Title").click();
+      const out = await edgesOf(page, "write-done");
+      await page.keyboard.type("O");
+      await expect(create(page)).toBeEnabled();
+      const main = await edgesOf(page, "write-save");
+      expect(main.left, `${route} at ${String(width)}`).toBeGreaterThanOrEqual(out.right);
+      // Nor does the way out come where "Discard" was.
+      const discard = await edgesOf(page, "write-discard");
+      await control(page, "write-discard").click();
+      const { right } = await edgesOf(page, "write-done");
+      expect(right).toBeLessThanOrEqual((discard.left + discard.right) / 2);
+    }
+  }
+});
+
+test("the page says what the metamodel says of a property, and stays while the metamodel is faulty", async ({
+  page,
+  kind,
+}) => {
+  const workspace = await createWorkspace(kind);
+  const run = runOn(workspace.root);
+  const { type } = await worldOf(run);
+  const folder = path.join(workspace.root, "metamodel");
+  const file = path.join(folder, fs.readdirSync(folder)[0] ?? "");
+  const [supplier, remark] = ["Only the supplier code in capitals.", "What a reader should know."];
+  for (const [property, about] of [
+    ["supplier", supplier],
+    ["remark", remark],
+  ] as const) {
+    await run("metamodel.addProperty", {
+      type: type.key,
+      key: property,
+      name: property === "remark" ? "Remark" : "Supplier",
+      kind: "text",
+      required: false,
+    });
+    const text = fs.readFileSync(file, "utf8");
+    const own = new RegExp(`^( *)- key: ${property}$`, "m");
+    expect(text).toMatch(own);
+    fs.writeFileSync(
+      file,
+      text.replace(
+        own,
+        `$&\n$1  description: "${about}"${property === "remark" ? "\n$1  markdown: true" : ""}`,
+      ),
+    );
+  }
+  const server = await startUi(workspace.root);
+  try {
+    await openAt(page, server.url, `/new?type=${type.key}`);
+    await expect(field(page, "Title")).toBeFocused();
+    await page.keyboard.type("Stays on the page");
+    await control(page, "add-supplier").click();
+    await expect(panel(page)).toContainText("Only the supplier code in capitals.");
+    await expect(panel(page).getByRole("textbox")).toHaveAccessibleDescription(
+      "Only the supplier code in capitals.",
+    );
+    await page.keyboard.press("Escape");
+    await expect(control(page, "add-remark")).toHaveAttribute("title", "What a reader should know.");
+    await control(page, "add-remark").click();
+    await expect(field(page, "Remark")).toHaveAttribute("aria-description", "What a reader should know.");
+    await expect(page.getByText("Remark.", { exact: true })).toHaveAttribute(
+      "title",
+      "What a reader should know.",
+    );
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.keyboard.type("Remarked.");
+
+    const whole = fs.readFileSync(file, "utf8");
+    fs.writeFileSync(file, "types: [\n");
+    await expect(bar(page)).toContainText("metamodel");
+    await expect(bar(page)).not.toContainText("Not part of this type");
+    await expect(field(page, "Title")).toHaveText("Stays on the page");
+    await expect(field(page, "Remark")).toHaveText("Remarked.");
+    // A page opened now says so in its tab too.
+    const other = await page.context().newPage();
+    await openAt(other, server.url, "/l/all");
+    await openAt(other, server.url, "/new");
+    await expect(other.locator(".notice")).toContainText("Read only.");
+    await expect(other).toHaveTitle("New element · ReqSeq");
+    await other.close();
+    fs.writeFileSync(file, whole);
+    await expect(bar(page)).toContainText(/Still missing|Starts as/);
+    await expect(control(page, "add-supplier")).toBeVisible();
+    await button(page, "Undo").click();
+    await expect(field(page, "Remark")).not.toHaveText("Remarked.");
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
+test("the bar says that an ID goes with the type, and that an element starts without a status", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { mm, type, id } = await worldOf(ui.run);
+  const other = mm.types.find((t) => !t.abstract && !t.properties.includes(id ?? ""));
+  test.skip(other === undefined || id === undefined, "Every type has identifiers, or none");
+  // A type whose statuses are all invalid gives its elements none (SR-064 AK3).
+  await page.route("**/api/element.create", async (route) => {
+    const response = await route.fetch();
+    const { status: _, ...element } = ((await response.json()) as { element: { status?: string } }).element;
+    await route.fulfill({ response, json: { answer: "", files: [], next: [], element } });
+  });
+  await begin(page, open, `/new?type=${type.key}`);
+  await expect(bar(page)).toContainText("Starts without a status.");
+  await control(page, "new-id").click();
+  await panel(page).getByRole("button", { name: "Own ID" }).click();
+  await panel(page).getByRole("textbox").fill("G-77");
+  await page.keyboard.press("Enter");
+  await control(page, "new-type").click();
+  await panel(page)
+    .getByRole("button", { name: new RegExp(`^${other?.name ?? ""}$`, "i") })
+    .click();
+  await expect(bar(page)).toContainText("Not part of this type, so not created: ID.");
+  await expect(bar(page)).toContainText(
+    other?.statuses.length === 0 ? "Nothing is missing." : "Starts without a status.",
+  );
+  await button(page, "Undo").click();
+  await expect(control(page, "new-id")).toHaveText("G-77");
+});
+
+test("Get started creates its requirement by the names it gives", async ({ page }) => {
+  const workspace = await createFixtureWorkspace({ fixture: "SR-140/get-started" });
+  const server = await startUi(workspace.root);
+  try {
+    const guide = fs.readFileSync(
+      path.join(import.meta.dirname, "../../../docs/guide/start/get-started.md"),
+      "utf8",
+    );
+    const [, steps = ""] = /In the web UI: \*\*New element\*\*.*?\. (.*?) type a word/.exec(guide) ?? [];
+    const names = [...steps.matchAll(/\*\*(.+?)\*\*/g)].map(([, name = ""]) => name);
+    expect(names.length).toBeGreaterThan(0);
+    await openAt(page, server.url, "/new?type=system-requirement");
+    for (const name of names) {
+      await button(page, name).click();
+    }
+    await page.keyboard.type("wind");
+    await panel(page)
+      .getByRole("option", { name: /See the wind speed/ })
+      .click();
+    await expect(page.locator(".col-left [data-link]")).toHaveCount(1);
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
 test("a refusal keeps what is written, and a lost answer is asked about before a second element", async ({
   page,
   open,
@@ -465,10 +660,15 @@ test("a refusal keeps what is written, and a lost answer is asked about before a
   await expect(dialog).toContainText("“Answer lost” is there now.");
   await dialog.getByRole("button", { name: "Keep editing" }).click();
   expect(await named(ui.run, "Answer lost")).toHaveLength(1);
+  // Also when the title was corrected meanwhile: what was sent counts.
+  await field(page, "Title").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(", corrected");
   await create(page).click();
+  await expect(dialog).toContainText("“Answer lost” is there now.");
   await dialog.getByRole("button", { name: "Create another one" }).click();
-  await expect(heading(page)).toHaveText("Answer lost");
-  expect(await named(ui.run, "Answer lost")).toHaveLength(2);
+  await expect(heading(page)).toHaveText("Answer lost, corrected");
+  expect(await named(ui.run, "Answer lost")).toHaveLength(1);
 });
 
 test("Discard empties the page in one step, and an image waits for the element", async ({

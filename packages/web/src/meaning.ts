@@ -151,6 +151,9 @@ export const propLabel = (mm: Metamodel, key: string): string => {
   return d?.meaning === "validity" ? "Applies to" : sentence(d?.name ?? key);
 };
 
+/** What the metamodel says a property is for; empty where it says nothing. */
+export const propAbout = (mm: Metamodel, key: string): string => propDef(mm, key)?.description?.trim() ?? "";
+
 /** The types elements can be made of, in metamodel order. */
 export const creatable = (mm: Metamodel): string[] => mm.types.filter((t) => !t.abstract).map((t) => t.key);
 /** The types `keys` allows, each with its subtypes; every type when `keys` is absent. */
