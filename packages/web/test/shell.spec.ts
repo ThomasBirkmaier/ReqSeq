@@ -1,5 +1,6 @@
 // The foundation every page stands on: the token from the address, the headers of every call, the one event
 // stream of the browser, and a change of the workspace outside the page.
+import { write } from "./editor.js";
 import { drawn, expect, open as openIn, test } from "./fixtures.js";
 
 test("the page takes the token from the address and keeps it out of every request line", async ({
@@ -110,7 +111,7 @@ test("a change made in one tab shows in the other tabs, and is read once in its 
   });
   const save = async (text: string): Promise<void> => {
     await page.getByRole("button", { name: "Edit", exact: true }).click();
-    await page.getByRole("textbox", { name: "Title", exact: true }).fill(text);
+    await write(page.getByRole("textbox", { name: "Title", exact: true }), text);
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.locator(".ehead h1")).toHaveText(text);
     await expect(other.locator(".ehead h1")).toHaveText(text);

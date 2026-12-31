@@ -3,6 +3,7 @@
 // the written page stays as it is. These tests write, so they run on a workspace of their own.
 import type { Page } from "@playwright/test";
 import type { CommandTypes } from "@reqseq/core";
+import { write } from "./editor.js";
 import type { Ui } from "./fixtures.js";
 import { drawn, expect, test as base } from "./fixtures.js";
 import type { Run } from "./start-ui.js";
@@ -189,7 +190,7 @@ test("a validity nobody changed on the page keeps its outdated entry when anothe
   expect(current).not.toBe(stored.version);
   await openIn(page, ui.server.url, "core", `/e/${made.element.shortId}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.locator(".crit .me").first().fill("First, changed.");
+  await write(page.locator(".crit .me").first(), "First, changed.");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".wr-bar")).toHaveCount(0);
   const after = await ui.run("element.get", { ref: made.element.id });

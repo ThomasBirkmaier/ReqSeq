@@ -6,6 +6,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { CDPSession, Locator, Page } from "@playwright/test";
 import type { CommandTypes } from "@reqseq/core";
 import { createFixtureWorkspace } from "@reqseq/testkit";
+import { mark } from "./editor.js";
 import { expect, open, test as base } from "./fixtures.js";
 import type { Run } from "./start-ui.js";
 import { runOn, startUi } from "./start-ui.js";
@@ -117,30 +118,7 @@ const save = async (page: Page): Promise<void> => {
 };
 /** Marks words of the text, also over a link in them, and opens the field for their link. */
 const openLink = async (page: Page, words: string): Promise<void> => {
-  await field(page, "Text").focus();
-  await field(page, "Text").evaluate((root, wanted) => {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const nodes: Node[] = [];
-    while (walker.nextNode() !== null) {
-      nodes.push(walker.currentNode);
-    }
-    const from = nodes
-      .map((node) => node.textContent)
-      .join("")
-      .indexOf(wanted);
-    const placeOf = (offset: number): [Node, number] => {
-      let left = offset;
-      for (const node of nodes) {
-        const { length } = node.textContent ?? "";
-        if (left <= length) {
-          return [node, left];
-        }
-        left -= length;
-      }
-      return [root, 0];
-    };
-    getSelection()?.setBaseAndExtent(...placeOf(from), ...placeOf(from + wanted.length));
-  }, words);
+  await mark(field(page, "Text"), words);
   await press(page, "ControlOrMeta+k");
   await expect(page.getByRole("combobox")).toBeFocused();
 };
@@ -675,15 +653,14 @@ test("what the page does not show counts too: a term linked there is not offered
 test("the link of marked words searches for them, and takes an address", async ({ page, written }) => {
   const ref = await written.begin({ text: "Der Arbeitsbereichs hier dort" });
   const input = page.getByRole("combobox");
-  const mark = (word: string): Promise<void> => openLink(page, word);
-  await mark("Arbeitsbereichs");
+  await openLink(page, "Arbeitsbereichs");
   await expect(input).toHaveValue("Arbeitsbereichs");
   await expect(options(page)).toHaveText("Arbeitsbereich");
   await expect(input).toHaveAttribute("aria-expanded", "true");
   await press(page, "Enter");
   await expect(field(page, "Text")).toBeFocused();
   await expect(links(page)).toHaveText("Arbeitsbereichs");
-  await mark("hier");
+  await openLink(page, "hier");
   await expect(input).toHaveValue("hier");
   await expect(page.locator(".me-bar:visible")).toContainText("Nothing found");
   // Words that lead nowhere become no address.
@@ -692,7 +669,7 @@ test("the link of marked words searches for them, and takes an address", async (
   await input.fill("REQ-2");
   await options(page).click();
   await expect(links(page)).toHaveText(["Arbeitsbereichs", "hier"]);
-  await mark("dort");
+  await openLink(page, "dort");
   await input.fill("https://example.com");
   await expect(options(page)).toHaveCount(0);
   await press(page, "Enter");
@@ -706,7 +683,7 @@ test("the link of marked words searches for them, and takes an address", async (
   await expect(links(page)).toHaveCount(2);
   await press(page, "ControlOrMeta+y");
   // One to an element does not show its reference; it takes another element.
-  await mark("hier");
+  await openLink(page, "hier");
   await expect(input).toHaveValue("");
   await press(page, "Enter");
   await expect(links(page)).toHaveCount(3);
