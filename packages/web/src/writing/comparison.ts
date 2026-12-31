@@ -5,7 +5,8 @@ import { partNodes, wordParts } from "../marked-words.js";
 import type { ComparedItem } from "./compare.js";
 import { comparedItems, inWords, readableParts } from "./compare.js";
 import { elementName } from "./names.js";
-import type { Change, FileValues, OwnValues } from "./values.js";
+import { validityMarks } from "./panels.js";
+import type { Change, FileValues, OwnValues, Validity } from "./values.js";
 
 /** Where a field stands: what is written in, and what the page showed there of the file. */
 export interface Placed {
@@ -35,6 +36,20 @@ function wordsOf({ before, after }: ComparedItem): HTMLElement {
         ? h("del", null, inWords(before.trimEnd()))
         : difference(before, after);
   return h("div", { class: "ct wr-diff" }, words);
+}
+
+/** Where an entry applied and where it applies now. */
+function appliesOf({ at, applies }: ComparedItem): HTMLElement | null {
+  const words = (validity: Validity | undefined): (HTMLElement | string)[] =>
+    validity === undefined ? ["Everywhere"] : validityMarks(validity);
+  return applies === undefined
+    ? null
+    : h(
+        "div",
+        { class: "crit-val wr-diff" },
+        at === undefined ? null : h("del", null, words(applies.before)),
+        h("ins", null, words(applies.after)),
+      );
 }
 
 /** What stands beside an entry that is new or was moved; the room for it stays, as beside the fields. */
@@ -117,11 +132,9 @@ export class Comparison {
     this.shown.clear();
   }
 
-  /** Brings the first change into the window, unless one is there. */
-  reveal(): void {
-    const marks = [...this.shown.values()].flatMap(({ node: x }) =>
-      x.matches(".wr-diff") ? [x] : [...x.querySelectorAll(".wr-diff")],
-    );
+  /** Brings the first change on `page` into the window, unless one is there. */
+  reveal(page: Element): void {
+    const marks = [...page.querySelectorAll(".wr-diff")];
     const isSeen = marks.some((mark) => {
       const { top, bottom } = mark.getBoundingClientRect();
       return bottom > 80 && top < window.innerHeight - 120;
@@ -168,7 +181,7 @@ export class Comparison {
       markOf(item),
       number === undefined
         ? h("p", { class: "wr-lost" }, "Goes away when you save.")
-        : row?.querySelector(".crit-val")?.cloneNode(true),
+        : (appliesOf(item) ?? row?.querySelector(".crit-val")?.cloneNode(true)),
     );
   }
 }

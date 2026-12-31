@@ -23,3 +23,15 @@ export const statusPill = (status: string | undefined): HTMLElement | null =>
   status === undefined
     ? null
     : h("span", { class: `pill st-${statusRole(store.mm, status) || "none"}` }, statusName(store.mm, status));
+
+/** Where an acceptance criterion applies, when it says so itself (SR-261): only in, or not in, the variants `names`. */
+export const validityMark = (
+  kind: string,
+  names: readonly string[],
+  title: string | null = null,
+): HTMLElement =>
+  h(
+    "span",
+    { class: `cv${kind === "only-in" ? " only" : ""}`, title },
+    `${kind === "only-in" ? "Only in" : "Not in"} ${names.join(", ")}`,
+  );

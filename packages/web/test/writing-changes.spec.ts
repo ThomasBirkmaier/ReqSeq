@@ -102,7 +102,7 @@ async function write(page: Page, open: (route: string) => Promise<void>, { route
   await expect(field(page, "Text")).toBeFocused();
   await field(page, "Criterion 2").click();
   await page.keyboard.press("End");
-  await page.keyboard.type(" Always.");
+  await page.keyboard.insertText(" Always.");
 }
 
 type Update = Partial<CommandTypes["element.update"]["input"]>;
@@ -255,7 +255,7 @@ test("undo while the changes are shown changes what is shown, and ends with the 
   await write(page, open, take(pool));
   await field(page, "Text").click();
   await page.keyboard.press("End");
-  await page.keyboard.type(" Now.");
+  await page.keyboard.insertText(" Now.");
   await button(page, "Show 2 changes").click();
   await expect(page.locator(".wr-diff")).toHaveCount(2);
   await button(page, "Undo").click();

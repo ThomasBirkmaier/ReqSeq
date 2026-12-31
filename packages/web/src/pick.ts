@@ -2,11 +2,12 @@
 // (`element.search`, limited to the target types); a typed identifier or short ID that names an element of those
 // types comes first. A search field of its own lists the possible targets (`element.list`) while it is empty and
 // has the focus. Used for relation targets and for the links typed into a text.
-import { call } from "../api.js";
-import { h } from "../dom.js";
-import { isInvalid, statusName, typeName } from "../meaning.js";
-import { moreLine, placeholderOf, possibleTargets } from "../picking.js";
-import { el, refOf, store } from "../store.js";
+import "./css/pick.css";
+import { call } from "./api.js";
+import { h } from "./dom.js";
+import { isInvalid, statusName, typeName } from "./meaning.js";
+import { moreLine, placeholderOf, possibleTargets } from "./picking.js";
+import { el, refOf, store } from "./store.js";
 
 /** An element as a form holds it: its UUID and what the page shows of it. */
 export interface Target {
@@ -58,23 +59,28 @@ interface Found {
   readonly more: number;
 }
 
-/** The first possible targets of `types` by ID, without the `taken` ones: one page of `element.list`. */
+/** The first possible targets of `types` by ID, without the `taken` ones; those with an invalid status stand last. */
 async function possible(types: readonly string[] | undefined, taken: readonly string[]): Promise<Found> {
-  const { partial = [], total } = await call("element.list", {
-    limit: Math.min(5000, HITS + taken.length),
-    offset: 0,
-    sort: [{ by: "identifier", order: "asc" }],
-    fields: ["identifier", "title"],
-    ...(types === undefined ? {} : { selection: { where: { type: [...types] } } }),
-  });
-  const page = partial.map((e) =>
-    targetOf(e.id, {
-      title: e.title,
-      shortId: e.shortId,
-      repository: e.repository,
-      ...(e.identifier === undefined ? {} : { identifier: e.identifier }),
-    }),
-  );
+  const list = (invalid: boolean) =>
+    call("element.list", {
+      limit: Math.min(5000, HITS + taken.length),
+      offset: 0,
+      sort: [{ by: "identifier", order: "asc" }],
+      fields: ["identifier", "title"],
+      selection: { where: { all: [...(types === undefined ? [] : [{ type: [...types] }]), { invalid }] } },
+    });
+  const lists = await Promise.all([list(false), list(true)]);
+  const page = lists
+    .flatMap(({ partial = [] }) => partial)
+    .map((e) =>
+      targetOf(e.id, {
+        title: e.title,
+        shortId: e.shortId,
+        repository: e.repository,
+        ...(e.identifier === undefined ? {} : { identifier: e.identifier }),
+      }),
+    );
+  const total = lists.reduce((sum, each) => sum + each.total, 0);
   const { targets, more } = possibleTargets(page, total, taken, (id) => el(id)?.type, types, HITS);
   return { hits: targets, more };
 }
@@ -219,6 +225,10 @@ export function picker(options: PickerOptions): Picker {
   };
   expanded(false);
 
+  /** The ID of a hit, with its type where more than one is searched. */
+  const kindIn = ({ shown, type }: Target): string =>
+    options.types?.length === 1 && shown !== "" ? shown : `${shown} ${typeName(store.mm, type)}`.trim();
+
   /** Hides the hits. */
   const hide = (): void => {
     hits = [];
@@ -263,11 +273,15 @@ export function picker(options: PickerOptions): Picker {
         h(
           "li",
           { role: "option", id: `${id}-${String(at)}`, "data-id": t.id, "aria-selected": "false" },
-          h("span", { class: "pick-id" }, `${t.shown} ${typeName(store.mm, t.type)}`.trim()),
-          h("span", { class: "pick-title" }, t.title),
-          isInvalid(store.mm, t.status)
-            ? h("span", { class: "pick-obs" }, statusName(store.mm, t.status))
-            : null,
+          h("span", { class: "pick-id" }, kindIn(t)),
+          h(
+            "span",
+            { class: "pick-what" },
+            h("span", { class: "pick-title" }, t.title),
+            isInvalid(store.mm, t.status)
+              ? h("span", { class: "pick-obs" }, statusName(store.mm, t.status))
+              : null,
+          ),
         ),
       ),
     );

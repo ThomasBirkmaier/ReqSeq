@@ -24,6 +24,22 @@ describe("the entries side by side", () => {
       undefined,
     ]);
   });
+  it("say where an entry applied and where it applies now, only when that changed", () => {
+    const only = { "only-in": ["v1"] };
+    const items: OwnItem[] = [
+      { ...own(0), validity: only },
+      { ...own(1), validity: only },
+      { ...own(undefined, "new"), validity: only },
+      own(undefined, "more"),
+    ];
+    const at = [{ text: "one" }, { text: "two", validity: only }];
+    expect(comparedItems(at, items, false).map(({ applies }) => applies)).toEqual([
+      { before: undefined, after: only },
+      undefined,
+      { before: undefined, after: only },
+      undefined,
+    ]);
+  });
 });
 
 /** Core's difference in runs, as `wordParts` gives them on a page. */

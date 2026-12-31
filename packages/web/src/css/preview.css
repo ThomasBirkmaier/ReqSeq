@@ -52,6 +52,10 @@
   color: var(--accent-ink);
   text-decoration: none;
 }
+/* A new relation is marked as a whole. */
+.node.wr-diff ins {
+  background: none;
+}
 .wr-diff del {
   color: var(--faint);
   text-decoration-color: var(--field);

@@ -20,12 +20,21 @@ import type { Change, FileValues, OwnValues } from "./values.js";
 /** How long a person pauses before the page asks what saving does. */
 const PAUSE = 400;
 
+/** A part of the page that shows its own changes in place of what is written in. */
+export interface Compared {
+  compare(isOn: boolean): void;
+}
+
 /** The page as it is when the bar is drawn. */
 export interface Written {
   readonly got: ElementGetOutput;
   readonly file: FileValues;
   readonly own: OwnValues;
   readonly changes: readonly Change[];
+  /** How many changes that is for a person. */
+  readonly count: number;
+  /** The other parts of the page that change: the values and the relations. */
+  readonly parts: readonly Compared[];
   readonly placed: ReadonlyMap<string, Placed>;
   /** The call that saves it. */
   readonly input: InputOf<"element.update">;
@@ -79,7 +88,10 @@ export class Preview {
       }
       this.isOpen = true;
       redraw();
-      this.comparison.reveal();
+      const page = this.button.closest(".is-writing");
+      if (page !== null) {
+        this.comparison.reveal(page);
+      }
       announce("The changes are marked on the page. Escape goes back to editing.");
     });
     this.redraw = redraw;
@@ -103,13 +115,18 @@ export class Preview {
     return true;
   }
 
+  /** Puts the fields back on the page until `show`, so that something can be placed beside them. */
+  uncover(): void {
+    this.comparison.hide(this.placed);
+  }
+
   /** Something else in the workspace changed, which what saving does can depend on. */
   askAgain(): void {
     this.asking.again();
   }
 
   /** Shows what the page holds now; gives what saving does in words, nothing while ReqSeq has not said. */
-  show({ got, file, own, changes, placed, input, isBusy, canSave }: Written): string {
+  show({ got, file, own, changes, count, parts, placed, input, isBusy, canSave }: Written): string {
     this.placed = placed;
     if (changes.length === 0) {
       this.asking.stop();
@@ -122,12 +139,15 @@ export class Preview {
     } else {
       this.asking.want(input);
     }
-    this.showButton(changes.length);
+    this.showButton(count);
     if (this.isOpen) {
       this.comparison.show(placed, file, own, changes);
     } else {
       this.comparison.hide(placed);
     }
+    parts.forEach((part) => {
+      part.compare(this.isOpen);
+    });
     this.button.closest(".is-writing")?.classList.toggle("is-comparing", this.isOpen);
     return this.showEffect(got);
   }

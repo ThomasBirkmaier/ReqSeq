@@ -12,6 +12,7 @@ interface Parts {
   readonly host: HTMLElement;
   readonly button: HTMLButtonElement;
   readonly pop: HTMLElement;
+  readonly onClose: (() => void) | undefined;
 }
 
 /** The parts of the open popover, as the page shows them. */
@@ -38,10 +39,26 @@ export function closePopover(refocus = false): void {
   if (refocus) {
     parts.button.focus();
   }
+  parts.onClose?.();
+  waiting?.();
+  waiting = undefined;
 }
+
+/** What waits for the open popover to close. */
+let waiting: (() => void) | undefined;
 
 /** The open popover on the page; one that was drawn over is gone. */
 const current = (): Parts | undefined => (shown?.host.isConnected === true ? shown : undefined);
+
+/** Whether a popover is open in `page`; `then` runs once it closed. */
+export function isOpenIn(page: HTMLElement | undefined, then: () => void): boolean {
+  const host = current()?.host;
+  if (host === undefined || page?.contains(host) !== true) {
+    return false;
+  }
+  waiting = then;
+  return true;
+}
 
 document.addEventListener("keydown", (event) => {
   // A dialog over the page closes first.
@@ -73,9 +90,17 @@ window.addEventListener("hashchange", (event) => {
 
 const FOCUSABLE = "button, input, summary";
 
+/** Whether Up and Down belong to the field `target`: a number, a date, lines of text, or a search with its own list. */
+const hasOwnArrows = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.matches('[type="number"], [type="date"], textarea, [role="combobox"]');
+
 /** Up and Down go through what a popover offers. */
 function step(event: KeyboardEvent, { button, pop }: Parts): void {
-  if (pop.hasAttribute("hidden") || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) {
+  if (
+    pop.hasAttribute("hidden") ||
+    (event.key !== "ArrowDown" && event.key !== "ArrowUp") ||
+    hasOwnArrows(event.target)
+  ) {
     return;
   }
   // What a folded `details` holds cannot take the focus.
@@ -87,7 +112,7 @@ function step(event: KeyboardEvent, { button, pop }: Parts): void {
 }
 
 /** Moves a popover that would leave the window on the right to the left. */
-function fit(pop: HTMLElement): void {
+export function fit(pop: HTMLElement): void {
   pop.style.removeProperty("left");
   const over = pop.getBoundingClientRect().right - (document.documentElement.clientWidth - 12);
   if (over > 0) {
@@ -110,10 +135,24 @@ export interface PopoverOptions {
   readonly end?: boolean;
   /** The choices, made each time it opens. */
   readonly content: () => Child;
+  /** Called with the popover and its button once a person opened it. */
+  readonly onOpen?: (pop: HTMLElement, button: HTMLElement) => void;
+  /** Called once it closed, however that happened. */
+  readonly onClose?: () => void;
 }
 
 /** The button with its popover; `data-ctl` on the button is `key`. */
-export function popover({ key, place, label, name, set, end, content }: PopoverOptions): HTMLElement {
+export function popover({
+  key,
+  place,
+  label,
+  name,
+  set,
+  end,
+  content,
+  onOpen,
+  onClose,
+}: PopoverOptions): HTMLElement {
   const id = `pop-${key}`;
   const button = h(
     "button",
@@ -127,7 +166,7 @@ export function popover({ key, place, label, name, set, end, content }: PopoverO
     button,
     pop,
   );
-  const parts: Parts = { host, button, pop };
+  const parts: Parts = { host, button, pop, onClose };
   // One that lines up with the right edge of its button grows to the left.
   const settle = (): void => {
     if (end !== true) {
@@ -147,6 +186,7 @@ export function popover({ key, place, label, name, set, end, content }: PopoverO
     if (!again) {
       show();
       settle();
+      onOpen?.(pop, button);
     }
   });
   host.addEventListener("keydown", (event) => {

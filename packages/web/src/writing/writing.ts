@@ -2,6 +2,7 @@
 // comes with the first "Edit".
 import "../css/writing.css";
 import type { ElementGetOutput } from "@reqseq/core";
+import { call } from "../api.js";
 import { REDRAW } from "../layout.js";
 import { guardLeaving } from "../leaving.js";
 import { loadMarkdownEditor } from "../markdown-editor.js";
@@ -75,7 +76,10 @@ async function write(
 ): Promise<void> {
   // When the page is drawn again before the editor is there, the new one begins.
   wantWriting(got.element.id);
-  const make = await loadMarkdownEditor();
+  const [make, options] = await Promise.all([
+    loadMarkdownEditor(),
+    call("relation.options", { ref: got.element.id }).catch((error: unknown) => ({ kinds: [], error })),
+  ]);
   if (isCurrent(route) && !page.isConnected) {
     return;
   }
@@ -83,7 +87,7 @@ async function write(
   if (!isCurrent(route) || current !== undefined) {
     return;
   }
-  current = new Sheet(got, route, make, (isBehind) => {
+  current = new Sheet(got, route, make, options.kinds, (isBehind) => {
     end();
     page.ownerDocument.querySelector<HTMLElement>(EDIT)?.focus({ preventScroll: true });
     if (isBehind) {
@@ -93,6 +97,9 @@ async function write(
   });
   current.mount(page);
   current.focus(start);
+  if ("error" in options) {
+    current.fail(options.error);
+  }
 }
 
 /** The place in a text that was clicked, to write there. */
@@ -151,13 +158,14 @@ export async function swapWritten(
   return true;
 }
 
+/** A field with an undo of its own, such as that of a value. */
+const isField = (target: EventTarget | null): boolean =>
+  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+
 /** Whether something else took the key: a dialog, or what the focus is in. */
 function isTaken(event: KeyboardEvent, key: string): boolean {
   const { target } = event;
-  if (
-    document.querySelector("dialog[open]") !== null ||
-    (target instanceof HTMLInputElement && key !== "s")
-  ) {
+  if (document.querySelector("dialog[open]") !== null || (isField(target) && key !== "s")) {
     return true;
   }
   // An editor takes every Escape for done; one that did something with it does not let it through.
@@ -188,7 +196,7 @@ document.addEventListener(
   (event) => {
     if (
       current !== undefined &&
-      !(event.target instanceof HTMLInputElement) &&
+      !isField(event.target) &&
       ["historyUndo", "historyRedo"].includes(event.inputType)
     ) {
       event.preventDefault();

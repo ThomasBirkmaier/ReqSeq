@@ -1,8 +1,8 @@
 // What "Show changes" compares: the texts of the file with those of the page, entry by entry. The difference word by
 // word is core's (`marked-words.ts`).
 import type { Part } from "../marked-words.js";
-import type { FileItem, OwnItem } from "./values.js";
-import { isLeftOut, textOf } from "./values.js";
+import type { FileItem, OwnItem, Validity } from "./values.js";
+import { appliesElsewhere, isLeftOut, textOf } from "./values.js";
 
 /** An entry of a list, side by side with the one of the file. */
 export interface ComparedItem {
@@ -14,6 +14,8 @@ export interface ComparedItem {
   readonly at: number | undefined;
   readonly before: string | undefined;
   readonly after: string | undefined;
+  /** Where it applied and where it applies now, when that changed; undefined in it is everywhere. */
+  readonly applies?: { readonly before: Validity | undefined; readonly after: Validity | undefined };
 }
 
 /** The entries in the order of the page, those that go away in the place they had. */
@@ -31,7 +33,18 @@ export function comparedItems(
     }
     const number = ++n;
     const was = isMoved && at !== undefined && at + 1 !== number ? at + 1 : undefined;
-    return [{ number, was, at, before, after: textOf(file, item) }];
+    const inFile = at === undefined ? undefined : file[at]?.validity;
+    const isElsewhere = at === undefined ? item.validity !== undefined : appliesElsewhere(file, item);
+    return [
+      {
+        number,
+        was,
+        at,
+        before,
+        after: textOf(file, item),
+        ...(isElsewhere ? { applies: { before: inFile, after: item.validity } } : {}),
+      },
+    ];
   });
 }
 
