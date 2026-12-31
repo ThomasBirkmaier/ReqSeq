@@ -361,7 +361,7 @@ test("the results of a test run are read in on the page and count for the criter
 test("results that arrive show in the inbox and on the requirement, which leads to reading them in", async ({
   page,
 }) => {
-  const { server, folder, done } = await withoutEvidence();
+  const { run, server, folder, done } = await withoutEvidence();
   try {
     await openPage(page, server.url, "/e/SR-0000d1");
     const hint = page.locator(".unread-hint");
@@ -381,8 +381,59 @@ test("results that arrive show in the inbox and on the requirement, which leads 
     await page.goBack();
     await expect(page.locator(".crits")).toBeVisible();
     await expect(hint).toHaveCount(0);
+
+    // Only what is not verified has the hint: criterion 2 does not hold in the core, so it does not count there.
+    await run("evidence.record", {
+      ref: "SR-0000d1",
+      kind: "verification",
+      method: "test",
+      item: "build 1",
+      result: "passed",
+      criteria: ["kthr"],
+    });
+    const { element } = await run("element.create", {
+      type: "system-requirement",
+      title: "Without criteria",
+    });
+    await fs.writeFile(path.join(folder, "b.xml"), resultFile("[SR-0000d3] b"));
+    await openPage(page, server.url, `/e/${element.shortId}`);
+    await expect(hint).toBeVisible();
+    await openPage(page, server.url, "/e/SR-0000d1");
+    await expect(page.locator(".rail").getByRole("link", { name: /^New test results/ })).toBeVisible();
+    await expect(page.locator(".crits .st.verified")).toHaveCount(2);
+    await expect(hint).toHaveCount(0);
   } finally {
     await done();
+  }
+});
+
+test("the page says what a copied reference is for, and not of a criterion without one", async ({ page }) => {
+  const workspace = await createFixtureWorkspace({ fixture: "SR-261/views" });
+  const file = path.join(workspace.root, "requirements", "SR-0000000000d1.md");
+  await fs.writeFile(
+    file,
+    (await fs.readFile(file, "utf8")).replace(
+      /- key: kone\r?\n +text: .*/,
+      "- text: Given [wind], then it shows.",
+    ),
+  );
+  const server = await startUi(workspace.root);
+  try {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openPage(page, server.url, "/e/SR-0000d1");
+    const hint = page.locator(".copied-hint");
+    const copied = async (name: string): Promise<string> => {
+      await page.getByRole("button", { name }).press("Enter");
+      await expect(page.locator("#live")).toContainText("copied.");
+      return page.evaluate(() => navigator.clipboard.readText());
+    };
+    expect(await copied("Copy criterion 1")).toBe("Given [wind], then it shows.");
+    await expect(hint).toBeHidden();
+    expect(await copied("Copy criterion 3")).toContain("[SR-0000d1/AK-kthr] ");
+    await expect(hint).toBeVisible();
+  } finally {
+    await server.close();
+    await workspace.cleanup();
   }
 });
 

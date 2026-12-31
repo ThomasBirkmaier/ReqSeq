@@ -225,10 +225,10 @@ test("each acceptance criterion copies with its reference, and all of them at on
   );
   // This requirement has criteria with references, so the copy is shown to carry them.
   expect(criterionReferences?.criteria.some((c) => c.reference !== undefined)).toBe(true);
-  // The reference as `element.get` gives it, before the text; a criterion without one as its text.
+  // The reference with the short ID, as on the page of the evidence, before the text; a criterion without one as its text.
   const expected = texts.map((text, at) => {
-    const reference = criterionReferences?.criteria.find((c) => c.criterion === at + 1)?.reference;
-    return reference === undefined ? text : `${reference} ${text}`;
+    const entry = criterionReferences?.criteria.find((c) => c.criterion === at + 1);
+    return entry?.reference === undefined ? text : `[${element.shortId}/AK-${entry.key ?? ""}] ${text}`;
   });
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await open(`/e/${ref}`);

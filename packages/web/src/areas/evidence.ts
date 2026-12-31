@@ -14,6 +14,7 @@ import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { copyButton, h } from "../dom.js";
 import { isWanted, openedId, readBeside, showBeside } from "../beside.js";
+import { testReference } from "../test-reference.js";
 import { elementErrorPage, elementPage } from "../element-head.js";
 import { addElementTab } from "../element-tabs.js";
 import { focusNotice } from "../focus.js";
@@ -458,21 +459,9 @@ function rowsOf(list: EvidenceListOutput, got: ElementGetOutput): readonly Row[]
   ];
 }
 
-/**
- * The reference a test name carries for `row`: of its criterion, or of the requirement without criteria. It names the
- * requirement by its short ID, since the check of the workspace finds results that are not read in by short IDs and
- * UUIDs only (SR-093 AK8). A criterion ReqSeq gives no reference for has no key of its own.
- */
-function referenceOf(row: Row, got: ElementGetOutput): string | undefined {
-  const { shortId } = got.element;
-  if (row.kind !== "verification" || row.criterion === undefined) {
-    return row.kind === "verification" ? `[${shortId}]` : undefined;
-  }
-  const entry = got.criterionReferences?.criteria.find((c) => c.criterion === row.criterion);
-  return entry?.key === undefined || entry.reference === undefined
-    ? undefined
-    : `[${shortId}/AK-${entry.key}]`;
-}
+/** The reference a test name carries for `row`: of its criterion, or of the requirement without criteria. */
+const referenceOf = (row: Row, got: ElementGetOutput): string | undefined =>
+  row.kind === "verification" ? testReference(got, row.criterion) : undefined;
 
 /** The evidence section: the rows, then the older runs. `record` opens the form for one of them. */
 function evidenceSection(

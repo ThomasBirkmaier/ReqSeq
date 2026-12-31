@@ -1339,7 +1339,9 @@ const newLink = (route: Route, base: Base): Child =>
         "New",
         h("span", { class: "nw" }, ` ${typeName(store.mm, base.arg).toLowerCase()}`),
       )
-    : base.kind === "all" || base.kind === "package"
+    : base.kind === "all" ||
+        // A package that is retired takes nothing new.
+        (base.kind === "package" && !isInvalid(store.mm, el(base.arg)?.status))
       ? h(
           "a",
           {

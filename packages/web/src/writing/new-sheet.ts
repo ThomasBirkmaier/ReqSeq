@@ -20,7 +20,7 @@ import { NewHead } from "./new-head.js";
 import { Planned } from "./planned.js";
 import type { Previewed } from "./preview.js";
 import type { Properties } from "./properties.js";
-import { isSame, propertiesOf, relationId, targetText, valueProps } from "./properties.js";
+import { isSame, propertiesOf, relationId, targetText } from "./properties.js";
 import type { Kind } from "./relation-view.js";
 import { writtenKinds } from "./relation-view.js";
 import type { SheetWords, State, Written } from "./sheet.js";
@@ -73,10 +73,10 @@ function givenBy({ params }: Route, type: string): Given | undefined {
     : { kind: kind.kind, target: target.id };
 }
 
-/** The packages the address names, where `type` can belong to them; one that is retired takes nothing new. */
-function packagesBy({ params }: Route, type: string): GivenPackages | undefined {
-  const key = propKey(store.mm, "packages") ?? "";
-  if (!valueProps(store.mm, type).includes(key)) {
+/** The packages the address names, whatever type is chosen; one that is retired takes nothing new. */
+function packagesBy({ params }: Route): GivenPackages | undefined {
+  const key = propKey(store.mm, "packages");
+  if (key === undefined) {
     return undefined;
   }
   const types = allowedTypes(store.mm, propDef(store.mm, key)?.["target-types"]);
@@ -126,7 +126,7 @@ export class NewSheet extends Sheet {
     super(emptyElement(type, store.mainRepository ?? ""), route, make, kindsOf(type), onLeft);
     this.draw = draw;
     this.given = givenBy(route, type);
-    this.packages = packagesBy(route, type);
+    this.packages = packagesBy(route);
     this.state = this.unchanged();
   }
 
@@ -349,13 +349,15 @@ export class NewSheet extends Sheet {
     const state = this.stateFor(this.draft.type === "" ? this.got.element.type : this.draft.type);
     const { given, packages } = this;
     const { values, relations } = state.properties;
+    const { draft = EMPTY } = state;
+    // A type without packages keeps them beside the page, for the type a person chooses after it.
+    const isKept = packages !== undefined && !(packages.key in values);
+    const kept = { ...draft.left.properties, values: { [packages?.key ?? ""]: packages?.values ?? [] } };
     return {
       ...state,
+      ...(isKept ? { draft: { ...draft, left: { ...draft.left, properties: kept } } } : {}),
       properties: {
-        values:
-          packages === undefined || !(packages.key in values)
-            ? values
-            : { ...values, [packages.key]: packages.values },
+        values: packages === undefined || isKept ? values : { ...values, [packages.key]: packages.values },
         relations:
           given === undefined || !(given.kind in relations)
             ? relations

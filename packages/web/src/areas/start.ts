@@ -191,7 +191,7 @@ export function deriveHref(
   target: { readonly id: string; readonly type?: string | undefined },
   from: string,
   packages: readonly string[] = [],
-): { readonly href: string; readonly name: string } | undefined {
+): { readonly href: string; readonly name: string; readonly kind: string } | undefined {
   const next = store.readOnly ? undefined : deriving(store.mm, target.type);
   return next === undefined
     ? undefined
@@ -206,6 +206,7 @@ export function deriveHref(
           from,
         ),
         name: inText(typeName(store.mm, next.type)),
+        kind: next.kind,
       };
 }
 

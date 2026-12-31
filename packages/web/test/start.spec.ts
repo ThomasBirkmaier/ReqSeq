@@ -240,7 +240,10 @@ test("creating a workspace over elements that are there says what it wrote and l
 test("what derives from an element, or is created from the list of a package, starts in that package", async ({
   page,
 }) => {
-  const { server, run, done } = await emptyWorkspace();
+  // A variant belongs to no package here.
+  const { server, run, done } = await emptyWorkspace((metamodel) =>
+    metamodel.replace(/(key: variant\r?\n[\s\S]*?properties: \[title), packages/, "$1"),
+  );
   try {
     const make = async (type: string, name: string, properties = {}): Promise<string> =>
       (await run("element.create", { type, title: name, properties })).element.id;
@@ -252,6 +255,9 @@ test("what derives from an element, or is created from the list of a package, st
         ?.relations?.flatMap((r) => (r.kind === "packages" ? [r.id] : [])) ?? [];
 
     await openAt(page, server.url, `/e/${need}`);
+    // Nothing comes before a need, so its page says only what follows from it.
+    await expect(page.locator(".trace")).toContainText("Nothing yet.");
+    await expect(page.locator(".trace")).not.toContainText("Traces to");
     await page.getByRole("link", { name: "Add system requirement" }).click();
     await expect(title(page)).toBeFocused();
     await expect(page.locator(".card")).toContainText("Renting");
@@ -273,6 +279,14 @@ test("what derives from an element, or is created from the list of a package, st
     await expect(page.locator(".ehead h1")).toHaveText("Rent by card");
     expect(await packageOf("Rent by card")).toEqual([renting]);
 
+    // A type without packages keeps them for the type chosen after it.
+    await openAt(page, server.url, `/new?type=variant&package=${renting}`);
+    await expect(title(page)).toBeFocused();
+    await expect(page.locator(".card")).not.toContainText("Renting");
+    await page.locator('[data-ctl="new-type"]').click();
+    await page.getByRole("button", { name: "Need", exact: true }).click();
+    await expect(page.locator(".card")).toContainText("Renting");
+
     // The finder tells the list of the package from the package, and counts what it found.
     await page.keyboard.press("Control+k");
     await page.getByRole("combobox", { name: "Find a list or an element" }).fill("Renting");
@@ -286,6 +300,12 @@ test("what derives from an element, or is created from the list of a package, st
       page.locator('[data-walk] .it, [role="list"] .it').filter({ hasText: name }).last();
     await expect(draft("Rent by phone")).toContainText("System requirement");
     await expect(draft("Rent a bike")).toContainText("Need");
+
+    // A package that is retired takes nothing new.
+    await run("element.setStatus", { refs: [renting], status: "obsolete" });
+    await openAt(page, server.url, `/l/package/${renting}`);
+    await expect(page.locator(".lv")).toContainText("Rent by card");
+    await expect(page.locator(".lv").getByRole("link", { name: "New element" })).toHaveCount(0);
   } finally {
     await done();
   }
