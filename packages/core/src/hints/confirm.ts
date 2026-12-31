@@ -396,16 +396,13 @@ interface PropertyEdits {
  */
 const blockEdits = (written: ParsedFile, fallback: readonly BlockValue[]): FrontmatterEdit[] =>
   fallback.map(({ key, index, keyed, text }): FrontmatterEdit => {
-    if (index === undefined) {
-      return { kind: "set", key, value: text };
-    }
-    const item = ((written.data as Readonly<Record<string, unknown>>)[key] as readonly unknown[])[index];
-    return {
-      kind: "replace-item",
-      key,
-      index,
-      value: keyed ? { ...(item as Record<string, ScalarValue>), text } : text,
-    };
+    const held = (written.data as Readonly<Record<string, unknown>>)[key];
+    const item = index === undefined ? held : (held as readonly unknown[])[index];
+    const value = keyed ? { ...(item as Record<string, ScalarValue>), text } : text;
+    // A criterion that is a single mapping gets the list it belongs in, the only form the writer has for it.
+    return index === undefined
+      ? { kind: "set", key, value: keyed ? [value] : value }
+      : { kind: "replace-item", key, index, value };
   });
 
 /**

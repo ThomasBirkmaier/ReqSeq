@@ -258,6 +258,32 @@ describe("references in properties marked markdown (SR-127)", () => {
       ]);
     });
 
+    it("confirms a reference in a criterion that is a single mapping instead of a list, in place or, for a block scalar, as a list of one, and keeps its key and validity", async () => {
+      const validity = `  only-in:\n    - { id: ${MISSING}, version: ${N_VERSION} }\n`;
+      for (const [text, rest, expected] of [
+        [`'Then ${link("wind")}'`, "", (wind: string) => ({ key: "single", text: `Then ${wind}` })],
+        [
+          `|\n    Then ${link("wind")}`,
+          validity,
+          (wind: string) => [
+            { key: "single", text: `Then ${wind}\n`, "only-in": [{ id: MISSING, version: N_VERSION }] },
+          ],
+        ],
+      ] as const) {
+        const ws = await fixture(
+          requirement(`acceptance-criteria:\n  key: single\n  text: ${text}\n${rest}`),
+        );
+        await changeN(ws);
+        const workspace = open(ws.root);
+        const [found] = await criteriaHints(workspace);
+        const current = found?.currentVersion ?? "";
+        expect((await confirm(workspace, [found?.hintId ?? ""])).problems ?? []).toEqual([]);
+        expect(frontmatterOf(read(ws, A_FILE))["acceptance-criteria"]).toEqual(
+          expected(link("wind", current)),
+        );
+      }
+    });
+
     it("[SR-127/AK-bd1x] confirms a single value, plain and in a block scalar, of a property marked markdown", async () => {
       const decision = (rationale: string): string =>
         `---\nid: ${C}\ntype: decision\nstatus: draft\ntitle: Choose\n${rationale}---\n\nText.\n`;

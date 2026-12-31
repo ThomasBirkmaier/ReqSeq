@@ -889,6 +889,19 @@ describe("a reference moved between the text and Markdown properties of its elem
     expect([text, rationale]).toEqual([STAYS, moved]);
   });
 
+  it("[SR-021/AK-xd28] keeps the version of a reference in a criterion written by hand as a single mapping instead of a list", async () => {
+    const file = (await sourceWithText(STAYS)).replace(
+      /(acceptance-criteria:\n) {2}- .*\n/u,
+      `$1  key: abcd\n  text: ${JSON.stringify(kept)}\n`,
+    );
+    const opened = await open({ [`system/${SOURCE.file}`]: file });
+    expect(await update(opened, { set: { "acceptance-criteria": [`New. ${kept}`] } })).toEqual([
+      STAYS,
+      [`New. ${kept}`],
+      undefined,
+    ]);
+  });
+
   it("[SR-021/AK-xd28] gives a moved reference with another version or another repository as written the current version", async () => {
     const opened = await openWith(
       `[a](${ref(NEED.id, STORED_NEED)}) [b](${ref(SENSOR_NEED.id, STORED_NEED)})\n`,
