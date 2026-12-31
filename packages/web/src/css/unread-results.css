@@ -1,12 +1,12 @@
 /* Test results that are not read in yet (areas/unread-results.ts). */
-.unread-place:empty {
-  display: none;
-}
 .unread-place {
   display: grid;
   gap: 12px;
 }
-.unread {
+.unread-place:not(:has(> :not([hidden]))) {
+  display: none;
+}
+.unread:not([hidden]) {
   display: grid;
   gap: 10px;
   padding: 16px 18px;
@@ -31,6 +31,13 @@
 /* The button stands beside the input, below its label. */
 .unread .btn {
   margin-top: 23px;
+}
+.unread-run label {
+  font-size: 13.5px;
+}
+.unread-run .fh {
+  display: block;
+  margin-top: 3px;
 }
 .unread .miss {
   color: var(--bad);

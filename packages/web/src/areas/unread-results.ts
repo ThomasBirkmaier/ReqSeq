@@ -33,45 +33,96 @@ function filesOf(problems: readonly Problem[]): readonly ResultFile[] {
   return [...files.values()];
 }
 
-/** What the person typed, kept while the notice is drawn again. */
-let item = "";
-/** What the last reading did, shown on the page it was asked on until the person leaves it. */
-let done:
-  | { readonly hash: string; readonly outputs: readonly EvidenceEnrichJunitOutput[]; isNew: boolean }
-  | undefined;
-
 const here = (): string => parseHash(location.hash).hash;
 
-/** Reads `files` in as results for `tested`, one after the other. */
-async function readIn(files: readonly ResultFile[], tested: string): Promise<EvidenceEnrichJunitOutput[]> {
-  // Files read in together are one run: with one date, a failed result is not hidden by a passed one.
-  const date = files.length > 1 ? { date: new Date().toISOString() } : {};
-  const outputs: EvidenceEnrichJunitOutput[] = [];
-  for (const file of files) {
-    outputs.push(await call("evidence.enrichJunit", { file: file.path, item: tested, ...date }));
+/**
+ * What the person typed and what a reading does, kept while the page is drawn again: files that arrive, also those
+ * the reading writes, draw it again at any time.
+ */
+let item = "";
+let isOneRun = true;
+let isRunning = false;
+/** The files the page named last, so that the form is there at once when it is drawn again. */
+let known: readonly ResultFile[] = [];
+let workspace = "";
+/** The date given to files read in as one run, for those a refusal left over: the next attempt is still that run. */
+const dates = new Map<string, string>();
+/** What the last reading did, shown on the page it was asked on until the person leaves it. */
+let done:
+  | {
+      readonly hash: string;
+      readonly outputs: readonly EvidenceEnrichJunitOutput[];
+      readonly error?: unknown;
+      isNew: boolean;
+    }
+  | undefined;
+
+/** Reads `files` in as results for `tested`, one after the other, until ReqSeq refuses one. */
+async function readIn(files: readonly ResultFile[], tested: string): Promise<void> {
+  const hash = here();
+  if (files.length > 1 && isOneRun) {
+    // Of results with one date a failed one decides; with a date each, a passed one could hide it.
+    const date = files.flatMap(({ path }) => dates.get(path) ?? [])[0] ?? new Date().toISOString();
+    files.forEach(({ path }) => dates.set(path, date));
+  } else if (files.length > 1) {
+    dates.clear();
   }
-  return outputs;
+  const outputs: EvidenceEnrichJunitOutput[] = [];
+  let failed: { readonly error: unknown } | undefined;
+  for (const { path } of files) {
+    const date = dates.get(path);
+    try {
+      outputs.push(
+        await call("evidence.enrichJunit", {
+          file: path,
+          item: tested,
+          ...(date === undefined ? {} : { date }),
+        }),
+      );
+      dates.delete(path);
+      known = known.filter((file) => file.path !== path);
+    } catch (error) {
+      failed = { error };
+      break;
+    }
+  }
+  if (failed === undefined) {
+    item = "";
+  }
+  done = { hash, outputs, ...failed, isNew: true };
+  // What is written counts, also when a later file was refused.
+  await loadAfterWrite().catch(() => undefined);
 }
 
-/** What was read in, and what ReqSeq says of test cases it left out. */
-function doneNotice(outputs: readonly EvidenceEnrichJunitOutput[]): HTMLElement {
+/** What was read in, what ReqSeq says of test cases it left out, and why it stopped. */
+function doneNotice({ outputs, error }: NonNullable<typeof done>): HTMLElement {
   const count = outputs.reduce((sum, out) => sum + out.testCases, 0);
   const problems = outputs.flatMap((out) => out.problems);
+  const isFine = problems.length === 0 && error === undefined;
   return h(
     "div",
-    { class: `notice ${problems.length === 0 ? "ok" : "bad"}`, role: "status", id: "read-in" },
-    `Read in ${String(count)} ${count === 1 ? "test case" : "test cases"}.`,
-    problems.length === 0
+    // It can take the focus, so that a page drawn again meanwhile gives it back to it.
+    { id: "read-in", tabindex: -1 },
+    outputs.length === 0
       ? null
       : h(
-          "ul",
-          null,
-          problems.map((p) => h("li", null, readable(p))),
+          "div",
+          { class: `notice ${isFine ? "ok" : "bad"}`, role: "status" },
+          `Read in ${String(count)} ${count === 1 ? "test case" : "test cases"}.`,
+          problems.length === 0
+            ? null
+            : h(
+                "ul",
+                null,
+                problems.map((p) => h("li", null, readable(p))),
+              ),
         ),
+    error === undefined ? null : errorBox(error),
   );
 }
 
-function form(files: readonly ResultFile[]): HTMLElement {
+/** The form for the files `now` gives; `show` draws what depends on them, without the field a person types in. */
+function form(): { readonly element: HTMLElement; readonly show: () => void } {
   const field = h("input", {
     id: "read-in-item",
     name: "read-in-item",
@@ -83,24 +134,32 @@ function form(files: readonly ResultFile[]): HTMLElement {
   });
   const button = h("button", { type: "submit", class: "btn primary" }, "Read in");
   const status = h("div", { role: "status" });
-  const rest = files.length - NAMED;
-  const one = files.length === 1;
-  const box = h(
+  const heading = h("h2", { id: "unread-h" });
+  const names = h("p");
+  const box = h("input", {
+    type: "checkbox",
+    name: "read-in-run",
+    checked: isOneRun,
+    "aria-describedby": "read-in-run-hint",
+  });
+  box.addEventListener("change", () => {
+    isOneRun = box.checked;
+  });
+  const run = h(
+    "div",
+    { class: "unread-run" },
+    h("label", null, box, " These files are from one test run"),
+    h(
+      "span",
+      { class: "fh", id: "read-in-run-hint" },
+      "They then get one date, that of now, and a passed result does not hide a failed one. Otherwise each file keeps the date it has.",
+    ),
+  );
+  const element = h(
     "form",
     { class: "notice unread", "aria-labelledby": "unread-h", novalidate: true },
-    h(
-      "h2",
-      { id: "unread-h" },
-      one ? "New test results" : `New test results in ${String(files.length)} files`,
-    ),
-    h(
-      "p",
-      null,
-      files.slice(0, NAMED).map((f, at) => [at === 0 ? "" : ", ", h("code", null, f.shown)]),
-      rest > 0 ? ` and ${String(rest)} more` : null,
-      one ? " names" : " name",
-      " requirements, but the results do not count yet. Read them in to tie them to the requirements as they are now.",
-    ),
+    heading,
+    names,
     h(
       "div",
       { class: "unread-item" },
@@ -117,16 +176,35 @@ function form(files: readonly ResultFile[]): HTMLElement {
       ),
       button,
     ),
+    run,
     status,
   );
+  const show = (): void => {
+    const rest = known.length - NAMED;
+    const isOne = known.length === 1;
+    element.hidden = known.length === 0;
+    heading.textContent = isOne ? "New test results" : `New test results in ${String(known.length)} files`;
+    names.replaceChildren(
+      ...h(
+        "p",
+        null,
+        known.slice(0, NAMED).map((f, at) => [at === 0 ? "" : ", ", h("code", null, f.shown)]),
+        rest > 0 ? ` and ${String(rest)} more` : null,
+        isOne ? " names" : " name",
+        " requirements, but the results do not count yet. Read them in to tie them to the requirements as they are now.",
+      ).childNodes,
+    );
+    run.hidden = isOne;
+    button.setAttribute("aria-disabled", String(isRunning));
+  };
   field.addEventListener("input", () => {
     item = field.value;
     field.removeAttribute("aria-invalid");
     status.replaceChildren();
   });
-  box.addEventListener("submit", (event) => {
+  element.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (button.getAttribute("aria-disabled") === "true") {
+    if (isRunning) {
       return;
     }
     const tested = field.value.trim();
@@ -136,26 +214,20 @@ function form(files: readonly ResultFile[]): HTMLElement {
       field.focus();
       return;
     }
-    button.setAttribute("aria-disabled", "true");
-    const hash = here();
-    void readIn(files, tested)
-      .then(async (outputs) => {
-        done = { hash, outputs, isNew: true };
-        item = "";
-        await loadAfterWrite();
-        window.dispatchEvent(new Event(REDRAW));
-      })
-      .catch((error: unknown) => {
-        status.replaceChildren(errorBox(error));
-        button.removeAttribute("aria-disabled");
-      });
+    isRunning = true;
+    show();
+    void readIn(known, tested).finally(() => {
+      isRunning = false;
+      window.dispatchEvent(new Event(REDRAW));
+    });
   });
-  return box;
+  show();
+  return { element, show };
 }
 
 /**
  * The place of the notice on a page: empty while every result is read in. The check of a large workspace takes a
- * while, so the page does not wait for it.
+ * while, so the page does not wait for it and starts with what it knew.
  */
 export function unreadResults(): HTMLElement {
   const place = h("div", { class: "unread-place" });
@@ -164,7 +236,7 @@ export function unreadResults(): HTMLElement {
   }
   if (done !== undefined) {
     const shown = done;
-    const notice = doneNotice(shown.outputs);
+    const notice = doneNotice(shown);
     place.append(notice);
     requestAnimationFrame(() => {
       // A drawing that a newer one overtook is not on the page.
@@ -174,11 +246,19 @@ export function unreadResults(): HTMLElement {
       }
     });
   }
+  if (workspace !== store.workspaceName) {
+    workspace = store.workspaceName;
+    known = [];
+  }
+  const { element, show } = form();
+  place.append(element);
+  const { epoch } = store;
   void checkWorkspace().then(
     ({ problems }) => {
-      const files = filesOf(problems);
-      if (files.length > 0) {
-        place.append(form(files));
+      // Of a check that was overtaken, a file read in meanwhile would come back.
+      if (epoch === store.epoch) {
+        known = filesOf(problems);
+        show();
       }
     },
     () => undefined,

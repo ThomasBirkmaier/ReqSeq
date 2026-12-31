@@ -425,6 +425,14 @@ function rowsOf(list: EvidenceListOutput, got: ElementGetOutput): readonly Row[]
     return rows;
   }
   const references = got.criterionReferences?.criteria ?? [];
+  const open = (views: readonly string[]): Pick<Row, "status" | "views"> => ({
+    status: "open",
+    views: views.map((view) => ({ view, status: "open" })),
+  });
+  // Where none of the criteria holds, a check of the whole requirement decides (SR-031 AK15).
+  const others = (got.element.verification ?? [])
+    .map(({ view }) => view)
+    .filter((view) => !references.some((c) => c.views?.includes(view) === true));
   const criteria = criteriaOf(got).map(({ n, text }): Row => {
     const entry = references.find((c) => c.criterion === n);
     return {
@@ -433,14 +441,15 @@ function rowsOf(list: EvidenceListOutput, got: ElementGetOutput): readonly Row[]
       ...(entry?.key === undefined ? {} : { key: entry.key }),
       text,
       // A criterion that holds in no view has no status, as in the rows of ReqSeq.
-      ...(entry?.views?.length === 0 ? {} : { status: "open" as const }),
+      ...(entry?.views?.length === 0 ? {} : open(entry?.views ?? [])),
       cases: [],
     };
   });
   return [
-    ...(criteria.length > 0
-      ? criteria
-      : [{ kind: "verification" as const, status: "open" as const, cases: [] }]),
+    ...criteria,
+    ...(criteria.length > 0 && others.length === 0
+      ? []
+      : [{ kind: "verification" as const, ...open(others), cases: [] }]),
     ...rows,
   ];
 }

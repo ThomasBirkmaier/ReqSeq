@@ -24,9 +24,9 @@ evidence:
 
 The **Evidence** tab of a requirement lists its acceptance criteria with their status, test cases and records.
 
-1. Open a criterion, copy the reference it shows, and put it into the name of the test.
+1. Copy the reference of the criterion (without a key, of the requirement) into the test name.
 2. Run the tests, with the JUnit file written into the evidence folder.
-3. The tab and the page **Problems** then show **New test results**, for tests that name a requirement by short ID or UUID. Enter the item under test and choose **Read in**, which enriches the file.
+3. The tab and the page **Problems** then show **New test results**, for tests that name a requirement by short ID or UUID. Enter the item under test and choose **Read in**, which enriches the files.
 
 **Record a check** records a check that is no automated test.
 
