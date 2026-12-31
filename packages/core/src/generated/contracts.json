@@ -29926,6 +29926,499 @@
         ]
       },
       {
+        "name": "element.mentions",
+        "title": "Find mentions without a reference",
+        "summary": "Find the places where an element's texts, or given Markdown texts, name an element without a reference to it: by its identifier, its short ID or, for a type with synonyms, its title or a synonym.",
+        "details": "A title or synonym counts for the elements of a type that has the property with the meaning synonyms. In the text each of its words may have one or two lower-case letters more at its end; the case is that of the title or synonym, only the first letter may also be upper case and, with several words, lower case; between the words stands only white space, also a line break within a paragraph. An identifier or a short ID counts exactly as written, an identifier only when it ends in a digit and does not consist of digits alone. No place is right beside a letter, a digit, a hyphen or an underscore, and an identifier or short ID is no part of a number with points (`REQ-1` in `REQ-1.2`); marks of emphasis are no characters of the text. Left out are links, images, addresses, code, formulas, raw HTML, definitions of links and `reqseq:` references. The text is read from left to right, and the longest place counts. Elements with an invalid status do not count.",
+        "effect": "read",
+        "stage": 6,
+        "implements": [
+          "SR-272",
+          "SR-013"
+        ],
+        "arguments": [
+          {
+            "field": "ref",
+            "complete": "element"
+          },
+          {
+            "field": "texts",
+            "complete": "text",
+            "class": "text"
+          },
+          {
+            "field": "repository",
+            "complete": "repository"
+          },
+          {
+            "field": "file",
+            "complete": "elementFile"
+          }
+        ],
+        "input": {
+          "type": "object",
+          "properties": {
+            "ref": {
+              "$ref": "../common.schema.json#/$defs/elementRef",
+              "description": "The element whose text and Markdown properties are checked. With `texts`: the element they belong to, which is then not named. `ref` or `texts` is needed."
+            },
+            "texts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 200,
+              "items": {
+                "type": "string"
+              },
+              "description": "Markdown texts to check instead of those of the element, for example while they are being written; together at most 262,144 bytes in UTF-8. Only the references in these texts count as already there."
+            },
+            "repository": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Which of the elements ref names is meant: the workspace name of its repository, as details.candidates of ref.ambiguous give it. Only the elements ref names count; when none of them lies there, the error is ref.unknown with them as details.candidates."
+            },
+            "file": {
+              "allOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/relativePath"
+                },
+                {
+                  "minLength": 1
+                }
+              ],
+              "description": "Which of the elements ref names is meant: its file, relative to its repository, as details.candidates of ref.ambiguous give it. Give repository too when the same path is in several repositories; when several elements are still left, the error is ref.ambiguous with them."
+            }
+          },
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "answer": {
+              "$ref": "../common.schema.json#/$defs/answer"
+            },
+            "mentions": {
+              "title": "Mentions",
+              "type": "array",
+              "description": "The places in reading order: of an element, its text first, then its Markdown properties, those of its type in metamodel order, then the others in file order; of given texts, in their order. Empty without one. To link a place, put its words on one line: a reference is not read across a line break.",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "title": "Field",
+                        "const": "text"
+                      },
+                      "start": {
+                        "title": "Start",
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Where the place starts in the text, in UTF-16 code units from 0."
+                      },
+                      "end": {
+                        "title": "End",
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Where the place ends, in the same unit, behind its last character."
+                      },
+                      "words": {
+                        "title": "Words",
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The words of the place as the reader sees them, white space and line breaks as one space. They differ from the characters from `start` to `end` where these hold a line break, an escape or a character reference."
+                      },
+                      "elements": {
+                        "title": "Named elements",
+                        "type": "array",
+                        "minItems": 1,
+                        "x-elements": true,
+                        "description": "Every element the place names, by repository, then file; several when they share a title, synonym or identifier. The element the texts belong to and the elements a checked text already refers to are left out.",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "title": "Element",
+                              "$ref": "../common.schema.json#/$defs/uuid"
+                            },
+                            "repository": {
+                              "title": "Repository",
+                              "type": "string",
+                              "description": "Workspace name of the repository of the element."
+                            },
+                            "shortId": {
+                              "title": "Short ID",
+                              "$ref": "../common.schema.json#/$defs/shortId"
+                            },
+                            "identifier": {
+                              "title": "Identifier",
+                              "type": "string",
+                              "description": "The value of the property with the meaning identifier, when the element has one."
+                            },
+                            "type": {
+                              "title": "Type",
+                              "$ref": "../common.schema.json#/$defs/key"
+                            },
+                            "title": {
+                              "title": "Title",
+                              "type": "string",
+                              "description": "Empty without a title."
+                            },
+                            "foundBy": {
+                              "title": "Found by",
+                              "type": "array",
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "items": {
+                                "enum": [
+                                  "title",
+                                  "synonym",
+                                  "identifier",
+                                  "shortId"
+                                ]
+                              },
+                              "description": "What of the element stands there: its title, a synonym, its identifier or its short ID."
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "id",
+                            "repository",
+                            "shortId",
+                            "type",
+                            "title",
+                            "foundBy"
+                          ]
+                        }
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "field",
+                      "start",
+                      "end",
+                      "words",
+                      "elements"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "title": "Field",
+                        "const": "properties"
+                      },
+                      "property": {
+                        "title": "Property",
+                        "type": "string",
+                        "description": "The frontmatter key."
+                      },
+                      "propertyName": {
+                        "title": "Property name",
+                        "type": "string",
+                        "description": "Its name in the metamodel."
+                      },
+                      "entry": {
+                        "title": "Entry",
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "The number of the entry, from 1, when the property holds a list; the positions are in the text of the entry."
+                      },
+                      "start": {
+                        "title": "Start",
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Where the place starts in the text, in UTF-16 code units from 0."
+                      },
+                      "end": {
+                        "title": "End",
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Where the place ends, in the same unit, behind its last character."
+                      },
+                      "words": {
+                        "title": "Words",
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The words of the place as the reader sees them, white space and line breaks as one space. They differ from the characters from `start` to `end` where these hold a line break, an escape or a character reference."
+                      },
+                      "elements": {
+                        "title": "Named elements",
+                        "type": "array",
+                        "minItems": 1,
+                        "x-elements": true,
+                        "description": "Every element the place names, by repository, then file; several when they share a title, synonym or identifier. The element the texts belong to and the elements a checked text already refers to are left out.",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "title": "Element",
+                              "$ref": "../common.schema.json#/$defs/uuid"
+                            },
+                            "repository": {
+                              "title": "Repository",
+                              "type": "string",
+                              "description": "Workspace name of the repository of the element."
+                            },
+                            "shortId": {
+                              "title": "Short ID",
+                              "$ref": "../common.schema.json#/$defs/shortId"
+                            },
+                            "identifier": {
+                              "title": "Identifier",
+                              "type": "string",
+                              "description": "The value of the property with the meaning identifier, when the element has one."
+                            },
+                            "type": {
+                              "title": "Type",
+                              "$ref": "../common.schema.json#/$defs/key"
+                            },
+                            "title": {
+                              "title": "Title",
+                              "type": "string",
+                              "description": "Empty without a title."
+                            },
+                            "foundBy": {
+                              "title": "Found by",
+                              "type": "array",
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "items": {
+                                "enum": [
+                                  "title",
+                                  "synonym",
+                                  "identifier",
+                                  "shortId"
+                                ]
+                              },
+                              "description": "What of the element stands there: its title, a synonym, its identifier or its short ID."
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "id",
+                            "repository",
+                            "shortId",
+                            "type",
+                            "title",
+                            "foundBy"
+                          ]
+                        }
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "field",
+                      "property",
+                      "propertyName",
+                      "start",
+                      "end",
+                      "words",
+                      "elements"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "title": "Field",
+                        "const": "texts"
+                      },
+                      "number": {
+                        "title": "Number",
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "The number of the given text, from 1."
+                      },
+                      "start": {
+                        "title": "Start",
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Where the place starts in the text, in UTF-16 code units from 0."
+                      },
+                      "end": {
+                        "title": "End",
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Where the place ends, in the same unit, behind its last character."
+                      },
+                      "words": {
+                        "title": "Words",
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The words of the place as the reader sees them, white space and line breaks as one space. They differ from the characters from `start` to `end` where these hold a line break, an escape or a character reference."
+                      },
+                      "elements": {
+                        "title": "Named elements",
+                        "type": "array",
+                        "minItems": 1,
+                        "x-elements": true,
+                        "description": "Every element the place names, by repository, then file; several when they share a title, synonym or identifier. The element the texts belong to and the elements a checked text already refers to are left out.",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "title": "Element",
+                              "$ref": "../common.schema.json#/$defs/uuid"
+                            },
+                            "repository": {
+                              "title": "Repository",
+                              "type": "string",
+                              "description": "Workspace name of the repository of the element."
+                            },
+                            "shortId": {
+                              "title": "Short ID",
+                              "$ref": "../common.schema.json#/$defs/shortId"
+                            },
+                            "identifier": {
+                              "title": "Identifier",
+                              "type": "string",
+                              "description": "The value of the property with the meaning identifier, when the element has one."
+                            },
+                            "type": {
+                              "title": "Type",
+                              "$ref": "../common.schema.json#/$defs/key"
+                            },
+                            "title": {
+                              "title": "Title",
+                              "type": "string",
+                              "description": "Empty without a title."
+                            },
+                            "foundBy": {
+                              "title": "Found by",
+                              "type": "array",
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "items": {
+                                "enum": [
+                                  "title",
+                                  "synonym",
+                                  "identifier",
+                                  "shortId"
+                                ]
+                              },
+                              "description": "What of the element stands there: its title, a synonym, its identifier or its short ID."
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "id",
+                            "repository",
+                            "shortId",
+                            "type",
+                            "title",
+                            "foundBy"
+                          ]
+                        }
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "field",
+                      "number",
+                      "start",
+                      "end",
+                      "words",
+                      "elements"
+                    ]
+                  }
+                ]
+              }
+            },
+            "incomplete": {
+              "$ref": "../common.schema.json#/$defs/incomplete",
+              "description": "A repository of the workspace is not here. Mentions of its elements are not found."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "answer",
+            "mentions",
+            "incomplete"
+          ]
+        },
+        "outputFields": [
+          {
+            "path": "answer",
+            "title": "Answer"
+          },
+          {
+            "path": "mentions",
+            "title": "Mentions"
+          },
+          {
+            "path": "mentions[].field",
+            "title": "Field"
+          },
+          {
+            "path": "mentions[].start",
+            "title": "Start"
+          },
+          {
+            "path": "mentions[].end",
+            "title": "End"
+          },
+          {
+            "path": "mentions[].words",
+            "title": "Words"
+          },
+          {
+            "path": "mentions[].elements",
+            "title": "Named elements",
+            "elements": true
+          },
+          {
+            "path": "mentions[].elements[].id",
+            "title": "Element",
+            "technical": true
+          },
+          {
+            "path": "mentions[].elements[].repository",
+            "title": "Repository"
+          },
+          {
+            "path": "mentions[].elements[].shortId",
+            "title": "Short ID"
+          },
+          {
+            "path": "mentions[].elements[].identifier",
+            "title": "Identifier"
+          },
+          {
+            "path": "mentions[].elements[].type",
+            "title": "Type"
+          },
+          {
+            "path": "mentions[].elements[].title",
+            "title": "Title"
+          },
+          {
+            "path": "mentions[].elements[].foundBy",
+            "title": "Found by"
+          },
+          {
+            "path": "mentions[].property",
+            "title": "Property"
+          },
+          {
+            "path": "mentions[].propertyName",
+            "title": "Property name"
+          },
+          {
+            "path": "mentions[].entry",
+            "title": "Entry"
+          },
+          {
+            "path": "mentions[].number",
+            "title": "Number"
+          },
+          {
+            "path": "incomplete",
+            "title": "Incomplete",
+            "normal": false
+          }
+        ]
+      },
+      {
         "name": "filter.list",
         "title": "List saved filters",
         "summary": "Saved filters of the workspace, with their definitions.",

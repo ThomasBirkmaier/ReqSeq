@@ -26,13 +26,14 @@
 // (SR-046) from the variants block. Left out until later stages: the other incoming relations.
 import type { Problem } from "../catalog.js";
 import { CommandError } from "../catalog.js";
+import type { ParsedFile } from "../files/index.js";
 import { readElementFile } from "../files/index.js";
 import type { DataExportElement } from "../generated/types.js";
 import type { Metamodel } from "../metamodel/index.js";
 import { findType, meaningUnassignedMessage, metamodelState } from "../metamodel/index.js";
 import type { Workspace } from "../runtime/workspace.js";
 import type { VersionForms } from "../version/version.js";
-import type { WorkspaceLayout } from "../workspace/index.js";
+import type { RepositoryLocation, WorkspaceLayout } from "../workspace/index.js";
 import { isWritableFolder, workspaceLayoutState } from "../workspace/index.js";
 import type { ElementRecord } from "./elements.js";
 import { classifyFile } from "./elements.js";
@@ -141,20 +142,18 @@ const formsShown = (version: string | undefined, compute: () => VersionForms): V
  * A file that changed since the store read it is shown as it is now, like a relation target is
  * stored (`currentTarget`). A file that is gone or no longer holds this element is `ref.unknown`,
  * and the element store is read again so the next call works on the files as they are; a file
- * that the new store reports as faulty (SR-008) is `file.faulty` with its errors instead. With the
- * element comes the SHA-256 of the file it was read from (`fileSha256`, the write precondition of
- * `element.update`, SR-166).
+ * that the new store reports as faulty (SR-008) is `file.faulty` with its errors instead.
  */
-export const showElement = async (
-  context: ShowContext,
+export const readNamedElement = async (
+  context: Omit<ShowContext, "metamodel" | "written">,
   ref: string,
-  extra: ElementHints,
-  /** Whether to date the version from Git (`element.get` input `versionDate`). */
-  withDate: boolean,
-  /** Which of the elements `ref` names (`element.get` inputs `repository` and `file`, ThomasBirkmaier/ReqSeq-archive#255). */
   copy: ElementCopy = {},
-): Promise<ShownElement> => {
-  const { workspace, layout, metamodel, store, shortIds } = context;
+): Promise<{
+  readonly record: ElementRecord;
+  readonly file: ParsedFile;
+  readonly repository: RepositoryLocation;
+}> => {
+  const { workspace, layout, store, shortIds } = context;
   const stored = resolveRef(store, shortIds, ref, copy);
   const repository = layout.repositories.find((r) => r.name === stored.repository);
   if (repository === undefined) {
@@ -188,7 +187,24 @@ export const showElement = async (
           where,
         );
   }
-  const record = classified.element;
+  return { record: classified.element, file: read.file, repository };
+};
+
+/**
+ * The element `ref` names as `element.get` shows it (`readNamedElement`), with the SHA-256 of the file it
+ * was read from (`fileSha256`, the write precondition of `element.update`, SR-166).
+ */
+export const showElement = async (
+  context: ShowContext,
+  ref: string,
+  extra: ElementHints,
+  /** Whether to date the version from Git (`element.get` input `versionDate`). */
+  withDate: boolean,
+  /** Which of the elements `ref` names (`element.get` inputs `repository` and `file`, ThomasBirkmaier/ReqSeq-archive#255). */
+  copy: ElementCopy = {},
+): Promise<ShownElement> => {
+  const { workspace, layout, metamodel, store, shortIds } = context;
+  const { record, file, repository } = await readNamedElement(context, ref, copy);
   const titleKey = titleKeyOf(metamodel);
   // The hints of other blocks (only against a valid metamodel), the start of the history walk and
   // the images run side by side.
@@ -196,14 +212,14 @@ export const showElement = async (
     metamodel.valid ? extra(context, record, withDate) : [],
     dateWhenAsked(
       { workspace, layout, metamodel },
-      { repository: record.repository, file: record.file, id: record.id, text: read.file.body },
+      { repository: record.repository, file: record.file, id: record.id, text: file.body },
       withDate,
     ),
-    embeddedImages({ repository, ignored: ignoredBy(layout) }, record.file, read.file.body),
+    embeddedImages({ repository, ignored: ignoredBy(layout) }, record.file, file.body),
   ]);
   const element = elementView({
     record,
-    file: read.file,
+    file,
     images,
     metamodel,
     store,
@@ -234,8 +250,8 @@ export const showElement = async (
       problems,
     },
     record,
-    fileSha256: read.file.snapshot.sha256,
-    forms: formsShown(element.version, () => elementVersions(record, read.file.body, metamodel, images)),
+    fileSha256: file.snapshot.sha256,
+    forms: formsShown(element.version, () => elementVersions(record, file.body, metamodel, images)),
   };
 };
 

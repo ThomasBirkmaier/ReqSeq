@@ -436,6 +436,40 @@ describe("renderHuman: values", () => {
     expect(yaml).toContain("Showing 1 of 2; ask for more with --offset and --limit.");
   });
 
+  it("shows a mention with its place and words, and below it each element with what it was found by (SR-272)", () => {
+    const element = (shortId: string, foundBy: readonly string[]) => ({ shortId, title: "Wind", foundBy });
+    const at = { start: 5, end: 9, words: "Wind", elements: [element("GT-1", ["title", "synonym"])] };
+    expect(
+      renderHuman({
+        mentions: [
+          { field: "text", ...at },
+          { field: "properties", property: "notes", propertyName: "Notes", ...at },
+          { field: "properties", property: "criteria", propertyName: "Criteria", entry: 2, ...at },
+          {
+            field: "texts",
+            number: 3,
+            ...at,
+            elements: [element("GT-1", ["title"]), element("SR-2", ["shortId"])],
+          },
+        ],
+      }),
+    ).toBe(
+      [
+        "mentions:",
+        "  text at 5–9: Wind",
+        "    GT-1  Wind  [title, synonym]",
+        "  Notes at 5–9: Wind",
+        "    GT-1  Wind  [title, synonym]",
+        "  Criteria 2 at 5–9: Wind",
+        "    GT-1  Wind  [title, synonym]",
+        "  text 3 at 5–9: Wind",
+        "    GT-1  Wind  [title]",
+        "    SR-2  Wind  [shortId]",
+        "",
+      ].join("\n"),
+    );
+  });
+
   it("[SR-149/AK-byyt] shows grouped search hits under their headings, each with its snippet", () => {
     const hit = (id: string, title: string, snippet?: Record<string, unknown>): Record<string, unknown> => ({
       id,

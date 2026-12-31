@@ -1,4 +1,4 @@
-// The syntax of formulas in the HTML export (SR-231 AK5), as an extension of micromark and mdast (the cases
+// The syntax of formulas in Markdown texts (SR-231 AK5, SR-272 AK4), as an extension of micromark and mdast (the cases
 // of `@reqseq/testkit`'s `MATH_SYNTAX_CASES` run against it).
 //
 // - `inlineMath`: `$…$` within a line. The opening `$` is followed by a character that is no white space, the

@@ -37,6 +37,7 @@ import {
   viewNamerOf,
 } from "./element.js";
 import { isEvidenceRecord, isTestCase, listedRecordLine, testCaseLine } from "./evidence.js";
+import { isMention, mentionLines } from "./mention.js";
 
 /** The lines of a plain list of elements below its key, on a terminal as `terminalListLines` (#988). */
 const elementListLines = (
@@ -129,6 +130,9 @@ const arrayLines = (
   }
   if (value.every(isTestCase)) {
     return [`${key}:`, ...indent(value.map(testCaseLine))];
+  }
+  if (value.every(isMention)) {
+    return [`${key}:`, ...indent(value.flatMap(mentionLines))];
   }
   if (value.every((item) => typeof item === "string")) {
     return [`${key}:`, ...indent(value.map((item) => text(withNames(item, names))))];

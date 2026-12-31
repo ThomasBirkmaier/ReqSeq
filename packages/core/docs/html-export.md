@@ -38,9 +38,9 @@ The index (`searchIndexScript`) sets `reqseqSearchIndex`: the type names once, a
 
 With 50,000 elements the index is about 7 MB; in Node under happy-dom, loading it takes about 125 ms and a query over all elements at most about 13 ms.
 
-## Formulas and diagrams (`formula.ts`, `math-syntax.ts`, `render-options.ts`)
+## Formulas and diagrams (`formula.ts`, `model/math-syntax.ts`, `render-options.ts`)
 
-`math-syntax.ts` finds formulas by the rules of the app's editor (`$…$` not before a digit, `$$…$$` inline in display style, `$$` block lines, fenced `math`); the cases of `@reqseq/testkit` (`MATH_SYNTAX_CASES`) run against both. KaTeX sets each at export time with the app's options (`render-options.ts`, which the app imports). Its HTML must match a strict grammar (`isFormulaHtml`), else the formula is text and `html.unsafe-content`. A formula with an error shows its source as code and the error after it, and is the problem `html.formula-error`.
+`model/math-syntax.ts`, which the query block reads too (`mention-text.ts`), finds formulas by the rules of the app's editor (`$…$` not before a digit, `$$…$$` inline in display style, `$$` block lines, fenced `math`); the cases of `@reqseq/testkit` (`MATH_SYNTAX_CASES`) run against both. KaTeX sets each at export time with the app's options (`render-options.ts`, which the app imports). Its HTML must match a strict grammar (`isFormulaHtml`), else the formula is text and `html.unsafe-content`. A formula with an error shows its source as code and the error after it, and is the problem `html.formula-error`.
 
 A Mermaid block within the bounds of `diagramOverLimit`, checked first, that passes `mermaidRisk` is marked `data-rq-diagram`; only those are drawn. A block over the bounds shows its error at export time. `reqseq.js` reads the source with `textContent`, renders it with the app's configuration (`securityLevel: "strict"`, no HTML labels) in the docs' colours, shows the SVG as a `data:` URL in an `<img>`, so the drawing runs nothing, and draws again when the theme changes. A diagram Mermaid cannot parse keeps its source, with the error after it.
 
@@ -104,7 +104,7 @@ Texts and Markdown properties are rendered at export time in core (ADR-0002): `m
 
 An image of the repository is read with `readFileSnapshot`, which follows no link. A missing file, a link or bytes that are no image are not copied: the place is text and the problem is `html.image-not-copied`.
 
-`markdown.ts` is also the subpath `@reqseq/core/markdown`, with which the web UI renders texts as the export does (ADR-0020). It and the core modules it reaches load no `node:*` module and import only each other, the Markdown packages and KaTeX (`formula.ts`, `math-syntax.ts`, `render-options.ts`, `model/image-link.ts`, `model/reference-query.ts`, `model/uuid.ts`, `model/portable-names.ts`, `files/system-form.ts`, and `files/posix-path.ts`, which gives the results of `node:path`'s `posix` functions). `markdown-browser.test.ts` fails when that graph grows, and when a bundle for the browser reaches a Node module or renders differently from Node. The caller's `TextContext` decides what an image and a reference become.
+`markdown.ts` is also the subpath `@reqseq/core/markdown`, with which the web UI renders texts as the export does (ADR-0020). It and the core modules it reaches load no `node:*` module and import only each other, the Markdown packages and KaTeX (`formula.ts`, `render-options.ts`, `model/image-link.ts`, `model/math-syntax.ts`, `model/reference-query.ts`, `model/uuid.ts`, `model/portable-names.ts`, `files/system-form.ts`, and `files/posix-path.ts`, which gives the results of `node:path`'s `posix` functions). `markdown-browser.test.ts` fails when that graph grows, and when a bundle for the browser reaches a Node module or renders differently from Node. The caller's `TextContext` decides what an image and a reference become.
 
 ## Target folder (`files/export-folder.ts`)
 

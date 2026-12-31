@@ -1,6 +1,6 @@
 // The HTML of a text or Markdown property in the HTML export (SR-231 AK5, AK6; SR-235 AK4, AK5; ADR-0002: rendered
 // in core at export time, so the page runs nothing but the bundled Mermaid). `mdast-util-from-markdown` with GFM and
-// the formula syntax (`math-syntax.ts`), then the mdast is made safe, then `mdast-util-to-hast`, then our own writer
+// the formula syntax (`model/math-syntax.ts`), then the mdast is made safe, then `mdast-util-to-hast`, then our own writer
 // with an allowlist of elements and attributes that escapes every text and attribute value; an element outside the
 // list keeps only its content. What would run, load or link outside the export is the place as written, as text, and
 // a finding: raw HTML, a link with another scheme than http, https or mailto, an image with a scheme (the network,
@@ -30,8 +30,8 @@ import { imageLink } from "../model/image-link.js";
 import { referenceRepository } from "../model/reference-query.js";
 import { isUuid } from "../model/uuid.js";
 import { isFormulaHtml, setFormula } from "./formula.js";
-import type { MathNode } from "./math-syntax.js";
-import { mathFromMarkdown, mathSyntax } from "./math-syntax.js";
+import type { MathNode } from "../model/math-syntax.js";
+import { mathFromMarkdown, mathSyntax } from "../model/math-syntax.js";
 import { diagramOverLimit } from "./render-options.js";
 
 /** A finding of one text: its code and what it says. */
