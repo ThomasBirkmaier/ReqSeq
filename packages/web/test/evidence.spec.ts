@@ -280,6 +280,9 @@ test("a refused file leaves what was read in before it, and the next attempt bel
     await expect(unread).toContainText("b.xml");
     await expect(unread).not.toContainText("a.xml");
 
+    // The person sees that they count as that run, and can say that they do not.
+    await expect(unread.getByLabel("from the same test run as what was read in before")).toBeChecked();
+
     await page.unroute("**/evidence.enrichJunit");
     await unread.getByRole("button", { name: "Read in" }).click();
     await expect(unread).toBeHidden();

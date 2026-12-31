@@ -45,8 +45,11 @@ let isRunning = false;
 /** The files the page named last, so that the form is there at once when it is drawn again. */
 let known: readonly ResultFile[] = [];
 let workspace = "";
-/** The date given to files read in as one run, for those a refusal left over: the next attempt is still that run. */
-const dates = new Map<string, string>();
+/**
+ * The date of the run of which a refusal left files over: they still get it, if the person says that they are from that
+ * run. Leaving the page forgets it.
+ */
+let runDate: string | undefined;
 /** What the last reading did, shown on the page it was asked on until the person leaves it. */
 let done:
   | {
@@ -60,17 +63,12 @@ let done:
 /** Reads `files` in as results for `tested`, one after the other, until ReqSeq refuses one. */
 async function readIn(files: readonly ResultFile[], tested: string): Promise<void> {
   const hash = here();
-  if (files.length > 1 && isOneRun) {
-    // Of results with one date a failed one decides; with a date each, a passed one could hide it.
-    const date = files.flatMap(({ path }) => dates.get(path) ?? [])[0] ?? new Date().toISOString();
-    files.forEach(({ path }) => dates.set(path, date));
-  } else if (files.length > 1) {
-    dates.clear();
-  }
+  // Of results with one date a failed one decides; with a date each, a passed one could hide it.
+  const isShared = isOneRun && (files.length > 1 || runDate !== undefined);
+  const date = isShared ? (runDate ?? new Date().toISOString()) : undefined;
   const outputs: EvidenceEnrichJunitOutput[] = [];
   let failed: { readonly error: unknown } | undefined;
   for (const { path } of files) {
-    const date = dates.get(path);
     try {
       outputs.push(
         await call("evidence.enrichJunit", {
@@ -79,7 +77,6 @@ async function readIn(files: readonly ResultFile[], tested: string): Promise<voi
           ...(date === undefined ? {} : { date }),
         }),
       );
-      dates.delete(path);
       known = known.filter((file) => file.path !== path);
     } catch (error) {
       failed = { error };
@@ -88,6 +85,10 @@ async function readIn(files: readonly ResultFile[], tested: string): Promise<voi
   }
   if (failed === undefined) {
     item = "";
+    isOneRun = true;
+    runDate = undefined;
+  } else if (outputs.length > 0) {
+    runDate = date;
   }
   done = { hash, outputs, ...failed, isNew: true };
   // What is written counts, also when a later file was refused.
@@ -145,14 +146,15 @@ function form(): { readonly element: HTMLElement; readonly show: () => void } {
   box.addEventListener("change", () => {
     isOneRun = box.checked;
   });
+  const runName = h("span");
   const run = h(
     "div",
     { class: "unread-run" },
-    h("label", null, box, " These files are from one test run"),
+    h("label", null, box, " ", runName),
     h(
       "span",
       { class: "fh", id: "read-in-run-hint" },
-      "They then get one date, that of now, and a passed result does not hide a failed one. Otherwise each file keeps the date it has.",
+      "All of one run then gets one date, that of reading in, and a passed result does not hide a failed one. Otherwise a file keeps the date it has.",
     ),
   );
   const element = h(
@@ -194,7 +196,11 @@ function form(): { readonly element: HTMLElement; readonly show: () => void } {
         " requirements, but the results do not count yet. Read them in to tie them to the requirements as they are now.",
       ).childNodes,
     );
-    run.hidden = isOne;
+    run.hidden = isOne && runDate === undefined;
+    runName.textContent =
+      runDate === undefined
+        ? "These files are from one test run"
+        : `${isOne ? "This file is" : "These files are"} from the same test run as what was read in before`;
     button.setAttribute("aria-disabled", String(isRunning));
   };
   field.addEventListener("input", () => {
@@ -233,6 +239,8 @@ export function unreadResults(): HTMLElement {
   const place = h("div", { class: "unread-place" });
   if (done !== undefined && done.hash !== here()) {
     done = undefined;
+    runDate = undefined;
+    isOneRun = true;
   }
   if (done !== undefined) {
     const shown = done;
