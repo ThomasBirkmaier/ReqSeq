@@ -20,6 +20,8 @@ import type { Mapping } from "../reqif-mapping.js";
 import { problemList as groupedProblems, where } from "./problems.js";
 import { datatypeNote, emptyMapping, withChoices, withOmitOthers } from "../reqif-mapping.js";
 import { refreshSettings, settingsPage, settingsTitle } from "./settings.js";
+import { unreadResults } from "./unread-results.js";
+import { checkWorkspace, checkedNow } from "../workspace-check.js";
 import type { Problem } from "./workspace-parts.js";
 import { PIN_FINDINGS, button, onPress, path, problemList, result } from "./workspace-parts.js";
 import { leadingBack } from "../way-back.js";
@@ -119,37 +121,11 @@ const elementLink = (
 };
 
 // ---------------------------------------------------------------------------------------------------------------
-// Problems: what workspace.check finds, read once per load of the store
+// Problems: what workspace.check finds, read once per load of the store (workspace-check.ts)
 
-let checked: { readonly epoch: number; readonly out: OutputOf<"workspace.check"> } | undefined;
-let checking: { readonly epoch: number; readonly out: Promise<OutputOf<"workspace.check">> } | undefined;
-
-async function check(): Promise<OutputOf<"workspace.check"> | undefined> {
-  if (!isOpen()) {
-    return undefined;
-  }
-  if (checked?.epoch === store.epoch) {
-    return checked.out;
-  }
-  const epoch = store.epoch;
-  if (checking?.epoch !== epoch) {
-    const out = call("workspace.check", { severity: "info" });
-    checking = { epoch, out };
-    // A failed check is asked again on the next page, not reused.
-    out.catch(() => {
-      if (checking?.out === out) {
-        checking = undefined;
-      }
-    });
-  }
-  const out = await checking.out;
-  if (epoch === store.epoch) {
-    checked = { epoch, out };
-  }
-  return out;
-}
-
-const problemsNow = (): readonly Problem[] => (checked?.epoch === store.epoch ? checked.out.problems : []);
+const check = (): Promise<OutputOf<"workspace.check"> | undefined> =>
+  isOpen() ? checkWorkspace() : Promise.resolve(undefined);
+const problemsNow = (): readonly Problem[] => checkedNow()?.problems ?? [];
 const brokenCount = (): number => problemsNow().filter((p) => p.severity !== "info").length;
 
 addQueue({
@@ -194,6 +170,7 @@ function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
     "w-problems",
     "Problems",
     "What ReqSeq finds when it checks the workspace: errors, warnings and info.",
+    unreadResults(),
     result(out.answer),
     out.problems.length === 0
       ? h("div", { class: "empty" }, h("strong", null, "ReqSeq finds no problem."))
@@ -1243,7 +1220,7 @@ const RAIL_WAIT = 1500;
 /** Writes the count of problems into the rail drawn already, when the check answered after it was drawn. */
 function showCount(): void {
   const link = document.querySelector<HTMLAnchorElement>(`.rail a[href="${hashOf(AREA, "problems")}"]`);
-  if (link === null || checked?.epoch !== store.epoch) {
+  if (link === null || checkedNow() === undefined) {
     return;
   }
   const count = brokenCount();
@@ -1276,7 +1253,7 @@ addRailSection({
       href: hashOf(AREA, "problems"),
       key: "w-problems",
       name: "Problems",
-      ...(checked?.epoch === store.epoch ? { count: brokenCount() } : {}),
+      ...(checkedNow() !== undefined ? { count: brokenCount() } : {}),
       warn: problemsNow().some((p) => p.severity === "error"),
     },
   ],

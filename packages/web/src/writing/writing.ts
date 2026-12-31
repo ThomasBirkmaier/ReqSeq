@@ -132,9 +132,17 @@ export async function swapWritten(
   page: HTMLElement,
   swap: () => Promise<boolean>,
 ): Promise<boolean> {
-  const giveFocus = on(route)?.giveFocus;
+  let giveFocus = on(route)?.giveFocus;
   left = undefined;
-  if (!(await swap())) {
+  // `swap` draws a frame later, and writing can begin or the cursor move on until then.
+  const follow = (): void => {
+    giveFocus = on(route)?.giveFocus;
+  };
+  document.addEventListener("focusin", follow);
+  const isDrawn = await swap().finally(() => {
+    document.removeEventListener("focusin", follow);
+  });
+  if (!isDrawn) {
     return false;
   }
   const sheet = on(route);

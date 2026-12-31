@@ -21,7 +21,7 @@ To see the evidence as it stood at a baseline, run `reqseq baseline get "Release
 
 ## Web UI
 
-Enriching a JUnit file is not possible in the web UI. In a workspace with variants, an element's **Evidence** tab shows its results per view.
+The web UI has no field for a variant; test cases that name one count for it. The **Evidence** tab shows results per view.
 
 ## CLI
 

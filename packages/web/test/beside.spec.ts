@@ -115,7 +115,7 @@ test("saving the list and narrowing it leave what is typed beside it, and the ta
   if (await recordButton.isVisible()) {
     await recordButton.click();
   }
-  const note = page.locator(".epanel form").getByRole("textbox", { name: "Test case" });
+  const note = page.locator(".epanel form").getByRole("textbox", { name: "Item under test" });
   await note.fill("Seen on the bench.");
   await control(page, "sort").click();
   await page.locator('.pop [data-choice="title"]').click();
