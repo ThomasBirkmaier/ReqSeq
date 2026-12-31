@@ -10,12 +10,21 @@ interface Shared {
   readonly wanted: () => boolean;
 }
 
+/** Makes `title` the one that moves; two with the name at once would end the transition. */
+function nameTitle(title: HTMLElement | null): void {
+  document.querySelectorAll<HTMLElement>("[data-vt]").forEach((x) => {
+    x.style.removeProperty("view-transition-name");
+  });
+  title?.style.setProperty("view-transition-name", "vt-title");
+}
+
 /**
  * Puts `next` in place of the content of `root`; resolves with whether it did. The title of `travels` moves between
  * its two places as a shared element.
  */
 export async function swap(root: Element, next: Node, travels?: Shared): Promise<boolean> {
   const shared = travels?.name;
+  const place = `[data-vt="${CSS.escape(shared ?? "")}"]`;
   const apply = (): void => {
     if (travels?.wanted() === false) {
       return;
@@ -23,19 +32,19 @@ export async function swap(root: Element, next: Node, travels?: Shared): Promise
     root.replaceChildren(next);
     if (shared !== undefined) {
       // The list it was opened from can stand beside the page, with the same title in its row.
-      from?.style.removeProperty("view-transition-name");
-      root
-        .querySelector<HTMLElement>(`h1[data-vt="${CSS.escape(shared)}"]`)
-        ?.style.setProperty("view-transition-name", "vt-title");
+      nameTitle(root.querySelector<HTMLElement>(`h1${place}`));
     }
   };
+  // From one page of the element to another its title stays where it is, also when its row stands beside it.
   const from =
-    shared === undefined ? null : document.querySelector<HTMLElement>(`[data-vt="${CSS.escape(shared)}"]`);
+    shared === undefined
+      ? null
+      : (document.querySelector<HTMLElement>(`h1${place}`) ?? document.querySelector<HTMLElement>(place));
   if (reduced() || typeof document.startViewTransition !== "function" || from === null) {
     apply();
     return root.contains(next);
   }
-  from.style.setProperty("view-transition-name", "vt-title");
+  nameTitle(from);
   const transition = document.startViewTransition(apply);
   transition.ready.catch(() => undefined);
   void transition.finished

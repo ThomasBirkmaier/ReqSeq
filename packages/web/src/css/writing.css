@@ -5,9 +5,12 @@
 }
 .is-writing .topbar > a.back,
 .is-writing .topbar > .walk,
-.is-writing .topbar > .el-acts,
-.is-writing .topbar > .etabs {
+.is-writing .topbar > .el-acts {
   display: none;
+}
+/* The tabs keep their place, so that no text moves; from the title the keyboard goes on to the texts. */
+.is-writing .etabs {
+  visibility: hidden;
 }
 .topbar .wr-more {
   display: flex;
@@ -626,20 +629,6 @@ html:has(.wr-bar) {
   .is-writing .node .x,
   .wr-grip {
     opacity: 1;
-  }
-}
-/* The relations stand below the text there; the bar stays in reach on them too. */
-@container epage (max-width: 1180px) {
-  .is-writing .trace > .sheet {
-    display: contents;
-  }
-  .is-writing .trace .card {
-    order: -1;
-    min-width: 0;
-  }
-  .is-writing .trace .wr-bar {
-    order: 1;
-    margin-top: 0;
   }
 }
 @container epage (max-width: 720px) {

@@ -269,3 +269,35 @@ test("a list beside an element has no WCAG 2.1 AA violations", async ({ page, op
     .analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html ?? ""}`)).toEqual([]);
 });
+
+test("beside a list the relations are lines above the text, a long group folded; a wide page has them at both sides", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { elements } = await ui.run("data.export", {});
+  const incoming = elements.flatMap((e) =>
+    e.relations.filter((r) => r.direction === "out" && r.property !== true).map((r) => `${r.kind}\n${r.id}`),
+  );
+  const many = incoming.find((key) => incoming.filter((x) => x === key).length > 4);
+  const need = elements.find((e) => e.id === many?.split("\n")[1]);
+  test.skip(need === undefined, "No element has more than four incoming relations.");
+  await open(`/e/${need?.id ?? ""}?from=${encodeURIComponent("/l/all")}`);
+  const top = async (at: string): Promise<number> => (await page.locator(at).first().boundingBox())?.y ?? 0;
+  const more = page.locator(".col-right .more").first();
+  await expect(more).toBeVisible();
+  expect(await top(".col-right")).toBeLessThan(await top("#card"));
+  const nodes = page.locator(".col-right .nodes.folded").first().locator(".node");
+  const count = await nodes.count();
+  await expect(nodes.filter({ visible: true })).toHaveCount(3);
+  await expect(more).toHaveText(`Show all ${String(count)}`);
+  await page.setViewportSize({ width: 1900, height: 900 });
+  await expect(more).toBeHidden();
+  await expect(nodes.filter({ visible: true })).toHaveCount(count);
+  expect(await top(".col-right .node")).toBeGreaterThanOrEqual(await top("#card"));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const folded = await page.locator(".col-right .more").count();
+  await more.click();
+  await expect(page.locator(".col-right .more")).toHaveCount(folded - 1);
+  await expect(page.locator(".col-right .node:focus")).toHaveCount(1);
+});

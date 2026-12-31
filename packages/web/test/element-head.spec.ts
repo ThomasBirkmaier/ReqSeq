@@ -48,6 +48,26 @@ test("the pages of an element share one head, in the same place", async ({ page,
   }
 });
 
+test("the tabs stand below the title, the one of the evidence with how many criteria are verified", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { elements } = await ui.run("data.export", {});
+  const criteriaOf = (e: (typeof elements)[number]) =>
+    e.verification?.find((v) => v.view === "core")?.criteria;
+  const e = elements.find((x) => criteriaOf(x) !== undefined);
+  test.skip(e === undefined, "No element has criteria with a verification status.");
+  await open(`/e/${e?.id ?? ""}`);
+  const title = await page.getByRole("heading", { level: 1 }).boundingBox();
+  const tabs = page.locator(".etabs");
+  expect((await tabs.boundingBox())?.y).toBeGreaterThan((title?.y ?? 0) + (title?.height ?? 0));
+  const { verified, total } = (e === undefined ? undefined : criteriaOf(e)) ?? {};
+  await expect(tabs.getByRole("link", { name: "Evidence" })).toHaveAccessibleName(
+    `Evidence ${String(verified)} of ${String(total)} criteria verified`,
+  );
+});
+
 test("an element opened from a list leads to the previous and the next one of that list", async ({
   page,
   open,
