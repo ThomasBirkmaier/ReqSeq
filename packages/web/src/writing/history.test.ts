@@ -88,6 +88,16 @@ describe("one undo over all fields", () => {
     expect(page()).toBe("3");
   });
 
+  it("keeps no step of a visit to a panel that ends where it began", () => {
+    const { history, page } = made();
+    const part = {};
+    history.act("0", [], () => "1", {});
+    history.act("1", [], () => "2", part);
+    history.act("2", [], () => "1", part);
+    history.undo();
+    expect([page(), history.canUndo]).toEqual(["0", false]);
+  });
+
   it("does not go back to steps a field came with", () => {
     const { history } = made();
     const other = new Field(made().history);

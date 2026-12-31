@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { Metamodel } from "../meaning.js";
 import type { Properties } from "./properties.js";
 import {
+  comparedEntries,
+  countOf,
   kindOf,
   mergeProperties,
   propertiesOf,
@@ -146,6 +148,31 @@ describe("the values and relations of an element", () => {
       values: { ...FILE.values, size: ["4"], due: ["2030-01-01"], tags: ["b", "c", "d"] },
       relations: { needs: ["r5", "r3"], uses: [] },
     });
+  });
+
+  it("stand beside those of the file, the ones that go away in their place and the new ones last", () => {
+    expect(comparedEntries(["a", "b"], ["a", "c"])).toEqual([
+      { text: "a", kind: "same" },
+      { text: "b", kind: "del" },
+      { text: "c", kind: "ins" },
+    ]);
+    // Another order alone is a change too, and so is one of two that read the same.
+    expect(comparedEntries(["1", "2"], ["2", "1"]).map(({ kind }) => kind)).toEqual([
+      "del",
+      "del",
+      "ins",
+      "ins",
+    ]);
+    expect(comparedEntries(["1", "1"], ["1"]).map(({ kind }) => kind)).toEqual(["del", "del", "ins"]);
+    expect(comparedEntries(["1"], ["1"])).toEqual([{ text: "1", kind: "same" }]);
+  });
+
+  it("count as one change each, a relation kind as many as its targets that changed", () => {
+    const mine = own({ size: ["4"] }, { needs: ["r3", "r4"], uses: ["u9"] });
+    const file = { ...FILE, relations: { needs: ["r3", "r5"], uses: [] } };
+    const changes = propertyChanges(file, mine);
+    expect(changes).toHaveLength(3);
+    expect(countOf([{ field: "title" }, ...changes], file, mine)).toBe(5);
   });
 
   it("read a target in another repository with that repository", () => {

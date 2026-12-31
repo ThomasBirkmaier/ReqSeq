@@ -69,6 +69,8 @@ const test = base.extend<object, { ui: Ui; world: World }>({
         const to = typeIn(was, criteria)?.key ?? "";
         await run("metamodel.addProperty", { type: to, required: false, name: property.key, ...property });
       }
+      // A part of the version, so changing it makes evidence outdated.
+      await run("metamodel.changeProperty", { property: "weight", content: true });
       const mm = await run("metamodel.get", {});
       const type = typeIn(mm, criteria);
       const note = mm.properties.find(
@@ -89,7 +91,7 @@ const test = base.extend<object, { ui: Ui; world: World }>({
         return { id: element.id, ref: element.identifier ?? element.shortId };
       };
       // A property the metamodel does not have, as another tool may leave it.
-      for (let i = 0; i < 22; i++) {
+      for (let i = 0; i < 26; i++) {
         world.pool.push(await make(`Valued on the page ${String(i)}`, `${UNKNOWN}: kept as it is`));
       }
       world.plain.push(await make("Without values", ""));
@@ -415,6 +417,8 @@ test("where a criterion applies is changed at the criterion", async ({ page, ope
   await expect(page.locator(".crit").nth(1).locator(".crit-val")).toHaveText(
     `Only in ${variant?.title ?? ""}`,
   );
+  await button(page, "Show 1 change").click();
+  await expect(page.locator(".crit-val.wr-diff")).toHaveText(`EverywhereOnly in ${variant?.title ?? ""}`);
   await save(page);
   await button(page, "Edit").click();
   await appliesTo("Everywhere");
@@ -584,7 +588,11 @@ test("a new identifier does not pull back a person who went on", async ({ page, 
   });
   // What the page reads after the save comes late.
   const lists = "**/element.list";
-  const updated = page.waitForResponse((r) => r.url().includes("element.update"));
+  const updated = page.waitForResponse(
+    (r) =>
+      r.url().includes("element.update") &&
+      (r.request().postDataJSON() as { dryRun?: boolean }).dryRun !== true,
+  );
   await page.route(lists, async (route) => {
     await gate;
     await route.continue();
@@ -662,6 +670,152 @@ test("the search for a target stays in the window", async ({ page, open, ui, wor
   await panel(page).locator(".opt").first().click();
   await expect(panel(page).getByRole("combobox")).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1200);
+});
+
+const bar = (page: Page): Locator => page.locator(".wr-bar [role=status]");
+const NO_EFFECT = "Evidence, status and other elements stay as they are.";
+
+test("the bar says what changed values and relations do, as saving does it", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take(world);
+  const status = world.mm.statuses.find(
+    (s) => world.type.statuses.includes(s.key) && s.initial !== true && s.invalid !== true,
+  );
+  await ui.run("element.setStatus", { refs: [made.id], status: status?.key ?? "" });
+  await ui.run("evidence.record", {
+    ref: made.id,
+    kind: "verification",
+    method: "test",
+    result: "passed",
+    item: "build 1",
+    evidence: "reports/run",
+  });
+  const [kind] = (await kindsOf(ui, world, made)).kinds;
+  await begin(page, open, made);
+  await find(page, kind ?? { kind: "", name: "" });
+  const first = panel(page).getByRole("option").first();
+  const target = (await first.getAttribute("data-id")) ?? "";
+  await page.keyboard.press("Enter");
+  // A relation is no part of the version.
+  await expect(bar(page)).toHaveText(NO_EFFECT);
+  await value(page, "weight").click();
+  await page.keyboard.type("5");
+  await page.keyboard.press("Enter");
+  const words = `New version: evidence becomes outdated. ${status?.name ?? ""} stays, marked as changed.`;
+  await expect(bar(page)).toHaveText(words);
+  await undo(page);
+  await expect(bar(page)).toHaveText(NO_EFFECT);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(bar(page)).toHaveText(words);
+  expect((await get(ui, made)).element.properties["weight"]).toBeUndefined();
+  await save(page);
+  const after = await get(ui, made);
+  expect(after.element.properties["weight"]).toBe(5);
+  expect(targets(after, kind?.kind ?? "")).toEqual([target]);
+  const codes = (after.element.problems ?? []).map(({ code }) => code);
+  expect(codes).toEqual(expect.arrayContaining(["evidence.outdated"]));
+});
+
+test("Show changes marks values and relations, the old and the new by the names on the page", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const [made, was, next] = [take(world), take(world), take(world)];
+  // One that can lead to another element of the same type.
+  const kind = (await kindsOf(ui, world, made)).kinds.find((k) => k.targetTypes.includes(world.type.key));
+  test.skip(kind === undefined, "No relation leads to an element of the same type");
+  const key = kind?.kind ?? "";
+  const { fileSha256 } = await get(ui, made);
+  const names = await Promise.all([was, next].map(async (x) => (await get(ui, x)).element));
+  await ui.run("element.update", {
+    ref: made.id,
+    expectedFileSha256: fileSha256,
+    set: { weight: 5, marks: ["a", "b"], owner: "Ann" },
+    addRelations: { [key]: [was.id] },
+  });
+  await begin(page, open, made);
+  await value(page, "weight").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("7");
+  await page.keyboard.press("Enter");
+  await value(page, "marks").click();
+  await panel(page).getByRole("button", { name: "Beta" }).click();
+  await panel(page).getByRole("button", { name: "Gamma" }).click();
+  await page.keyboard.press("Escape");
+  await value(page, "owner").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Enter");
+  await page.locator(`[data-ctl="drop-${key}-${was.id}"]`).click();
+  await find(page, kind ?? { kind: "", name: "" });
+  await page.keyboard.type(names[1]?.title ?? "");
+  await panel(page).locator(`[data-id="${next.id}"]`).click();
+  await button(page, "Show 5 changes").click();
+  const values = page.locator(".pdl .wr-diff");
+  await expect(values).toHaveCount(3);
+  await expect(page.locator(".pdl > div", { hasText: "weight5 7" }).locator("del")).toHaveText("5");
+  await expect(page.locator(".pdl > div", { hasText: "weight5 7" }).locator("ins")).toHaveText("7");
+  const marks = page.locator(".pdl > div", { hasText: "marks" });
+  await expect(marks).toHaveText("marksAlpha, Beta, Gamma");
+  await expect(marks.locator("del")).toHaveText("Beta");
+  await expect(marks.locator("ins")).toHaveText("Gamma");
+  await expect(page.locator(".pdl > div", { hasText: "owner" }).locator("del")).toHaveText("Ann");
+  const gone = page.locator(".node.wr-diff > del");
+  const added = page.locator(".node.wr-diff > ins");
+  const nameOf = (e: Got["element"] | undefined): RegExp =>
+    new RegExp(`${e?.identifier ?? ""}.*${e?.title ?? ""}$`, "s");
+  await expect(gone).toHaveText(nameOf(names[0]));
+  await expect(added).toHaveText(nameOf(names[1]));
+  // Nothing there can be written in.
+  await expect(page.locator(".val, .node .x, .wr-props:not([hidden]), .plus, .another")).toHaveCount(0);
+  // Until the answer for the last change is there, the words stay dimmed.
+  await expect(page.locator(".is-older")).toHaveCount(0);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  // Undo changes what is shown.
+  await undo(page);
+  await expect(added).toHaveCount(0);
+  await expect(button(page, "Back to editing")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Show 4 changes")).toBeVisible();
+  await expect(control(page, "val-weight")).toHaveText("7");
+  await expect(control(page, `find-${key}`).or(control(page, "add-relation")).first()).toBeVisible();
+  await button(page, "Show 4 changes").click();
+  await save(page);
+  const { element } = await get(ui, made);
+  expect(element.properties).toMatchObject({ weight: 7, marks: ["a", "c"] });
+  expect(element.properties["owner"]).toBeUndefined();
+  expect(targets({ element } as Got, key)).toEqual([]);
+});
+
+test("a value changed on both sides is named before saving", async ({ page, open, ui, world }) => {
+  const made = take(world);
+  await begin(page, open, made);
+  for (const [key, typed] of [
+    ["weight", "5"],
+    ["owner", "Ann"],
+  ] as const) {
+    await value(page, key).click();
+    await page.keyboard.type(typed);
+    await page.keyboard.press("Enter");
+  }
+  const { fileSha256 } = await get(ui, made);
+  await ui.run("element.update", { ref: made.id, expectedFileSha256: fileSha256, set: { owner: "Bob" } });
+  await expect(bar(page)).toContainText("The file changed outside.", { timeout: 20_000 });
+  await expect(control(page, "val-owner")).toBeFocused();
+  await button(page, "Show 2 changes").click();
+  await expect(page.locator(".pdl .wr-diff", { hasText: "Bob" })).toHaveText("Bob Ann");
+  await button(page, "Save").click();
+  await expect(page.getByRole("dialog")).toContainText("Changed in both: owner.");
+  await button(page, "Save my changes").click();
+  await expect(page.locator(".wr-bar")).toHaveCount(0);
+  expect((await get(ui, made)).element.properties).toMatchObject({ weight: 5, owner: "Ann" });
 });
 
 test("the panels and the relations are accessible, also in a narrow window under the text", async ({

@@ -27,10 +27,15 @@
   position: relative;
   z-index: 1;
 }
-/* What points here is not written on this page. */
+/* What points here is not written on this page: it lies flat, but stays readable, since its links work. */
 .is-writing .trace .col-right {
   animation: none;
-  opacity: 0.55;
+}
+.is-writing .col-right .node:not(:hover) {
+  background: none;
+}
+.is-writing .col-right :is(.node, .nk) {
+  color: var(--dim);
 }
 .is-writing .card > .me-box:first-child > .me {
   margin-top: 0;

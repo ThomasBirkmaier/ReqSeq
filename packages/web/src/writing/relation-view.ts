@@ -130,8 +130,12 @@ export class RelationView {
         comparedEntries(inFile(kind), get(kind)).map(({ text: id, kind: what }) => {
           const { className, content } = this.contentOf(kind, id);
           return what === "same"
-            ? h("div", { class: className }, content)
-            : h("div", { class: `${className} wr-diff` }, h(what, null, content));
+            ? h("div", { class: className, "data-link": id }, content)
+            : h(
+                "div",
+                { class: `${className} wr-diff${what === "ins" ? " new" : ""}`, "data-link": id },
+                h(what, null, content),
+              );
         }),
       ),
     ];
