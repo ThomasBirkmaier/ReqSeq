@@ -61,6 +61,8 @@ jobs:
       - uses: ./.github/actions/docs-site # zizmor: ignore[self-repository] ./ is the action of the checked-out commit
         with:
           offline: "true"
+          # The trial run by hand blocks on an advisory, the run of the tag only warns (ADR-0015).
+          audit: ${{ github.event_name == 'push' && 'warn' || 'block' }}
       - name: Check the offline build and the licences of what it ships
         run: node scripts/package/stage.mjs --docs-site
       - name: Upload the site
