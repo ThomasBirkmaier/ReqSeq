@@ -1,7 +1,7 @@
 ---
 id: c34357dc-2d46-4da1-871d-4dfffdf5bab8
 type: system-requirement
-status: draft
+status: approved
 title: Nennungen ohne Verweis finden
 spec-id: SR-272
 rationale: Wer beim Schreiben einen Begriff oder ein Requirement nennt, soll den Verweis setzen können, ohne danach zu suchen; ein Agent findet so die Nennungen, die noch keinen Verweis haben. Die Übersetzung zählt nicht, weil ein übersetztes Wort im Text oft einen anderen Begriff meint. In einem Metamodell, das keiner Property die Bedeutung Synonyme oder Kennung zuordnet, wie im Standardmodell, erkennt das Tool nur Kurz-IDs. Die Regel zur Groß- und Kleinschreibung hält im Deutschen Verben von Substantiven getrennt (`laufen`, `Lauf`); für andere Sprachen hilft ein Synonym in der Schreibung des Satzes. Ändert sich die Endung, erkennt das Tool nichts (`Repositories`) oder nur ein kürzeres Wort darin (`Nachweis` in `indirekten Nachweis`). Eine Zeitgrenze gibt es nicht, weil das Schreiben nicht auf das Ergebnis wartet.
@@ -33,6 +33,7 @@ based-on:
   - { id: 6adc78d3-0812-43dc-94fe-7af63b9acd96, version: n2:9ffc865728980f91, title: Bedeutungen und Standardmodell vervollständigt }
   - { id: 6adc6922-e6d1-4d0a-9617-83d65c71cf7f, version: n2:ce205554ccf5d3d5, title: Statuswerte können ungültig sein }
   - { id: 6adc5c64-fe36-4191-85d8-c57756a89310, version: n2:b68c1780920b121b, title: API und MCP-Server neben Kommandozeile und Web-Oberfläche }
+status-version: n2:c65d5ad2bf1a00d1
 ---
 
 Das [Tool](reqseq:6ad4f973-fdb9-461f-8dc4-b73619ba1dac?version=n2:2427cdd2079ee312) muss in Markdown-Texten die Stellen finden, an denen ein [Element](reqseq:6ad4f967-cd5c-4742-9496-c32698d7e56d?version=n2:5b3b2eb814e1b440) genannt ist, ohne dass ein [Verweis](reqseq:6ad4f972-a0e8-4040-b2cd-d5770806ff3e?version=n2:ce000dffd3804c83) darauf steht: über seine [Kennung](reqseq:78218f4c-28a5-448f-a372-ace52b065061?version=n2:6f7744f2cf9ff6e3), seine [Kurz-ID](reqseq:7448a57d-47ad-4f68-bb09-c00b164ead11?version=n2:23b8b86735a54586) oder, wenn sein [Typ](reqseq:6ad4f971-d4ad-432a-8130-eaaa2255dc93?version=n2:94d028822726b266) eine [Property](reqseq:50b5de45-fe86-4668-86fc-70093ecee7fe?version=n2:cbead3cded3e6152) mit der Bedeutung Synonyme hat, über seinen Titel oder ein Synonym.
