@@ -9,6 +9,12 @@ inputs:
     description: "`true` for the build a delivery ships: base `/`, no repository link (REQSEQ_DOCS_OFFLINE=1)"
     required: false
     default: "false"
+  audit:
+    description: >-
+      `warn` for the build of a tag, whose packages cannot change any more, so that a new advisory does not stop its
+      release (ADR-0015); anything else fails on a high advisory
+    required: false
+    default: block
 runs:
   using: composite
   steps:
@@ -21,10 +27,9 @@ runs:
         fi
     # The web UI's screenshots and the README animation are the committed copies in docs/guide/images/, which
     # `pnpm docs:screenshots` makes (ADR-0017): the build runs no browser.
-    # The audit sees only the site's lockfile; the audit and `licenses:check` of the workspace do not.
     # The page "What's new" needs the release tags (#1259): the callers check out the whole history, and
     # REQSEQ_DOCS_RELEASES=1 stops a build in a shallow clone or without a release tag.
-    - name: Generate, install and audit the site
+    - name: Generate and install the site
       shell: bash
       env:
         REQSEQ_DOCS_OFFLINE: ${{ inputs.offline == 'true' && '1' || '' }}
@@ -32,7 +37,16 @@ runs:
       run: |
         pnpm docs:generate
         pnpm docs:install
-        pnpm audit --dir packages/docs/site --audit-level high
+    # The audit sees only the site's lockfile; the audit and `licenses:check` of the workspace do not.
+    - name: Audit the site's packages
+      shell: bash
+      env:
+        AUDIT: ${{ inputs.audit }}
+      run: |
+        if ! pnpm audit --dir packages/docs/site --audit-level high; then
+          if [ "$AUDIT" != warn ]; then exit 1; fi
+          echo "::warning title=Security audit::The audit of the docs site failed (see the log). Fix it on main for the next release."
+        fi
     - name: Build the site without network (unshare -rn)
       shell: bash
       env:

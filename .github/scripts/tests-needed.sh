@@ -23,6 +23,11 @@
 # With the argument `shell`, it prints `true` when the steps of the desktop shell must run (ADR-0021, Lean CI):
 # for changes to the shell itself, to what it starts or shows (the web UI, the UI server in api and cli), to the
 # release assembly, to its packaging files and to the workflows. Fail-safe as above.
+#
+# With the argument `packages`, it prints `true` when a finding of the security audit must block (ADR-0015): for changes
+# to the files the audits read, the lockfiles and the pnpm settings with the overrides and audit exceptions. A
+# dependency changed in a package.json or Cargo.toml alone fails the install, so its lockfile changes too. Fail-safe as
+# above.
 set -euo pipefail
 
 mode="${1:-tests}"
@@ -37,6 +42,13 @@ while IFS= read -r path || [ -n "$path" ]; do
     case "$path" in
       packages/shell/* | packages/web/* | packages/api/* | packages/cli/* | scripts/package/* | \
         scripts/licenses/crates.mjs | toolchain/packaging/* | .github/* | \"*) needed=true ;;
+    esac
+    continue
+  fi
+  if [ "$mode" = packages ]; then
+    case "$path" in
+      pnpm-lock.yaml | */pnpm-lock.yaml | pnpm-workspace.yaml | */pnpm-workspace.yaml | Cargo.lock | */Cargo.lock | \
+        \"*) needed=true ;;
     esac
     continue
   fi

@@ -98,9 +98,23 @@ jobs:
       - name: Licenses
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm licenses:check
+      # A new advisory must not stop pull requests that change no package (ADR-0015, #3077): only for them the audits of
+      # this workflow may fail without failing the job. The nightly and manual runs, and a run without this output, stay
+      # strict; nightly-check.yml opens the issue for a red nightly run.
+      - name: Changed packages
+        id: changes
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          # The base branch's copy of the classifier decides, not the pull request's own.
+          packages="$(git diff --name-only --no-renames HEAD^1 HEAD | bash <(git show HEAD^1:.github/scripts/tests-needed.sh) packages)"
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+          echo "Changes packages, so the audit blocks: \`$packages\`" >> "$GITHUB_STEP_SUMMARY"
       # Dev packages included: they run on the build machine too (vite, Playwright; #938, #2721).
       - name: Audit
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        # Without a changed package a finding only warns (step `Changed packages`).
+        continue-on-error: ${{ steps.changes.outputs.packages == 'false' }}
         run: pnpm audit --audit-level high
       # trace-check reads the ReqSeq workspace in spec/ with the `yaml` package (ThomasBirkmaier/ReqSeq-archive#326) and the test names; no PR text.
       - name: Trace check
@@ -232,6 +246,9 @@ jobs:
           # The base branch's copy of the classifier decides, not the pull request's own.
           tests="$(bash <(git show HEAD^1:.github/scripts/tests-needed.sh) <<< "$files")"
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
+          # For the audits below, as in the step `Changed packages` of `static`.
+          packages="$(bash <(git show HEAD^1:.github/scripts/tests-needed.sh) packages <<< "$files")"
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
           {
             echo "Build, tests, spec check and e2e needed: \`$tests\` for $(printf '%s\n' "$files" | grep -c .) changed files:"
             echo '```'
@@ -335,6 +352,8 @@ jobs:
       # The site's own `pnpm-workspace.yaml` applies, with its overrides and audit exceptions (#1820).
       - name: Docs - audit the site's dependencies
         if: ${{ !cancelled() && steps.docs-install.outcome == 'success' }}
+        # Without a changed package a finding only warns (`static`, step `Changed packages`).
+        continue-on-error: ${{ steps.changes.outputs.packages == 'false' }}
         run: pnpm audit --dir packages/docs/site --audit-level high
       # The licences of what the site ships with a delivery (ADR-0015, SR-141), so a pull request sees a change.
       - name: Docs - check the licences the site ships
@@ -479,10 +498,11 @@ jobs:
       - name: Shell - crate licences (Linux)
         if: ${{ !cancelled() && steps.shell-fetch.outcome == 'success' && runner.os == 'Linux' }}
         run: node scripts/licenses/crates.mjs
-      # The RustSec database; an advisory that is not informational fails the step. The lockfile is the same on every
-      # system, so Linux checks it once.
+      # The RustSec database; an advisory that is not informational fails the step, and without a changed package only
+      # warns (`static`, step `Changed packages`). The lockfile is the same on every system, so Linux checks it once.
       - name: Shell - audit (Linux)
         if: ${{ !cancelled() && steps.shell-fetch.outcome == 'success' && steps.shell-tools.outcome == 'success' }}
+        continue-on-error: ${{ steps.changes.outputs.packages == 'false' }}
         working-directory: packages/shell
         run: cargo audit
       - name: Shell - e2e build

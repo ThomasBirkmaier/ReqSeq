@@ -44,7 +44,7 @@ This is no catalog command: SR-080 AK1 says that starting the documentation serv
 ## Consequences
 
 - A docs change runs the full `checks` job. The site adds about a minute to it.
-- The site's packages are dev tools in their own lockfile; the audit step blocks a pull request on a high finding.
+- The site's packages are dev tools in their own lockfile; the audit step blocks a pull request that changes packages on a high finding (ADR-0015).
 
 ## Rejected
 
