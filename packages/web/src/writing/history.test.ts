@@ -73,6 +73,21 @@ describe("one undo over all fields", () => {
     expect([a.text, page()]).toEqual(["cut", "after"]);
   });
 
+  it("takes one visit to a panel back as one step, until something else was done", () => {
+    const { history, page } = made();
+    const part = {};
+    history.act("0", [], () => "1", part);
+    history.act("1", [], () => "2", part);
+    history.undo();
+    expect([page(), history.canUndo]).toEqual(["0", false]);
+    history.redo();
+    expect(page()).toBe("2");
+    history.act("2", [], () => "3", {});
+    history.act("3", [], () => "4", part);
+    history.undo();
+    expect(page()).toBe("3");
+  });
+
   it("does not go back to steps a field came with", () => {
     const { history } = made();
     const other = new Field(made().history);

@@ -22,8 +22,13 @@
 .is-writing .card {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
 }
+/* The tint of the field with the focus reaches under its label. */
+.is-writing .rationale > b {
+  position: relative;
+  z-index: 1;
+}
 /* What points here is not written on this page. */
-.is-writing .col-right {
+.is-writing .trace .col-right {
   animation: none;
   opacity: 0.55;
 }
@@ -150,9 +155,6 @@
   display: block;
 }
 /* The menu of an entry. */
-.crit .fb {
-  position: relative;
-}
 .crit .fb > button {
   display: grid;
   place-items: center;
@@ -167,42 +169,350 @@
   background: var(--sunk);
   color: var(--ink);
 }
-.crit .pop {
+
+/* ---------- What a button opens ---------- */
+.is-writing main .fb {
+  position: relative;
+}
+.is-writing main .pop {
   position: absolute;
   z-index: 7;
-  top: calc(100% + 4px);
-  right: 0;
+  top: calc(100% + 6px);
+  left: 0;
   width: max-content;
   min-width: 190px;
+  max-width: min(440px, calc(100vw - 24px));
   padding: 5px;
   background: var(--pane);
   border: 1px solid var(--line-strong);
   border-radius: 10px;
   box-shadow: 0 12px 32px -8px var(--shadow-strong);
   font-size: 13.5px;
+  font-weight: 400;
+  color: var(--ink);
 }
-.crit .opt {
+.is-writing main .fb.end > .pop {
+  left: auto;
+  right: 0;
+}
+.is-writing main .pop.up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.is-writing main .pop:has(.wr-find) {
+  width: min(440px, calc(100vw - 24px));
+}
+.pop .opt {
   display: flex;
-  gap: 18px;
+  gap: 10px;
   align-items: baseline;
   width: 100%;
   padding: 6px 9px;
   border-radius: 7px;
   text-align: left;
 }
-.crit .opt:not(:disabled):hover,
-.crit .opt:not(:disabled):focus-visible {
+.is-writing .pop .opt:not(:disabled):hover,
+.is-writing .pop .opt:not(:disabled):focus-visible {
   background: var(--sel);
 }
-.crit .opt:disabled {
+.is-writing .pop .opt:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
+}
+.pop .opt:disabled {
   color: var(--faint);
   opacity: 0.6;
   cursor: default;
 }
-.crit .opt .k {
+.pop .opt .k {
   margin-left: auto;
+  padding-left: 18px;
   font: 400 11.5px var(--mono);
   color: var(--faint);
+}
+.pop .chk {
+  flex: none;
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+.pop .chk svg {
+  display: block;
+}
+.is-writing .pop hr {
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--line-soft);
+}
+.pop .opt-clear .opt {
+  padding-left: 33px;
+}
+.pop .seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px 2px 4px;
+}
+.pop .seg button {
+  padding: 5px 10px;
+  border-radius: 7px;
+}
+.pop .seg button[aria-pressed="true"] {
+  background: var(--sel);
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+.wr-foot {
+  padding: 5px 9px 4px;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+/* A search is the panel: its field has no box of its own, and its hits stand under it. */
+.wr-find .pick-input {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  padding: 6px 9px 9px;
+}
+.wr-find .pick-input:focus-visible {
+  outline: none;
+  border-color: var(--line);
+}
+.wr-find .pick-input::placeholder {
+  color: var(--faint);
+  text-overflow: ellipsis;
+}
+.wr-find .pick-input::-webkit-search-cancel-button {
+  display: none;
+}
+.wr-find .pick-pop {
+  position: static;
+  margin: 4px 0 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.wr-find .pick-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 0;
+  max-height: 268px;
+}
+.wr-find .pick-list[hidden] {
+  display: none;
+}
+.wr-find .pick-list [role="option"] {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding: 6px 9px;
+  border-radius: 7px;
+}
+.wr-find .pick-id {
+  font: inherit;
+  font-size: 12px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.wr-find .pick-more,
+.wr-find .pick-status {
+  padding: 6px 9px 4px;
+  border-color: var(--line-soft);
+  font-size: 12px;
+}
+.wr-fields {
+  display: grid;
+  gap: 4px;
+  width: min(300px, calc(100vw - 48px));
+}
+.wr-fields :is(input, textarea) {
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--pane);
+  font: inherit;
+  line-height: 1.5;
+  resize: none;
+}
+.wr-fields :is(input, textarea):focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+.wr-fields [aria-invalid="true"],
+.wr-fields [aria-invalid="true"]:focus-visible {
+  border-color: var(--bad);
+}
+.wr-fields .wr-foot:empty {
+  display: none;
+}
+
+/* ---------- Values ---------- */
+.is-writing .val {
+  display: inline-block;
+  max-width: 100%;
+}
+/* The mark that it opens lies in the gap behind it, so nothing moves. */
+.val > button {
+  position: relative;
+  margin: -2px -14px -2px -5px;
+  padding: 2px 14px 2px 5px;
+  border-radius: 5px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.val > button:focus-visible {
+  outline-offset: 0;
+}
+.val > button::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  top: calc(50% - 4px);
+  width: 5px;
+  height: 5px;
+  border: solid var(--faint);
+  border-width: 0 1.3px 1.3px 0;
+  transform: rotate(45deg);
+}
+/* An identifier is a text like the title; beside another value the mark needs more room. */
+.val.id > button::after {
+  content: none;
+}
+.kick .kind .val {
+  margin-right: 8px;
+}
+.val > button:hover,
+.val > button[aria-expanded="true"] {
+  background: var(--sunk);
+}
+.ehead .val > button:hover,
+.ehead .val > button[aria-expanded="true"] {
+  background: var(--line);
+}
+.val.need > button {
+  color: var(--faint);
+}
+.val.need b {
+  font-weight: 400;
+  color: inherit;
+}
+.wr-props {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+.wr-props[hidden] {
+  display: none;
+}
+.wr-props button {
+  border-radius: 4px;
+}
+.wr-props .add > button {
+  color: var(--dim);
+}
+.wr-props .add > button:hover,
+.wr-props .add > button[aria-expanded="true"] {
+  color: var(--accent);
+}
+
+/* ---------- Relations ---------- */
+/* An animation would keep what a plus opens under the text. */
+.is-writing .trace .col-left {
+  animation: none;
+}
+.is-writing .col-left .col-h {
+  align-items: center;
+}
+.col-left .plus {
+  margin-block: -4px;
+  margin-left: auto;
+}
+.plus > button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--dim);
+}
+.plus > button:hover,
+.plus > button[aria-expanded="true"] {
+  background: var(--pane);
+  color: var(--accent);
+}
+.is-writing .node .x {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--faint);
+  opacity: 0;
+}
+.node:hover .x,
+.node .x:focus-visible {
+  opacity: 1;
+}
+.is-writing .node .x:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+.is-writing .node.new {
+  border-color: var(--pill-ok-border);
+  background: var(--pill-ok-bg);
+}
+.col-left .ghost + .col-h {
+  margin-top: 24px;
+}
+.ghost > button {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px dashed var(--field);
+  border-radius: 12px;
+  font-size: 13.5px;
+  color: var(--dim);
+  text-align: left;
+}
+.ghost > button:hover,
+.ghost > button[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.another > button {
+  border-radius: 4px;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.another > button:hover,
+.another > button[aria-expanded="true"] {
+  color: var(--accent);
+}
+.col-left > :is(.nodes, .ghost) + .another {
+  margin-top: 18px;
+}
+/* An element without relations is one column: where they are added stands beside it, and the text does not move. */
+@media (min-width: 1181px) {
+  .is-writing .trace.noleft.noright {
+    grid-template-columns: minmax(0, 760px) minmax(220px, 290px);
+  }
+  .is-writing .trace.noleft.noright > .col-left {
+    order: 1;
+  }
+  .is-writing .trace.noleft.noright > svg.links {
+    display: none;
+  }
 }
 
 /* ---------- The bar ---------- */
@@ -254,8 +564,23 @@ html:has(.wr-bar) {
   }
 }
 @media (hover: none) {
+  .is-writing .node .x,
   .wr-grip {
     opacity: 1;
+  }
+}
+/* The relations stand below the text there; the bar stays in reach on them too. */
+@media (max-width: 1180px) {
+  .is-writing .trace > .sheet {
+    display: contents;
+  }
+  .is-writing .trace .card {
+    order: -1;
+    min-width: 0;
+  }
+  .is-writing .trace .wr-bar {
+    order: 1;
+    margin-top: 0;
   }
 }
 @media (max-width: 720px) {

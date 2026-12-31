@@ -1,5 +1,6 @@
 // The entries of a list after the file changed outside: what the person did stays, the rest is the new state.
 import type { FileItem, OwnItem } from "./values.js";
+import { appliesElsewhere } from "./values.js";
 
 /** An entry of the list from now on: of the page (`own`), and where it stands in the new file (`at`). */
 export interface Merged {
@@ -53,7 +54,9 @@ export function mergeItems(
     return at === undefined ? `own${String(i)}` : `file${String(at)}`;
   };
   const mine = own.flatMap((item, i) =>
-    item.at === undefined || atOf(item) !== undefined || (item.text !== undefined && !item.isGone)
+    item.at === undefined ||
+    atOf(item) !== undefined ||
+    (!item.isGone && (item.text !== undefined || appliesElsewhere(before, item)))
       ? [{ name: nameOf(item, i), merged: { own: i, at: atOf(item) } }]
       : [],
   );

@@ -36,6 +36,12 @@ describe("a list whose file changed outside", () => {
     expect(shown(file("a", "b", "c"), changed, file())).toEqual(["own 1"]);
   });
 
+  it("keeps an entry the file has no more when the person changed where it applies", () => {
+    const [a, b] = own(0, 1) as [OwnItem, OwnItem];
+    const mine = [a, { ...b, validity: { "only-in": ["v1"] } }];
+    expect(shown(file("a", "b"), mine, file("a"))).toEqual(["a", "own 1"]);
+  });
+
   it("finds an entry without a key by its text, each once", () => {
     const plain = (...texts: string[]): FileItem[] => texts.map((text) => ({ text }));
     expect(mergeItems(plain("a", "a"), own(0, 1), plain("b", "a", "a"))).toEqual([

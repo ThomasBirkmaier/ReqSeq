@@ -1,0 +1,86 @@
+/* A search field with its list of hits (pick.ts). */
+.pick {
+  position: relative;
+}
+.pick-input {
+  width: 100%;
+  border: 1px solid var(--field);
+  border-radius: 7px;
+  background: var(--pane);
+  padding: 7px 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pick-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+.pick-pop {
+  margin: 4px 0 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--pane);
+  box-shadow: 0 8px 24px var(--shadow-strong);
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 10;
+}
+.pick-list {
+  list-style: none;
+  padding: 4px;
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+}
+.pick-more {
+  margin: 0;
+  padding: 6px 14px 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.pick-more:empty {
+  display: none;
+}
+.pick-list [role="option"] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.pick-list [aria-selected="true"],
+.pick-list [role="option"]:hover {
+  background: var(--sel);
+}
+.pick-id {
+  font: 500 12px var(--mono);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.pick-what {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.pick-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-obs {
+  font-size: 12px;
+  color: var(--faint);
+}
+.pick-status {
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.pick-status:empty {
+  display: none;
+}

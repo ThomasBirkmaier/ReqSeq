@@ -24,7 +24,7 @@ import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { copyButton, h, s } from "../dom.js";
 import { errorBox } from "../layout.js";
-import { verificationMark } from "../marks.js";
+import { validityMark, verificationMark } from "../marks.js";
 import type { Metamodel } from "../meaning.js";
 import {
   cap,
@@ -38,10 +38,12 @@ import {
   noteProps,
   propDef,
   propKey,
+  propLabel,
   propOfType,
   sentence,
   statusName,
   typeName,
+  typeDef,
 } from "../meaning.js";
 import { markdown } from "../markdown.js";
 import { swap } from "../motion.js";
@@ -59,6 +61,7 @@ import {
 } from "../store.js";
 import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
+import { oddTexts } from "../writing/properties.js";
 import { TEXT, entriesOf, noteId } from "../writing/values.js";
 import { failedOn, isStill, isWrittenAs, swapWritten } from "../writing/writing.js";
 
@@ -137,8 +140,14 @@ function valueText(mm: Metamodel, e: DataExportElement, key: string, value: unkn
     .join(", ");
 }
 
-/** The properties the card does not show elsewhere, named and valued as the metamodel defines them. */
-function propEntries(mm: Metamodel, e: DataExportElement): { name: string; value: string }[] {
+/**
+ * The properties the card does not show elsewhere, named and valued as the metamodel defines them, then those the type
+ * does not have, by their key: ReqSeq keeps them as they are, so they are no value to write (`isKnown`).
+ */
+function propEntries(
+  mm: Metamodel,
+  e: DataExportElement,
+): { readonly key: string; readonly name: string; readonly value: string; readonly isKnown: boolean }[] {
   const elsewhere = new Set([
     ...kindProps(mm, e.type),
     ...noteProps(mm, e.type),
@@ -146,12 +155,15 @@ function propEntries(mm: Metamodel, e: DataExportElement): { name: string; value
     propKey(mm, "verification-method"),
   ]);
   const shownMeanings = new Set(["title", "identifier", "acceptance-criteria", "packages", "statement"]);
-  return (mm.types.find((t) => t.key === e.type)?.properties ?? [])
-    .filter((key) => !elsewhere.has(key))
+  const odd = oddTexts(mm, e);
+  const known = typeDef(mm, e.type)?.properties;
+  const unknown = known === undefined ? [] : Object.keys(e.properties).filter((key) => !known.includes(key));
+  return [...(known ?? []), ...unknown]
+    .filter((key) => !elsewhere.has(key) || odd.includes(key))
     .flatMap((key) => {
       const d = propDef(mm, key);
       const value = e.properties[key];
-      if (d === undefined || (d.meaning !== undefined && shownMeanings.has(d.meaning))) {
+      if (d?.meaning !== undefined && shownMeanings.has(d.meaning) && !odd.includes(key)) {
         return [];
       }
       if (value === undefined || value === null || (Array.isArray(value) && value.length === 0)) {
@@ -159,8 +171,10 @@ function propEntries(mm: Metamodel, e: DataExportElement): { name: string; value
       }
       return [
         {
-          name: d.meaning === "validity" ? "Applies to" : sentence(d.name),
+          key,
+          name: d === undefined ? key : propLabel(mm, key),
           value: valueText(mm, e, key, value),
+          isKnown: known?.includes(key) === true,
         },
       ];
     });
@@ -225,7 +239,7 @@ function leftColumn(got: ElementGetOutput): HTMLElement {
           h("h2", { class: "col-h" }, g.label),
           h(
             "div",
-            { class: "nodes" },
+            { class: "nodes", "data-kind": g.kind },
             g.relations.map((r) => nodeOut(r, element)),
           ),
         ])
@@ -355,20 +369,14 @@ function criterionLook(c: DataExportCriterionEntry | undefined, inView: boolean)
   const chip =
     validity === undefined
       ? null
-      : h(
-          "span",
-          {
-            class: `cv${validity.kind === "only-in" ? " only" : ""}`,
-            title:
-              views === undefined
-                ? null
-                : views.length === 0
-                  ? "Applies in no view"
-                  : `Applies in ${viewsText(views)}`,
-          },
-          `${validity.kind === "only-in" ? "Only in" : "Not in"} ${validity.variants
-            .map((v) => variantLabel(fieldText(v, "id") ?? "", fieldText(v, "title")))
-            .join(", ")}`,
+      : validityMark(
+          validity.kind,
+          validity.variants.map((v) => variantLabel(fieldText(v, "id") ?? "", fieldText(v, "title"))),
+          views === undefined
+            ? null
+            : views.length === 0
+              ? "Applies in no view"
+              : `Applies in ${viewsText(views)}`,
         );
   const why = applies
     ? null
@@ -571,7 +579,7 @@ function meta(e: DataExportElement): HTMLElement {
           "span",
           null,
           `${nameOfProp(methodKey)} `,
-          h("b", null, choiceName(mm, methodKey, method).toLowerCase()),
+          h("b", { "data-value": methodKey }, choiceName(mm, methodKey, method).toLowerCase()),
         ),
     e.version === undefined ? null : h("span", null, "Version ", h("b", { class: "num" }, e.version)),
     e.statusVersion === undefined
@@ -704,7 +712,14 @@ async function card(got: ElementGetOutput, from = fromOf("e", refOf(got.element)
       : h(
           "dl",
           { class: "pdl" },
-          entries.map((x) => h("div", null, h("dt", null, x.name), h("dd", null, x.value))),
+          entries.map((x) =>
+            h(
+              "div",
+              null,
+              h("dt", null, x.name),
+              h("dd", null, h("span", { "data-value": x.isKnown ? x.key : null }, x.value)),
+            ),
+          ),
         ),
     meta(e),
   );
@@ -839,6 +854,8 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     drawLinks(trace, svg);
   });
   observer.observe(trace);
+  // The relations change on it while it is written.
+  observer.observe(left);
 }
 
 addRoute("e", render);

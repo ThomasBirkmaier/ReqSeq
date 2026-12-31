@@ -1,16 +1,18 @@
 // A list of the page while it is written: its rows with their number, their text and the menu that moves and removes
 // them. What a row does is the sheet's; here is only how it looks and how a person reaches it.
-import type { Child } from "../dom.js";
 import { h, icon, s } from "../dom.js";
 import { closePopover, popover } from "../popover.js";
 import type { Cell } from "./cell.js";
+import { placePanel } from "./panels.js";
 import { besideOf, numbersOf } from "./order.js";
 import type { Validity } from "./values.js";
 
 /** What the page showed of an entry of the file besides its text. */
 export interface Shown {
   readonly text: string;
-  /** Its validity, and whether it applies in the chosen view. */
+  /** Where the page showed that it applies, as `marks` say it. */
+  readonly validity?: Validity | undefined;
+  /** Its validity in words, and whether it applies in the chosen view. */
   readonly marks: Element | null;
   readonly applies: boolean;
 }
@@ -44,6 +46,10 @@ export interface ListOptions {
   /** The keys that move an entry, as people read them. */
   readonly keys: { readonly up: string; readonly down: string };
   readonly acts: ListActs;
+  /** The marks of an entry whose validity is not the one of the file. */
+  readonly marks: (validity: Validity) => Element;
+  /** What changes where an entry applies; none for a list whose entries apply everywhere. */
+  readonly applies?: ((id: number, name: string) => HTMLElement) | undefined;
 }
 
 const dots = (width: number, height: number, points: readonly (readonly [number, number])[]): SVGElement =>
@@ -70,6 +76,13 @@ const moreIcon = (): SVGElement =>
     16,
     [3, 8, 13].map((x) => [x, 8] as const),
   );
+
+const isSame = (a: Validity | undefined, b: Validity | undefined): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** Whether the lists have the same entries at the same places, so that only where they apply can differ. */
+const hasSameRows = (a: readonly Row[], b: readonly Row[]): boolean =>
+  a.length === b.length && a.every((row, i) => row.id === b[i]?.id && row.gone === b[i].gone);
 
 /** The control of a row that a redraw of the list leaves with a new one: its menu, or the button of one that went away. */
 export const rowControl = (row: Row): string => `[data-ctl="row-${String(row.id)}"]`;
@@ -110,7 +123,16 @@ export class ListView {
   }
 
   show(rows: readonly Row[]): void {
+    if (rows === this.rows) {
+      return;
+    }
+    const before = this.rows;
     this.rows = rows;
+    if (rows.length > 0 && hasSameRows(before, rows)) {
+      // The menu that changed it stays open.
+      this.mark();
+      return;
+    }
     closePopover();
     const numbers = numbersOf(rows);
     this.element.replaceChildren(
@@ -119,8 +141,33 @@ export class ListView {
     );
   }
 
+  /** What an entry says of where it applies. */
+  private marksOf({ validity, shown }: Row): Element | null {
+    return isSame(validity, shown?.validity)
+      ? ((shown?.marks?.cloneNode(true) as Element | undefined) ?? null)
+      : validity === undefined
+        ? null
+        : this.options.marks(validity);
+  }
+
+  /** Whether an entry applies in the chosen view, as far as the page knows. */
+  private readonly isOut = ({ validity, shown }: Row): boolean =>
+    shown?.applies === false && isSame(validity, shown.validity);
+
+  private mark(): void {
+    for (const row of this.rows) {
+      const element = this.element.querySelector(`[data-row="${String(row.id)}"]`);
+      const marks = this.marksOf(row);
+      element?.querySelector(":scope > .crit-val")?.remove();
+      element?.classList.toggle("na", this.isOut(row));
+      if (marks !== null) {
+        element?.append(marks);
+      }
+    }
+  }
+
   private row(row: Row, at: number, number: number | undefined): HTMLElement {
-    const marks = row.shown?.marks?.cloneNode(true) ?? null;
+    const marks = this.marksOf(row);
     if (number === undefined) {
       const back = h(
         "button",
@@ -144,7 +191,7 @@ export class ListView {
     const grip = h("span", { class: "wr-grip", draggable: "true", "aria-hidden": "true" }, gripIcon());
     const element = h(
       "div",
-      { class: `crit${row.shown?.applies === false ? " na" : ""}`, "data-row": row.id },
+      { class: `crit${this.isOut(row) ? " na" : ""}`, "data-row": row.id },
       h("span", { class: "n" }, grip, number),
       row.cell.editor.element,
       h(
@@ -165,8 +212,8 @@ export class ListView {
   }
 
   private menu(row: Row, at: number, name: string): HTMLElement {
-    const { acts, keys } = this.options;
-    const item = (label: string, act: (() => void) | undefined, key = ""): Child => {
+    const { acts, keys, applies } = this.options;
+    const item = (label: string, act: (() => void) | undefined, key = ""): HTMLElement => {
       const button = h(
         "button",
         { type: "button", class: "opt", disabled: act === undefined },
@@ -180,36 +227,53 @@ export class ListView {
     };
     const up = besideOf(this.rows, at, -1);
     const down = besideOf(this.rows, at, 1);
-    return popover({
+    let hasValidity = false;
+    const place = (): HTMLElement => {
+      const button = item(hasValidity ? "Change where it applies" : "Applies only in some variants", () => {
+        const pop = button.closest<HTMLElement>(".pop");
+        button.closest(".pin")?.replaceChildren(applies?.(row.id, name.toLowerCase()) ?? "");
+        if (pop !== null) {
+          placePanel(pop, host);
+        }
+      });
+      return button;
+    };
+    const host = popover({
       key: `row-${String(row.id)}`,
       place: location.hash,
       label: [h("span", { class: "sr" }, `More for ${name.toLowerCase()}`), moreIcon()],
       name,
       end: true,
-      content: () => [
-        item(
-          "Move up",
-          up === undefined
-            ? undefined
-            : () => {
-                acts.move(row, up);
-              },
-          keys.up,
-        ),
-        item(
-          "Move down",
-          down === undefined
-            ? undefined
-            : () => {
-                acts.move(row, down + 1);
-              },
-          keys.down,
-        ),
-        item("Remove", () => {
-          acts.remove(row);
-        }),
-      ],
+      onOpen: placePanel,
+      content: () => {
+        hasValidity = this.rows.find(({ id }) => id === row.id)?.validity !== undefined;
+        return [
+          item(
+            "Move up",
+            up === undefined
+              ? undefined
+              : () => {
+                  acts.move(row, up);
+                },
+            keys.up,
+          ),
+          item(
+            "Move down",
+            down === undefined
+              ? undefined
+              : () => {
+                  acts.move(row, down + 1);
+                },
+            keys.down,
+          ),
+          applies === undefined ? null : place(),
+          item("Remove", () => {
+            acts.remove(row);
+          }),
+        ];
+      },
     });
+    return host;
   }
 
   private drag(event: DragEvent): void {

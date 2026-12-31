@@ -522,13 +522,20 @@ async function possibleTargets(
   taken: readonly string[],
 ): Promise<{ ids: string[]; more: number; types: string[] }> {
   const types = allowed(mm, mm.relations.find((r) => r.key === kind)?.["target-types"]);
-  const { partial = [], total } = await run("element.list", {
-    limit: 100,
-    sort: [{ by: "identifier", order: "asc" }],
-    fields: ["type"],
-    selection: { where: { type: types } },
-  });
-  const ids = partial
+  // Those with an invalid status stand last.
+  const lists = await Promise.all(
+    [false, true].map((invalid) =>
+      run("element.list", {
+        limit: 100,
+        sort: [{ by: "identifier", order: "asc" }],
+        fields: ["type"],
+        selection: { where: { all: [{ type: types }, { invalid }] } },
+      }),
+    ),
+  );
+  const total = lists.reduce((sum, each) => sum + each.total, 0);
+  const ids = lists
+    .flatMap(({ partial = [] }) => partial)
     .filter((e) => !taken.includes(e.id))
     .slice(0, 8)
     .map((e) => e.id);

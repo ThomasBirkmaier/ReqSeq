@@ -17,7 +17,10 @@ import { errorBox } from "../layout.js";
 import { statusPill } from "../marks.js";
 import type { Metamodel } from "../meaning.js";
 import {
+  allowedTypes,
+  creatable,
   isInvalid,
+  isOrigin,
   propDef,
   propKey,
   propOfType,
@@ -28,14 +31,15 @@ import {
   typesWith,
 } from "../meaning.js";
 import { IMAGES, addImage, isImage } from "../images.js";
-import { askFirst, askLeave, guardLeaving } from "../leaving.js";
+import { askLeave, guardLeaving } from "../leaving.js";
 import { markdown } from "../markdown.js";
 import type { Route } from "../router.js";
-import { HOME, addRoute, hashOf, isCurrent, parseHash } from "../router.js";
-import { el, loadAfterWrite, namedBy, refOf, store, variantLabel } from "../store.js";
+import { HOME, addRoute, hashOf, isCurrent } from "../router.js";
+import { el, loadAfterWrite, refOf, store, variantLabel } from "../store.js";
 import type { ElementPart } from "../store.js";
-import type { Target } from "./edit-pick.js";
-import { focusQuietly, picker, reopenPick, takeOpenPick, targetOf } from "./edit-pick.js";
+import type { Target } from "../pick.js";
+import { focusQuietly, picker, reopenPick, takeOpenPick, targetOf } from "../pick.js";
+import { askSameIdentifier, renamedIn, sameIdentifier } from "../identifier.js";
 
 type Kind = RelationOptionsOutput["kinds"][number];
 type Property = Metamodel["properties"][number];
@@ -120,17 +124,6 @@ let draft: Draft | undefined;
 
 const meaningOf = (key: string): Property["meaning"] => propDef(store.mm, key)?.meaning;
 
-/** The types elements can be made of, in metamodel order. */
-const creatable = (mm: Metamodel): string[] => mm.types.filter((t) => !t.abstract).map((t) => t.key);
-
-/** The types `keys` allows, each with its subtypes; every type when `keys` is absent. */
-const allowedTypes = (mm: Metamodel, keys: readonly string[] | undefined): string[] =>
-  keys === undefined
-    ? creatable(mm)
-    : mm.types
-        .filter((t) => !t.abstract && (keys.includes(t.key) || t.ancestors.some((a) => keys.includes(a))))
-        .map((t) => t.key);
-
 /**
  * The relation kinds a new element of `type` can get, as `relation.options` gives them for an element: there is
  * no element yet to ask about, so the form reads the same source and target types of the metamodel.
@@ -151,23 +144,14 @@ function kindsForType(mm: Metamodel, type: string): Kind[] {
 const offered = (kinds: readonly Kind[]): Kind[] =>
   kinds.filter((k) => relKind(store.mm, k.kind)?.meaning !== "succession");
 
-/** The meanings of where an imported element came from: only the ReqIF import writes them (SR-057). */
-const ORIGIN: ReadonlySet<string> = new Set([
-  "source",
-  "source-identifier",
-  "import-date",
-  "delivery",
-  "import-version",
-]);
-
-const isOrigin = (key: string): boolean => ORIGIN.has(meaningOf(key) ?? "");
-
 /**
  * The properties the form has fields for: all of the type but the title, which has a field of its own, and the
  * origin of an import, which the form shows but does not change.
  */
 const fieldsOf = (type: string): string[] =>
-  (typeDef(store.mm, type)?.properties ?? []).filter((key) => meaningOf(key) !== "title" && !isOrigin(key));
+  (typeDef(store.mm, type)?.properties ?? []).filter(
+    (key) => meaningOf(key) !== "title" && !isOrigin(store.mm, key),
+  );
 
 const requiredOf = (type: string): readonly string[] => typeDef(store.mm, type)?.required ?? [];
 
@@ -407,7 +391,7 @@ function editDraft(route: Route, got: ElementGetOutput, kinds: readonly Kind[]):
         ? 0
         : listOf(e.properties[criteria]).filter((i) => itemOf(i).key === undefined).length,
     origin: (typeDef(store.mm, e.type)?.properties ?? [])
-      .filter((key) => isOrigin(key) && textOf(e.properties[key]) !== "")
+      .filter((key) => isOrigin(store.mm, key) && textOf(e.properties[key]) !== "")
       .map((key) => ({
         name: sentence(propDef(store.mm, key)?.name ?? key),
         value: textOf(e.properties[key]),
@@ -577,45 +561,19 @@ function reread(): void {
     .catch(() => undefined);
 }
 
-/** The way back from a saved form: where it names the element by an ID that changed, by the new one. */
-function backAfter(d: Draft, saved: { readonly identifier?: string; readonly shortId: string }): string {
-  const { parts } = parseHash(d.back);
-  // The route of a queue names the queue before its element.
-  const at = parts[0] === "q" ? 2 : 1;
-  const before = el(d.id);
-  if (before === undefined || refOf(before) === refOf(saved) || el(parts[at])?.id !== d.id) {
-    return d.back;
-  }
-  const query = d.back.indexOf("?");
-  return `${hashOf(...parts.slice(0, at), refOf(saved), ...parts.slice(at + 1))}${query === -1 ? "" : d.back.slice(query)}`;
-}
-
-/**
- * The other element of the type that has the identifier typed, if the form sets one. An identifier is unique per
- * type (D-017), but ReqSeq stores another one and warns (SR-088 AK4), so the form asks and does not refuse.
- */
-function sameIdentifier(d: Draft): { readonly key: string; readonly other: ElementPart } | undefined {
+/** The other element that has the identifier typed, if the form sets one, with the property it is typed in. */
+function sameTyped(d: Draft): { readonly key: string; readonly other: ElementPart } | undefined {
   const key = fieldsOf(d.type).find((k) => meaningOf(k) === "identifier");
   const typed = key === undefined ? undefined : inputValues(d)[key];
-  if (key === undefined || typeof typed !== "string" || typed === el(d.id)?.identifier) {
-    return undefined;
-  }
-  const other = namedBy(typed).find(
-    (e) => e.id !== d.id && e.type === d.type && e.identifier?.toLowerCase() === typed.toLowerCase(),
-  );
-  return other === undefined ? undefined : { key, other };
+  const other = typeof typed === "string" ? sameIdentifier(d.id, d.type, typed) : undefined;
+  return key === undefined || other === undefined ? undefined : { key, other };
 }
 
 /** Saves the form and opens the element. */
 async function save(d: Draft): Promise<void> {
-  const same = sameIdentifier(d);
+  const same = sameTyped(d);
   if (same !== undefined) {
-    const anyway = await askFirst({
-      title: "Use the same ID twice?",
-      text: `${typeName(store.mm, d.type)} “${same.other.title ?? same.other.shortId}” already has the ID ${same.other.identifier ?? ""}. With two, the ID no longer finds either of them.`,
-      stay: "Change the ID",
-      go: d.mode === "create" ? "Create anyway" : "Save anyway",
-    });
+    const anyway = await askSameIdentifier(same.other, d.mode === "create" ? "Create anyway" : "Save anyway");
     if (!anyway) {
       host?.querySelector<HTMLElement>(`#${CSS.escape(fieldId(same.key))}`)?.focus();
       return;
@@ -634,7 +592,7 @@ async function save(d: Draft): Promise<void> {
       const out = await call("element.update", updateInput(d, false));
       draft = undefined;
       announce(out.answer);
-      location.hash = backAfter(d, out.element);
+      location.hash = renamedIn(d.back, d.id, out.element);
       reread();
     }
   } catch (error) {

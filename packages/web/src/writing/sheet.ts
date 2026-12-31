@@ -8,10 +8,12 @@ import { addImage, readImage } from "../images.js";
 import { REDRAW } from "../layout.js";
 import { askFirst, askLeave } from "../leaving.js";
 import type { MarkdownEditor, MarkdownEditorOptions } from "../markdown-editor.js";
-import { propDef, sentence } from "../meaning.js";
+import { isInvalid, propDef, propLabel, propOfType } from "../meaning.js";
+import { closePopover, isOpenIn } from "../popover.js";
 import type { Route } from "../router.js";
-import { hashOf } from "../router.js";
-import { loadAfterWrite, refOf, shownId, store } from "../store.js";
+import { hashOf, parseHash } from "../router.js";
+import { askSameIdentifier, renamedIn, sameIdentifier } from "../identifier.js";
+import { el, loadAfterWrite, refOf, shownId, store, variantLabel } from "../store.js";
 import { Bar } from "./bar.js";
 import type { Cell, CellOptions } from "./cell.js";
 import { cellOf } from "./cell.js";
@@ -21,9 +23,25 @@ import type { Row, Shown } from "./list.js";
 import { ListView, rowControl } from "./list.js";
 import { mergeItems } from "./merge.js";
 import { besideOf, moved, numbersOf } from "./order.js";
+import type { Offered } from "./panels.js";
+import { appliesPanel, isSameValidity, validityMarks } from "./panels.js";
 import { Preview } from "./preview.js";
-import type { Change, FileValues, OwnValues } from "./values.js";
-import { TEXT, TITLE, changesOf, propertyOf, updateFields } from "./values.js";
+import type { FileProperties, Properties } from "./properties.js";
+import {
+  countOf,
+  isSame,
+  kindOf,
+  mergeProperties,
+  propertiesOf,
+  propertyChanges,
+  settled,
+  withProperties,
+} from "./properties.js";
+import type { Kind } from "./relation-view.js";
+import { RelationView, strayKinds, writtenKinds } from "./relation-view.js";
+import { ValueView, isRequired } from "./value-view.js";
+import type { Change, FileItem, FileValues, OwnValues } from "./values.js";
+import { TEXT, TITLE, changesOf, appliesElsewhere, noteId, propertyOf, updateFields } from "./values.js";
 import type { Names } from "./words.js";
 import { changedWords, goneWords } from "./words.js";
 
@@ -38,17 +56,17 @@ export interface Start {
 interface State {
   readonly texts: ReadonlyMap<string, Cell>;
   readonly lists: ReadonlyMap<string, readonly Row[]>;
+  readonly properties: Properties;
 }
-
-const nameOfProp = (key: string): string => sentence(propDef(store.mm, key)?.name ?? key);
 
 const MOD = isMac() ? "⌘" : "Ctrl+";
 const ALT = isMac() ? "⌥" : "Alt+";
 
-/** What the page shows of each entry of a list besides its text. */
-const shownIn = (list: Element): Shown[] =>
-  [...list.querySelectorAll(":scope > .crit")].map((row) => ({
+/** What the page shows of each entry `items` of a list besides its text. */
+const shownIn = (list: Element, items: readonly FileItem[] = []): Shown[] =>
+  [...list.querySelectorAll(":scope > .crit")].map((row, at) => ({
     text: row.querySelector(".ct")?.textContent ?? "",
+    validity: items[at]?.validity,
     marks: row.querySelector(".crit-val"),
     applies: !row.classList.contains("na"),
   }));
@@ -56,6 +74,21 @@ const shownIn = (list: Element): Shown[] =>
 /** `rows` without `row`: one the file has keeps its place, so that a person can bring it back. */
 const without = (rows: readonly Row[], row: Row, gone: "removed" | "joined"): Row[] =>
   rows.flatMap((x) => (x.id !== row.id ? [x] : x.at === undefined ? [] : [{ ...x, gone }]));
+
+/** Whether two states have the same values and relations, and lists whose entries apply where they did. */
+const isSameState = (a: State, b: State): boolean =>
+  a.texts === b.texts &&
+  propertyChanges(a.properties, b.properties).length === 0 &&
+  [...b.lists].every(([field, rows]) => {
+    const was = a.lists.get(field) ?? [];
+    return (
+      was.length === rows.length &&
+      rows.every(({ id, gone, validity }, i) => {
+        const row = was[i];
+        return id === row?.id && gone === row.gone && isSameValidity(validity, row.validity);
+      })
+    );
+  });
 
 export class Sheet {
   readonly hash: string;
@@ -66,11 +99,13 @@ export class Sheet {
   private got: ElementGetOutput;
   private fields: ReturnType<typeof fieldsOf>;
   private view = store.view;
-  private state: State = { texts: new Map(), lists: new Map() };
+  private readonly kinds: readonly Kind[];
+  private inFile: FileProperties;
+  private state: State;
   private readonly history = new History<State>((state) => {
     this.state = state;
     this.show();
-  });
+  }, isSameState);
   /** Every cell there was: undo can bring each of them back. */
   private readonly cells = new Set<Cell>();
   private readonly views = new Map<string, ListView>();
@@ -89,8 +124,13 @@ export class Sheet {
   private readonly head: readonly HTMLElement[];
   private readonly markdownButton: HTMLButtonElement;
   private page: HTMLElement | undefined;
-  /** By field, what stands on the page and what it took the place of. */
-  private readonly placed = new Map<string, { own: Element; readonly read: Element }>();
+  /** By field, what stands on the page and what it took the place of; `made` was put there for it. */
+  private readonly placed = new Map<
+    string,
+    { own: Element; readonly read: Element; readonly made: Element | undefined }
+  >();
+  private values: ValueView | undefined;
+  private relations: RelationView | undefined;
   /** By list, the room beside its entries. */
   private readonly ends = new Map<string, number>();
   private ids = 0;
@@ -106,6 +146,8 @@ export class Sheet {
   private isElsewhere = false;
   /** The entries the person removed and the file changed. */
   private readonly contested = new Set<number>();
+  /** The values and relations that were changed here and outside, as changes name them. */
+  private readonly contestedProperties = new Set<string>();
   /** What the address of the page leads to now, when it is no longer this element. */
   private other: string | undefined;
   /** What the page shows of the element besides its texts can be out of date. */
@@ -118,6 +160,8 @@ export class Sheet {
     got: ElementGetOutput,
     route: Route,
     make: (options: MarkdownEditorOptions) => MarkdownEditor,
+    /** The relation kinds and targets the element can have (`relation.options`). */
+    kinds: readonly Kind[],
     /** Called when the person is back to reading, with whether the page has to be read again. */
     onLeft: (isBehind: boolean) => void,
   ) {
@@ -125,6 +169,9 @@ export class Sheet {
     this.hash = route.hash;
     this.make = make;
     this.fields = fieldsOf(got);
+    this.kinds = writtenKinds([...kinds, ...strayKinds(got.element, kinds)]);
+    this.inFile = this.read();
+    this.state = { texts: new Map(), lists: new Map(), properties: this.inFile };
     this.onLeft = onLeft;
     const leave = (): void => {
       void this.leave();
@@ -170,9 +217,18 @@ export class Sheet {
   }
 
   private readonly names: Names = {
-    field: (field) => (field === TITLE ? "Title" : field === TEXT ? "Text" : nameOfProp(propertyOf(field))),
+    field: (field) => {
+      const kind = kindOf(field);
+      return kind !== undefined
+        ? (this.kinds.find((k) => k.kind === kind)?.name ?? kind)
+        : field === TITLE
+          ? "Title"
+          : field === TEXT
+            ? "Text"
+            : propLabel(store.mm, propertyOf(field));
+    },
     entry: (field, number) =>
-      `${field === this.fields.criteria ? "Criterion" : nameOfProp(field)} ${String(number)}`,
+      `${field === this.fields.criteria ? "Criterion" : propLabel(store.mm, field)} ${String(number)}`,
   };
 
   // ---------- The page ----------
@@ -183,37 +239,26 @@ export class Sheet {
     this.placed.clear();
     const texts = new Map<string, Cell>();
     for (const field of Object.keys(this.fields.values.texts)) {
-      const place = this.placeOf(field, this.state.texts.get(field)?.text !== undefined);
-      if (place !== undefined) {
-        const cell = this.state.texts.get(field) ?? this.textCell(field);
-        texts.set(field, cell);
-        this.place(field, place, cell.editor.element);
+      const cell = this.state.texts.get(field);
+      if (this.takePlace(field, cell?.text !== undefined)) {
+        texts.set(field, cell ?? this.textCell(field));
       }
     }
     const lists = new Map<string, readonly Row[]>();
     for (const field of Object.keys(this.fields.values.lists)) {
       const rows = this.state.lists.get(field);
       const isOwn = rows?.some(({ cell, at, gone }) => (at ?? gone) === undefined || cell.text !== undefined);
-      const place = this.placeOf(field, isOwn === true);
-      if (place !== undefined) {
-        const shown = shownIn(place);
+      if (this.takePlace(field, isOwn === true)) {
+        const shown = shownIn(this.placed.get(field)?.read ?? page, this.fields.values.lists[field]);
         lists.set(
           field,
           rows?.map((row) => (row.at === undefined ? row : { ...row, shown: shown[row.at] })) ??
             this.rowsOf(field, shown),
         );
-        const view = this.listView(field);
-        this.views.set(field, view);
-        // The text of an entry keeps the width it began with, whatever stands beside it.
-        const end =
-          this.ends.get(field) ??
-          Math.max(0, ...[...place.querySelectorAll(".crit-end")].map((x) => x.clientWidth));
-        this.ends.set(field, end);
-        view.element.style.setProperty("--end", `${String(end)}px`);
-        this.place(field, place, view.element);
       }
     }
-    this.state = { texts, lists };
+    this.state = { ...this.state, texts, lists };
+    this.takeProperties(page);
     this.show();
     page.querySelector(".topbar")?.append(...this.head);
     page.querySelector(".sheet")?.append(this.bar.element);
@@ -221,35 +266,116 @@ export class Sheet {
     this.update();
   }
 
-  private place(field: string, read: Element, own: Element): void {
-    read.replaceWith(own);
-    this.placed.set(field, { own, read });
+  /** Finds the place of `field` on the page, or makes one where it `isWanted`; whether it has one. */
+  private takePlace(field: string, isWanted: boolean): boolean {
+    const isList = this.fields.values.lists[field] !== undefined;
+    let read = this.page?.querySelector(`[data-field="${CSS.escape(field)}"]`) ?? undefined;
+    let made: HTMLElement | undefined;
+    if (read === undefined) {
+      if (!isWanted && !this.isFilled(field) && !isRequired(this.got.element.type, propertyOf(field))) {
+        return false;
+      }
+      read = h("div");
+      made = isList ? this.listPlace(field, read) : this.notePlace(field, read);
+    }
+    if (!isList) {
+      this.placed.set(field, { own: read, read, made });
+      return true;
+    }
+    const view = this.listView(field);
+    this.views.set(field, view);
+    // The text of an entry keeps the width it began with, whatever stands beside it.
+    const end =
+      this.ends.get(field) ??
+      Math.max(0, ...[...read.querySelectorAll(".crit-end")].map((x) => x.clientWidth));
+    this.ends.set(field, end);
+    view.element.style.setProperty("--end", `${String(end)}px`);
+    read.replaceWith(view.element);
+    this.placed.set(field, { own: view.element, read, made });
+    return true;
   }
 
-  /** Where `field` stands on the page; one with own changes gets a place also when the file has it no more. */
-  private placeOf(field: string, isOwn: boolean): Element | undefined {
-    const place = this.page?.querySelector(`[data-field="${CSS.escape(field)}"]`) ?? undefined;
-    if (place !== undefined || !isOwn) {
-      return place;
-    }
-    const made = h("div");
-    const name = h("b", null, `${this.names.field(field)}.`);
-    this.page?.querySelector(".card .meta")?.before(h("div", { class: "rationale" }, name, made));
+  /** Whether the file has something in `field`, also what the page did not show. */
+  private isFilled(field: string): boolean {
+    const { texts, lists } = this.fields.values;
+    return (lists[field]?.length ?? 0) > 0 || (texts[field] ?? "").trim() !== "";
+  }
+
+  /** A place for a note under the one before it in the order of the type, else under the text. */
+  private notePlace(field: string, read: Element): HTMLElement {
+    const made = h("div", { class: "rationale" }, h("b", null, `${this.names.field(field)}.`), read);
+    const fields = Object.keys(this.fields.values.texts);
+    const before = fields.slice(1, fields.indexOf(field)).findLast((each) => this.placed.has(each));
+    const own = this.placed.get(before ?? TEXT)?.own;
+    (own?.closest(".rationale") ?? own)?.after(made);
     return made;
+  }
+
+  /** A place for a list under the others. */
+  private listPlace(field: string, read: Element): HTMLElement {
+    const made = h("div", null, h("h2", { class: "sect" }, this.names.field(field)), read);
+    this.page?.querySelector(".card :is(.pdl, .meta)")?.before(made);
+    return made;
+  }
+
+  /** Shows the values and the relations where they are read. */
+  private takeProperties(page: HTMLElement): void {
+    const { element } = this.got;
+    this.values = new ValueView(page, {
+      element,
+      get: (key) => this.state.properties.values[key] ?? [],
+      inFile: (key) => this.inFile.values[key] ?? [],
+      set: (key, value, part) => {
+        this.setProperties({ values: { ...this.state.properties.values, [key]: value } }, part);
+      },
+      emptyTexts: () => {
+        const { texts, lists } = this.fields.values;
+        return [...Object.keys(texts), ...Object.keys(lists)]
+          .filter((f) => !this.placed.has(f))
+          .map(propertyOf);
+      },
+      addText: (key) => {
+        this.addField(key);
+      },
+    });
+    this.relations = new RelationView(page, {
+      element,
+      kinds: this.kinds,
+      get: (kind) => this.state.properties.relations[kind] ?? [],
+      inFile: (kind) => this.inFile.relations[kind] ?? [],
+      set: (kind, ids) => {
+        this.setProperties({ relations: { ...this.state.properties.relations, [kind]: ids } });
+      },
+    });
   }
 
   /** Shows the state on the page. */
   private show(): void {
-    for (const [field, cell] of this.state.texts) {
+    const { texts, lists } = this.state;
+    for (const [field, placed] of this.placed) {
+      if (!texts.has(field) && !lists.has(field)) {
+        placed.made?.remove();
+        this.placed.delete(field);
+      }
+    }
+    for (const [field, cell] of texts) {
+      if (!this.placed.has(field)) {
+        this.takePlace(field, true);
+      }
       const placed = this.placed.get(field);
       if (placed !== undefined && placed.own !== cell.editor.element) {
         placed.own.replaceWith(cell.editor.element);
         placed.own = cell.editor.element;
       }
     }
-    for (const [field, rows] of this.state.lists) {
+    for (const [field, rows] of lists) {
+      if (!this.placed.has(field)) {
+        this.takePlace(field, true);
+      }
       this.views.get(field)?.show(rows);
     }
+    this.values?.show();
+    this.relations?.show();
   }
 
   /** Gives the page back as it was read, and ends. */
@@ -257,9 +383,13 @@ export class Sheet {
     this.isClosed = true;
     clearTimeout(this.timer);
     this.preview.close();
-    for (const { own, read } of this.placed.values()) {
+    closePopover();
+    for (const { own, read, made } of this.placed.values()) {
       own.replaceWith(read);
+      made?.remove();
     }
+    this.values?.close();
+    this.relations?.close();
     for (const each of [...this.head, this.bar.element]) {
       each.remove();
     }
@@ -344,7 +474,7 @@ export class Sheet {
       first,
       look: "ct",
       isPlain: propDef(store.mm, field)?.markdown !== true,
-      hint: field === this.fields.criteria ? "Given …, when …, then …" : nameOfProp(field),
+      hint: field === this.fields.criteria ? "Given …, when …, then …" : propLabel(store.mm, field),
       keys: {
         Enter: () => this.split(field, id),
         Backspace: () => this.join(field, id),
@@ -359,7 +489,7 @@ export class Sheet {
     const isCriteria = field === this.fields.criteria;
     const lost = "Goes away when you save.";
     return new ListView({
-      add: isCriteria ? "Add a criterion" : `Add to ${nameOfProp(field).toLowerCase()}`,
+      add: isCriteria ? "Add a criterion" : `Add to ${propLabel(store.mm, field).toLowerCase()}`,
       entry: (number) => this.names.entry(field, number),
       lost: ({ key }) => {
         const all = this.got.criterionReferences?.criteria ?? [];
@@ -369,6 +499,8 @@ export class Sheet {
           : `${lost} Tests that name ${reference} then find no criterion.`;
       },
       keys: { up: `${ALT}↑`, down: `${ALT}↓` },
+      marks: (validity) => h("div", { class: "crit-val" }, validityMarks(validity)),
+      applies: isCriteria && this.canApply() ? (id, name) => this.appliesPanel(field, id, name) : undefined,
       acts: {
         add: () => {
           const row = this.row(field, { at: undefined }, undefined);
@@ -390,10 +522,55 @@ export class Sheet {
     });
   }
 
+  /** What `element.get` has of the values and the relations. */
+  private read(): FileProperties {
+    const kinds = this.kinds.map(({ kind }) => kind);
+    return propertiesOf(store.mm, this.got, kinds);
+  }
+
+  // ---------- Where a criterion applies ----------
+
+  /** The variants a criterion can name: those whose status is not marked invalid. */
+  private get variants(): Offered[] {
+    const offered = store.variants.filter(({ id }) => !isInvalid(store.mm, el(id)?.status));
+    const names = offered.map(({ id }) => variantLabel(id));
+    return offered.map((v, at) => ({
+      id: v.id,
+      shown: names.some((name, other) => other !== at && name === names[at]) ? shownId(v) : "",
+    }));
+  }
+
+  private canApply(): boolean {
+    const isNamed = Object.values(this.fields.values.lists).some((items) =>
+      items.some(({ validity }) => validity !== undefined),
+    );
+    return (
+      propOfType(store.mm, this.got.element.type, "validity") !== undefined &&
+      (this.variants.length > 0 || isNamed)
+    );
+  }
+
+  private appliesPanel(field: string, id: number, name: string): HTMLElement {
+    const part = {};
+    return appliesPanel(
+      name,
+      this.variants,
+      () => this.find(field, id)?.row.validity,
+      (chosen) => {
+        const row = this.find(field, id)?.row;
+        const inFile = this.fields.values.lists[field]?.[row?.at ?? -1]?.validity;
+        const validity = isSameValidity(chosen, inFile) ? inFile : chosen;
+        if (!isSameValidity(validity, row?.validity)) {
+          this.change(field, (rows) => rows.map((x) => (x.id === id ? { ...x, validity } : x)), [], part);
+        }
+      },
+    );
+  }
+
   // ---------- What a person does ----------
 
   /** Does `act` as one step, together with what it changes in the texts of `cells`; undefined changes nothing. */
-  private act(act: () => State | undefined, cells: readonly Cell[] = []): void {
+  private act(act: () => State | undefined, cells: readonly Cell[] = [], part?: object): void {
     this.note = "";
     this.history.act(
       this.state,
@@ -403,6 +580,7 @@ export class Sheet {
         this.state = next ?? this.state;
         return next;
       },
+      part,
     );
     this.show();
     this.update();
@@ -412,11 +590,42 @@ export class Sheet {
     field: string,
     act: (rows: readonly Row[]) => readonly Row[] | undefined,
     cells?: readonly Cell[],
+    part?: object,
   ): void {
-    this.act(() => {
-      const rows = act(this.state.lists.get(field) ?? []);
-      return rows && { ...this.state, lists: new Map(this.state.lists).set(field, rows) };
-    }, cells);
+    this.act(
+      () => {
+        const rows = act(this.state.lists.get(field) ?? []);
+        return rows && { ...this.state, lists: new Map(this.state.lists).set(field, rows) };
+      },
+      cells,
+      part,
+    );
+  }
+
+  private setProperties(change: Partial<Properties>, part?: object): void {
+    const now = this.state.properties;
+    const properties = settled(store.mm, this.inFile, { ...now, ...change });
+    const isNew = (["values", "relations"] as const).some((each) =>
+      Object.entries(properties[each]).some(([key, value]) => !isSame(value, now[each][key])),
+    );
+    if (isNew) {
+      this.act(() => ({ ...this.state, properties }), [], part);
+    }
+  }
+
+  /** Adds the text or the list of a property the file has nothing of, with the cursor in it. */
+  private addField(key: string): void {
+    if (this.fields.values.lists[key] !== undefined) {
+      const row = this.row(key, { at: undefined }, undefined);
+      this.change(key, () => [row]);
+      row.cell.editor.focus();
+      return;
+    }
+    const cell = this.textCell(noteId(key));
+    this.act(() => ({ ...this.state, texts: new Map(this.state.texts).set(noteId(key), cell) }));
+    cell.editor.focus();
+    // It stands with the other texts, above the line that adds it.
+    (this.placed.get(noteId(key))?.made ?? cell.editor.element).scrollIntoView({ block: "nearest" });
   }
 
   private find(field: string, id: number): { rows: readonly Row[]; at: number; row: Row } | undefined {
@@ -528,6 +737,7 @@ export class Sheet {
       return true;
     }
     const active = this.focused;
+    closePopover(true);
     const fields = this.history[way]();
     if (fields !== undefined) {
       this.note = "";
@@ -559,11 +769,15 @@ export class Sheet {
       };
     }
     const { activeElement: button } = document;
-    return button instanceof HTMLElement && this.bar.element.contains(button)
-      ? () => {
-          button.focus({ preventScroll: true });
-        }
-      : undefined;
+    if (!(button instanceof HTMLElement) || this.page?.contains(button) !== true) {
+      return undefined;
+    }
+    // The buttons of the bar go on to the new page; those of a value and a relation are made anew.
+    const name = button.dataset["ctl"] ?? "";
+    return () => {
+      const next = button.isConnected ? button : this.page?.querySelector(`[data-ctl="${CSS.escape(name)}"]`);
+      (next as HTMLElement | null | undefined)?.focus({ preventScroll: true });
+    };
   }
 
   private get showsMarkdown(): boolean {
@@ -593,9 +807,19 @@ export class Sheet {
       });
       return shown;
     };
+    // One that was added goes again.
+    const isKept = (field: string): boolean =>
+      this.placed.get(field)?.made === undefined ||
+      this.isFilled(field) ||
+      isRequired(this.got.element.type, propertyOf(field));
     this.act(() => ({
-      texts: new Map([...texts.keys()].map((field) => [field, this.textCell(field)])),
-      lists: new Map([...lists].map(([field, rows]) => [field, this.rowsOf(field, shownOf(rows))])),
+      texts: new Map([...texts.keys()].filter(isKept).map((field) => [field, this.textCell(field)])),
+      lists: new Map(
+        [...lists]
+          .filter(([field]) => isKept(field))
+          .map(([field, rows]) => [field, this.rowsOf(field, shownOf(rows))]),
+      ),
+      properties: this.inFile,
     }));
     this.error = "";
     this.note = `Discarded. Undo brings it back.${this.alsoSay()}`;
@@ -655,7 +879,9 @@ export class Sheet {
   }
 
   private get changes(): Change[] {
-    return this.isSaved ? [] : changesOf(this.fields.values, this.own);
+    return this.isSaved
+      ? []
+      : [...changesOf(this.fields.values, this.own), ...propertyChanges(this.inFile, this.state.properties)];
   }
 
   isChanged(): boolean {
@@ -713,6 +939,8 @@ export class Sheet {
       file: this.fields.values,
       own: this.own,
       changes,
+      count: countOf(changes, this.inFile, this.state.properties),
+      parts: [this.values, this.relations].filter((part) => part !== undefined),
       placed: this.placed,
       input: this.input,
       isBusy,
@@ -758,26 +986,36 @@ export class Sheet {
       ref: e.id,
       repository: e.repository,
       expectedFileSha256: fileSha256,
-      ...updateFields(this.fields.values, this.own, this.fields.criteria),
+      ...withProperties(
+        updateFields(this.fields.values, this.own, this.fields.criteria),
+        store.mm,
+        this.inFile,
+        this.state.properties,
+      ),
     };
+  }
+
+  /** Asks what has to be asked before saving; whether the page can be saved after the answers. */
+  private async isMeant(changes: readonly Change[]): Promise<boolean> {
+    const { fileSha256 } = this.got;
+    // Meanwhile the page can have been drawn again.
+    const isStill = (): boolean => this.canSave() && this.got.fileSha256 === fileSha256;
+    if (this.isElsewhere && !((await this.askOnNewFile(changes)) && isStill())) {
+      return false;
+    }
+    return (await this.isIdentifierMeant()) && isStill();
   }
 
   async save(): Promise<void> {
     const { changes } = this;
-    const { fileSha256 } = this.got;
-    if (changes.length === 0 || !this.canSave()) {
+    if (changes.length === 0 || !this.canSave() || !(await this.isMeant(changes))) {
       return;
     }
-    if (this.isElsewhere) {
-      const isMeant = await this.askOnNewFile(changes);
-      // Meanwhile the page can have been drawn again.
-      if (!isMeant || !this.canSave() || this.got.fileSha256 !== fileSha256) {
-        return;
-      }
-    }
+    // The button of an open panel, or what else has the focus, gets it back when saving fails.
+    closePopover(true);
     const { focused } = this;
     const active = document.activeElement;
-    const parts = this.page?.querySelectorAll(".topbar, .ehead, .card") ?? [];
+    const parts = this.page?.querySelectorAll(".topbar, .ehead, .card, .col-left") ?? [];
     this.isSaving = true;
     this.error = "";
     this.update();
@@ -788,6 +1026,10 @@ export class Sheet {
       const out = await call("element.update", this.input);
       this.isSaved = true;
       announce(out.answer);
+      if (out.element.identifier !== this.got.element.identifier) {
+        await this.follow(out.element);
+        return;
+      }
       window.dispatchEvent(new Event(REDRAW));
       // Without an answer the page is as current as its last reading.
       await loadAfterWrite().then(
@@ -814,6 +1056,39 @@ export class Sheet {
         window.dispatchEvent(new Event(REDRAW));
       }
     }
+  }
+
+  /** Asks before an identifier is saved that another element of the type has; false goes back to it. */
+  private async isIdentifierMeant(): Promise<boolean> {
+    const { element: e } = this.got;
+    const key = propOfType(store.mm, e.type, "identifier");
+    const typed = key === undefined ? undefined : this.state.properties.values[key]?.[0];
+    const other = typed === undefined ? undefined : sameIdentifier(e.id, e.type, typed);
+    if (key === undefined || other === undefined || (await askSameIdentifier(other, "Save anyway"))) {
+      return true;
+    }
+    this.preview.back();
+    this.values?.focus(key);
+    return false;
+  }
+
+  /** The address names the element by its identifier: it goes on under the new one, and so does the way back. */
+  private async follow(saved: { readonly identifier?: string; readonly shortId: string }): Promise<void> {
+    const { id } = this.got.element;
+    const [path = "", query] = renamedIn(this.hash, id, saved).split("?", 2);
+    const params = new URLSearchParams(query);
+    const from = params.get("from");
+    if (from !== null) {
+      params.set("from", renamedIn(from, id, saved));
+    }
+    await loadAfterWrite().catch(() => undefined);
+    // The person can be on another page meanwhile.
+    if (parseHash(location.hash).hash !== this.hash) {
+      return;
+    }
+    location.replace(`#${path}${params.size === 0 ? "" : `?${params.toString()}`}`);
+    // The short ID names it as before.
+    window.dispatchEvent(new Event(REDRAW));
   }
 
   /** Back to reading; asks first when there are changes. */
@@ -849,14 +1124,14 @@ export class Sheet {
   }
 
   /**
-   * Whether the page stays as it is although `got` was read again: while it is saved, when it shows `got` already, and
-   * when `got` is another element, which must not get what was written here.
+   * Whether the page stays as it is although `got` was read again: while it is saved, when it shows `got` already, while
+   * a panel is open, and when `got` is another element, which must not get what was written here.
    */
   keeps(got: ElementGetOutput): boolean {
     const isOther = this.isOther(got);
     this.other = isOther ? `${shownId(got.element)} ${got.element.title}`.trim() : undefined;
     this.unread = "";
-    const isKept = isOther || this.isSaving || this.shows(got);
+    const isKept = isOther || this.isSaving || this.shows(got) || this.isBusyIn();
     if (isKept) {
       this.isBehind = true;
       this.update();
@@ -875,6 +1150,13 @@ export class Sheet {
     return isShown;
   }
 
+  /** Whether a panel is open: the page takes a new state once it closed, so that nobody is stopped while typing. */
+  private isBusyIn(): boolean {
+    return isOpenIn(this.page, () => {
+      window.dispatchEvent(new Event(REDRAW));
+    });
+  }
+
   /** Goes on on `page`, which shows `got`: what the person wrote stays, the rest is the new state. */
   refresh(got: ElementGetOutput, page: HTMLElement, giveFocus: (() => void) | undefined): void {
     const before = this.fields.values;
@@ -883,7 +1165,15 @@ export class Sheet {
     this.got = got;
     this.view = store.view;
     if (isNew) {
+      const was = this.inFile;
       this.fields = fieldsOf(got);
+      this.inFile = this.read();
+      const mine = propertyChanges(was, this.state.properties).map(({ field }) => field);
+      propertyChanges(was, this.inFile)
+        .filter(({ field }) => mine.includes(field))
+        .forEach(({ field }) => this.contestedProperties.add(field));
+      const properties = mergeProperties(store.mm, was, this.state.properties, this.inFile);
+      this.state = { ...this.state, properties };
       this.take(before);
       this.isElsewhere ||= isOwn;
       // What they say is over: steps before a new file cannot be undone (`History.rebase`).
@@ -923,16 +1213,24 @@ export class Sheet {
           row.cell.detach();
           return { ...row, at: undefined, key: undefined };
         }
-        if (row.gone !== undefined && item.text !== before.lists[field]?.[row.at ?? -1]?.text) {
-          this.contested.add(row.id);
-        }
         take(row.cell, item.text);
-        return { ...row, at, key: item.key, validity: item.validity };
+        return { ...row, at, key: item.key, validity: this.validityOn(before.lists[field] ?? [], row, item) };
       });
       next.set(field, taken);
     }
     this.state = { ...this.state, lists: next };
     this.history.rebase(replaced);
+  }
+
+  /** Where the entry `row`, now `item` in the file, applies; also notes whether the file changed under what the person did. */
+  private validityOn(before: readonly FileItem[], row: Row, item: FileItem): Row["validity"] {
+    const was = before[row.at ?? -1];
+    const isOwn = appliesElsewhere(before, row);
+    const isRemoved = row.gone !== undefined && item.text !== was?.text;
+    if (isRemoved || (isOwn && !isSameValidity(item.validity, was?.validity))) {
+      this.contested.add(row.id);
+    }
+    return isOwn ? row.validity : item.validity;
   }
 
   /** A text that is what it was at first again takes what its file has meanwhile. */
@@ -950,16 +1248,20 @@ export class Sheet {
       ...[...texts].flatMap(([field, cell]) => (cell.isContested ? [this.names.field(field)] : [])),
       ...[...lists].flatMap(([field, rows]) => {
         const numbers = numbersOf(rows);
-        return rows.flatMap(({ id, cell, gone, at }, i) =>
+        const inFile = this.fields.values.lists[field] ?? [];
+        return rows.flatMap(({ id, cell, gone, at, validity }, i) =>
           gone !== undefined
             ? this.contested.has(id) && at !== undefined
               ? [`${this.names.entry(field, at + 1)} of the file`]
               : []
-            : cell.isContested
+            : cell.isContested || (this.contested.has(id) && appliesElsewhere(inFile, { at, validity }))
               ? [this.names.entry(field, numbers[i] ?? 0)]
               : [],
         );
       }),
+      ...propertyChanges(this.inFile, this.state.properties).flatMap(({ field }) =>
+        this.contestedProperties.has(field) ? [this.names.field(field)] : [],
+      ),
     ];
   }
 }

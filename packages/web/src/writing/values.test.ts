@@ -70,11 +70,61 @@ describe("what saving sends", () => {
     });
   });
 
+  it("names where a criterion applies when that changed, alone or with its text", () => {
+    const [one, two, three] = kept("criteria") as [OwnItem, OwnItem, OwnItem];
+    const validity = { "not-in": ["v2"] };
+    const changed = [
+      { ...one, validity },
+      { ...two, validity: undefined },
+      { ...three, text: "3", validity },
+    ];
+    expect(update({ lists: { criteria: changed } })).toEqual({
+      setItems: { criteria: { "1": validity, "2": { "only-in": null }, "3": { text: "3", ...validity } } },
+    });
+    expect(update({ lists: { criteria: changed.toReversed() } })).toEqual({
+      set: {
+        criteria: [
+          { text: "3", ...validity },
+          { key: "bbbb", text: "Two", "only-in": null },
+          { key: "aaaa", text: "One", ...validity },
+        ],
+      },
+    });
+    expect(changesOf(FILE, own({ lists: { criteria: changed } }))).toEqual([
+      { field: "criteria", what: "changed", number: 1 },
+      { field: "criteria", what: "changed", number: 2 },
+      { field: "criteria", what: "changed", number: 3 },
+    ]);
+  });
+
   it("leaves out what is empty, and a list without entries", () => {
     expect(update({ lists: { signs: [...kept("signs"), fresh(" ")] } })).toEqual({});
     expect(update({ lists: { signs: kept("signs").map((x) => ({ ...x, text: "" })) } })).toEqual({
       unset: ["signs"],
     });
+  });
+});
+
+describe("a list whose entries do not fit", () => {
+  const file: FileValues = {
+    texts: {},
+    lists: { signs: itemsOf(["Red", 2, { x: 1 }]), one: itemsOf("Solo") },
+    singles: ["one"],
+  };
+  const kept = (field: string): OwnItem[] =>
+    (file.lists[field] ?? []).map((_, at) => ({ at, text: undefined, isGone: false }));
+
+  it("shows them as text and sends them as they are", () => {
+    expect(file.lists["signs"]?.map(({ text }) => text)).toEqual(["Red", "2", '{"x":1}']);
+    const signs = [...kept("signs"), fresh("New")];
+    expect(updateFields(file, { texts: {}, lists: { signs } }, undefined)).toEqual({
+      set: { signs: ["Red", 2, { x: 1 }, "New"] },
+    });
+  });
+
+  it("is sent as a whole when the file has it as one value", () => {
+    const one = kept("one").map((item) => ({ ...item, text: "Duo" }));
+    expect(updateFields(file, { texts: {}, lists: { one } }, undefined)).toEqual({ set: { one: ["Duo"] } });
   });
 });
 

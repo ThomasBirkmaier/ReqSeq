@@ -1,0 +1,697 @@
+// The values and the relations on the written page of an element: each changes where it is read, together with the texts
+// in one undo and one save. These tests write, so they run on a workspace of their own, each on an element of its own.
+import fs from "node:fs";
+import path from "node:path";
+import AxeBuilder from "@axe-core/playwright";
+import type { Locator, Page } from "@playwright/test";
+import type { CommandTypes } from "@reqseq/core";
+import type { Ui } from "./fixtures.js";
+import { expect, test as base } from "./fixtures.js";
+import { createWorkspace, runOn, startUi } from "./start-ui.js";
+
+type Metamodel = CommandTypes["metamodel.get"]["output"];
+type Property = Metamodel["properties"][number];
+type Got = CommandTypes["element.get"]["output"];
+
+interface Made {
+  readonly id: string;
+  readonly ref: string;
+}
+
+interface World {
+  readonly pool: Made[];
+  /** Elements whose files hold values that do not fit, and a relation the type does not allow (`stray`). */
+  readonly odd: Made[];
+  stray: string;
+  /** An element without any value in a list of its page. */
+  readonly plain: Made[];
+  /** A text beside the text of the element. */
+  readonly note: string;
+  readonly mm: Metamodel;
+  /** The requirement type the elements have, and what it can have. */
+  readonly type: Metamodel["types"][number];
+  readonly criteria: string;
+}
+
+const CRITERIA = ["The one is so.", "The two is so."];
+const UNKNOWN = "of-another-tool";
+const EXTRA = [
+  { key: "weight", kind: "number" },
+  { key: "weights", kind: "number", many: true },
+  { key: "owner", kind: "text" },
+  {
+    key: "marks",
+    kind: "choice",
+    many: true,
+    choices: [
+      { key: "a", name: "Alpha" },
+      { key: "b", name: "Beta" },
+      { key: "c", name: "Gamma" },
+    ],
+  },
+] as const;
+
+const test = base.extend<object, { ui: Ui; world: World }>({
+  world: [
+    { pool: [], odd: [], plain: [], mm: undefined, type: undefined, criteria: "" } as never,
+    { scope: "worker" },
+  ],
+  ui: [
+    async ({ kind, world }, use) => {
+      const workspace = await createWorkspace(kind);
+      const run = runOn(workspace.root);
+      const typeIn = ({ types }: Metamodel, checks: string): Metamodel["types"][number] | undefined =>
+        types.find((t) => t.meaning === "requirement" && !t.abstract && t.properties.includes(checks));
+      const was = await run("metamodel.get", {});
+      const criteria = was.properties.find((p) => p.meaning === "acceptance-criteria")?.key ?? "";
+      // Kinds of values that not every workspace has.
+      for (const property of EXTRA) {
+        const to = typeIn(was, criteria)?.key ?? "";
+        await run("metamodel.addProperty", { type: to, required: false, name: property.key, ...property });
+      }
+      const mm = await run("metamodel.get", {});
+      const type = typeIn(mm, criteria);
+      const note = mm.properties.find(
+        (p) => type?.properties.includes(p.key) === true && p.markdown === true && p.many !== true,
+      );
+      Object.assign(world, { mm, type, criteria, note: note?.key });
+      /** Makes an element whose file has `lines` of its own. */
+      const make = async (title: string, lines: string): Promise<Made> => {
+        const { element } = await run("element.create", {
+          type: type?.key ?? "",
+          title,
+          text: "It shows the speed.\n",
+          properties: { [criteria]: CRITERIA },
+        });
+        const file = path.join(workspace.root, element.file);
+        const text = fs.readFileSync(file, "utf8");
+        fs.writeFileSync(file, text.replace(/^title:/m, `${lines}\ntitle:`));
+        return { id: element.id, ref: element.identifier ?? element.shortId };
+      };
+      // A property the metamodel does not have, as another tool may leave it.
+      for (let i = 0; i < 22; i++) {
+        world.pool.push(await make(`Valued on the page ${String(i)}`, `${UNKNOWN}: kept as it is`));
+      }
+      world.plain.push(await make("Without values", ""));
+      const [{ id: target }] = world.pool as [Made];
+      const { kinds } = await run("relation.options", { ref: target });
+      const stray = mm.relations.find(
+        (k) => k.meaning !== "succession" && !kinds.some(({ kind }) => kind === k.key),
+      );
+      world.stray = stray?.key ?? "";
+      const odd = [
+        "weight: 5",
+        'weights: [1, "heavy", 3]',
+        "owner: [Ann, Bob]",
+        "marks: [b, a]",
+        `${note?.key ?? ""}: [One, Two]`,
+        `${world.stray}: [{ id: ${target}, version: "n2:0000000000000000" }]`,
+      ];
+      for (let i = 0; i < 3; i++) {
+        world.odd.push(await make(`Filled by hand ${String(i)}`, odd.join("\n")));
+      }
+      const server = await startUi(workspace.root);
+      await use({ server, root: workspace.root, run });
+      await server.close();
+      await workspace.cleanup();
+    },
+    { scope: "worker" },
+  ],
+});
+
+const take = ({ pool }: { readonly pool: Made[] }): Made => {
+  const made = pool.pop();
+  if (made === undefined) {
+    throw new Error("The pool is empty");
+  }
+  return made;
+};
+
+const field = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
+const button = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
+const control = (page: Page, name: string): Locator => page.locator(`[data-ctl="${name}"]`);
+/** What opens the value `key`: where it stands, or in the line of the empty ones. */
+const value = (page: Page, key: string): Locator =>
+  page.locator(`[data-ctl="val-${key}"], [data-ctl="add-${key}"]`);
+const panel = (page: Page): Locator => page.locator(".pop:not([hidden])");
+const undo = (page: Page): Promise<void> => button(page, "Undo").click();
+const get = ({ run }: Ui, { id }: Made): Promise<Got> => run("element.get", { ref: id });
+const targets = ({ element }: Got, kind: string): string[] =>
+  element.relations.filter((r) => r.kind === kind && r.direction === "out").map((r) => r.id);
+
+/** The properties of the type of one kind that hold one value. */
+const single = ({ mm, type }: World, kind: Property["kind"], isMany = false): Property[] =>
+  mm.properties.filter(
+    (p) => type.properties.includes(p.key) && p.kind === kind && (p.many === true) === isMany,
+  );
+
+async function begin(page: Page, open: (route: string) => Promise<void>, { ref }: Made): Promise<void> {
+  await open(`/e/${ref}`);
+  await button(page, "Edit").click();
+  await expect(field(page, "Text")).toBeFocused();
+}
+
+async function save(page: Page): Promise<void> {
+  await button(page, "Save").click();
+  await expect(page.locator(".wr-bar")).toHaveCount(0);
+  await expect(button(page, "Edit")).toBeFocused();
+}
+
+/** The inputs of the updates the page sent since, without those that only ask what they would do. */
+function updates(page: Page): Record<string, unknown>[] {
+  const sent: Record<string, unknown>[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes("element.update")) {
+      const input = request.postDataJSON() as Record<string, unknown>;
+      if (input["dryRun"] !== true) {
+        sent.push(input);
+      }
+    }
+  });
+  return sent;
+}
+
+const isChange = (key: string): boolean => !["ref", "repository", "expectedFileSha256"].includes(key);
+const changeOf = (input: Record<string, unknown> = {}): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(input).filter(([key]) => isChange(key)));
+
+/** The kinds of relations the element can have, with their targets, in the order of the page. */
+async function kindsOf(ui: Ui, { mm }: World, { id }: Made) {
+  const { kinds } = await ui.run("relation.options", { ref: id });
+  const succession = mm.relations.filter((k) => k.meaning === "succession").map((k) => k.key);
+  return {
+    kinds: kinds.filter(({ kind }) => !succession.includes(kind)),
+    superseding: kinds.filter(({ kind }) => succession.includes(kind)),
+  };
+}
+
+/** Opens the search for a target of `kind`, wherever the page has it. */
+async function find(page: Page, { kind, name }: { kind: string; name: string }): Promise<void> {
+  if ((await control(page, `find-${kind}`).count()) === 0) {
+    await control(page, "add-relation").click();
+    await panel(page).getByRole("button", { name, exact: true }).click();
+  } else {
+    await control(page, `find-${kind}`).click();
+  }
+  await expect(panel(page).getByRole("combobox")).toBeFocused();
+}
+
+test("a click on a value opens what it can be, and only the change is sent", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take(world);
+  const sent = updates(page);
+  await begin(page, open, made);
+  const set: Record<string, unknown> = {};
+  for (const { key, choices = [] } of single(world, "choice")) {
+    await value(page, key).click();
+    const last = choices.at(-1);
+    await expect(panel(page).locator(".opt")).toHaveText(choices.map(({ name }) => name));
+    await panel(page)
+      .getByRole("button", { name: last?.name ?? "", exact: true })
+      .click();
+    await expect(panel(page)).toHaveCount(0);
+    await expect(control(page, `val-${key}`)).toBeFocused();
+    await expect(control(page, `val-${key}`)).toHaveText(last?.name ?? "");
+    set[key] = last?.key;
+  }
+  for (const { key } of single(world, "number")) {
+    await value(page, key).click();
+    await page.keyboard.type("4.5");
+    await page.keyboard.press("Enter");
+    await expect(control(page, `val-${key}`)).toHaveText("4.5");
+    set[key] = 4.5;
+  }
+  expect(Object.keys(set).length).toBeGreaterThan(0);
+  await save(page);
+  expect(sent.map(changeOf)).toEqual([{ set }]);
+  expect((await get(ui, made)).element.properties).toMatchObject(set);
+});
+
+test("the empty properties are one line, and a text or a target added there is saved", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take(world);
+  const { mm, type } = world;
+  const note = single(world, "text").find((p) => p.markdown === true)?.key ?? "";
+  const packages = mm.properties.find((p) => p.meaning === "packages")?.key ?? "";
+  await begin(page, open, made);
+  const line = page.getByRole("group", { name: "Add a property" });
+  // What is required and empty keeps its place and says so.
+  for (const key of type.required.filter((k) => single(world, "choice").some((p) => p.key === k))) {
+    await expect(control(page, `val-${key}`)).toBeVisible();
+    await expect(control(page, `add-${key}`)).toHaveCount(0);
+  }
+  const before = await line.getByRole("button").count();
+  await control(page, `add-${packages}`).click();
+  await panel(page).getByRole("option").first().click();
+  await expect(panel(page).locator('.opt[aria-pressed="true"]')).toHaveCount(1);
+  // The next click counts, also while a panel is open.
+  await control(page, `add-${note}`).click();
+  await expect(control(page, `val-${packages}`)).toBeVisible();
+  await expect(page.locator(".rationale .me-box:focus-within")).toBeInViewport();
+  await page.keyboard.type("Because.");
+  await expect(line.getByRole("button")).toHaveCount(before - 2);
+  await save(page);
+  const { properties } = (await get(ui, made)).element;
+  expect(properties[note]).toBe("Because.");
+  expect(properties[packages]).toHaveLength(1);
+});
+
+test("a relation is added and removed where it is read, and only that is sent", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take(world);
+  const { kinds, superseding } = await kindsOf(ui, world, made);
+  const [kind] = kinds;
+  if (kind === undefined) {
+    throw new Error("The type has no relation kinds");
+  }
+  const sent = updates(page);
+  await begin(page, open, made);
+  await control(page, "add-relation").click();
+  const offered = await panel(page).locator(".opt").allTextContents();
+  expect(kinds.map(({ name }) => name)).toEqual(expect.arrayContaining(offered));
+  for (const { name } of superseding) {
+    expect(offered).not.toContain(name);
+  }
+  // One Escape closes the search with its hits.
+  await page.keyboard.press("Escape");
+  await find(page, kind);
+  await expect(panel(page).getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.locator(".wr-bar")).toBeVisible();
+  await find(page, kind);
+  const first = panel(page).getByRole("option").first();
+  const target = (await first.getAttribute("data-id")) ?? "";
+  await page.keyboard.press("Enter");
+  const node = page.locator(`.nodes [data-link="${target}"]`);
+  await expect(node).toHaveClass(/new/);
+  await expect(control(page, `find-${kind.kind}`)).toBeFocused();
+  await undo(page);
+  await expect(node).toHaveCount(0);
+  await find(page, kind);
+  await panel(page).locator(`[data-id="${target}"]`).click();
+  await save(page);
+  expect(targets(await get(ui, made), kind.kind)).toEqual([target]);
+  await button(page, "Edit").click();
+  await expect(node).not.toHaveClass(/new/);
+  await node.getByRole("button", { name: /^Remove / }).focus();
+  await page.keyboard.press("Enter");
+  await expect(node).toHaveCount(0);
+  await save(page);
+  expect(targets(await get(ui, made), kind.kind)).toEqual([]);
+  expect(sent.map(changeOf)).toEqual([
+    { addRelations: { [kind.kind]: [target] } },
+    { removeRelations: { [kind.kind]: [target] } },
+  ]);
+});
+
+test("values, relations and texts share undo and Discard, and a visit to a value is one step", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take(world);
+  const { fileSha256 } = await get(ui, made);
+  const [kind] = (await kindsOf(ui, world, made)).kinds;
+  const choice = single(world, "choice")[0];
+  const packages = world.mm.properties.find((p) => p.meaning === "packages")?.key ?? "";
+  await begin(page, open, made);
+  await page.keyboard.type("Soon ");
+  await value(page, choice?.key ?? "").click();
+  await panel(page).locator(".opt").first().click();
+  await value(page, packages).click();
+  await panel(page).getByRole("option").first().click();
+  await expect(panel(page).locator('.opt[aria-pressed="true"]')).toHaveCount(1);
+  await panel(page).getByRole("option").first().click();
+  await expect(panel(page).locator('.opt[aria-pressed="true"]')).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(control(page, `val-${packages}`)).toBeFocused();
+  await find(page, kind ?? { kind: "", name: "" });
+  await expect(panel(page).getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".node.new")).toHaveCount(1);
+  await button(page, "Discard").click();
+  await expect(page.locator(".node.new")).toHaveCount(0);
+  await expect(control(page, `val-${packages}`)).toHaveCount(0);
+  await expect(field(page, "Text")).toHaveText("It shows the speed.");
+  await undo(page);
+  await expect(page.locator(".node.new")).toHaveCount(1);
+  await expect(control(page, `val-${packages}`)).toBeVisible();
+  await undo(page);
+  await expect(page.locator(".node.new")).toHaveCount(0);
+  await undo(page);
+  await expect(control(page, `add-${packages}`)).toBeVisible();
+  await undo(page);
+  await expect(field(page, "Text")).toHaveText("Soon It shows the speed.");
+  await undo(page);
+  await expect(field(page, "Text")).toHaveText("It shows the speed.");
+  await expect(button(page, "Done")).toBeVisible();
+  // Nothing was written.
+  expect((await get(ui, made)).fileSha256).toBe(fileSha256);
+});
+
+test("a required property that is empty and an unknown one stay as they are when something else is saved", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take(world);
+  const before = (await get(ui, made)).element;
+  await begin(page, open, made);
+  const entry = page.locator(".pdl > div").filter({ hasText: UNKNOWN });
+  await expect(entry).toHaveText(`${UNKNOWN}kept as it is`);
+  await expect(entry.getByRole("button")).toHaveCount(0);
+  await field(page, "Title").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(", renamed");
+  await save(page);
+  const after = (await get(ui, made)).element;
+  expect(after.properties).toEqual(before.properties);
+  expect(after.properties[UNKNOWN]).toBe("kept as it is");
+  const codes = (e: Got["element"]): string[] => (e.problems ?? []).map((p) => p.code);
+  expect(codes(after)).toEqual(codes(before));
+});
+
+test("where a criterion applies is changed at the criterion", async ({ page, open, ui, world }) => {
+  const { mm, criteria } = world;
+  const types = mm.types.filter((t) => t.meaning === "variant").map((t) => t.key);
+  const { partial = [] } =
+    types.length === 0
+      ? {}
+      : await ui.run("element.list", { limit: 1, fields: ["title"], selection: { where: { type: types } } });
+  const [variant] = partial;
+  test.skip(variant === undefined, "The workspace has no variants");
+  const made = take(world);
+  const sent = updates(page);
+  const appliesTo = async (mode: string): Promise<void> => {
+    await button(page, "More for criterion 2").click();
+    await panel(page)
+      .getByRole("button", { name: /Applies only in some variants|Change where it applies/ })
+      .click();
+    await button(page, mode).click();
+  };
+  await begin(page, open, made);
+  await appliesTo("Only in");
+  await expect(panel(page).getByRole("status")).toHaveText("Choose at least one variant.");
+  await expect(button(page, "Done")).toBeVisible();
+  await panel(page)
+    .getByRole("button", { name: variant?.title ?? "" })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".crit").nth(1).locator(".crit-val")).toHaveText(
+    `Only in ${variant?.title ?? ""}`,
+  );
+  await save(page);
+  await button(page, "Edit").click();
+  await appliesTo("Everywhere");
+  await expect(page.locator(".crit-val")).toHaveCount(0);
+  await save(page);
+  expect(sent.map(changeOf)).toEqual([
+    { setItems: { [criteria]: { 2: { "only-in": [variant?.id] } } } },
+    { setItems: { [criteria]: { 2: { "only-in": null } } } },
+  ]);
+});
+
+test("an identifier that is in use asks first, and the page goes on under a new one", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const key = world.mm.properties.find((p) => p.meaning === "identifier")?.key;
+  test.skip(key === undefined || !world.type.properties.includes(key), "The type has no identifier");
+  const made = take(world);
+  const { partial = [] } = await ui.run("element.list", {
+    limit: 5000,
+    fields: ["identifier"],
+    selection: { where: { type: [world.type.key] } },
+  });
+  const used = partial.find((e) => e.identifier !== undefined)?.identifier ?? "";
+  await begin(page, open, made);
+  const change = async (identifier: string): Promise<void> => {
+    await value(page, key ?? "").click();
+    await page.keyboard.type(identifier);
+    await page.keyboard.press("Enter");
+    await button(page, "Save").click();
+  };
+  await change(used);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(used);
+  await button(page, "Change the ID").click();
+  await expect(value(page, key ?? "")).toBeFocused();
+  expect((await get(ui, made)).element.identifier).not.toBe(used);
+  await change("NEW-77");
+  await expect(page).toHaveURL(/#\/e\/NEW-77$/);
+  await expect(page.locator(".wr-bar")).toHaveCount(0);
+  await expect(page.locator(".kick b").first()).toHaveText("NEW-77");
+});
+
+test("a value and a relation changed here stay when the file changes outside", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take(world);
+  const [kind] = (await kindsOf(ui, world, made)).kinds;
+  const choice = single(world, "choice")[0];
+  await begin(page, open, made);
+  await value(page, choice?.key ?? "").click();
+  await panel(page).locator(".opt").first().click();
+  await find(page, kind ?? { kind: "", name: "" });
+  await expect(panel(page).getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  const { fileSha256 } = await get(ui, made);
+  await ui.run("element.update", { ref: made.id, expectedFileSha256: fileSha256, title: "Named elsewhere" });
+  await expect(field(page, "Title")).toHaveText("Named elsewhere");
+  await expect(page.locator(".node.new")).toHaveCount(1);
+  await expect(control(page, `val-${choice?.key ?? ""}`)).toHaveText(choice?.choices?.[0]?.name ?? "");
+  await button(page, "Save").click();
+  await button(page, "Save my changes").click();
+  await expect(page.locator(".wr-bar")).toHaveCount(0);
+  const { element } = await get(ui, made);
+  expect(element.title).toBe("Named elsewhere");
+  expect(element.properties[choice?.key ?? ""]).toBe(choice?.choices?.[0]?.key);
+  expect(element.relations.filter((r) => r.kind === kind?.kind)).toHaveLength(1);
+});
+
+test("a value that was just added takes what is typed into it", async ({ page, open, ui, world }) => {
+  const made = take({ pool: world.plain });
+  await begin(page, open, made);
+  for (const typed of ["42", "789"]) {
+    await value(page, "weight").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(typed);
+    await page.keyboard.press("Enter");
+    await expect(control(page, "val-weight")).toHaveText(typed);
+  }
+  await save(page);
+  expect((await get(ui, made)).element.properties["weight"]).toBe(789);
+});
+
+test("what is no number yet leaves the value as it was and says so", async ({ page, open, world }) => {
+  await begin(page, open, take({ pool: world.odd }));
+  await value(page, "weight").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("e");
+  await expect(panel(page).getByRole("status")).toHaveText("This is no number yet.");
+  await page.keyboard.press("Enter");
+  await expect(panel(page).getByRole("spinbutton")).toHaveAttribute("aria-invalid", "true");
+  await page.keyboard.press("Escape");
+  await expect(control(page, "val-weight")).toHaveText("5");
+  await expect(button(page, "Done")).toBeVisible();
+});
+
+test("values that do not fit are shown and stay when one beside them changes", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take({ pool: world.odd });
+  const { note } = world;
+  const before = (await get(ui, made)).element.properties;
+  await begin(page, open, made);
+  await expect(control(page, `add-${note}`)).toHaveCount(0);
+  await expect(control(page, `val-${note}`)).toHaveText("One, Two");
+  const change = async (key: string, first: string, all: string[]): Promise<void> => {
+    await value(page, key).click();
+    const fields = panel(page).locator("input, textarea");
+    await expect
+      .poll(() => fields.evaluateAll((x) => x.map((f) => (f as HTMLInputElement).value)))
+      .toEqual(all);
+    await fields.first().fill(first);
+    await page.keyboard.press("Escape");
+  };
+  await change("weights", "7", ["1", "heavy", "3", ""]);
+  await change("owner", "Cid", ["Ann", "Bob", ""]);
+  await change(note, "New", ["One", "Two", ""]);
+  await save(page);
+  expect((await get(ui, made)).element.properties).toEqual({
+    ...before,
+    weights: [7, "heavy", 3],
+    owner: ["Cid", "Bob"],
+    [note]: ["New", "Two"],
+  });
+});
+
+test("a change outside waits for an open panel, so nothing typed is lost", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take(world);
+  await begin(page, open, made);
+  await value(page, "owner").click();
+  await page.keyboard.type("Spe");
+  const { fileSha256 } = await get(ui, made);
+  const heard = page.waitForResponse((r) => r.url().includes("element.get"));
+  await ui.run("element.update", { ref: made.id, expectedFileSha256: fileSha256, title: "Named elsewhere" });
+  await heard;
+  await page.waitForTimeout(500);
+  await page.keyboard.type("ed limit");
+  await page.keyboard.press("Enter");
+  await expect(field(page, "Title")).toHaveText("Named elsewhere");
+  await expect(control(page, "val-owner")).toHaveText("Speed limit");
+});
+
+test("a new identifier does not pull back a person who went on", async ({ page, open, world }) => {
+  const key = world.mm.properties.find((p) => p.meaning === "identifier")?.key ?? "";
+  test.skip(!world.type.properties.includes(key), "The type has no identifier");
+  const [made, other] = [take(world), take(world)];
+  await begin(page, open, made);
+  await value(page, key).click();
+  await page.keyboard.type("NEW-88");
+  await page.keyboard.press("Enter");
+  let pass = (): void => undefined;
+  const gate = new Promise<void>((resolve) => {
+    pass = resolve;
+  });
+  // What the page reads after the save comes late.
+  const lists = "**/element.list";
+  const updated = page.waitForResponse((r) => r.url().includes("element.update"));
+  await page.route(lists, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await button(page, "Save").click();
+  await updated;
+  await page.evaluate((ref) => {
+    location.hash = `#/e/${ref}`;
+  }, other.ref);
+  await page.waitForTimeout(300);
+  pass();
+  await expect(button(page, "Edit")).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(page.url()).toContain(`#/e/${other.ref}`);
+});
+
+test("there and back is no change, and a choice that is set already no step", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take({ pool: world.odd });
+  await begin(page, open, made);
+  for (let i = 0; i < 2; i++) {
+    await value(page, "marks").click();
+    await panel(page).getByRole("button", { name: "Gamma" }).click();
+    await page.keyboard.press("Escape");
+  }
+  await expect(control(page, "val-marks")).toHaveText("Beta, Alpha");
+  await expect(button(page, "Done")).toBeVisible();
+  await button(page, "Undo").click();
+  await button(page, "Undo").click();
+  await expect(button(page, "Undo")).toHaveCount(0);
+  const choice = single(world, "choice")[0]?.key ?? "";
+  for (let i = 0; i < 2; i++) {
+    await value(page, choice).click();
+    await panel(page).locator(".opt").first().click();
+  }
+  await button(page, "Undo").click();
+  await expect(button(page, "Undo")).toHaveCount(0);
+  // A relation the type does not allow can only be taken away.
+  await expect(control(page, `find-${world.stray}`)).toHaveCount(0);
+  await page.locator(`[data-ctl^="drop-${world.stray}-"]`).click();
+  await expect(page.locator(`[data-ctl^="drop-${world.stray}-"]`)).toHaveCount(0);
+  await save(page);
+  expect(targets(await get(ui, made), world.stray)).toEqual([]);
+});
+
+test("a save that fails from a panel gives the focus back", async ({ page, open, world }) => {
+  await begin(page, open, take(world));
+  await page.route("**/element.update", (route) => route.abort());
+  await value(page, "owner").click();
+  await page.keyboard.type("Zed");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(control(page, "val-owner")).toBeFocused();
+  await expect(control(page, "val-owner")).toHaveText("Zed");
+});
+
+test("the search for a target stays in the window", async ({ page, open, ui, world }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const type = world.mm.types.find((t) => t.meaning === "package" && !t.abstract)?.key;
+  test.skip(type === undefined, "The workspace has no packages");
+  const { partial = [] } = await ui.run("element.list", {
+    limit: 1,
+    fields: ["identifier"],
+    selection: { where: { type: [type ?? ""] } },
+  });
+  await open(`/e/${partial[0]?.identifier ?? partial[0]?.shortId ?? ""}`);
+  await button(page, "Edit").click();
+  await expect(page.locator(".wr-bar")).toBeVisible();
+  const add = control(page, "add-relation");
+  test.skip((await add.count()) === 0, "The type has no relation to add");
+  await add.click();
+  await panel(page).locator(".opt").first().click();
+  await expect(panel(page).getByRole("combobox")).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1200);
+});
+
+test("the panels and the relations are accessible, also in a narrow window under the text", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const made = take(world);
+  const [kind] = (await kindsOf(ui, world, made)).kinds;
+  const check = async (): Promise<void> => {
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations).toEqual([]);
+  };
+  await begin(page, open, made);
+  await value(page, single(world, "choice")[0]?.key ?? "").click();
+  await check();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 800 });
+  await find(page, kind ?? { kind: "", name: "" });
+  await expect(panel(page).getByRole("option").first()).toBeVisible();
+  await expect(panel(page).getByRole("combobox")).toBeInViewport();
+  await check();
+  await page.keyboard.press("Enter");
+  const under = await page.evaluate(() => {
+    const topOf = (at: string): number => document.querySelector(at)?.getBoundingClientRect().top ?? 0;
+    return topOf(".node.new") > topOf(".card");
+  });
+  expect(under).toBe(true);
+  await expect(button(page, "Save")).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

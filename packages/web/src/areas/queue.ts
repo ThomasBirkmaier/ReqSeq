@@ -23,7 +23,7 @@ import { el, loadAfterWrite, refOf, shownId, store } from "../store.js";
 import type { StatusTarget, Written } from "./changes.js";
 import { decisions, flashBox, label, linksToReview, problemBox, setFlash, setStatuses } from "./changes.js";
 import type { ElementCard } from "./element.js";
-import { kickLine } from "../element-head.js";
+import { kickLine, writes } from "../element-head.js";
 import { elementCard, incomingOf, targetOf } from "./element.js";
 
 /** Where the list and the element no longer fit beside each other; `queue.css` has the same width. */
@@ -442,7 +442,7 @@ function barOf(at: At, read: ElementCard | undefined): HTMLElement {
         ? null
         : [
             settledBy === "evidence" ? link("Evidence", tabHref("evidence", e, route.hash), true) : null,
-            link("Edit", via(hashOf("edit", refOf(e)), route), settledBy === "edit"),
+            writes(e, link("Edit", via(hashOf("e", refOf(e)), route), settledBy === "edit")),
             link("Open page", via(hashOf("e", refOf(e)), route)),
           ],
     ),

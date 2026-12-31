@@ -25,14 +25,16 @@ import { el, hasVariants, refOf, shownId, store, variantName } from "./store.js"
 export const hasStatusHint = (e: DataExportElement): boolean =>
   (e.problems ?? []).some((p) => p.code === CHANGED_SINCE_STATUS);
 
-/** The kind label of an element: its type, then the values of the choices its type requires. */
-const kindLabel = (e: DataExportElement): string =>
-  [
+/** The kind of an element: its type, then the values of the choices its type requires. */
+const kindLabel = (e: DataExportElement): HTMLElement =>
+  h(
+    "span",
+    { class: "kind" },
     typeName(store.mm, e.type),
-    ...kindProps(store.mm, e.type)
+    kindProps(store.mm, e.type)
       .filter((key) => e.properties[key] !== undefined && e.properties[key] !== "")
-      .map((key) => choiceName(store.mm, key, e.properties[key])),
-  ].join(" · ");
+      .map((key) => [" · ", h("span", { "data-value": key }, choiceName(store.mm, key, e.properties[key]))]),
+  );
 
 /** The line above the title: ID, kind, status and verification in the chosen view, then `more`. */
 export function kickLine(e: DataExportElement, ...more: Child[]): HTMLElement {
@@ -44,8 +46,8 @@ export function kickLine(e: DataExportElement, ...more: Child[]): HTMLElement {
   return h(
     "div",
     { class: "kick" },
-    shownId(e) === "" ? null : h("b", null, shownId(e)),
-    h("span", null, kindLabel(e)),
+    shownId(e) === "" ? null : h("b", { "data-value": propKey(store.mm, "identifier") }, shownId(e)),
+    kindLabel(e),
     statusPill(e.status),
     entry === undefined ? null : verificationMark(entry.status, words),
     more,
@@ -60,7 +62,7 @@ const packageLinks = (e: DataExportElement): HTMLElement | null => {
     ? null
     : h(
         "span",
-        { class: "pks" },
+        { class: "pks", "data-value": key },
         packages.map((p, at) => [
           at === 0 ? null : ", ",
           h(
@@ -128,6 +130,16 @@ function walk(id: string, current: string, route: Route): Child {
   );
 }
 
+/** `link` to the page of `e`, which can be written on as soon as it shows; in another tab it is only opened. */
+export function writes(e: { readonly id: string }, link: HTMLElement): HTMLElement {
+  link.addEventListener("click", (event) => {
+    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      wantWriting(e.id);
+    }
+  });
+  return link;
+}
+
 /**
  * "Edit": on the element page it begins there (`writing/`), on the other pages it leads there. None for an element that
  * can only be read (`whyReadOnly`).
@@ -141,13 +153,10 @@ function editControl(got: DataExportElement, route: Route, isWritable: boolean):
   }
   const from = route.params.get("from");
   const back = from === null ? "" : `?from=${encodeURIComponent(from)}`;
-  const link = h("a", { class: "btn sm edit-link", href: `${hashOf("e", refOf(got))}${back}` }, "Edit");
-  link.addEventListener("click", (event) => {
-    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
-      wantWriting(got.id);
-    }
-  });
-  return link;
+  return writes(
+    got,
+    h("a", { class: "btn sm edit-link", href: `${hashOf("e", refOf(got))}${back}` }, "Edit"),
+  );
 }
 
 /** Why an element can only be read; `element.get` says that it is so, and there is one reason besides these two. */

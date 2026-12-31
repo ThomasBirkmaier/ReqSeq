@@ -13,6 +13,8 @@ interface Step<S> {
   readonly fields: readonly Undoable[];
   /** The state before and after, where the page did something. */
   readonly page?: { readonly before: S; readonly after: S };
+  /** What the step belongs to, such as one visit to a value: more of it is no new step. */
+  readonly part?: object | undefined;
 }
 
 export class History<S> {
@@ -22,10 +24,12 @@ export class History<S> {
   private readonly seen = new Map<Undoable, number>();
   private isActing = false;
   private readonly show: (state: S) => void;
+  private readonly isSame: (a: S, b: S) => boolean;
 
-  /** `show` puts a state on the page. */
-  constructor(show: (state: S) => void) {
+  /** `show` puts a state on the page, `isSame` says whether two of them have the same on it. */
+  constructor(show: (state: S) => void, isSame: (a: S, b: S) => boolean = Object.is) {
     this.show = show;
+    this.isSame = isSame;
   }
 
   get canUndo(): boolean {
@@ -58,17 +62,28 @@ export class History<S> {
 
   /**
    * Does `act` as one step, together with what it changes in `fields`. It gives the state of the page after it, or
-   * undefined where there was nothing to do.
+   * undefined where there was nothing to do. With the same `part` as the last step it is more of that one, and a part
+   * that ends where it began is no step.
    */
-  act(before: S, fields: readonly Undoable[], act: () => S | undefined): void {
+  act(before: S, fields: readonly Undoable[], act: () => S | undefined, part?: object): void {
     const after = this.quietly(act);
     if (after === undefined) {
+      return;
+    }
+    const last = this.done.at(-1);
+    if (part !== undefined && last?.part === part && last.page !== undefined && this.undone.length === 0) {
+      const { before: first } = last.page;
+      this.done.splice(
+        -1,
+        1,
+        ...(this.isSame(first, after) ? [] : [{ ...last, page: { before: first, after } }]),
+      );
       return;
     }
     this.undone = [];
     const changed = fields.filter((field) => field.undoSteps > (this.seen.get(field) ?? 0));
     this.look(fields);
-    this.done.push({ fields: changed, page: { before, after } });
+    this.done.push({ fields: changed, page: { before, after }, part });
   }
 
   /** Takes the last step back and gives the fields it was in; undefined when there is none. */

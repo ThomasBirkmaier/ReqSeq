@@ -289,7 +289,7 @@ test("a decision written after the person moved on leaves the page they are on a
   await expect(search).toBeFocused();
 });
 
-test("an element that got another ID in its form is shown in the queue on the way back", async ({
+test("an element that got another ID on its page is shown in the queue on the way back", async ({
   page,
   open,
   ui,
@@ -300,8 +300,11 @@ test("an element that got another ID in its form is shown in the queue on the wa
   const mm = await ui.run("metamodel.get", {});
   const key = mm.properties.find((p) => p.meaning === "identifier")?.key ?? "";
   await panel(page).getByRole("link", { name: "Edit" }).click();
-  await page.locator(`#f-${key}`).fill("SR-9999");
+  await page.locator(`[data-ctl="val-${key}"]`).click();
+  await page.keyboard.type("SR-9999");
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(/#\/e\/SR-9999\?/);
+  await page.locator(".topbar .back").click();
   await shows(page, id);
   await expect(page).toHaveURL(/#\/q\/drafts\/SR-9999$/);
 });
@@ -347,7 +350,7 @@ test("a queue that no status settles shows ReqSeq's message above the element an
 }) => {
   const { hints } = await ui.run("hint.list", { limit: 5000 });
   const cases = [
-    { queue: "missing-relation", code: "relation.too-few", action: "Edit", to: /^#\/edit\// },
+    { queue: "missing-relation", code: "relation.too-few", action: "Edit", to: /^#\/e\// },
     { queue: "evidence-outdated", code: "evidence.outdated", action: "Evidence", to: /^#\/evidence\// },
   ];
   const found = cases.filter((c) => hints.some((x) => x.code === c.code));

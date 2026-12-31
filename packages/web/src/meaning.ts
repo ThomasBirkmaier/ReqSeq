@@ -128,6 +128,39 @@ export const listProps = (mm: Metamodel, type: string | undefined): string[] =>
     return d?.kind === "text" && d.many === true && d.meaning === undefined;
   });
 
+/** The meanings of where an imported element came from: only the ReqIF import writes them (SR-057). */
+const ORIGIN: ReadonlySet<PropertyMeaning> = new Set([
+  "source",
+  "source-identifier",
+  "import-date",
+  "delivery",
+  "import-version",
+]);
+export const isOrigin = (mm: Metamodel, key: string): boolean => {
+  const meaning = propDef(mm, key)?.meaning;
+  return meaning !== undefined && ORIGIN.has(meaning);
+};
+/** The one text beside the notes that can be long: the statement on an imported requirement. */
+export const statementProp = (mm: Metamodel, type: string | undefined): string | undefined => {
+  const key = propOfType(mm, type, "statement");
+  return key !== undefined && propDef(mm, key)?.many !== true ? key : undefined;
+};
+/** What a page calls a property. */
+export const propLabel = (mm: Metamodel, key: string): string => {
+  const d = propDef(mm, key);
+  return d?.meaning === "validity" ? "Applies to" : sentence(d?.name ?? key);
+};
+
+/** The types elements can be made of, in metamodel order. */
+export const creatable = (mm: Metamodel): string[] => mm.types.filter((t) => !t.abstract).map((t) => t.key);
+/** The types `keys` allows, each with its subtypes; every type when `keys` is absent. */
+export const allowedTypes = (mm: Metamodel, keys: readonly string[] | undefined): string[] =>
+  keys === undefined
+    ? creatable(mm)
+    : mm.types
+        .filter((t) => !t.abstract && (keys.includes(t.key) || t.ancestors.some((a) => keys.includes(a))))
+        .map((t) => t.key);
+
 /** Words for ReqSeq's meanings in the workspace's own names: one type its name, two both, else `fallback`. */
 export function namesOf(mm: Metamodel, keys: readonly string[], fallback: string): string {
   const [one, two] = keys;
