@@ -424,7 +424,8 @@ describe("connecting a test tool by the guide record-test-results-in-ci and tool
   );
 
   it(
-    "[SR-063/AK-mbcm] every reqseq command of the guide runs as written on the example workspace",
+    // No key of AK2: it asks for a demonstration by a person, which this test is not (verification/SR-063.md).
+    "every reqseq command of the guide runs as written on the example workspace",
     async () => {
       const home = await tempDir();
       const shell: Shell = { vars: { PWD: repoRoot, HOME: home }, cwd: repoRoot, runs: [] };
