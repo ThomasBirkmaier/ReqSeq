@@ -22,6 +22,7 @@ import { choiceOf } from "./import-coverage.js";
 import { ImageNames } from "./images.js";
 import { valueName } from "./value-names.js";
 import { ownOnly } from "./import-own.js";
+import { heldReferences, unescapedReferences } from "./import-references.js";
 
 const MIDNIGHT = /^T00:00:00(?:\.0+)?(?:Z|[+-]00:00)?$/;
 
@@ -77,7 +78,8 @@ const markdownOf = async (
       links.push(undefined);
     }
   }
-  return prepared.markdown((_image, at) => links[at]);
+  const text = prepared.markdown((_image, at) => links[at]);
+  return context.own ? unescapedReferences(text) : text;
 };
 
 /**
@@ -246,13 +248,18 @@ const manyTexts = async (
   target: Target,
   loss: Loss,
 ): Promise<string[]> => {
-  const items = context.own && value.kind === "xhtml" ? listItems(value.value) : undefined;
-  if (items === undefined) {
+  if (!context.own || value.kind !== "xhtml") {
     return textsOf(context, draft, value, datatype, target, loss);
+  }
+  const { nodes, restore } = heldReferences(value.value);
+  const items = listItems(nodes);
+  if (items === undefined) {
+    const whole = await textsOf(context, draft, { ...value, value: nodes }, datatype, target, loss);
+    return whole.map(restore);
   }
   const texts: string[] = [];
   for (const item of items) {
-    texts.push(await itemText(context, draft, value.definition, item, datatype, target, loss));
+    texts.push(restore(await itemText(context, draft, value.definition, item, datatype, target, loss)));
   }
   return texts;
 };

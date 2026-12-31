@@ -8,8 +8,9 @@ import { allowsType } from "../metamodel/index.js";
 import { hasId } from "../model/index.js";
 import type { ReqifFile, ReqifSpecRelation, ReqifValue } from "./model.js";
 import { ownId } from "./own.js";
-import { allowed, itemsOf, nameOf } from "./import-context.js";
-import type { Context, Draft, Index, Loss } from "./import-context.js";
+import { addPending, allowed, itemsOf, nameOf } from "./import-context.js";
+import { importedTarget } from "./import-references.js";
+import type { Context, Draft, ImportedTarget, Index, Loss } from "./import-context.js";
 
 /**
  * The names of the attributes of the `values` of a relation or specification, which the import does
@@ -53,7 +54,11 @@ export const planRelation = (
   } else if (kind === undefined) {
     loss("omitted-type", `the mapping omits its type ${nameOf(t)}`);
   } else {
-    const target = drafts.get(relation.target) ?? ownMissingTarget(context, relation, kind);
+    const target =
+      // First, also for a target of this delivery: it notes the UUID in the source (`sourceIds`).
+      importedTarget(context, relation.target) ??
+      context.delivered.get(relation.target) ??
+      ownMissingTarget(context, relation, kind);
     if (source === undefined || target === undefined) {
       const [end, identifier] =
         source === undefined ? ["source", relation.source] : ["target", relation.target];
@@ -71,23 +76,33 @@ export const planRelation = (
   }
 };
 
-/** A target of a relation: an element of this call, or a missing one kept as stored (`ownMissingTarget`). */
-type RelationEnd = Draft | { readonly id: string; readonly version: string };
+/** A target of a relation: an imported element, or a missing one kept as stored (`ownMissingTarget`). */
+type RelationEnd = ImportedTarget | MissingTarget;
+
+interface MissingTarget {
+  readonly id: string;
+  readonly version: string;
+  readonly repository?: string;
+}
 
 /**
  * The target of a SPEC-RELATION of a file of ReqSeq that is not imported (a stub): kept to its UUID
- * with the version `reqseq-values` of the source stores for it (ADR-0013 step 4, N-041, D-058);
+ * with the version and repository `reqseq-values` of the source stores for it (ADR-0013 step 4, N-041, D-058);
  * undefined in a file of another tool or without a stored version.
  */
 const ownMissingTarget = (
   context: Context,
   relation: ReqifSpecRelation,
   kind: string,
-): RelationEnd | undefined => {
+): MissingTarget | undefined => {
   const stored = context.stored.get(relation.source)?.[kind];
   const item = [stored].flat().find((i) => hasId(i) && ownId.element(i.id) === relation.target);
   const version = hasId(item) ? item["version"] : undefined;
-  return context.own && hasId(item) && typeof version === "string" ? { id: item.id, version } : undefined;
+  if (!context.own || !hasId(item) || typeof version !== "string") {
+    return undefined;
+  }
+  const { id, repository } = item as { readonly id: string; readonly repository?: unknown };
+  return { id, version, ...(typeof repository === "string" ? { repository } : {}) };
 };
 
 /**
@@ -101,11 +116,11 @@ const relationRefusal = (
   property: MetamodelProperty | undefined,
   target: RelationEnd,
 ): string | null | undefined => {
-  const to = "base" in target ? target.base.type.key : null;
+  const to = "type" in target ? target.type : null;
   const fits =
     to === null ||
     (property === undefined
-      ? allowed(metamodel, kind, source, target as Draft)
+      ? allowed(metamodel, kind, source, to)
       : allowsType(property["target-types"], to, metamodel));
   return fits && (property === undefined || source.base.type.properties.includes(kind)) ? undefined : to;
 };
@@ -130,12 +145,14 @@ const addRelation = (
   }
   const item: Record<string, ScalarValue> = {
     id: target.id,
-    version: "base" in target ? "" : target.version,
+    version: "version" in target ? target.version : "",
     // A target in another repository names it (ADR-0004, D-058).
-    ...("base" in target && target.repository !== source.repository ? { repository: target.repository } : {}),
+    ...(target.repository === undefined || ("type" in target && target.repository === source.repository)
+      ? {}
+      : { repository: target.repository }),
   };
-  if ("base" in target) {
-    context.pending.set(target.id, [...(context.pending.get(target.id) ?? []), item]);
+  if ("type" in target) {
+    addPending(context, target.id, item);
   }
   const items = itemsOf(property === undefined ? source.relations.get(kind) : source.properties.get(kind));
   if (items.some((i) => hasId(i) && i.id === target.id)) {

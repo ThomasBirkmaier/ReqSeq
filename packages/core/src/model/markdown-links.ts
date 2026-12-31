@@ -52,6 +52,9 @@ export interface MarkdownLink {
   /** Offsets of the destination in the text (inside `<…>` when wrapped), end exclusive. */
   readonly start: number;
   readonly end: number;
+  /** Offsets of the whole link in the text, from its `[` (after the `!` of an image) to after its `)`. */
+  readonly from: number;
+  readonly to: number;
 }
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -395,6 +398,8 @@ const lineLinks = (
         destination: text.slice(destination.start, destination.end),
         start: offset + destination.start,
         end: offset + destination.end,
+        from: offset + opener.at,
+        to: offset + destination.after,
       });
       opens.push(opener.at);
       i = destination.after - 1;

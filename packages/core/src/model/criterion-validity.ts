@@ -37,6 +37,7 @@ import {
   isCriterionMapping,
   namesCriterionValidity,
 } from "./criterion-items.js";
+import { pairByText } from "./criterion-pairs.js";
 import { isVersion } from "./is-version.js";
 import type { ShortIds } from "./short-id.js";
 import type { TargetContext } from "./targets.js";
@@ -290,25 +291,25 @@ export const setCriterionValidity = async (
  * The stored criterion of each entry of `items` (the acceptance criteria as `reconcileCriteria` keyed
  * them) in the stored list `previous`, the way `reconcileCriteria` matched it: the one with the
  * entry's key, else the first stored criterion without a usable key (`carriedCriteria`) with the
- * entry's text that no earlier entry took (D-042).
+ * entry's text that no other entry took, the version in a reference left out (`pairByText`, D-042).
  */
 export const storedCriteriaOf = (previous: unknown, items: readonly unknown[]): unknown[] => {
   const carried = carriedCriteria(previous);
-  const byKey = new Map<string, unknown>();
-  const unkeyed = new Map<unknown, unknown[]>();
-  for (const stored of carried) {
-    const key = criterionKey(stored);
-    if (key === undefined) {
-      const text = criterionText(stored);
-      unkeyed.set(text, [...(unkeyed.get(text) ?? []), stored]);
-    } else {
-      byKey.set(key, stored);
-    }
-  }
-  return items.map((item) => {
+  const byKey = new Map(carried.map((stored) => [criterionKey(stored), stored]));
+  const textOf = (item: unknown): string[] =>
+    [criterionText(item)].filter((text) => typeof text === "string");
+  const unkeyed = carried.flatMap((stored) =>
+    criterionKey(stored) === undefined ? textOf(stored).map((text) => ({ text, stored })) : [],
+  );
+  const known = items.map((item) => {
     const key = criterionKey(item);
-    return key !== undefined && byKey.has(key) ? byKey.get(key) : unkeyed.get(criterionText(item))?.shift();
+    return key === undefined ? undefined : byKey.get(key);
   });
+  const pairs = pairByText(
+    unkeyed.map(({ text }) => text),
+    items.map((item, at) => (known[at] === undefined ? textOf(item)[0] : undefined)),
+  );
+  return items.map((_, at) => known[at] ?? unkeyed[pairs[at] ?? -1]?.stored);
 };
 
 /** Whether the given entry at `index` of `given` names `only-in` or `not-in` (`setCriterionValidity`). */

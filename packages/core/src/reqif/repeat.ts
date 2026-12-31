@@ -24,10 +24,10 @@ import {
   currentVersionsOf,
   elementStoreState,
   hasId,
-  mapCriterionEntries,
   NORMAL_FORM,
   sameVersion,
 } from "../model/index.js";
+import { namesCriterionValidity } from "../model/criterion-items.js";
 import type { WriteSource } from "../model/write.js";
 import { readAllUnchanged } from "../model/write.js";
 import type { Workspace } from "../runtime/workspace.js";
@@ -57,10 +57,40 @@ export interface ExistingElements {
   readonly matched: ReadonlyMap<string, ExistingElement>;
   readonly dropped: readonly ReqifObject[];
   readonly ids: ReadonlySet<string>;
+  /** Every element of the source by source IDENTIFIER, also one this delivery has no values for. */
+  readonly ofSource: ReadonlyMap<string, readonly ElementRecord[]>;
+  /** Every element of the workspace by UUID. */
+  readonly byId: ElementStore["byId"];
+  /** The current versions of `records` by UUID, refused for one that has none. */
+  readonly versionsOf: (records: readonly ElementRecord[]) => Promise<ReadonlyMap<string, VersionForms>>;
 }
 
-/** No earlier delivery. */
-export const NO_EXISTING: ExistingElements = { matched: new Map(), dropped: [], ids: new Set() };
+/** The refusal of elements of `source` that share the source IDENTIFIER `identifier` the import needs. */
+export const originDuplicate = (
+  source: string,
+  identifier: string,
+  records: readonly ElementRecord[],
+): CommandError => {
+  const files = records.map((r) => `${r.repository}:${r.file}`);
+  return new CommandError(
+    "input.invalid",
+    `Not imported: the elements in ${files.join(" and ")} both have source ${source} and source IDENTIFIER ${identifier}; give one of them another origin or supersede it by hand`,
+    { identifier, files, reason: "origin-duplicate" },
+  );
+};
+
+/** The refusal of an element of an earlier delivery without current version, which `why` needs. */
+export const noVersion = (
+  record: ElementRecord,
+  identifier: string,
+  why: string,
+  reason: string,
+): CommandError =>
+  new CommandError(
+    "input.invalid",
+    `Not imported: ${record.file} (${identifier}) has no current version, so ${why}: ${reason}`,
+    { id: record.id, identifier, file: record.file, reason: "no-version" },
+  );
 
 /**
  * The regular files in the image folder of the element file `file` (the file name without `.md`).
@@ -101,7 +131,7 @@ export const existingElements = async (
 ): Promise<ExistingElements> => {
   const store = await workspace.get(elementStoreState);
   const delivered = new Set(file.specObjects.map((o) => o.identifier));
-  const groups = new Map<string, ElementRecord[]>();
+  const ofSource = new Map<string, ElementRecord[]>();
   const dropped: ReqifObject[] = [];
   const ids = new Set<string>();
   for (const record of store.elements) {
@@ -110,23 +140,18 @@ export const existingElements = async (
       continue;
     }
     ids.add(record.id);
-    if (delivered.has(identifier)) {
-      groups.set(identifier, [...(groups.get(identifier) ?? []), record]);
-    } else {
+    ofSource.set(identifier, [...(ofSource.get(identifier) ?? []), record]);
+    if (!delivered.has(identifier)) {
       dropped.push({ identifier, id: record.id });
     }
   }
+  const groups = [...ofSource].filter(([identifier]) => delivered.has(identifier));
   for (const [identifier, records] of groups) {
     if (records.length > 1) {
-      const files = records.map((r) => `${r.repository}:${r.file}`);
-      throw new CommandError(
-        "input.invalid",
-        `Not imported: the elements in ${files.join(" and ")} both have source ${source} and source IDENTIFIER ${identifier}; give one of them another origin or supersede it by hand`,
-        { identifier, files, reason: "origin-duplicate" },
-      );
+      throw originDuplicate(source, identifier, records);
     }
   }
-  const records = [...groups.values()].flat();
+  const records = groups.flatMap(([, found]) => found);
   for (const record of records) {
     assertElementWritable(metamodel, record);
   }
@@ -150,7 +175,18 @@ export const existingElements = async (
       images: await folderImages(item.repository.folder, record.file),
     });
   }
-  return { matched, dropped, ids };
+  const versionsOf: ExistingElements["versionsOf"] = async (needed) => {
+    const forms = new Map<string, VersionForms>();
+    for (const [record, current] of await currentVersionsOf(workspace, needed)) {
+      if (current.kind === "unknown") {
+        const identifier = String(record.data[keys["source-identifier"]]);
+        throw noVersion(record, identifier, "none can be stored for what points to it", current.message);
+      }
+      forms.set(record.id, current.forms);
+    }
+    return forms;
+  };
+  return { matched, dropped, ids, ofSource, byId: store.byId, versionsOf };
 };
 
 /**
@@ -174,18 +210,28 @@ const storedItems = (data: Readonly<Record<string, unknown>>, kind: string): rea
   return value === undefined ? [] : Array.isArray(value) ? value : [value];
 };
 
+/** Which stored targets the delivery decides (`decided`). */
+export interface DecidedIds {
+  /** Whether it decides every item to this UUID. */
+  readonly has: (id: string) => boolean;
+  /** Whether the workspace has no element where the stored item says it is. */
+  readonly missing: (item: { readonly id: string; readonly [field: string]: unknown }) => boolean;
+}
+
 /**
- * The indexes of the stored items the delivery decides: those to an element of the source (`ids`)
- * and those to a target the delivery's `items` name (such as a missing one of a file of ReqSeq).
+ * The indexes of the stored items the delivery decides: those to a UUID of `ids` (an element of the
+ * source, or the UUID a target of `items` has in the source, a dead entry, SR-053 AK5) and those to a
+ * target the delivery's `items` name (such as a missing one of a file of ReqSeq), whose repository
+ * does not count for an item that finds no element: an earlier import stored it without one.
  */
-const decided = (
-  stored: readonly unknown[],
-  items: readonly RelationItem[],
-  ids: ReadonlySet<string>,
-): number[] => {
+const decided = (stored: readonly unknown[], items: readonly RelationItem[], ids: DecidedIds): number[] => {
   const named = new Set(items.map(targetKey));
+  const uuids = new Set(items.map((item) => item["id"]));
   return stored.flatMap((item, index) =>
-    hasId(item) && (ids.has(item.id) || named.has(targetKey(item))) ? [index] : [],
+    hasId(item) &&
+    (ids.has(item.id) || named.has(targetKey(item)) || (uuids.has(item.id) && ids.missing(item)))
+      ? [index]
+      : [],
   );
 };
 
@@ -197,7 +243,7 @@ export const targetsDiffer = (
   data: Readonly<Record<string, unknown>>,
   kind: string,
   items: readonly RelationItem[],
-  ids: ReadonlySet<string>,
+  ids: DecidedIds,
 ): boolean => {
   const stored = storedItems(data, kind);
   const own = new Set(
@@ -248,18 +294,30 @@ const comparable =
 /**
  * Whether the stored and the planned value of a relation-valued property, or of the acceptance
  * criteria with the entries of their own validities (SR-261), are the same but for the normal form
- * of a version that names the same content of its target (`comparable`): no change for the
+ * of a version that names the same content of its target (`comparable`) and a title
+ * the planned entry lacks, as a file of ReqSeq holds one only for a target it exports: no change for the
  * comparison of a repeated delivery (ADR-0005 "Normal form 2").
  */
 export const sameUpToForm = (stored: unknown, planned: unknown, forms: TargetForms): boolean => {
   const compared = comparable(forms);
-  const of = (value: unknown): unknown =>
-    Array.isArray(value)
-      ? value.map(of)
-      : hasId(value)
-        ? { ...value, ...compared(value) }
-        : mapCriterionEntries(value, of);
-  return isDeepStrictEqual(of(stored), of(planned));
+  const same = (a: unknown, b: unknown): boolean => {
+    if (Array.isArray(a) && Array.isArray(b)) {
+      return a.length === b.length && a.every((item, at) => same(item, b[at]));
+    }
+    if (hasId(a) && hasId(b)) {
+      const { title: _title, ...rest } = a as RelationItem;
+      const held = Object.hasOwn(b, "title") ? a : rest;
+      return isDeepStrictEqual({ ...held, ...compared(a) }, { ...b, ...compared(b) });
+    }
+    if (!namesCriterionValidity(a) || !namesCriterionValidity(b)) {
+      return isDeepStrictEqual(a, b);
+    }
+    return (
+      Object.keys(a).length === Object.keys(b).length &&
+      Object.entries(a).every(([key, value]) => same(value, b[key]))
+    );
+  };
+  return same(stored, planned);
 };
 
 /**
@@ -272,7 +330,7 @@ export const relationEdits = (
   data: Readonly<Record<string, unknown>>,
   kind: string,
   items: readonly RelationItem[],
-  ids: ReadonlySet<string>,
+  ids: DecidedIds,
   forms: TargetForms = () => undefined,
 ): FrontmatterEdit[] => {
   const value = data[kind];
