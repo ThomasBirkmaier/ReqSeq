@@ -181,3 +181,6 @@ export const icon = {
       }),
     ),
 };
+
+/** Whether this computer names its keys as a Mac does. */
+export const isMac = (): boolean => /Mac|iP(?:hone|[oa]d)/u.test(navigator.platform);

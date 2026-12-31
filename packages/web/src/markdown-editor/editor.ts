@@ -6,8 +6,8 @@ import type { EditText, Place, Written } from "@reqseq/core/markdown-edit";
 import { offsetAt, placeAt, readForEdit, writeFromEdit } from "@reqseq/core/markdown-edit";
 import { closeHistory, history, redo, redoDepth, undo, undoDepth } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
-import type { Node } from "prosemirror-model";
-import { Slice } from "prosemirror-model";
+import type { Node, ResolvedPos } from "prosemirror-model";
+import { Fragment, Slice } from "prosemirror-model";
 import type { Command } from "prosemirror-state";
 import { EditorState, Selection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
@@ -15,10 +15,10 @@ import { h } from "../dom.js";
 import type { MarkdownEditor, MarkdownEditorOptions } from "../markdown-editor.js";
 import { editLink, formatBar } from "./bar.js";
 import { imageView } from "./image.js";
-import { lineKeys, textKeys } from "./keys.js";
+import { lineKeys, plainKeys, textKeys } from "./keys.js";
 import { blocksOf, docOf, placeOf, positionOf, sourceOf } from "./mapping.js";
 import { cleaned, hasWords } from "./paste.js";
-import { isSound, lineSchema } from "./schema.js";
+import { isSound, lineSchema, plainSchema } from "./schema.js";
 import { typingAids } from "./typing.js";
 
 interface DocAttrs {
@@ -84,10 +84,24 @@ const nearest = ({ source, runs }: EditText, offset: number): Place | undefined 
   return run && { block: run.block, path: run.path, character: run === before ? run.to : run.from };
 };
 
+/** The scroll padding of the page, which ProseMirror does not know, and at least 5 px. */
+const pagePadding = (): Record<"top" | "right" | "bottom" | "left", number> => {
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
+  const px = (padding: string): number => Math.max(5, Number.parseFloat(padding) || 0);
+  return { top: px(scrollPaddingTop), right: 5, bottom: px(scrollPaddingBottom), left: 5 };
+};
+
+/** The document of a text without Markdown. */
+const unformatted = (schema: typeof lineSchema, text: string): Node =>
+  schema.node("doc", null, [schema.node("line", null, text === "" ? [] : [schema.text(text)])]);
+
 class Editor implements MarkdownEditor {
   readonly element = h("div", { class: "me-box" });
   private readonly options: MarkdownEditorOptions;
+  /** Whether the text has no Markdown: a line, or plain text with line breaks. */
+  private readonly isUnformatted: boolean;
   private readonly view: EditorView;
+  private name: string;
   /** The text as it was given. */
   private given: string;
   /** The document as it was read, which stands for its original as it is. */
@@ -97,20 +111,29 @@ class Editor implements MarkdownEditor {
 
   constructor(options: MarkdownEditorOptions) {
     this.options = options;
+    this.name = options.name;
+    this.isUnformatted = options.isLine === true || options.isPlain === true;
     this.given = options.markdown;
     const state = this.stateOf(options.markdown);
     this.untouched = state.doc;
-    const { name, isLine = false, look = "" } = options;
+    const { isLine = false, look = "" } = options;
     this.view = new EditorView(this.element, {
       state,
+      // The cursor keeps clear of what lies over the edges of the page, as a field does that takes the focus.
+      get scrollThreshold() {
+        return pagePadding();
+      },
+      get scrollMargin() {
+        return pagePadding();
+      },
       attributes: ({ doc }) => ({
         class: `me ${look}${isWhole(doc) ? " me-whole" : ""}`,
         role: "textbox",
-        "aria-label": name,
+        "aria-label": this.name,
         "aria-multiline": String(!isLine),
         spellcheck: "true",
       }),
-      ...(isLine ? {} : { nodeViews: { image: imageView(options.readImage) } }),
+      ...(this.isUnformatted ? {} : { nodeViews: { image: imageView(options.readImage) } }),
       transformPastedHTML: cleaned,
       transformPasted: (slice) => (isSound(slice) ? slice : Slice.empty),
       // A file is the page's: ProseMirror would let the browser put it into the page to read it from there. An image
@@ -146,18 +169,19 @@ class Editor implements MarkdownEditor {
   }
 
   private stateOf(markdown: string): EditorState {
-    const { isLine = false, keys = {} } = this.options;
+    const { isLine = false, isPlain = false, keys = {} } = this.options;
     const own = Object.fromEntries(
       Object.entries(keys).map(([key, act]): [string, Command] => [key, () => act()]),
     );
     // The page counts the steps, so none may be dropped.
     const plugins = [keymap(own), history({ depth: Number.MAX_SAFE_INTEGER })];
     if (isLine) {
-      const line = lineOf(markdown);
-      const doc = lineSchema.node("doc", null, [
-        lineSchema.node("line", null, line === "" ? [] : [lineSchema.text(line)]),
-      ]);
+      const doc = unformatted(lineSchema, lineOf(markdown));
       return EditorState.create({ doc, plugins: [...plugins, ...lineKeys()] });
+    }
+    if (isPlain) {
+      const doc = unformatted(plainSchema, withLf(markdown));
+      return EditorState.create({ doc, plugins: [...plugins, ...plainKeys()] });
     }
     return EditorState.create({
       doc: docOf(markdown, readForEdit(markdown).blocks),
@@ -170,7 +194,7 @@ class Editor implements MarkdownEditor {
     if (doc.eq(this.untouched)) {
       return this.given;
     }
-    if (this.options.isLine === true) {
+    if (this.isUnformatted) {
       return doc.textContent;
     }
     const { written } = attrsOf(doc);
@@ -206,7 +230,7 @@ class Editor implements MarkdownEditor {
   }
 
   showMarkdown(on: boolean): void {
-    if (this.options.isLine === true || on === this.showsMarkdown) {
+    if (this.isUnformatted || on === this.showsMarkdown) {
       return;
     }
     const { doc, selection } = this.view.state;
@@ -267,12 +291,95 @@ class Editor implements MarkdownEditor {
     this.view.updateState(state);
   }
 
-  focus(at?: "start" | "end"): void {
+  focus(at?: "start" | "end" | { readonly x: number; readonly y: number }): void {
     if (at !== undefined) {
       const { doc, tr } = this.view.state;
-      this.view.dispatch(tr.setSelection(at === "start" ? Selection.atStart(doc) : Selection.atEnd(doc)));
+      const point = typeof at === "string" ? null : this.view.posAtCoords({ left: at.x, top: at.y });
+      this.view.dispatch(
+        tr.setSelection(
+          at === "start"
+            ? Selection.atStart(doc)
+            : point === null
+              ? Selection.atEnd(doc)
+              : Selection.near(doc.resolve(point.pos)),
+        ),
+      );
     }
     this.view.focus();
+  }
+
+  /** Whether `at` stands in a paragraph of its own, not in a list or quote, or in a text without Markdown. */
+  private isInFlow(at: ResolvedPos): boolean {
+    return at.depth === 1 && (this.isUnformatted || at.parent.type.name === "paragraph");
+  }
+
+  get isAtStart(): boolean {
+    const { empty, $from } = this.view.state.selection;
+    return empty && $from.pos === 1 && this.isInFlow($from);
+  }
+
+  cutAfterCursor(): string | undefined {
+    const { doc, selection } = this.view.state;
+    const { $from, $to } = selection;
+    if (this.showsMarkdown || !this.isInFlow($from) || !this.isInFlow($to)) {
+      return undefined;
+    }
+    const rest = doc.cut($to.pos);
+    const before = $from.parent.textBetween(0, $from.parentOffset, null, "\ufffc");
+    const end = $from.pos - (before.length - before.trimEnd().length);
+    const tr = closeHistory(this.view.state.tr);
+    tr.replaceWith(0, doc.content.size, doc.cut(0, end).content);
+    this.view.dispatch(tr.setSelection(Selection.atEnd(tr.doc)));
+    this.view.dispatch(closeHistory(this.view.state.tr));
+    const text = this.isUnformatted
+      ? rest.textContent
+      : writeFromEdit(attrsOf(doc).original, blocksOf(rest)).edit.source;
+    return text.trim();
+  }
+
+  append(markdown: string): void {
+    const { doc } = this.view.state;
+    const [first, ...others] = this.contentOf(markdown);
+    const last = doc.lastChild;
+    if (first === undefined || last === null) {
+      return;
+    }
+    const isJoined = first.type === last.type && (this.isUnformatted || last.type.name === "paragraph");
+    const gap =
+      isJoined && first.content.size > 0 && last.content.size > 0 && !/\s$/u.test(last.textContent)
+        ? Fragment.from(doc.type.schema.text(" "))
+        : Fragment.empty;
+    const start = doc.content.size - last.nodeSize;
+    const next = isJoined
+      ? [last.copy(last.content.append(gap).append(first.content)), ...others]
+      : [last, first, ...others];
+    const tr = closeHistory(this.view.state.tr).replaceWith(start, doc.content.size, next);
+    const between = isJoined ? start + 1 + last.content.size + gap.size : doc.content.size;
+    this.view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(between))));
+    this.view.dispatch(closeHistory(this.view.state.tr));
+  }
+
+  insert(markdown: string): void {
+    const { state } = this.view;
+    if (this.isUnformatted || state.selection.$from.parent.type.spec.code === true) {
+      this.view.dispatch(state.tr.insertText(markdown));
+      return;
+    }
+    const content = Fragment.from(this.contentOf(markdown));
+    const isInline = content.childCount === 1 && content.firstChild?.type.name === "paragraph";
+    this.view.dispatch(
+      state.tr.replaceSelection(new Slice(content, isInline ? 1 : 0, isInline ? 1 : 0)).scrollIntoView(),
+    );
+  }
+
+  /** A text as the blocks this document can hold. */
+  private contentOf(markdown: string): readonly Node[] {
+    return this.stateOf(markdown).doc.children;
+  }
+
+  rename(name: string): void {
+    this.name = name;
+    this.view.updateState(this.view.state);
   }
 
   destroy(): void {

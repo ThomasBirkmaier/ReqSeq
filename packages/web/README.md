@@ -38,14 +38,15 @@ An area is one module in `src/areas/` with a style sheet of its own in `src/css/
 
 ## Markdown editor
 
-`markdown-editor.ts` is the field for a Markdown text (ADR-0022) as a page sees it: `loadMarkdownEditor()` loads the component, a bundle of its own, and gives what makes a `MarkdownEditor` from its options. No page uses it yet (#3043). The files below `markdown-editor/` are its own; no other module imports from them (an ESLint rule holds it).
+`markdown-editor.ts` is the field for a Markdown text (ADR-0022) as a page sees it: `loadMarkdownEditor()` loads the component, a bundle of its own, and gives what makes a `MarkdownEditor` from its options. The writable element page uses it. The files below `markdown-editor/` are its own; no other module imports from them (an ESLint rule holds it).
 
 - `editor.ts` holds the document and its original. `markdown` writes it with core when it is asked for, so typing never waits for it; a page reads it after `onChange`.
 - `schema.ts` is what the document can hold, `mapping.ts` turns core's blocks into it and back, and a position into a place of core and back. A line ending that reads as a space is a space with the mark `soft`. Neither holds a rule of Markdown.
 - `keys.ts`, `typing.ts` (typing aids), `paste.ts` (what comes from other programs, cleaned in a document that is not shown), `image.ts`, and `bar.ts` (the bar at marked text) are what a person works with.
 - While the whole Markdown is shown, the document is one source block and keeps the formatted one it was made from. Both are part of the document, so undo goes through `showMarkdown` too, as a step of its own.
-- `isLine` is for a text without Markdown, such as a title: it comes back as typed, with no character escaped.
-- What a page has for several editors: `undoSteps`, which grows with each new step and never drops one, read after `onChange`, and `keys`, which gives the page a key such as `Mod-z` or `Enter` before the editor. A key handler hears neither the cursor nor the text around it, nothing can be written at the cursor from outside, and `replace` forgets the steps; splitting and joining fields and pasting an image need more (#3043).
+- `isLine` is for a text without Markdown, such as a title, and `isPlain` for one with line breaks: it comes back as typed, with no character escaped.
+- For a list whose entries are editors, `isAtStart` tells whether the cursor stands before the text, `cutAfterCursor` takes out what stands behind it, and `append` puts it behind another one; each is one step of undo. `insert` puts an image at the cursor.
+- What a page has for several editors: `undoSteps`, which grows with each new step and never drops one, read after `onChange`, and `keys`, which gives the page a key such as `Mod-z` or `Enter` before the editor.
 - A plugin of ProseMirror beside `formatBar` can underline places and follow what is typed; `placeOf` and `positionOf` map what core finds.
 
 ## Rules

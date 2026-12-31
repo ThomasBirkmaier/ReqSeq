@@ -1,0 +1,168 @@
+// Leaving a page on which something is written and not saved: it asks once, and never without a change. A page says
+// with `guardLeaving` what it holds. The module is imported by the areas, so it hears of a new address before the router.
+import { h } from "./dom.js";
+import { parseHash } from "./router.js";
+
+/** A page that can hold text nobody saved. */
+export interface Guarded {
+  /** Its route; undefined while it is not shown. */
+  readonly route: () => string | undefined;
+  /** Whether it holds a change. */
+  readonly isDirty: () => boolean;
+  /** Gives up what it holds: the person leaves. */
+  readonly drop: () => void;
+  /** What the person should know besides; nothing by default. */
+  readonly alsoSay?: () => string;
+}
+
+/** A question of a page: its words, and those of the buttons to stay and to go on. */
+export interface Question {
+  readonly title: string;
+  readonly text: string;
+  readonly stay: string;
+  readonly go: string;
+}
+
+/** Asks `question`; resolves true to go on. */
+export function askFirst(question: Question): Promise<boolean> {
+  return new Promise((resolve) => {
+    const stay = h("button", { class: "btn", type: "button", autofocus: true }, question.stay);
+    const leave = h("button", { class: "btn ed-danger", type: "button" }, question.go);
+    const dialog = h(
+      "dialog",
+      { class: "ed-dialog", "aria-labelledby": "ed-leave-h", "aria-describedby": "ed-leave-p" },
+      h("h2", { id: "ed-leave-h" }, question.title),
+      h("p", { id: "ed-leave-p" }, question.text),
+      h("div", { class: "ed-dialog-actions" }, stay, leave),
+    );
+    const done = (answer: boolean): void => {
+      dialog.close();
+      dialog.remove();
+      resolve(answer);
+    };
+    stay.addEventListener("click", () => {
+      done(false);
+    });
+    leave.addEventListener("click", () => {
+      done(true);
+    });
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      done(false);
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+    stay.focus();
+  });
+}
+
+/** Asks whether to leave and lose the typed text; resolves true to leave. */
+export const askLeave = (alsoSay = ""): Promise<boolean> =>
+  askFirst({
+    title: "Leave without saving?",
+    text: `What you typed on this page is not saved and will be lost.${alsoSay === "" ? "" : ` ${alsoSay}`}`,
+    stay: "Keep editing",
+    go: "Leave without saving",
+  });
+
+const pages: Guarded[] = [];
+
+/** The page shown, when it is one that can hold a change. */
+const shown = (): Guarded | undefined => pages.find((page) => page.route() !== undefined);
+
+let isAsking = false;
+
+/** Asks once whether to leave `page`, and runs `go` on yes. */
+function leaveWith(page: Guarded, go: () => void): void {
+  if (isAsking) {
+    return;
+  }
+  isAsking = true;
+  void askLeave(page.alsoSay?.()).then((leave) => {
+    isAsking = false;
+    if (leave) {
+      page.drop();
+      go();
+    }
+  });
+}
+
+const leaveTo = (page: Guarded, target: string): void => {
+  leaveWith(page, () => {
+    location.hash = target;
+  });
+};
+
+// A link out of a page with typed text asks before the address changes, so the history stays as it was. A click
+// that opens another tab or window leaves the page alone.
+document.addEventListener(
+  "click",
+  (event) => {
+    const page = shown();
+    const link = event.target instanceof Element ? event.target.closest("a[href^='#']") : null;
+    const other = event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+    if (
+      page === undefined ||
+      other ||
+      !(link instanceof HTMLAnchorElement) ||
+      link.closest(".skip") !== null
+    ) {
+      return;
+    }
+    const href = link.getAttribute("href") ?? "";
+    if (parseHash(href).hash === page.route() || !page.isDirty()) {
+      return;
+    }
+    event.preventDefault();
+    leaveTo(page, href);
+  },
+  { capture: true },
+);
+
+// The browser's way back and forward, where it asks the page first (the Navigation API): the move is cancelled,
+// so the history stays as it was, and made after a yes.
+const navigation = (window as { navigation?: Navigation }).navigation;
+navigation?.addEventListener("navigate", (event) => {
+  const page = shown();
+  if (page === undefined || event.navigationType !== "traverse" || !event.cancelable || !page.isDirty()) {
+    return;
+  }
+  if (parseHash(new URL(event.destination.url).hash).hash === page.route()) {
+    return;
+  }
+  event.preventDefault();
+  const key = event.destination.key;
+  const nav = event.currentTarget as Navigation;
+  leaveWith(page, () => {
+    void nav.traverseTo(key).finished?.catch(() => undefined);
+  });
+});
+
+// Any other change of the address, and back and forward where the browser does not ask first: registered when the
+// module loads, before the router's own listener, a page with typed text puts its address back before the router
+// reads it, so the page stays, and asks. The entry left keeps the page's address then.
+window.addEventListener("hashchange", () => {
+  const page = shown();
+  const route = page?.route();
+  if (page === undefined || route === undefined || parseHash(location.hash).hash === route) {
+    return;
+  }
+  if (!page.isDirty()) {
+    page.drop();
+    return;
+  }
+  const target = location.hash;
+  history.replaceState(history.state, "", `#${route}`);
+  leaveTo(page, target);
+});
+
+window.addEventListener("beforeunload", (event) => {
+  if (shown()?.isDirty() === true) {
+    event.preventDefault();
+  }
+});
+
+/** Adds a page that can hold text nobody saved. */
+export const guardLeaving = (page: Guarded): void => {
+  pages.push(page);
+};
