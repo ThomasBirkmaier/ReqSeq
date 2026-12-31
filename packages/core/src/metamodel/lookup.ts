@@ -9,6 +9,7 @@ import type {
 } from "../generated/types.js";
 import type { EffectiveType } from "./inheritance.js";
 import type { Metamodel } from "./load.js";
+import { listAllows } from "./allowed-relations.js";
 
 /** One index per metamodel object; a reset of the metamodel state makes a new object. */
 const indexes = new WeakMap<Metamodel, ReadonlyMap<MetamodelKey, EffectiveType>>();
@@ -167,12 +168,4 @@ export const allowsType = (
   list: readonly MetamodelKey[] | undefined,
   typeKey: MetamodelKey,
   metamodel: Metamodel,
-): boolean => {
-  if (list === undefined) {
-    return true;
-  }
-  if (list.includes(typeKey)) {
-    return true;
-  }
-  return findType(metamodel, typeKey)?.ancestors.some((key) => list.includes(key)) === true;
-};
+): boolean => listAllows(list, findType(metamodel, typeKey) ?? { key: typeKey, ancestors: [] });

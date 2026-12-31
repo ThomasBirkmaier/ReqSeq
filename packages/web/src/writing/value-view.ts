@@ -15,6 +15,8 @@ export interface ValueViewOptions {
   readonly get: (key: string) => readonly string[];
   /** What the file has. */
   readonly inFile: (key: string) => readonly string[];
+  /** Whether the page shows this property in another place. */
+  readonly isElsewhere: (key: string) => boolean;
   /** `part` is one visit to the value: all of it is one step of undo. */
   readonly set: (key: string, value: readonly string[], part: object) => void;
   /** The text fields and lists the page does not show, by property, and how one is added. */
@@ -59,7 +61,9 @@ export class ValueView {
   constructor(page: HTMLElement, options: ValueViewOptions) {
     this.options = options;
     const { element: e } = options;
-    this.keys = [...valueProps(store.mm, e.type), ...oddTexts(store.mm, e)];
+    this.keys = [...valueProps(store.mm, e.type), ...oddTexts(store.mm, e)].filter(
+      (key) => !options.isElsewhere(key),
+    );
     const card = page.querySelector(".card");
     const list = card?.querySelector<HTMLElement>(".pdl");
     this.hasList = list !== null && list !== undefined;

@@ -805,6 +805,17 @@ function drawLinks(trace: Element, svg: SVGElement): void {
 
 let observer: ResizeObserver | undefined;
 
+/** Draws the connectors of `trace` into `svg` as long as the page shows; `left` has the outgoing relations. */
+export function connect(trace: Element, svg: SVGElement, left: Element): void {
+  observer?.disconnect();
+  observer = new ResizeObserver(() => {
+    drawLinks(trace, svg);
+  });
+  observer.observe(trace);
+  // The relations change on it while it is written.
+  observer.observe(left);
+}
+
 async function render(root: HTMLElement, route: Route): Promise<void> {
   const ref = route.parts[1] ?? "";
   let got: ElementGetOutput;
@@ -849,13 +860,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   document.title = `${shownId(e) === "" ? "" : `${shownId(e)} `}${e.title} · ReqSeq`;
   void fillCriterionStatuses(cardEl, e, route);
   void fillStatusHintDates(cardEl, e, route);
-  observer?.disconnect();
-  observer = new ResizeObserver(() => {
-    drawLinks(trace, svg);
-  });
-  observer.observe(trace);
-  // The relations change on it while it is written.
-  observer.observe(left);
+  connect(trace, svg, left);
 }
 
 addRoute("e", render);

@@ -45,8 +45,16 @@ export function failedOn(route: Route, error: unknown): boolean {
   return true;
 }
 
+/** Writes `sheet` from now on: the page of an element that is not created yet (`areas/new.ts`). */
+export function begin(sheet: Sheet): void {
+  end();
+  current = sheet;
+}
+/** What is written on the page of `route`. */
+export const writtenOn = on;
+
 /** Ends writing: the page shows what it read. */
-function end(): void {
+export function end(): void {
   current?.close();
   current = undefined;
 }

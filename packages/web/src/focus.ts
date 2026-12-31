@@ -162,8 +162,6 @@ export function rememberPage(root: HTMLElement): () => void {
   root.addEventListener("focusin", follow);
   const fields = [...root.querySelectorAll("input, textarea")]
     .filter(isTextField)
-    // The form of an element keeps its own draft, and says so when the element changed meanwhile.
-    .filter((field) => field.closest(".ed-host") === null)
     .map((field) => ({ field, place: placeOf(root, field) }));
   return () => {
     root.removeEventListener("focusin", follow);

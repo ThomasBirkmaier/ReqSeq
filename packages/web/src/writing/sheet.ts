@@ -1,31 +1,36 @@
 // The reading page of an element while it is written: each text turns into an editor in its place, and the rest of the
 // page stays. The page holds what the person wrote until it is saved; `values.ts` says what that changes.
 import type { ElementGetOutput } from "@reqseq/core";
-import type { InputOf } from "../api.js";
+import type { InputOf, OutputOf } from "../api.js";
 import { call, explain } from "../api.js";
 import { announce, h, icon, isMac } from "../dom.js";
-import { addImage, readImage } from "../images.js";
+import { IMAGES, addImage, isImage, readImage } from "../images.js";
 import { REDRAW } from "../layout.js";
 import { askFirst, askLeave } from "../leaving.js";
 import type { MarkdownEditor, MarkdownEditorOptions } from "../markdown-editor.js";
 import { isInvalid, propDef, propLabel, propOfType } from "../meaning.js";
 import { closePopover, isOpenIn } from "../popover.js";
 import type { Route } from "../router.js";
-import { hashOf, parseHash } from "../router.js";
+import { parseHash } from "../router.js";
 import { askSameIdentifier, renamedIn, sameIdentifier } from "../identifier.js";
-import { el, loadAfterWrite, refOf, shownId, store, variantLabel } from "../store.js";
+import { el, loadAfterWrite, shownId, store, variantLabel } from "../store.js";
+import type { BarWords } from "./bar.js";
 import { Bar } from "./bar.js";
 import type { Cell, CellOptions } from "./cell.js";
 import { cellOf } from "./cell.js";
+import type { Draft } from "./draft.js";
+import { isSameDraft } from "./draft.js";
 import { fieldsOf } from "./fields.js";
 import { History } from "./history.js";
 import type { Row, Shown } from "./list.js";
+import { KeysNote } from "./keys-note.js";
 import { ListView, rowControl } from "./list.js";
 import { Linking } from "./linking.js";
 import { mergeItems } from "./merge.js";
 import { besideOf, moved, numbersOf } from "./order.js";
 import type { Offered } from "./panels.js";
 import { appliesPanel, isSameValidity, validityMarks } from "./panels.js";
+import type { Previewed } from "./preview.js";
 import { Preview } from "./preview.js";
 import type { FileProperties, Properties } from "./properties.js";
 import {
@@ -40,9 +45,9 @@ import {
   withProperties,
 } from "./properties.js";
 import type { Kind } from "./relation-view.js";
-import { RelationView, strayKinds, writtenKinds } from "./relation-view.js";
+import { RelationView, TOO_FEW, strayKinds, writtenKinds } from "./relation-view.js";
 import { ValueView, isRequired } from "./value-view.js";
-import type { Change, FileItem, FileValues, OwnValues } from "./values.js";
+import type { Change, FileItem, FileValues, OwnValues, UpdateFields } from "./values.js";
 import {
   TEXT,
   TITLE,
@@ -64,13 +69,24 @@ export interface Start {
 }
 
 /** What the page holds. The texts themselves are in the cells, so that a step of the page can bring back any of them. */
-interface State {
+export interface State {
   readonly texts: ReadonlyMap<string, Cell>;
   readonly lists: ReadonlyMap<string, readonly Row[]>;
   readonly properties: Properties;
   /** The values that were changed here and outside, where the own one replaces the other. */
   readonly contested: ReadonlySet<string>;
+  /** What only an element has that is not created yet (`new-sheet.ts`). */
+  readonly draft?: Draft;
 }
+
+/** What the page and its buttons are called. */
+export interface SheetWords extends BarWords {
+  readonly back: string;
+  readonly crumb: string;
+}
+
+/** What a command gave that wrote the element. */
+export type Written = Pick<OutputOf<"element.update">, "answer" | "element">;
 
 const MOD = isMac() ? "⌘" : "Ctrl+";
 const ALT = isMac() ? "⌥" : "Alt+";
@@ -103,6 +119,7 @@ const without = (rows: readonly Row[], row: Row, gone: "removed" | "joined"): Ro
 /** Whether two states have the same values and relations, and lists whose entries apply where they did. */
 const isSameState = (a: State, b: State): boolean =>
   a.texts === b.texts &&
+  isSameDraft(a.draft, b.draft) &&
   propertyChanges(a.properties, b.properties).length === 0 &&
   [...b.lists].every(([field, rows]) => {
     const was = a.lists.get(field) ?? [];
@@ -120,14 +137,14 @@ export class Sheet {
   /** Saved: the page is drawn anew without this one. */
   isSaved = false;
   private readonly make: (options: MarkdownEditorOptions) => MarkdownEditor;
-  private readonly onLeft: (isBehind: boolean) => void;
-  private got: ElementGetOutput;
-  private fields: ReturnType<typeof fieldsOf>;
+  protected readonly onLeft: (isBehind: boolean) => void;
+  protected got: ElementGetOutput;
+  protected fields: ReturnType<typeof fieldsOf>;
   private view = store.view;
-  private readonly kinds: readonly Kind[];
-  private inFile: FileProperties;
-  private state: State;
-  private readonly history = new History<State>((state) => {
+  protected kinds: readonly Kind[];
+  protected inFile: FileProperties;
+  protected state: State;
+  protected readonly history = new History<State>((state) => {
     this.state = state;
     this.show();
   }, isSameState);
@@ -136,7 +153,7 @@ export class Sheet {
   private readonly views = new Map<string, ListView>();
   private readonly bar: Bar;
   /** What saving does, and the changes on the page. */
-  private readonly preview = new Preview(
+  protected readonly preview = this.previewed(
     () => {
       this.update();
     },
@@ -148,7 +165,7 @@ export class Sheet {
     },
   );
   /** The elements the texts name, and the links to them. */
-  private readonly linking = new Linking(
+  protected readonly linking = new Linking(
     () => {
       this.update();
     },
@@ -166,35 +183,39 @@ export class Sheet {
   private last: Cell | undefined;
   private readonly head: readonly HTMLElement[];
   private readonly markdownButton: HTMLButtonElement;
-  private page: HTMLElement | undefined;
+  protected page: HTMLElement | undefined;
   /** By field, what stands on the page and what it took the place of; `made` was put there for it. */
   private readonly placed = new Map<
     string,
     { own: Element; readonly read: Element; readonly made: Element | undefined }
   >();
   private values: ValueView | undefined;
-  private relations: RelationView | undefined;
+  protected relations: RelationView | undefined;
+  private readonly keysNote = new KeysNote((error) => {
+    this.error = error;
+    this.update();
+  });
   /** By list, the room beside its entries. */
   private readonly ends = new Map<string, number>();
   private ids = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** Images being copied, and whether the page is being saved: nothing on it changes meanwhile. */
   private copying = 0;
-  private isSaving = false;
+  protected isSaving = false;
   /** Why the element could not be read again, and why something the person did failed. */
   private unread = "";
-  private error = "";
-  private note = "";
+  protected error = "";
+  protected note = "";
   /** The file changed outside under own changes, also under some that undo can still bring back. */
   private isElsewhere = false;
   /** The entries the person removed and the file changed. */
   private readonly contested = new Set<number>();
-  /** What the address of the page leads to now, when it is no longer this element. */
-  private other: string | undefined;
+  /** Why what is written cannot be saved any more: the address of the page leads to something else now. */
+  protected other: string | undefined;
   /** What the page shows of the element besides its texts can be out of date. */
-  private isBehind = false;
+  protected isBehind = false;
   private isClosed = false;
-  private readonly workspace = store.workspaceName;
+  protected readonly workspace = store.workspaceName;
   private readonly images: string[] = [];
 
   constructor(
@@ -233,32 +254,42 @@ export class Sheet {
       `${MOD}S`,
       this.preview.button,
       this.linking.element,
+      this.words,
     );
     const back = h(
       "button",
       { type: "button", class: "back", "data-ctl": "write-back" },
       icon.back(),
-      h("span", null, "Back to element"),
+      h("span", null, this.words.back),
     );
     back.addEventListener("click", leave);
     this.markdownButton = h("button", { type: "button", class: "btn sm", "data-ctl": "write-markdown" });
     this.markdownButton.addEventListener("click", () => {
       this.toggleMarkdown();
     });
-    const all = `${hashOf("edit", refOf(got.element))}?from=${encodeURIComponent(route.hash)}`;
     this.head = [
       back,
-      h("span", { class: "crumb" }, "Editing"),
-      h(
-        "span",
-        { class: "wr-more" },
-        this.markdownButton,
-        h("a", { class: "btn sm", href: all }, "All fields"),
-      ),
+      h("span", { class: "crumb" }, this.words.crumb),
+      h("span", { class: "wr-more" }, this.isNew ? null : this.imageButton(), this.markdownButton),
     ];
   }
 
-  private readonly names: Names = {
+  // ---------- What is another one for an element that is not created yet ----------
+
+  private get isNew(): boolean {
+    return this.got.element.id === "";
+  }
+
+  /** What the page and its buttons are called. */
+  protected get words(): SheetWords {
+    return { back: "Back to element", crumb: "Editing", save: "Save", done: "Done" };
+  }
+
+  protected previewed(redraw: () => void, onBack: () => void, onAnswer: () => void): Previewed {
+    return new Preview(redraw, onBack, onAnswer);
+  }
+
+  protected readonly names: Names = {
     field: (field) => {
       const kind = kindOf(field);
       return kind !== undefined
@@ -338,7 +369,7 @@ export class Sheet {
   }
 
   /** Whether the file has something in `field`, also what the page did not show. */
-  private isFilled(field: string): boolean {
+  protected isFilled(field: string): boolean {
     const { texts, lists } = this.fields.values;
     return (lists[field]?.length ?? 0) > 0 || (texts[field] ?? "").trim() !== "";
   }
@@ -365,6 +396,7 @@ export class Sheet {
     const { element } = this.got;
     this.values = new ValueView(page, {
       element,
+      isElsewhere: (key) => this.elsewhere.includes(key),
       get: (key) => this.state.properties.values[key] ?? [],
       inFile: (key) => this.inFile.values[key] ?? [],
       set: (key, value, part) => {
@@ -382,6 +414,7 @@ export class Sheet {
     });
     this.relations = new RelationView(page, {
       element,
+      isNeeded: (kind) => this.isNeeded(kind),
       kinds: this.kinds,
       get: (kind) => this.state.properties.relations[kind] ?? [],
       inFile: (kind) => this.inFile.relations[kind] ?? [],
@@ -391,8 +424,18 @@ export class Sheet {
     });
   }
 
+  /** The properties the page shows in another place than the other values. */
+  protected get elsewhere(): readonly string[] {
+    return [];
+  }
+
+  /** Whether the metamodel asks for a relation of `kind` that the element has too few of. */
+  protected isNeeded(kind: string): boolean {
+    return (this.got.element.problems ?? []).some(({ code, key }) => code === TOO_FEW && key === kind);
+  }
+
   /** Shows the state on the page. */
-  private show(): void {
+  protected show(): void {
     const { texts, lists } = this.state;
     for (const [field, placed] of this.placed) {
       if (!texts.has(field) && !lists.has(field)) {
@@ -436,6 +479,7 @@ export class Sheet {
     }
     this.values?.close();
     this.relations?.close();
+    this.keysNote.element.remove();
     for (const each of [...this.head, this.bar.element]) {
       each.remove();
     }
@@ -491,7 +535,7 @@ export class Sheet {
     return cell;
   }
 
-  private textCell(field: string): Cell {
+  protected textCell(field: string): Cell {
     const file = this.fields.values.texts[field] ?? "";
     const name = this.names.field(field);
     if (field === TITLE) {
@@ -512,7 +556,7 @@ export class Sheet {
   }
 
   /** An entry; `file` is the text the file has for it, `first` that of a new one. */
-  private row(
+  protected row(
     field: string,
     { at, key, validity, shown }: Pick<Row, "at" | "key" | "validity" | "shown">,
     file: string | undefined,
@@ -574,7 +618,7 @@ export class Sheet {
   }
 
   /** What `element.get` has of the values and the relations. */
-  private read(): FileProperties {
+  protected read(): FileProperties {
     const kinds = this.kinds.map(({ kind }) => kind);
     return propertiesOf(store.mm, this.got, kinds);
   }
@@ -622,7 +666,7 @@ export class Sheet {
   // ---------- What a person does ----------
 
   /** Does `act` as one step, together with what it changes in the texts of `cells`; undefined changes nothing. */
-  private act(act: () => State | undefined, cells: readonly Cell[] = [], part?: object): void {
+  protected act(act: () => State | undefined, cells: readonly Cell[] = [], part?: object): void {
     this.note = "";
     this.history.act(
       this.state,
@@ -807,7 +851,7 @@ export class Sheet {
     return true;
   }
 
-  private get shownCells(): Cell[] {
+  protected get shownCells(): Cell[] {
     const rows = [...this.state.lists.values()].flat();
     return [...this.state.texts.values(), ...rows.map(({ cell }) => cell)];
   }
@@ -839,7 +883,12 @@ export class Sheet {
         : standIns(name)
             .map((each) => this.page?.querySelector<HTMLElement>(`[data-ctl="${CSS.escape(each)}"]`))
             .find((each) => each !== null);
-      next?.focus({ preventScroll: true });
+      if (next instanceof HTMLElement) {
+        next.focus({ preventScroll: true });
+      } else if (this.keysNote.element.contains(button)) {
+        // The criteria have their keys: the button is gone.
+        this.state.lists.get(this.fields.criteria ?? "")?.[0]?.cell.editor.focus();
+      }
     };
   }
 
@@ -858,8 +907,8 @@ export class Sheet {
     }, cells);
   }
 
-  /** The texts of the file again, as one step that undo takes back. */
-  private discard(): void {
+  /** What the page holds without a change: the texts of the file again. */
+  protected unchanged(): State {
     const { texts, lists } = this.state;
     const shownOf = (rows: readonly Row[]): (Shown | undefined)[] => {
       const shown: (Shown | undefined)[] = [];
@@ -875,7 +924,7 @@ export class Sheet {
       this.placed.get(field)?.made === undefined ||
       this.isFilled(field) ||
       isRequired(this.got.element.type, propertyOf(field));
-    this.act(() => ({
+    return {
       texts: new Map([...texts.keys()].filter(isKept).map((field) => [field, this.textCell(field)])),
       lists: new Map(
         [...lists]
@@ -884,11 +933,46 @@ export class Sheet {
       ),
       properties: this.inFile,
       contested: new Set(),
-    }));
+    };
+  }
+
+  /** Takes back every change, as one step that undo brings back. */
+  private discard(): void {
+    this.act(() => this.unchanged());
     this.error = "";
     this.note = `Discarded. Undo brings it back.${this.alsoSay()}`;
     this.update();
-    this.focus({ field: TEXT });
+    this.focus({ field: this.isNew ? TITLE : TEXT });
+  }
+
+  /** The button that adds images where the cursor is, for a person who neither pastes nor drops. */
+  private imageButton(): Node[] {
+    const files = h("input", {
+      type: "file",
+      accept: IMAGES,
+      multiple: true,
+      hidden: true,
+      "aria-label": "Images to add",
+    });
+    const button = h("button", { type: "button", class: "btn sm", "data-ctl": "write-image" }, "Add image");
+    button.addEventListener("click", () => {
+      this.preview.back();
+      files.click();
+    });
+    files.addEventListener("change", () => {
+      const images = [...(files.files ?? [])].filter(isImage);
+      files.value = "";
+      const last = this.shownCells.find((cell) => cell === this.last && cell.takesImages);
+      const cell = last ?? this.state.texts.get(TEXT);
+      if (cell !== undefined && images.length > 0) {
+        void this.addImages(cell, images).then(() => {
+          if (!this.isClosed) {
+            cell.editor.focus();
+          }
+        });
+      }
+    });
+    return [button, files];
   }
 
   /** What stays in the workspace whatever happens to the text. */
@@ -899,7 +983,7 @@ export class Sheet {
     return images.length === 0 ? late : ` ${what} in the workspace: ${images.join(", ")}.${late}`;
   }
 
-  private async addImages(cell: Cell, files: readonly File[]): Promise<void> {
+  protected async addImages(cell: Cell, files: readonly File[]): Promise<void> {
     this.copying += 1;
     this.error = "";
     this.update();
@@ -942,7 +1026,7 @@ export class Sheet {
     };
   }
 
-  private get changes(): Change[] {
+  protected get changes(): Change[] {
     return this.isSaved
       ? []
       : [...changesOf(this.fields.values, this.own), ...propertyChanges(this.inFile, this.state.properties)];
@@ -972,6 +1056,16 @@ export class Sheet {
     return words.filter((each) => each !== "").join(" ");
   }
 
+  /** What the bar says; `effect` is what saving does. */
+  protected barWords(effect: string, changes: readonly Change[]): string {
+    if (changes.length === 0) {
+      return this.note || (this.linking.hasMentions ? "" : "Nothing changed yet.");
+    }
+    // Marked on the page, what goes away needs no words here.
+    const gone = this.preview.isShown ? "" : goneWords(changes, this.names);
+    return [this.note, gone, effect].filter((each) => each !== "").join(" ");
+  }
+
   /** What needs attention before anything else. */
   private warningOf(isChanged: boolean): string {
     const how = this.preview.isShown
@@ -979,9 +1073,7 @@ export class Sheet {
       : "What you wrote stays, the rest is the new state.";
     const words = [this.error || this.unread];
     if (this.other !== undefined) {
-      words.unshift(
-        `This address leads to another element now: ${this.other}. What you wrote belongs to the one before and cannot be saved here. Copy it before you leave.`,
-      );
+      words.unshift(this.other);
     } else if (this.isElsewhere && isChanged) {
       words.push(`The file changed outside. ${how}`);
     }
@@ -995,7 +1087,7 @@ export class Sheet {
     }
   }
 
-  private update(): void {
+  protected update(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
     this.settle();
@@ -1024,17 +1116,20 @@ export class Sheet {
       others: this.otherTexts,
       isShown: canSave && !this.preview.isShown,
       isBusy,
-      isChanged,
+      isChanged: isChanged || this.isNew,
     });
+    this.keysNote.show(
+      this.placed.get(this.fields.criteria ?? "")?.own,
+      (this.fields.values.lists[this.fields.criteria ?? ""] ?? []).filter(({ key }) => key === undefined)
+        .length,
+      this.got.element.id,
+      isBusy || this.isUnsaved || !canSave,
+    );
     this.bar.show({
       warning: this.warningOf(isChanged),
-      text: isChanged
-        ? // Marked on the page, what goes away needs no words here.
-          [this.note, this.preview.isShown ? "" : goneWords(changes, this.names), effect]
-            .filter((each) => each !== "")
-            .join(" ")
-        : this.note || (this.linking.hasMentions ? "" : "Nothing changed yet."),
+      text: this.barWords(effect, changes),
       isChanged,
+      isNew: this.isNew,
       canUndo: history.canUndo,
       isBusy,
       canSave,
@@ -1051,7 +1146,7 @@ export class Sheet {
       .flatMap(([, value]) => itemsOf(value).map(({ text }) => text));
   }
 
-  private canSave(): boolean {
+  protected canSave(): boolean {
     return !this.isClosed && !this.isSaving && this.copying === 0 && this.other === undefined;
   }
 
@@ -1068,6 +1163,16 @@ export class Sheet {
     });
   }
 
+  /** What the person wrote, as `element.update` takes it. */
+  protected get written(): UpdateFields {
+    return withProperties(
+      updateFields(this.fields.values, this.own, this.fields.criteria),
+      store.mm,
+      this.inFile,
+      this.state.properties,
+    );
+  }
+
   /** The call that saves the page. */
   private get input(): InputOf<"element.update"> {
     const { element: e, fileSha256 } = this.got;
@@ -1075,17 +1180,26 @@ export class Sheet {
       ref: e.id,
       repository: e.repository,
       expectedFileSha256: fileSha256,
-      ...withProperties(
-        updateFields(this.fields.values, this.own, this.fields.criteria),
-        store.mm,
-        this.inFile,
-        this.state.properties,
-      ),
+      ...this.written,
     };
   }
 
+  /** Why saving failed, in words. */
+  protected failure(error: unknown): string {
+    return explain(error).todo;
+  }
+
+  protected write(): Promise<Written> {
+    return call("element.update", this.input);
+  }
+
+  /** Whether the page of the element has another address once it is saved. */
+  protected leadsOn({ identifier }: Written["element"]): boolean {
+    return identifier !== this.got.element.identifier;
+  }
+
   /** Asks what has to be asked before saving; whether the page can be saved after the answers. */
-  private async isMeant(changes: readonly Change[]): Promise<boolean> {
+  protected async isMeant(changes: readonly Change[]): Promise<boolean> {
     const { fileSha256 } = this.got;
     // Meanwhile the page can have been drawn again.
     const isStill = (): boolean => this.canSave() && this.got.fileSha256 === fileSha256;
@@ -1112,10 +1226,10 @@ export class Sheet {
       part.setAttribute("inert", "");
     });
     try {
-      const out = await call("element.update", this.input);
+      const out = await this.write();
       this.isSaved = true;
       announce(out.answer);
-      if (out.element.identifier !== this.got.element.identifier) {
+      if (this.leadsOn(out.element)) {
         await this.follow(out.element);
         return;
       }
@@ -1132,7 +1246,7 @@ export class Sheet {
       });
       const isStale = (error as { readonly code?: unknown }).code === "file.changed-on-disk";
       if (!isStale) {
-        this.error = explain(error).todo;
+        this.error = this.failure(error);
       }
       this.update();
       if (focused !== undefined) {
@@ -1148,7 +1262,7 @@ export class Sheet {
   }
 
   /** Asks before an identifier is saved that another element of the type has; false goes back to it. */
-  private async isIdentifierMeant(): Promise<boolean> {
+  protected async isIdentifierMeant(): Promise<boolean> {
     const { element: e } = this.got;
     const key = propOfType(store.mm, e.type, "identifier");
     const typed = key === undefined ? undefined : this.state.properties.values[key]?.[0];
@@ -1162,7 +1276,7 @@ export class Sheet {
   }
 
   /** The address names the element by its identifier: it goes on under the new one, and so does the way back. */
-  private async follow(saved: { readonly identifier?: string; readonly shortId: string }): Promise<void> {
+  protected async follow(saved: Written["element"]): Promise<void> {
     const { id } = this.got.element;
     const [path = "", query] = renamedIn(this.hash, id, saved).split("?", 2);
     const params = new URLSearchParams(query);
@@ -1218,7 +1332,9 @@ export class Sheet {
    */
   keeps(got: ElementGetOutput): boolean {
     const isOther = this.isOther(got);
-    this.other = isOther ? `${shownId(got.element)} ${got.element.title}`.trim() : undefined;
+    this.other = isOther
+      ? `This address leads to another element now: ${`${shownId(got.element)} ${got.element.title}`.trim()}. What you wrote belongs to the one before and cannot be saved here. Copy it before you leave.`
+      : undefined;
     this.unread = "";
     const isKept = isOther || this.isSaving || this.shows(got) || this.isBusyIn();
     if (isKept) {
@@ -1241,7 +1357,7 @@ export class Sheet {
   }
 
   /** Whether a panel is open: the page takes a new state once it closed, so that nobody is stopped while typing. */
-  private isBusyIn(): boolean {
+  protected isBusyIn(): boolean {
     return isOpenIn(this.page, () => {
       window.dispatchEvent(new Event(REDRAW));
     });

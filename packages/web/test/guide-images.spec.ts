@@ -81,11 +81,13 @@ test("screenshots of Get started and of writing a text, on the workspace the ste
     await shot(page, "trace-graph");
 
     // The text of the requirement with `[[` typed below it: the list of elements to link.
-    await open(page, server.url, "/edit/SR-c67baa");
-    const text = page.locator("#f-text");
-    await text.press("ControlOrMeta+End");
-    await text.pressSequentially("\n\nShown next to [[wind");
-    await expect(page.locator(".pick-list [role=option]")).toHaveCount(1);
+    await open(page, server.url, "/e/SR-c67baa");
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Text", exact: true })).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Shown next to [[wind");
+    await expect(page.getByRole("option")).toHaveCount(1);
     await shot(page, "edit");
   } finally {
     await close();

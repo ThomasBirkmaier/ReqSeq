@@ -157,6 +157,6 @@ test("an element whose title is on its way does not draw over the page opened me
   await page.locator(".lscroll a.it").first().click();
   await drawn(page, "/new");
   await expect(page.locator("body[data-late]")).toBeAttached();
-  await expect(page.locator(".ed-host")).toBeVisible();
+  await expect(page.locator(".wr-bar")).toBeVisible();
   await expect(page).toHaveTitle("New element · ReqSeq");
 });

@@ -95,7 +95,7 @@ const viewPicker = (): Child => {
 const finderKey = (): { readonly text: string; readonly keys: string } =>
   navigator.platform.includes("Mac") ? { text: "⌘K", keys: "Meta+K" } : { text: "Ctrl+K", keys: "Control+K" };
 
-/** The search field, which opens the finder, and the new element, whose form leads back to the page shown. */
+/** The search field, which opens the finder, and the new element, whose page leads back to the one shown. */
 const railFind = (current: string): HTMLElement => {
   const key = finderKey();
   return h(

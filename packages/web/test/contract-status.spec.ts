@@ -40,7 +40,7 @@ test("[SR-248/AK-xgr3] a status is set only by a confirmation that names the ele
   // Load, create, change and open: no call sets a status.
   await open();
   await open(`/new?type=${type.key}`);
-  await page.locator("#f-title").fill("Made in the contract test");
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Made in the contract test");
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.locator(".ehead h1")).toHaveText("Made in the contract test");
   await page.getByRole("button", { name: "Edit", exact: true }).click();

@@ -15,3 +15,4 @@ export * from "./overview.js";
 export * from "./package.js";
 export * from "./relation-text.js";
 export * from "./verification.js";
+export { relationsFrom } from "../metamodel/allowed-relations.js";

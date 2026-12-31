@@ -64,6 +64,12 @@ const inOrder = (effect: Effect): Effect => ({
   affected: effect.affected.toSorted((a, b) => nameOf(a).localeCompare(nameOf(b), "en", { numeric: true })),
 });
 
+/** The part of the bar that says what saving does. */
+export type Previewed = Pick<
+  Preview,
+  "button" | "isShown" | "back" | "uncover" | "askAgain" | "show" | "close"
+>;
+
 export class Preview {
   readonly button: HTMLButtonElement;
   /** The effect in full, at the end of the card while the changes are shown. */

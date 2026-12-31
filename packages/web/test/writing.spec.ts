@@ -430,9 +430,6 @@ test("leaving with changes asks once and says what stays, and leaving without do
   await dialog.getByRole("button", { name: "Leave without saving" }).click();
   await expect(page.locator(".wr-bar")).toHaveCount(0);
   await expect(page.locator(".prose")).not.toContainText("Lost. ");
-  await button(page, "Edit").click();
-  await page.getByRole("link", { name: "All fields" }).click();
-  await expect(page.locator("#f-text")).toHaveValue(TEXT);
   expect((await get(ui, made)).element.text).toBe(TEXT);
 });
 

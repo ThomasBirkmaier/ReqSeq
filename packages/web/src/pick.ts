@@ -1,21 +1,17 @@
 // Choosing an element while writing: a search field whose hits are an ARIA listbox. ReqSeq finds the hits
 // (`element.search`, limited to the target types); a typed identifier or short ID that names an element of those
-// types comes first. A search field of its own lists the possible targets (`element.list`) while it is empty and
-// has the focus. Used for relation targets and for the links typed into a text.
+// types comes first. It lists the possible targets (`element.list`) while it is empty and has the focus.
 import "./css/pick.css";
 import { call } from "./api.js";
 import { h } from "./dom.js";
 import { isInvalid, statusName, typeName } from "./meaning.js";
 import { moreLine, placeholderOf, possibleTargets } from "./picking.js";
-import { el, refOf, store } from "./store.js";
+import { el, store } from "./store.js";
 
-/** An element as a form holds it: its UUID and what the page shows of it. */
+/** An element to choose: its UUID and what the page shows of it. */
 export interface Target {
   readonly id: string;
-  /** Identifier, else short ID: the reference written into a text. */
-  readonly ref: string;
-  /** Short ID and repository, for the text of a link; undefined where neither the store nor a hit gives them. */
-  readonly shortId?: string | undefined;
+  /** Undefined where neither the store nor a hit gives it. */
   readonly repository?: string | undefined;
   readonly shown: string;
   readonly title: string;
@@ -23,11 +19,10 @@ export interface Target {
   readonly status?: string | undefined;
 }
 
-/** What names a target the store does not have: a hit, or a relation as `element.get` gives it. */
+/** What names a target the store does not have: a hit. */
 interface Known {
   readonly title?: string | undefined;
   readonly identifier?: string | undefined;
-  readonly shortId?: string | undefined;
   readonly repository?: string | undefined;
 }
 
@@ -35,13 +30,11 @@ interface Known {
 export function targetOf(id: string, fallback: Known = {}): Target {
   const e = el(id);
   if (e === undefined) {
-    const { title = id, identifier, shortId, repository } = fallback;
-    return { id, ref: identifier ?? id, shortId, repository, shown: identifier ?? "", title, type: "" };
+    const { title = id, identifier, repository } = fallback;
+    return { id, repository, shown: identifier ?? "", title, type: "" };
   }
   return {
     id,
-    ref: refOf(e),
-    shortId: e.shortId,
     repository: e.repository,
     shown: e.identifier ?? fallback.identifier ?? "",
     title: e.title ?? fallback.title ?? id,
@@ -75,7 +68,6 @@ async function possible(types: readonly string[] | undefined, taken: readonly st
     .map((e) =>
       targetOf(e.id, {
         title: e.title,
-        shortId: e.shortId,
         repository: e.repository,
         ...(e.identifier === undefined ? {} : { identifier: e.identifier }),
       }),
@@ -109,7 +101,6 @@ async function find(
     ...hits.map((hit) =>
       targetOf(hit.id, {
         title: hit.title,
-        shortId: hit.shortId,
         repository: hit.repository,
         ...(hit.identifier === undefined ? {} : { identifier: hit.identifier }),
       }),
@@ -121,57 +112,12 @@ async function find(
   };
 }
 
-/** While set, focusing a search field does not open its list: the form is drawn again and takes its focus back. */
-let quiet = false;
-
-/** Focuses `field` without opening the list of possible targets; a redraw hands an open list over itself. */
-export function focusQuietly(field: HTMLElement | null, options?: FocusOptions): void {
-  quiet = true;
-  try {
-    field?.focus(options);
-  } finally {
-    quiet = false;
-  }
-}
-
 let pickers = 0;
-
-/** An open list of hits: what a redraw of the form carries over to the picker drawn in its place. */
-export interface OpenPick {
-  /** What the search field holds (a field of its own), else the query typed into the text. */
-  readonly query: string;
-  /** The hits shown; undefined while the first search for the query is still under way. */
-  readonly hits: readonly Target[] | undefined;
-  /** The active hit. */
-  readonly activeId: string | undefined;
-  /** The status line ("Nothing found." and the like). */
-  readonly status: string;
-  /** How many more possible targets there are than the hits. */
-  readonly more: number;
-}
-
-/** Each picker by the field it belongs to: hand over its open list and close it. */
-const opened = new WeakMap<HTMLElement, () => OpenPick | undefined>();
-const reopeners = new WeakMap<HTMLElement, (open: OpenPick) => void>();
-
-/** The open list of the picker of `field`, if any; the picker is closed, since a redraw drops it. */
-export const takeOpenPick = (field: Element | null): OpenPick | undefined =>
-  field instanceof HTMLElement ? opened.get(field)?.() : undefined;
-
-/**
- * Opens the picker of `field` with the list another picker had open (after a redraw) and searches again, so the
- * hits follow the workspace while Enter still picks the active one.
- */
-export function reopenPick(field: Element | null, open: OpenPick): void {
-  if (field instanceof HTMLElement) {
-    reopeners.get(field)?.(open);
-  }
-}
 
 export interface Picker {
   readonly root: HTMLElement;
   readonly input: HTMLInputElement;
-  /** Searches for `query` and shows the hits; with no query, the possible targets in a field of its own. */
+  /** Searches for `query` and shows the hits; with no query, the possible targets. */
   search(query: string): void;
   close(): void;
 }
@@ -184,8 +130,6 @@ export interface PickerOptions {
   /** Elements that are already chosen: shown, but not offered again. */
   readonly taken?: () => readonly string[];
   readonly onPick: (target: Target) => void;
-  /** The search field is the text itself (a link typed into a text): no field of its own. */
-  readonly field?: HTMLTextAreaElement;
 }
 
 /** A search field with its listbox of hits. */
@@ -195,19 +139,16 @@ export function picker(options: PickerOptions): Picker {
   const moreText = h("p", { class: "pick-more" });
   const pop = h("div", { class: "pick-pop", hidden: true }, list, moreText);
   const status = h("p", { class: "pick-status", "aria-live": "polite" });
-  const input =
-    options.field === undefined
-      ? h("input", {
-          type: "search",
-          class: "pick-input",
-          role: "combobox",
-          "aria-autocomplete": "list",
-          "aria-controls": `${id}-list`,
-          "aria-label": options.label,
-          placeholder: placeholderOf(store.mm, options.types),
-          autocomplete: "off",
-        })
-      : null;
+  const input = h("input", {
+    type: "search",
+    class: "pick-input",
+    role: "combobox",
+    "aria-autocomplete": "list",
+    "aria-controls": `${id}-list`,
+    "aria-label": options.label,
+    placeholder: placeholderOf(store.mm, options.types),
+    autocomplete: "off",
+  });
   let hits: Target[] = [];
   let more = 0;
   let active = -1;
@@ -216,12 +157,8 @@ export function picker(options: PickerOptions): Picker {
   // Whether a search for `query` is still under way.
   let pending = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // One of the two is given: the field of its own, or the text it searches in.
-  const owner: HTMLElement = input ?? options.field ?? h("textarea");
-  // Only a combobox says whether its list is open. The text, a plain text box, may not have the attribute; its
-  // `aria-activedescendant` names the active hit.
   const expanded = (open: boolean): void => {
-    input?.setAttribute("aria-expanded", String(open));
+    input.setAttribute("aria-expanded", String(open));
   };
   expanded(false);
 
@@ -239,7 +176,7 @@ export function picker(options: PickerOptions): Picker {
     list.replaceChildren();
     moreText.textContent = "";
     expanded(false);
-    owner.removeAttribute("aria-activedescendant");
+    input.removeAttribute("aria-activedescendant");
   };
   const close = (): void => {
     clearTimeout(timer);
@@ -254,20 +191,19 @@ export function picker(options: PickerOptions): Picker {
       x.setAttribute("aria-selected", String(at === active));
     });
     if (active >= 0) {
-      owner.setAttribute("aria-activedescendant", `${id}-${String(active)}`);
+      input.setAttribute("aria-activedescendant", `${id}-${String(active)}`);
     } else {
-      owner.removeAttribute("aria-activedescendant");
+      input.removeAttribute("aria-activedescendant");
     }
   };
   const pick = (target: Target): void => {
     close();
     options.onPick(target);
   };
-  const show = (keepId?: string): void => {
+  const show = (): void => {
     const taken = new Set(options.taken?.() ?? []);
     hits = hits.filter((t) => !taken.has(t.id));
-    const kept = hits.findIndex((t) => t.id === keepId);
-    active = kept >= 0 ? kept : hits.length > 0 ? 0 : -1;
+    active = hits.length > 0 ? 0 : -1;
     list.replaceChildren(
       ...hits.map((t, at) =>
         h(
@@ -303,22 +239,17 @@ export function picker(options: PickerOptions): Picker {
     status.textContent = hits.length === 0 && query.trim() !== "" ? "Nothing found." : "";
     mark();
   };
-  /** Searches for `typed`; `quietly` keeps the hits shown and the active one until the answer replaces them. */
-  const search = (typed: string, quietly = false): void => {
+  /** Searches for `typed`. */
+  const search = (typed: string): void => {
     clearTimeout(timer);
     const mine = ++asked;
     const empty = typed.trim() === "";
     // Hits shown for a query, or the possible targets, belong to no other query: Enter does not pick one of them once
     // something is typed into an empty field, or the field is emptied.
-    if (!quietly && empty !== (query.trim() === "")) {
+    if (empty !== (query.trim() === "")) {
       hide();
     }
     query = typed;
-    // A link typed into a text lists nothing before its query.
-    if (empty && input === null) {
-      close();
-      return;
-    }
     pending = true;
     timer = setTimeout(
       () => {
@@ -326,16 +257,13 @@ export function picker(options: PickerOptions): Picker {
           .then((found) => {
             if (mine === asked) {
               pending = false;
-              const keepId = quietly ? hits[active]?.id : undefined;
               hits = found.hits;
               more = found.more;
-              show(keepId);
+              show();
             }
           })
           .catch(() => {
-            if (mine === asked && quietly) {
-              pending = false;
-            } else if (mine === asked) {
+            if (mine === asked) {
               pending = false;
               hits = [];
               more = 0;
@@ -349,16 +277,16 @@ export function picker(options: PickerOptions): Picker {
     );
   };
 
-  /** Opens the list of possible targets of an empty field of its own, unless a list is open. */
+  /** Opens the list of possible targets of an empty field, unless a list is open. */
   const offer = (): void => {
-    if (input !== null && input.value === "" && list.hidden === true && !pending) {
+    if (input.value === "" && list.hidden === true && !pending) {
       search("");
     }
   };
 
-  owner.addEventListener("keydown", (event) => {
-    // Enter in a search field of its own picks a hit or does nothing; it never submits the form.
-    if (event.key === "Enter" && input !== null && (list.hidden === true || active < 0)) {
+  input.addEventListener("keydown", (event) => {
+    // Enter picks a hit or does nothing.
+    if (event.key === "Enter" && (list.hidden === true || active < 0)) {
       event.preventDefault();
       return;
     }
@@ -384,60 +312,22 @@ export function picker(options: PickerOptions): Picker {
       close();
     }
   });
-  owner.addEventListener("blur", () => {
+  input.addEventListener("blur", () => {
     close();
   });
-  if (input !== null) {
-    input.addEventListener("input", () => {
-      search(input.value);
-    });
-    input.addEventListener("focus", () => {
-      if (!quiet) {
-        offer();
-      }
-    });
-    // A click into the focused field opens the list again after Escape.
-    input.addEventListener("click", offer);
-  }
+  input.addEventListener("input", () => {
+    search(input.value);
+  });
+  input.addEventListener("focus", offer);
+  // A click into the focused field opens the list again after Escape.
+  input.addEventListener("click", offer);
   // A click on the line below the hits keeps the focus in the field.
   moreText.addEventListener("mousedown", (event) => {
     event.preventDefault();
   });
-  opened.set(owner, () => {
-    const typed = input?.value ?? query;
-    const shown = list.hidden !== true;
-    const open: OpenPick | undefined =
-      !shown && !pending && typed === ""
-        ? undefined
-        : {
-            query: typed,
-            hits: shown ? [...hits] : pending ? undefined : [],
-            activeId: hits[active]?.id,
-            status: status.textContent,
-            more,
-          };
-    close();
-    return open;
-  });
-  reopeners.set(owner, (open) => {
-    if (input !== null) {
-      input.value = open.query;
-    }
-    query = open.query;
-    if (open.hits === undefined) {
-      search(open.query);
-    } else if (open.hits.length > 0) {
-      hits = [...open.hits];
-      more = open.more;
-      show(open.activeId);
-      search(open.query, true);
-    } else {
-      status.textContent = open.status;
-    }
-  });
   return {
     root: h("div", { class: "pick" }, input, pop, status),
-    input: input ?? h("input"),
+    input,
     search,
     close,
   };

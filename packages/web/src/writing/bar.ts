@@ -7,6 +7,8 @@ export interface BarState {
   readonly warning: string;
   readonly text: string;
   readonly isChanged: boolean;
+  /** The element is not created yet: what does that stays in sight. */
+  readonly isNew: boolean;
   readonly canUndo: boolean;
   readonly isBusy: boolean;
   readonly canSave: boolean;
@@ -19,6 +21,12 @@ export interface BarActs {
   done(): void;
 }
 
+/** What the buttons that end the writing are called. */
+export interface BarWords {
+  readonly save: string;
+  readonly done: string;
+}
+
 export class Bar {
   readonly element: HTMLElement;
   private readonly warning = h("strong");
@@ -26,7 +34,7 @@ export class Bar {
   private readonly buttons: Readonly<Record<keyof BarActs, HTMLButtonElement>>;
 
   /** `lead` stands before the words, `tail` after them. */
-  constructor(acts: BarActs, saveKey: string, lead: HTMLElement, tail: HTMLElement) {
+  constructor(acts: BarActs, saveKey: string, lead: HTMLElement, tail: HTMLElement, words: BarWords) {
     const button = (act: keyof BarActs, cls: string, ...label: (string | Node)[]): HTMLButtonElement => {
       const made = h("button", { type: "button", class: `btn ${cls}`, "data-ctl": `write-${act}` }, label);
       made.addEventListener("click", () => {
@@ -37,11 +45,11 @@ export class Bar {
     this.buttons = {
       undo: button("undo", "", "Undo"),
       discard: button("discard", "", "Discard"),
-      save: button("save", "primary", "Save", h("span", { class: "k", "aria-hidden": "true" }, saveKey)),
-      done: button("done", "", "Done"),
+      save: button("save", "primary", words.save, h("span", { class: "k", "aria-hidden": "true" }, saveKey)),
+      done: button("done", "", words.done),
     };
     // Where the bar is narrow, the button does not show its key.
-    this.buttons.save.title = `Save (${saveKey})`;
+    this.buttons.save.title = `${words.save} (${saveKey})`;
     this.element = h(
       "div",
       { class: "wr-bar" },
@@ -50,7 +58,7 @@ export class Bar {
     );
   }
 
-  show({ warning, text, isChanged, canUndo, isBusy, canSave }: BarState): void {
+  show({ warning, text, isChanged, isNew, canUndo, isBusy, canSave }: BarState): void {
     // What stays is not read out again.
     for (const [place, words] of [
       [this.warning, warning],
@@ -64,12 +72,12 @@ export class Bar {
     const had = document.activeElement;
     undo.hidden = !canUndo;
     discard.hidden = !isChanged;
-    save.hidden = !isChanged;
+    save.hidden = !isChanged && !isNew;
     done.hidden = isChanged;
     for (const button of [undo, discard, done]) {
       button.disabled = isBusy;
     }
-    save.disabled = isBusy || !canSave;
+    save.disabled = isBusy || !canSave || !isChanged;
     // A field scrolls clear of the bar (writing.css).
     document.documentElement.style.setProperty("--wr-bar", `${String(this.element.offsetHeight)}px`);
     // A button that went away gives the focus to the one that is there now.

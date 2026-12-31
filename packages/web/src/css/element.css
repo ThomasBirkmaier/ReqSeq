@@ -31,23 +31,12 @@
   font-size: 13px;
   color: var(--faint);
 }
-.form-wrap {
-  padding: 28px 28px 64px;
-  min-height: calc(100vh - 60px);
-}
 /* The decisions on the status and Edit, at the end of the top bar. */
 .el-acts {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-left: auto;
-}
-.el-acts .edit-link {
-  margin-left: 0;
-}
-.form {
-  max-width: 760px;
-  margin: 0 auto;
 }
 .trace {
   display: grid;
@@ -458,9 +447,6 @@ svg.links path.warn {
   }
   .crumb {
     display: none;
-  }
-  .form-wrap {
-    padding: 20px 16px 64px;
   }
   .card {
     padding: 22px 18px;

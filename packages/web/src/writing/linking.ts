@@ -172,7 +172,8 @@ export class Linking {
     if (markdown.length === 0) {
       this.asking.stop();
     } else {
-      this.asking.want({ ref: id, repository, texts });
+      // An element that is not created yet has no ID.
+      this.asking.want(id === "" ? { texts } : { ref: id, repository, texts });
     }
   }
 

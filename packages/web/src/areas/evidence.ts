@@ -453,7 +453,7 @@ const field = (label: string, control: HTMLElement, hint?: string, cls = ""): HT
       label,
       // The control says it itself (`required`).
       control.hasAttribute("required")
-        ? h("span", { class: "ed-req", "aria-hidden": "true" }, " required")
+        ? h("span", { class: "req", "aria-hidden": "true" }, " required")
         : null,
     ),
     control,

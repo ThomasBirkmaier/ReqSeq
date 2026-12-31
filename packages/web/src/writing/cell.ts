@@ -10,6 +10,8 @@ export interface Cell {
   readonly markdown: string;
   /** Whether the file has another text now than the one the person changed. */
   readonly isContested: boolean;
+  /** Whether an image can stand in it. */
+  readonly takesImages: boolean;
   /** Whether nothing is written in it. */
   readonly isEmpty: boolean;
   /**
@@ -58,6 +60,7 @@ export function cellOf(
   });
   const cell: Cell = {
     editor,
+    takesImages: options.isLine !== true && options.isPlain !== true,
     get text() {
       return markdown() === start ? undefined : markdown();
     },
@@ -105,7 +108,7 @@ export function cellOf(
       onImages(cell, images);
     }
   };
-  if (options.isLine !== true && options.isPlain !== true) {
+  if (cell.takesImages) {
     editor.element.addEventListener(
       "paste",
       (event) => {

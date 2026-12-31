@@ -1,6 +1,6 @@
 // The own validity of acceptance criteria in the app: the element page shows each criterion's validity as
-// `element.get` gives it and greys the criteria that do not hold in the chosen view, and the form sets "only in" or
-// "not in" for one criterion with `element.update`. These tests write, so they run on a workspace of their own.
+// `element.get` gives it and greys the criteria that do not hold in the chosen view, and a validity nobody changed on
+// the written page stays as it is. These tests write, so they run on a workspace of their own.
 import type { Page } from "@playwright/test";
 import type { CommandTypes } from "@reqseq/core";
 import type { Ui } from "./fixtures.js";
@@ -28,7 +28,7 @@ interface Setup {
   readonly criteria: string;
   readonly validity: string;
   /** Two variants whose status the metamodel does not mark invalid. */
-  readonly variants: readonly { readonly id: string; readonly title: string; readonly name: string }[];
+  readonly variants: readonly { readonly id: string; readonly title: string }[];
 }
 
 /** A requirement type with criteria and a validity, and two variants; undefined where the workspace has none. */
@@ -52,14 +52,13 @@ async function setup(run: Run): Promise<Setup | undefined> {
       ? {}
       : await run("element.list", {
           limit: 50,
-          fields: ["title", "status", "identifier"],
+          fields: ["title", "status"],
           selection: { where: { type: variantTypes } },
         });
   const variants = partial
     .filter((v) => !invalid.has(v.status ?? ""))
     .slice(0, 2)
-    // The name of its button in the form: its title and its ID.
-    .map((v) => ({ id: v.id, title: v.title ?? "", name: `${v.title ?? ""} ${v.identifier ?? v.shortId}` }));
+    .map((v) => ({ id: v.id, title: v.title ?? "" }));
   return type === undefined || criteria === undefined || validity === undefined || variants.length < 2
     ? undefined
     : { type: type.key, criteria, validity, variants };
@@ -149,65 +148,7 @@ test("each criterion shows its validity, and one that does not hold in the view 
   await expect(page.locator(".card .crit.na")).toHaveCount(0);
 });
 
-test("the form sets only in or not in for one criterion, and every view of the requirement removes it", async ({
-  page,
-  ui,
-}) => {
-  const s = await setup(ui.run);
-  test.skip(
-    s === undefined,
-    "The workspace has no requirement type with a validity, or fewer than two variants",
-  );
-  if (s === undefined) {
-    return;
-  }
-  const [a, b] = s.variants as [Setup["variants"][number], Setup["variants"][number]];
-  const made = await ui.run("element.create", {
-    type: s.type,
-    title: "Criteria set in the form",
-    properties: {
-      [s.criteria]: [
-        { text: "First." },
-        { text: "Second.", "only-in": [a.id] },
-        { text: "Third.", "not-in": [b.id] },
-      ],
-    },
-  });
-  await openIn(page, ui.server.url, "core", `/edit/${made.element.shortId}`);
-  const first = page.locator(".ed-entry").nth(0).locator(".ed-applies");
-  const second = page.locator(".ed-entry").nth(1).locator(".ed-applies");
-  const third = page.locator(".ed-entry").nth(2).locator(".ed-applies");
-  await expect(first.getByLabel("Every view of the requirement")).toBeChecked();
-  await expect(second.getByLabel("Only in …")).toBeChecked();
-  await expect(second.getByRole("button", { name: a.name, exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  // Not in B for the first; a kind without a variant says what is missing.
-  await first.getByLabel("Not in …").check();
-  await expect(first.locator(".ed-applies-none")).toBeVisible();
-  await first.getByRole("button", { name: b.name, exact: true }).click();
-  await expect(first.locator(".ed-applies-none")).toHaveCount(0);
-  // The second and the third apply wherever the requirement does again.
-  await second.getByLabel("Every view of the requirement").check();
-  await expect(third.getByLabel("Not in …")).toBeChecked();
-  await third.getByLabel("Every view of the requirement").check();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".ehead h1")).toHaveText("Criteria set in the form");
-  const after = await ui.run("element.get", { ref: made.element.id });
-  const [one, two, three] = after.element.properties[s.criteria] as Record<string, unknown>[];
-  expect(one?.["text"]).toBe("First.");
-  expect((one?.["not-in"] as { id: string }[]).map((v) => v.id)).toEqual([b.id]);
-  expect(one?.["only-in"]).toBeUndefined();
-  expect(two?.["text"]).toBe("Second.");
-  expect(two?.["only-in"]).toBeUndefined();
-  expect(two?.["not-in"]).toBeUndefined();
-  expect(three?.["text"]).toBe("Third.");
-  expect(three?.["only-in"]).toBeUndefined();
-  expect(three?.["not-in"]).toBeUndefined();
-});
-
-test("a validity the form leaves alone keeps its outdated entry when another criterion changes", async ({
+test("a validity nobody changed on the page keeps its outdated entry when another criterion changes", async ({
   page,
   ui,
 }) => {
@@ -246,10 +187,11 @@ test("a validity the form leaves alone keeps its outdated entry when another cri
   });
   const current = (await ui.run("element.get", { ref: a.id })).element.version;
   expect(current).not.toBe(stored.version);
-  await openIn(page, ui.server.url, "core", `/edit/${made.element.shortId}`);
-  await page.locator(".ed-entry").nth(0).locator("textarea").first().fill("First, changed.");
+  await openIn(page, ui.server.url, "core", `/e/${made.element.shortId}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator(".crit .me").first().fill("First, changed.");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".ehead h1")).toHaveText("Criterion with an outdated entry");
+  await expect(page.locator(".wr-bar")).toHaveCount(0);
   const after = await ui.run("element.get", { ref: made.element.id });
   expect((after.element.properties[s.criteria] as Record<string, unknown>[])[0]?.["text"]).toBe(
     "First, changed.",

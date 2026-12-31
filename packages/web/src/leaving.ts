@@ -1,5 +1,6 @@
 // Leaving a page on which something is written and not saved: it asks once, and never without a change. A page says
 // with `guardLeaving` what it holds. The module is imported by the areas, so it hears of a new address before the router.
+import "./css/ask.css";
 import { h } from "./dom.js";
 import { parseHash } from "./router.js";
 
@@ -27,13 +28,13 @@ export interface Question {
 export function askFirst(question: Question): Promise<boolean> {
   return new Promise((resolve) => {
     const stay = h("button", { class: "btn", type: "button", autofocus: true }, question.stay);
-    const leave = h("button", { class: "btn ed-danger", type: "button" }, question.go);
+    const leave = h("button", { class: "btn danger", type: "button" }, question.go);
     const dialog = h(
       "dialog",
-      { class: "ed-dialog", "aria-labelledby": "ed-leave-h", "aria-describedby": "ed-leave-p" },
-      h("h2", { id: "ed-leave-h" }, question.title),
-      h("p", { id: "ed-leave-p" }, question.text),
-      h("div", { class: "ed-dialog-actions" }, stay, leave),
+      { class: "ask", "aria-labelledby": "ask-h", "aria-describedby": "ask-p" },
+      h("h2", { id: "ask-h" }, question.title),
+      h("p", { id: "ask-p" }, question.text),
+      h("div", { class: "ask-actions" }, stay, leave),
     );
     const done = (answer: boolean): void => {
       dialog.close();
