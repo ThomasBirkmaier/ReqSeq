@@ -7,7 +7,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { CommandTypes } from "@reqseq/core";
 import type { Ui } from "./fixtures.js";
 import { expect, test as base } from "./fixtures.js";
-import { createWorkspace, runOn, startUi } from "./start-ui.js";
+import { createWorkspace, runOn, startUi, withRun } from "./start-ui.js";
 
 type Metamodel = CommandTypes["metamodel.get"]["output"];
 type Property = Metamodel["properties"][number];
@@ -90,41 +90,43 @@ const test = base.extend<object, { ui: Ui; world: World }>({
         far = (await run("element.create", input)).element.id;
       }
       Object.assign(world, { mm, type, criteria, far, note: note?.key });
-      /** Makes an element whose file has `lines` of its own. */
-      const make = async (title: string, lines: string): Promise<Made> => {
-        const { element } = await run("element.create", {
-          type: type?.key ?? "",
-          title,
-          text: "It shows the speed.\n",
-          properties: { [criteria]: CRITERIA },
-        });
-        const file = path.join(workspace.root, element.file);
-        const text = fs.readFileSync(file, "utf8");
-        fs.writeFileSync(file, text.replace(/^title:/m, `${lines}\ntitle:`));
-        return { id: element.id, ref: element.identifier ?? element.shortId };
-      };
-      // A property the metamodel does not have, as another tool may leave it.
-      for (let i = 0; i < 38; i++) {
-        world.pool.push(await make(`Valued on the page ${String(i)}`, `${UNKNOWN}: kept as it is`));
-      }
-      world.plain.push(await make("Without values", ""));
-      const [{ id: target }] = world.pool as [Made];
-      const { kinds } = await run("relation.options", { ref: target });
-      const stray = mm.relations.find(
-        (k) => k.meaning !== "succession" && !kinds.some(({ kind }) => kind === k.key),
-      );
-      world.stray = stray?.key ?? "";
-      const odd = [
-        "weight: 5",
-        'weights: [1, "heavy", 3]',
-        "owner: [Ann, Bob]",
-        "marks: [b, a]",
-        `${note?.key ?? ""}: [One, Two]`,
-        `${world.stray}: [{ id: ${target}, version: "n2:0000000000000000" }]`,
-      ];
-      for (let i = 0; i < 3; i++) {
-        world.odd.push(await make(`Filled by hand ${String(i)}`, odd.join("\n")));
-      }
+      await withRun(workspace.root, async (one) => {
+        /** Makes an element whose file has `lines` of its own. */
+        const make = async (title: string, lines: string): Promise<Made> => {
+          const { element } = await one("element.create", {
+            type: type?.key ?? "",
+            title,
+            text: "It shows the speed.\n",
+            properties: { [criteria]: CRITERIA },
+          });
+          const file = path.join(workspace.root, element.file);
+          const text = fs.readFileSync(file, "utf8");
+          fs.writeFileSync(file, text.replace(/^title:/m, `${lines}\ntitle:`));
+          return { id: element.id, ref: element.identifier ?? element.shortId };
+        };
+        // A property the metamodel does not have, as another tool may leave it.
+        for (let i = 0; i < 38; i++) {
+          world.pool.push(await make(`Valued on the page ${String(i)}`, `${UNKNOWN}: kept as it is`));
+        }
+        world.plain.push(await make("Without values", ""));
+        const [{ id: target }] = world.pool as [Made];
+        const { kinds } = await one("relation.options", { ref: target });
+        const stray = mm.relations.find(
+          (k) => k.meaning !== "succession" && !kinds.some(({ kind }) => kind === k.key),
+        );
+        world.stray = stray?.key ?? "";
+        const odd = [
+          "weight: 5",
+          'weights: [1, "heavy", 3]',
+          "owner: [Ann, Bob]",
+          "marks: [b, a]",
+          `${note?.key ?? ""}: [One, Two]`,
+          `${world.stray}: [{ id: ${target}, version: "n2:0000000000000000" }]`,
+        ];
+        for (let i = 0; i < 3; i++) {
+          world.odd.push(await make(`Filled by hand ${String(i)}`, odd.join("\n")));
+        }
+      });
       const server = await startUi(workspace.root);
       await use({ server, root: workspace.root, run });
       await server.close();

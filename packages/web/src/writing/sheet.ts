@@ -899,17 +899,17 @@ export class Sheet {
     // The buttons of the bar go on to the new page; those of a value and a relation are made anew.
     const name = button.dataset["ctl"] ?? "";
     return () => {
+      if (!button.isConnected && this.keysNote.element.contains(button)) {
+        // The criteria have their keys: the button is gone.
+        this.state.lists.get(this.fields.criteria ?? "")?.[0]?.cell.editor.focus();
+        return;
+      }
       const next = button.isConnected
         ? button
         : standIns(name)
             .map((each) => this.page?.querySelector<HTMLElement>(`[data-ctl="${CSS.escape(each)}"]`))
             .find((each) => each !== null);
-      if (next instanceof HTMLElement) {
-        next.focus({ preventScroll: true });
-      } else if (this.keysNote.element.contains(button)) {
-        // The criteria have their keys: the button is gone.
-        this.state.lists.get(this.fields.criteria ?? "")?.[0]?.cell.editor.focus();
-      }
+      next?.focus({ preventScroll: true });
     };
   }
 
