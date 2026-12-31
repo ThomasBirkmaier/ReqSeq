@@ -332,7 +332,7 @@
   gap: 4px;
   width: min(300px, calc(100vw - 48px));
 }
-.wr-fields :is(input, textarea) {
+.wr-fields :is(textarea, input) {
   width: 100%;
   padding: 6px 9px;
   border: 1px solid var(--line-strong);
@@ -342,7 +342,7 @@
   line-height: 1.5;
   resize: none;
 }
-.wr-fields :is(input, textarea):focus-visible {
+.wr-fields :is(textarea, input):focus-visible {
   outline: none;
   border-color: var(--accent);
 }
