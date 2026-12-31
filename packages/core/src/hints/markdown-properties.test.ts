@@ -258,6 +258,32 @@ describe("references in properties marked markdown (SR-127)", () => {
       ]);
     });
 
+    it("confirms a reference in a criterion that is a single mapping instead of a list in place, and refuses one in a block scalar with the file unchanged", async () => {
+      const single = (text: string): string =>
+        requirement(`acceptance-criteria:\n  # before\n  key: single # note\n  text: ${text}\n`);
+      const confirmed = async (
+        file: string,
+      ): Promise<{ current: string; after: string; problems: unknown }> => {
+        const ws = await fixture(file);
+        await changeN(ws);
+        const workspace = open(ws.root);
+        const [found] = await criteriaHints(workspace);
+        const { problems } = await confirm(workspace, [found?.hintId ?? ""]);
+        return { current: found?.currentVersion ?? "", after: read(ws, A_FILE), problems };
+      };
+      const plain = await confirmed(single(`'Then ${link("wind")}'`));
+      expect(plain.after).toBe(single(`'Then ${link("wind", plain.current)}'`));
+      const block = single(`|\n    Then ${link("wind")}`);
+      const refused = await confirmed(block);
+      expect(refused.after).toBe(block);
+      expect(refused.problems).toEqual([
+        expect.objectContaining({
+          code: "hint.not-confirmable",
+          message: expect.stringContaining("write the value as a list") as unknown,
+        }),
+      ]);
+    });
+
     it("[SR-127/AK-bd1x] confirms a single value, plain and in a block scalar, of a property marked markdown", async () => {
       const decision = (rationale: string): string =>
         `---\nid: ${C}\ntype: decision\nstatus: draft\ntitle: Choose\n${rationale}---\n\nText.\n`;

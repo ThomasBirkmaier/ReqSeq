@@ -171,7 +171,7 @@ describe("element.mentions (SR-272)", () => {
       "éTool Too\u0301l Tool\u2010Box Tool\u2011Box 𝔸Tool Tool𝔸",
       "C++x5 xC++ -C++",
       "REQ-1.2 1.REQ-1 SR-0000b2.1 3.SR-0000b2",
-      // The marks of emphasis are no characters of the text (question #3055).
+      // The marks of emphasis are no characters of the text.
       "**Tool**-Entwicklung",
       "Entwicklungs-*Tool*",
       "Tool*box*",

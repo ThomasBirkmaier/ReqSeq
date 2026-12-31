@@ -320,7 +320,10 @@ export const elementLinks = (
   const unresolvedLinks: StoredUnresolvedLink[] = [];
   const referenceDefinitions: ReferenceDefinition[] = [];
   if (frontmatter.includes(SCHEME)) {
-    const scan = (key: string, item: number | undefined, value: unknown): void => {
+    const scan = (key: string, item: number | undefined, held: unknown): void => {
+      // The text of an acceptance criterion with its key holds links as any text (SR-204), also of one
+      // written by hand as a single mapping where a list belongs.
+      const value = criterionText(held);
       if (typeof value !== "string" || !value.includes(SCHEME)) {
         return;
       }
@@ -346,9 +349,8 @@ export const elementLinks = (
     };
     for (const [key, value] of Object.entries(data)) {
       if (Array.isArray(value)) {
-        // The text of an acceptance criterion with its key holds links as any text (SR-204).
         value.forEach((v: unknown, i) => {
-          scan(key, i, criterionText(v));
+          scan(key, i, v);
         });
       } else {
         scan(key, undefined, value);
@@ -392,7 +394,10 @@ const NONE: readonly never[] = Object.freeze([]);
  * unmarked property is none. Most elements have no link outside the text, so the list is the
  * element's own then, not a copy.
  */
-export const referencesOf = (element: ElementRecord, metamodel: Metamodel): readonly LinkedReference[] => {
+export const referencesOf = (
+  element: Pick<ElementRecord, "references" | "propertyReferences">,
+  metamodel: Metamodel,
+): readonly LinkedReference[] => {
   const { references = NONE, propertyReferences: found } = element;
   if (found === undefined) {
     return references;

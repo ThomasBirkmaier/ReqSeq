@@ -30,9 +30,10 @@
 //   `hint.not-confirmable` (error) for an ID of no confirmable hint (only version hints can be
 //   confirmed, D-042; every other hint, for example an unknown property, has no hint ID and goes
 //   away when its cause is fixed; spec question ThomasBirkmaier/ReqSeq-archive#299), and for the IDs of a file the writer cannot
-//   change in place (a version held by a YAML alias or anchor): that file is not written, the
-//   others are; `hint.not-found` (warning, exit code 0) for an ID of that form that no open hint
-//   has (confirmed already, the target changed again, the relation or the file is gone).
+//   change in place (a version held by a YAML alias or anchor, or in the block text of a criterion
+//   that is a single mapping instead of a list item): that file is not written, the others are;
+//   `hint.not-found` (warning, exit code 0) for an ID of that form that no open hint has (confirmed
+//   already, the target changed again, the relation or the file is gone).
 // - `kind` takes only the codes this command knows (its input schema): the confirmable ones, the
 //   since-baseline ones and that of an element changed since its status was set (SR-175 AK4); any other is
 //   `input.invalid`, as no hint of it can be confirmed.
@@ -392,11 +393,19 @@ interface PropertyEdits {
 /**
  * The edits of the block scalars of `fallback` on `written`, the file after the other edits: an item
  * is rebuilt from that file, so the versions just written into it (the entries of a criterion's
- * validity, SR-261 AK5) stay.
+ * validity, SR-261 AK5) stay. A mapping that is no list item, written so by hand, is refused: the
+ * writer could only rewrite it in another form, and a confirmation changes nothing else (SR-027 AK1).
  */
 const blockEdits = (written: ParsedFile, fallback: readonly BlockValue[]): FrontmatterEdit[] =>
   fallback.map(({ key, index, keyed, text }): FrontmatterEdit => {
     if (index === undefined) {
+      if (keyed) {
+        throw new CommandError(
+          "file.faulty",
+          `Not written: ${key} is a single mapping with a block text (| or >); write the value as a list`,
+          { key },
+        );
+      }
       return { kind: "set", key, value: text };
     }
     const item = ((written.data as Readonly<Record<string, unknown>>)[key] as readonly unknown[])[index];

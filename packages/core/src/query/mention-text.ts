@@ -10,8 +10,8 @@
 //   placeholder in the text of the block: links and images in every form, footnote references, addresses, code,
 //   formulas, the tags of raw HTML, and also the box of a task and a line break written as `\`. Blocks of code,
 //   formulas and HTML and the definitions of links are no blocks here. The marks of emphasis and strikethrough
-//   end a run too but are no character of the text (question #3055), so `_Tool_` has no neighbour and
-//   `**Tool**-Entwicklung` has one. By pattern, an address of any scheme with `//`, a `reqseq:` reference
+//   end a run too but are no character of the text, so `_Tool_` has no neighbour and `**Tool**-Entwicklung`
+//   has one. By pattern, an address of any scheme with `//`, a `reqseq:` reference
 //   without a link, and the mark of an alert (`[!NOTE]`, as `html-export/markdown.ts` reads it) are left out.
 // - Cost: micromark takes a few milliseconds for a few KB. It is worse than linear for crafted text (ADR-0008,
 //   queries).

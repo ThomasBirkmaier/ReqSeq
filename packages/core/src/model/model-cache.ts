@@ -55,9 +55,10 @@ export const MODEL_CACHE_FILE = "model.json";
  * references of their text outside links (`ElementRecord.bareReferences`, #633). 8: and whether
  * their text is blank (`ElementRecord.blankText`, #667). 9: and their version as read with a header
  * table of the fingerprints (`LoadedVersion`, #439). 10: and the definitions of their reference-style
- * `reqseq:` links (`ElementRecord.referenceDefinitions`, #844).
+ * `reqseq:` links (`ElementRecord.referenceDefinitions`, #844). 11: and the links in a criterion that is
+ * a single mapping instead of a list (#3102).
  */
-export const MODEL_CACHE_FORMAT = 10;
+export const MODEL_CACHE_FORMAT = 11;
 
 /**
  * An entry whose modification time lies less than this before the start of the load that wrote it

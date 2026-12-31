@@ -10,10 +10,11 @@ import { Workspace } from "../runtime/workspace.js";
 import { NORMAL_FORM, computeVersion } from "../version/version.js";
 import { versionIn } from "./version-input.js";
 import { workspaceLayoutState } from "../workspace/index.js";
+import { criterionText } from "./criterion-items.js";
 import { shortIdState } from "./short-id.js";
 import { elementStoreState } from "./store.js";
 import { restartWatcher, watchWorkspace } from "./watch.js";
-import type { TargetContext } from "./targets.js";
+import type { SourceElement, TargetContext } from "./targets.js";
 import { inlineReferences } from "./references.js";
 import { currentTarget, setInlineReferences, setRelationTargets } from "./targets.js";
 import { readFirstFor } from "../runtime/read-first.test-helper.js";
@@ -102,6 +103,9 @@ const context = async (opened: Opened): Promise<TargetContext> => ({
   metamodel: await opened.workspace.get(metamodelState),
   store: await opened.workspace.get(elementStoreState),
 });
+
+/** An element of `repository` that stores nothing yet. */
+const newIn = (repository: string): SourceElement => ({ repository, data: {} });
 
 const ref = (id: string, version?: string): string =>
   `reqseq:${id}${version === undefined ? "" : `?version=${version}`}`;
@@ -495,10 +499,10 @@ describe("relation targets with ID and version (SR-021)", () => {
     const base = await context(opened);
     const text = "[a](reqseq:N-1f2a4c)\n";
     const expected = `[a](${ref(NEED.id, versionOf(NEED))})\n`;
-    expect(await setInlineReferences(base, text, "", "system")).toBe(expected);
-    expect(await setInlineReferences(base, text, "", "system")).toBe(expected);
+    expect(await setInlineReferences(base, text, "", newIn("system"))).toBe(expected);
+    expect(await setInlineReferences(base, text, "", newIn("system"))).toBe(expected);
     const shortIds = await opened.workspace.get(shortIdState);
-    expect(await setInlineReferences({ ...base, shortIds }, text, "", "system")).toBe(expected);
+    expect(await setInlineReferences({ ...base, shortIds }, text, "", newIn("system"))).toBe(expected);
     const failing = {
       ...base,
       store: {
@@ -508,7 +512,7 @@ describe("relation targets with ID and version (SR-021)", () => {
         },
       },
     };
-    await expect(setInlineReferences(failing, "[b](reqseq:N-1f2a4c)\n", "", "system")).rejects.toThrow(
+    await expect(setInlineReferences(failing, "[b](reqseq:N-1f2a4c)\n", "", newIn("system"))).rejects.toThrow(
       "broken store",
     );
   });
@@ -656,7 +660,7 @@ describe("relation targets with ID and version (SR-021)", () => {
         ctx,
         `[a](reqseq:${NEED.id}?) [b](reqseq:${NEED.id}?x=1&&version=old&)`,
         "",
-        "system",
+        newIn("system"),
       ),
     ).toBe(`[a](reqseq:${NEED.id}?version=${v}) [b](reqseq:${NEED.id}?x=1&version=${v})`);
   });
@@ -665,7 +669,7 @@ describe("relation targets with ID and version (SR-021)", () => {
     const opened = await open();
     const ctx = await context(opened);
     const text = `[a](${ref(NEED.id)}) [b](${ref(NEED.id)})`;
-    expect(await setInlineReferences(ctx, text, text, "system")).toBe(
+    expect(await setInlineReferences(ctx, text, text, newIn("system"))).toBe(
       `[a](${ref(NEED.id, versionOf(NEED))}) [b](${ref(NEED.id, versionOf(NEED))})`,
     );
   });
@@ -730,7 +734,7 @@ describe("inline references across repositories (D-058, decision on ThomasBirkma
         ctx,
         `[a](reqseq:${SENSOR_NEED.id}?repository=sensor) [b](reqseq:${SENSOR_NEED.id}?repository=sensor&version=${OTHER}&x=1) [c](reqseq:${NEED.id}?repository=system)`,
         "",
-        "system",
+        newIn("system"),
       ),
     ).toBe(
       `[a](reqseq:${SENSOR_NEED.id}?repository=sensor&version=${v}) [b](reqseq:${SENSOR_NEED.id}?repository=sensor&version=${v}&x=1) [c](reqseq:${NEED.id}?version=${versionOf(NEED)})`,
@@ -762,7 +766,7 @@ describe("inline references across repositories (D-058, decision on ThomasBirkma
         ctx,
         `[N-0e9d7c](reqseq:${SENSOR_NEED.id}?version=&repository=sensor)`,
         "",
-        "system",
+        newIn("system"),
       ),
     ).toBe(`[N-0e9d7c](reqseq:${SENSOR_NEED.id}?version=${v}&repository=sensor)`);
   });
@@ -811,12 +815,120 @@ describe("inline references across repositories (D-058, decision on ThomasBirkma
   });
 });
 
+describe("a reference moved between the text and Markdown properties of its element (SR-021 AK2)", () => {
+  const STAYS = "The display shows the wind.\n";
+  const kept = `See [wind](${ref(NEED.id, STORED_NEED)}).`;
+
+  /** The source file with `text`, and with `criterion` as its one acceptance criterion when given. */
+  const openWith = async (text: string, criterion?: string): Promise<Opened> => {
+    const file = await sourceWithText(text);
+    return open({
+      [`system/${SOURCE.file}`]:
+        criterion === undefined
+          ? file
+          : file.replace(/(acceptance-criteria:\n) {2}- .*\n/u, `$1  - ${JSON.stringify(criterion)}\n`),
+    });
+  };
+
+  /** Runs `element.update` on the source and gives its text and the texts of its Markdown properties. */
+  const update = async (opened: Opened, input: Record<string, unknown>): Promise<unknown[]> => {
+    const { element } = await run(opened, "element.update", { ref: SOURCE.id, ...input });
+    return textsOf(element);
+  };
+
+  const textsOf = (element: CommandOutput<"element.get">["element"]): unknown[] => [
+    element.text,
+    (element.properties["acceptance-criteria"] as unknown[]).map(criterionText),
+    element.properties["rationale"],
+  ];
+
+  it("[SR-021/AK-xd28] element.update keeps the version of a reference moved from the text to a property, to another property and back", async () => {
+    const opened = await openWith(`${kept}\n`, "Plain.");
+    expect(await update(opened, { text: STAYS, set: { rationale: kept } })).toEqual([
+      STAYS,
+      ["Plain."],
+      kept,
+    ]);
+    expect(
+      await update(opened, { unset: ["rationale"], setItems: { "acceptance-criteria": { 2: kept } } }),
+    ).toEqual([STAYS, ["Plain.", kept], undefined]);
+    expect(await update(opened, { text: `${kept}\n`, set: { "acceptance-criteria": ["Plain."] } })).toEqual([
+      `${kept}\n`,
+      ["Plain."],
+      undefined,
+    ]);
+  });
+
+  it("[SR-021/AK-xd28] element.bulkUpdate set and add keep the version of a reference that stands in another text of the element", async () => {
+    const opened = await openWith(`${kept}\n`, "Plain.");
+    const bulk = (property: string, operation: string, value: unknown): Promise<unknown> =>
+      run(opened, "element.bulkUpdate", {
+        selection: { ids: [SOURCE.id] },
+        property,
+        operation,
+        value,
+        confirm: true,
+      });
+    await bulk("rationale", "set", kept);
+    await bulk("acceptance-criteria", "add", [kept]);
+    const { element } = await run(opened, "element.get", { ref: SOURCE.id });
+    expect(textsOf(element)).toEqual([`${kept}\n`, ["Plain.", kept], kept]);
+  });
+
+  it("[SR-021/AK-xd28] moves a reference with a version whose target is missing or in a repository not on this machine, and refuses one without a version whose target is missing", async () => {
+    const moved = `[gone](${ref(UNKNOWN, OTHER)}) and [away](${across(SENSOR_NEED.id, "sensor", OTHER)})`;
+    const unversioned = `[lost](${ref(UNKNOWN)})`;
+    const opened = await openWith(`${moved} ${unversioned}\n`);
+    await fs.rm(opened.fixture.path("sensor"), { recursive: true });
+    const error = await runError(opened, "element.update", {
+      ref: SOURCE.id,
+      set: { rationale: unversioned },
+    });
+    expect([error.code, error.details]).toEqual(["ref.unknown", { ref: UNKNOWN, key: "rationale" }]);
+    const [text, , rationale] = await update(opened, { text: STAYS, set: { rationale: moved } });
+    expect([text, rationale]).toEqual([STAYS, moved]);
+  });
+
+  it("[SR-021/AK-xd28] keeps the version of a reference in a criterion written by hand as a single mapping instead of a list", async () => {
+    const file = (await sourceWithText(STAYS)).replace(
+      /(acceptance-criteria:\n) {2}- .*\n/u,
+      `$1  key: abcd\n  text: ${JSON.stringify(kept)}\n`,
+    );
+    const opened = await open({ [`system/${SOURCE.file}`]: file });
+    expect(await update(opened, { set: { "acceptance-criteria": [`New. ${kept}`] } })).toEqual([
+      STAYS,
+      [`New. ${kept}`],
+      undefined,
+    ]);
+  });
+
+  it("[SR-021/AK-xd28] gives a moved reference with another version or another repository as written the current version", async () => {
+    const opened = await openWith(
+      `[a](${ref(NEED.id, STORED_NEED)}) [b](${ref(SENSOR_NEED.id, STORED_NEED)})\n`,
+    );
+    const [, , rationale] = await update(opened, {
+      text: STAYS,
+      set: {
+        rationale: `[a](${ref(NEED.id, OTHER)}) [b](${across(SENSOR_NEED.id, "sensor", STORED_NEED)})`,
+      },
+    });
+    expect(rationale).toBe(
+      `[a](${ref(NEED.id, versionOf(NEED))}) [b](${across(SENSOR_NEED.id, "sensor", versionOf(SENSOR_NEED))})`,
+    );
+  });
+});
+
 describe("inline references without repository (D-058, decision on ThomasBirkmaier/ReqSeq-archive#177 (c))", () => {
   it("[SR-005/AK-shd5] puts the repository right after the version and keeps other parameters", async () => {
     const opened = await open();
     const ctx = await context(opened);
     expect(
-      await setInlineReferences(ctx, `[a](reqseq:${SENSOR_NEED.id}?x=1&version=${OTHER}&y=2)`, "", "system"),
+      await setInlineReferences(
+        ctx,
+        `[a](reqseq:${SENSOR_NEED.id}?x=1&version=${OTHER}&y=2)`,
+        "",
+        newIn("system"),
+      ),
     ).toBe(`[a](reqseq:${SENSOR_NEED.id}?x=1&version=${versionOf(SENSOR_NEED)}&repository=sensor&y=2)`);
   });
 
@@ -827,14 +939,14 @@ describe("inline references without repository (D-058, decision on ThomasBirkmai
       [`sensor/needs/N-copy-of-sensor-need.md`]: `---\nid: ${PKG.id}\ntype: need\nstatus: draft\ntitle: Copy\n---\nCopy.\n`,
     });
     const ctx = await context(opened);
-    expect(await setInlineReferences(ctx, `[a](${ref(NEED.id)})`, "", "system")).toBe(
+    expect(await setInlineReferences(ctx, `[a](${ref(NEED.id)})`, "", newIn("system"))).toBe(
       `[a](${ref(NEED.id, versionOf(NEED))})`,
     );
-    expect(await setInlineReferences(ctx, `[a](${ref(SENSOR_NEED.id)})`, "", "system")).toBe(
+    expect(await setInlineReferences(ctx, `[a](${ref(SENSOR_NEED.id)})`, "", newIn("system"))).toBe(
       `[a](${across(SENSOR_NEED.id, "sensor", versionOf(SENSOR_NEED))})`,
     );
     // From a third place: the package is in system and sensor, so a link from sensor finds its own.
-    expect(await setInlineReferences(ctx, `[a](${ref(PKG.id)})`, "", "sensor")).toBe(
+    expect(await setInlineReferences(ctx, `[a](${ref(PKG.id)})`, "", newIn("sensor"))).toBe(
       `[a](${ref(PKG.id, versionOf({ text: "Copy." }))})`,
     );
   });
@@ -844,7 +956,7 @@ describe("inline references without repository (D-058, decision on ThomasBirkmai
       [`sensor/needs/N-${NEED.id.slice(-12)}.md`]: `---\nid: ${NEED.id}\ntype: need\nstatus: draft\ntitle: Copy\n---\nCopy.\n`,
     });
     const ctx = await context(opened);
-    const error = await setInlineReferences(ctx, `[a](${ref(NEED.id)})`, "", "third").catch(
+    const error = await setInlineReferences(ctx, `[a](${ref(NEED.id)})`, "", newIn("third")).catch(
       (e: unknown) => e,
     );
     expect(error).toBeInstanceOf(CommandError);
@@ -862,7 +974,7 @@ describe("inline references without repository (D-058, decision on ThomasBirkmai
         ctx,
         `[a](reqseq:${SENSOR_NEED.id}?repository=&x=1) [b](reqseq:${NEED.id}?repository=)`,
         "",
-        "system",
+        newIn("system"),
       ),
     ).toBe(
       `[a](reqseq:${SENSOR_NEED.id}?x=1&version=${versionOf(SENSOR_NEED)}&repository=sensor) [b](reqseq:${NEED.id}?version=${versionOf(NEED)})`,

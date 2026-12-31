@@ -374,13 +374,7 @@ const addEdits = async (
     plan.property.kind === "relation"
       ? await Promise.all(fresh.map((item) => newTarget(plan, record.repository, item as TargetItem)))
       : markdownKeysOf(plan.context.metamodel).has(key)
-        ? ((await setMarkdownReferences(
-            plan.context,
-            key,
-            record.repository,
-            fresh as ElementInputValue,
-            stored,
-          )) as unknown[])
+        ? ((await setMarkdownReferences(plan.context, key, record, fresh as ElementInputValue)) as unknown[])
         : fresh;
   if (isCriteria(plan)) {
     // The whole list, so every acceptance criterion has its key (SR-204 AK1).
@@ -467,7 +461,7 @@ const editsFor = async (plan: Plan, record: ElementRecord, seed: string): Promis
         property.kind === "relation"
           ? await setRelationTargets(plan.context, record.repository, given, stored)
           : markdownKeysOf(plan.context.metamodel).has(key)
-            ? await setMarkdownReferences(plan.context, key, record.repository, given, stored)
+            ? await setMarkdownReferences(plan.context, key, record, given)
             : given;
       // Relation targets are plain string records (`toPropertyValue` in write.ts); the acceptance
       // criteria keep and get their criterion keys (SR-204 AK1, AK4).

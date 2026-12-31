@@ -917,8 +917,13 @@ describe("parseModelCache", () => {
   });
 
   it("discards a cache of format 9, whose records know no reference-style links (#844)", () => {
-    expect(MODEL_CACHE_FORMAT).toBe(10);
+    expect(MODEL_CACHE_FORMAT).toBeGreaterThan(9);
     expect(parse({ ...valid, format: 9 })).toBeUndefined();
+  });
+
+  it("discards a cache of format 10, whose records know no links in a criterion that is no list (#3102)", () => {
+    expect(MODEL_CACHE_FORMAT).toBe(11);
+    expect(parse({ ...valid, format: 10 })).toBeUndefined();
   });
 
   it("revives an element's version as read with its fingerprint from the table (#439)", () => {
