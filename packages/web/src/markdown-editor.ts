@@ -22,6 +22,8 @@ export interface LinkTarget {
    * which stay without a link.
    */
   readonly only?: string;
+  /** Tells it apart from another one that reads the same in the same list. */
+  readonly apart?: string;
 }
 
 /** Where a text finds the elements it links to. */

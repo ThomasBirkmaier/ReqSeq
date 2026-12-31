@@ -29,7 +29,7 @@ const isTermType = (type: string): boolean => propOfType(store.mm, type, "synony
  * A reference to an element in a text of `owner`, which gets its version when it is saved. In another repository it
  * names that, and only the short ID may stand for the element (SR-005 AK3).
  */
-export function targetOf(owner: Owner, element: Mentioned | Hit): LinkTarget {
+function targetOf(owner: Owner, element: Mentioned | Hit): LinkTarget {
   const { id, repository, shortId, identifier = "", type, title } = element;
   const isElsewhere = repository !== owner.repository;
   const status = "status" in element && isInvalid(store.mm, element.status) ? element.status : undefined;
@@ -44,6 +44,21 @@ export function targetOf(owner: Owner, element: Mentioned | Hit): LinkTarget {
     about: status === undefined ? "" : statusName(store.mm, status),
     ...(isElsewhere ? { only: shortId } : {}),
   };
+}
+
+/** The elements as `targetOf` gives them; those that would read the same get their short ID, or their repository. */
+export function targetsOf(owner: Owner, elements: readonly (Mentioned | Hit)[]): LinkTarget[] {
+  const all = elements.map((element) => ({ element, target: targetOf(owner, element) }));
+  return all.map(({ element, target }) => {
+    const like = all.filter(
+      ({ target: x }) =>
+        x.title === target.title && x.kind === target.kind && (target.isTerm || x.name === target.name),
+    );
+    const isShortId = like.filter(({ element: x }) => x.shortId === element.shortId).length === 1;
+    return like.length === 1
+      ? target
+      : { ...target, apart: isShortId ? element.shortId : element.repository };
+  });
 }
 
 /** The search and the descriptions for the texts of `owner`. */
@@ -94,7 +109,7 @@ export function linksOf(owner: () => Owner): LinkSource {
     // A term is what a person mostly means, unless the search found an ID.
     const isById =
       others[0] !== undefined && others[0].id === all.hits[0]?.id && others[0].fields.includes("id");
-    const shown = (isById ? [others, named] : [named, others]).flat().map((hit) => targetOf(own, hit));
+    const shown = targetsOf(own, (isById ? [others, named] : [named, others]).flat());
     return Promise.all(
       shown.map(async (target) => (target.isTerm ? { ...target, about: await about(target) } : target)),
     );

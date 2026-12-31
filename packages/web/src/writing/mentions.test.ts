@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Mentioned } from "./mentions.js";
-import { linkLabel, meaningsOf, placesOf, unlinkedWords, wordsAlone } from "./mentions.js";
+import { alone, linkLabel, meaningsOf, placesOf, unlinkedWords } from "./mentions.js";
 
 const element = (id: string): Mentioned => ({
   id,
@@ -40,12 +40,18 @@ describe("placesOf", () => {
     expect(placesOf([at(1, "Tool", "a")], meanings)).toHaveLength(1);
   });
 
-  it("asks what words name on their own, each once", () => {
-    const [first = "", ...others] = wordsAlone([at(1, "1. Run", "b"), at(2, "1. Run", "b")]);
-    expect(others).toEqual([]);
-    const start = first.indexOf("1. Run");
-    const whole = { ...at(1, "1. Run", "b", "c"), start };
-    expect(meaningsOf([whole, at(1, "x", "d")])).toEqual(new Map([["1. Run", 2]]));
+  it("asks what words mean alone, and lets nobody link what gives no answer", () => {
+    expect(alone("1. a_b [x]")).toBe("· 1. a\\_b \\[x\\]");
+    const meanings = meaningsOf(
+      ["Run", "Tool", "x"],
+      [at(1, "Run", "b", "c"), at(2, "Tool", "a"), at(3, "y", "d")],
+    );
+    expect([...meanings]).toEqual([
+      ["Run", 2],
+      ["Tool", 1],
+      ["x", Infinity],
+    ]);
+    expect(placesOf([at(1, "x", "d")], meanings)).toEqual([]);
   });
 
   it("leaves out what is not in the texts", () => {

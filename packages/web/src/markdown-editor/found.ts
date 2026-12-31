@@ -27,17 +27,19 @@ export class Found {
 
   /** Shows `targets` with the first one chosen; none hides the list. `withKind` tells apart what is named alike. */
   show(targets: readonly LinkTarget[], withKind = false): void {
-    this.targets = targets;
-    this.active = 0;
     const groups = [...new Set(targets.map(({ group }) => group))];
+    // In the order they are shown.
+    this.targets = withKind ? targets : groups.flatMap((group) => targets.filter((x) => x.group === group));
+    this.active = 0;
     const option = (target: LinkTarget): HTMLElement => {
-      const { name, title, about, kind, isTerm } = target;
+      const { name, title, about, kind, isTerm, apart = "" } = target;
+      const what = [withKind ? kind : "", apart].filter((each) => each !== "").join(" ");
       const line = h(
         "div",
-        { role: "option", id: `${this.id}-${String(targets.indexOf(target))}`, class: "me-option" },
+        { role: "option", id: `${this.id}-${String(this.targets.indexOf(target))}`, class: "me-option" },
         isTerm || name === "" ? null : h("span", { class: "me-id" }, name),
         h("span", { class: "me-what" }, title, about === "" ? null : h("small", null, about)),
-        withKind ? h("span", { class: "me-kind" }, kind) : null,
+        what === "" ? null : h("span", { class: "me-kind" }, what),
       );
       line.addEventListener("click", () => {
         this.onPick(target);
@@ -117,7 +119,7 @@ export class Search {
     return this.isOpen;
   }
 
-  /** Enter was pressed before the answer was there. */
+  /** Enter was pressed in a field of its own before the answer was there. */
   enter(): void {
     this.isEntered = true;
   }

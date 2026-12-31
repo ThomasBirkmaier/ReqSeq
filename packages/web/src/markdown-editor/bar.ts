@@ -2,7 +2,7 @@
 // Alt+F10 goes there at once, Escape comes back.
 import type { ResolvedPos } from "prosemirror-model";
 import type { Command, EditorState, PluginView } from "prosemirror-state";
-import { NodeSelection, Plugin, PluginKey, Selection } from "prosemirror-state";
+import { NodeSelection, Plugin, PluginKey } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import { h, isMac } from "../dom.js";
@@ -11,7 +11,7 @@ import { FORMATS, LINK_KEY, toggle } from "./keys.js";
 import { LinkField } from "./link-field.js";
 import { pagePadding } from "./padding.js";
 import type { Range } from "./places.js";
-import { asStep, linkWords, namedAt, textOf } from "./places.js";
+import { asStep, insertLink, linkWords, namedAt, textOf } from "./places.js";
 import { schema } from "./schema.js";
 
 const { nodes, marks } = schema;
@@ -45,6 +45,18 @@ const linkAt = (at: ResolvedPos): (Range & { readonly address: string }) | undef
   return found !== undefined && found.from <= start + parentOffset && start + parentOffset <= found.to
     ? found
     : undefined;
+};
+
+/** The element an address leads to, without the version it names. */
+const elementOf = (address: string): string => {
+  const [element = "", query] = address.split("?");
+  return `${element} ${new URLSearchParams(query).get("repository") ?? ""}`;
+};
+
+/** Whether `words` are the short ID of the element `address` leads to: it ends as the ID of the element does. */
+const isShortIdOf = (address: string, words: string): boolean => {
+  const end = /^\S+-([\da-f]{6,})$/u.exec(words)?.[1];
+  return end !== undefined && (address.split("?")[0] ?? "").replaceAll("-", "").endsWith(end);
 };
 
 /** The marked words that formats can be set on, without the spaces around them. */
@@ -258,40 +270,58 @@ class Bar implements PluginView {
   }
 
   private apply(address: string): void {
-    const { range } = this;
+    const { range, linked: link, view } = this;
     if (range === null) {
       return;
     }
-    if (address === (this.address ?? "")) {
-      // It is as it was, and there is nothing to undo.
-      this.close();
-      this.view.focus();
-      return;
+    const isElsewhere = address.startsWith("reqseq:") && address.includes("repository=");
+    this.close();
+    if (address !== "" && (address !== link?.address || !(this.covers(link, range) || isElsewhere))) {
+      asStep(view, (tr) => {
+        if (tr.doc.resolve(range.from).parent.type === nodes.source || address.startsWith("reqseq:")) {
+          return linkWords(tr, range, { address });
+        }
+        // Other than those of a reference, these words can stand on several lines.
+        tr.removeMark(range.from, range.to, marks.link);
+        tr.addMark(range.from, range.to, marks.link.create({ address }));
+        return range.to;
+      });
+    } else if (address === "" && link !== undefined) {
+      asStep(view, (tr) => {
+        tr.removeMark(range.from, range.to, marks.link);
+        return range.to;
+      });
     }
-    const { from, to } = range;
-    const tr = this.view.state.tr.setMeta(linking, null).removeMark(from, to, marks.link);
-    if (address !== "") {
-      tr.addMark(from, to, marks.link.create({ address }));
-    }
-    this.view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(to), -1)));
-    this.view.focus();
+    // Else it is as it was, and there is nothing to undo.
+    view.focus();
   }
 
-  /** The address of the link that is being written, when there is one already. */
-  private get address(): string | undefined {
+  /** The link that is being written, when there is one already. */
+  private get linked(): (Range & { readonly address: string }) | undefined {
     const { range } = this;
-    return range === null ? undefined : linkAt(this.view.state.doc.resolve(range.from + 1))?.address;
+    return range === null ? undefined : linkAt(this.view.state.doc.resolve(range.from + 1));
   }
 
-  /** Links the words to an element; a link that leads there already stays, with the version it names. */
+  private covers(link: Range, range: Range): boolean {
+    return link.from <= range.from && range.to <= link.to;
+  }
+
+  /** Links the words to an element; a link that leads there already keeps the version it names. */
   private linkTo(target: LinkTarget): void {
-    const { range, view, address } = this;
+    const { range, view, linked: link } = this;
     if (range === null) {
       return;
     }
     this.close();
-    if (address?.split("?")[0] !== target.address.split("?")[0]) {
+    const isCovered = link !== undefined && this.covers(link, range);
+    const isSame = link !== undefined && elementOf(link.address) === elementOf(target.address);
+    if (isCovered && !isSame && isShortIdOf(link.address, textOf(view.state.doc, link))) {
+      // The short ID stands for the element it is of.
+      asStep(view, (tr) => insertLink(tr, link, target, ""));
+    } else if (!isSame) {
       asStep(view, (tr) => linkWords(tr, range, target));
+    } else if (!isCovered && target.only === undefined) {
+      asStep(view, (tr) => linkWords(tr, range, { address: link.address }));
     }
     view.focus();
   }
@@ -304,7 +334,7 @@ class Bar implements PluginView {
     if (range !== null && linking.getState(before) === null) {
       this.show();
       this.field.open({
-        address: this.address,
+        address: this.linked?.address,
         words: textOf(view.state.doc, range).trim(),
         targets: namedAt(view.state)?.targets ?? [],
       });

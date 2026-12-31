@@ -23,24 +23,25 @@ export type Meanings = ReadonlyMap<string, number>;
 
 const keyOf = ({ id, repository }: Mentioned): string => `${repository} ${id}`;
 
-/** What stands before words that are asked about alone, so that they do not begin a block of Markdown. */
-const BEFORE = "· ";
+/**
+ * Words alone as a text, to ask how many elements they name: what stands before them keeps them from beginning a block
+ * of Markdown, and their signs of Markdown are escaped.
+ */
+export const alone = (words: string): string => `· ${words.replaceAll(/[!$&*:<>@[\\\]_`|~]/gu, "\\$&")}`;
 
-/** The words of the places, each as a text of its own, to ask how many elements they name. */
-export const wordsAlone = (mentions: readonly Mention[]): string[] =>
-  [...new Set(mentions.map(({ words }) => words))].map((words) => BEFORE + words);
-
-/** Reads the answer for `wordsAlone`. */
-export const meaningsOf = (mentions: readonly Mention[]): Meanings =>
+/** Reads the answer for `words`, each alone. What gives no answer could mean anything: nobody links it. */
+export const meaningsOf = (words: readonly string[], mentions: readonly Mention[]): Meanings =>
   new Map(
-    mentions
-      .filter(({ start }) => start === BEFORE.length)
-      .map(({ words, elements }) => [words, elements.length]),
+    words.map((each, i) => {
+      const found = mentions.find((x) => x.field === "texts" && x.number === i + 1 && x.words === each);
+      return [each, found?.elements.length ?? Infinity];
+    }),
   );
 
 /**
- * The places in the texts. Where words name several elements and one of them is linked already, the command names only
- * the others (SR-272 AK5): that choice is made, so the place is left out, and none of the others is linked by itself.
+ * The places in the texts. Where words name several elements and one of them is linked already or is the one that is
+ * written, the command names only the others (SR-272 AK5): the place is left out, so that none of them is linked by
+ * itself.
  */
 export function placesOf(mentions: readonly Mention[], meanings: Meanings): Place[] {
   const first = new Set<string>();

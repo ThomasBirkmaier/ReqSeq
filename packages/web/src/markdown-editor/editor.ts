@@ -20,7 +20,7 @@ import { blocksOf, docOf, placeOf, positionOf, sourceOf } from "./mapping.js";
 import { pagePadding } from "./padding.js";
 import { cleaned, hasWords } from "./paste.js";
 import type { Named } from "./places.js";
-import { isFresh, linkFirsts, namedIn, showNamed, textOf } from "./places.js";
+import { isFresh, linkFirsts, namedIn, showNamed, textOf, hasBreak } from "./places.js";
 import { isSound, lineSchema, plainSchema } from "./schema.js";
 import { suggestions } from "./suggest.js";
 import { typingAids } from "./typing.js";
@@ -456,6 +456,9 @@ class Editor implements MarkdownEditor {
     return all.flatMap(({ start, end, words, targets, isFirst }) => {
       const [from, to] = [positionAt(start), positionAt(end)];
       if (from === undefined || to === undefined || from >= to) {
+        return [];
+      }
+      if (hasBreak(doc, { from, to })) {
         return [];
       }
       const text = textOf(doc, { from, to });

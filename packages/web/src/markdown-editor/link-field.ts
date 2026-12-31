@@ -5,7 +5,7 @@ import type { LinkSource, LinkTarget } from "../markdown-editor.js";
 import { Found, NOTHING, NO_ANSWER, Search } from "./found.js";
 
 /** What is an address whatever a search finds. */
-const ADDRESS = /^(?:[a-z][a-z\d+.-]*:|#|www\.)|\//iu;
+const ADDRESS = /^(?:[a-z][a-z\d+.-]*:(?=\S)|#|www\.|\.{0,2}\/)/iu;
 /** What can be one where a search finds nothing, such as `notes.md`. */
 const MAYBE = /^[^\s.]+(?:\.[^\s.]+)+$/u;
 
@@ -35,6 +35,8 @@ export class LinkField {
   private readonly search: Search | undefined;
   /** The address the field began with. */
   private given: string | undefined;
+  /** The words the field began with, which are no address a person wrote. */
+  private words = "";
 
   /** `onAddress` gets what the link leads to, nothing to take it away, and `onTarget` a chosen element. */
   constructor(
@@ -87,6 +89,7 @@ export class LinkField {
    */
   open({ address, words, targets }: LinkStart): void {
     this.given = address;
+    this.words = address === undefined ? words : "";
     const isElement = this.search !== undefined && isReference(address);
     this.input.value = isElement ? "" : (address ?? (this.search === undefined ? "" : words));
     if (this.search !== undefined) {
@@ -118,12 +121,17 @@ export class LinkField {
     }
   }
 
+  /** Whether a person wrote what stands in the field. */
+  private get isWritten(): boolean {
+    return this.value !== this.words;
+  }
+
   private seek(): void {
     if (this.search === undefined) {
       return;
     }
     const { value } = this;
-    const isAddress = ADDRESS.test(value);
+    const isAddress = this.isWritten && ADDRESS.test(value);
     this.apply.hidden = !isAddress;
     if (value === "" || isAddress) {
       this.search.stop();
@@ -138,7 +146,7 @@ export class LinkField {
     const [first] = targets ?? [];
     this.list(targets ?? []);
     this.say.textContent = targets === undefined ? NO_ANSWER : first === undefined ? NOTHING : "";
-    this.apply.hidden = first !== undefined || !MAYBE.test(this.value);
+    this.apply.hidden = first !== undefined || !this.isWritten || !MAYBE.test(this.value);
     if (isEntered && first !== undefined) {
       this.onTarget(first);
       return;

@@ -113,12 +113,37 @@ export const namedAt = (state: EditorState): Named | undefined => {
     : undefined;
 };
 
+/** An address as a link in a source takes it, whatever characters it has. */
+const inSource = (address: string): string =>
+  address
+    .replaceAll(/[\s<>|\\]/gu, encodeURIComponent)
+    .replaceAll("(", "%28")
+    .replaceAll(")", "%29");
+
+/** A line break that the text keeps: the words of a link stand on one line, so it would go. */
+const HARD = /(?: {2,}|\\)\n/u;
+
+/** Whether a line break that is to be seen stands in a range. */
+export const hasBreak = (doc: Node, { from, to }: Range): boolean => {
+  let isFound = doc.resolve(from).parent.type === nodes.source && HARD.test(doc.textBetween(from, to));
+  doc.nodesBetween(from, to, ({ type }) => {
+    isFound ||= type === nodes.hard_break;
+  });
+  return isFound;
+};
+
 /** Links the words of a range, which stay as they are; gives the end of what stands there then. */
-export const linkWords = (tr: Transaction, { from, to }: Range, { address, only }: LinkTarget): number => {
+export const linkWords = (
+  tr: Transaction,
+  { from, to }: Range,
+  { address, only }: Pick<LinkTarget, "address" | "only">,
+): number => {
   if (tr.doc.resolve(from).parent.type === nodes.source) {
     // A reference is read on one line only.
     const raw = tr.doc.textBetween(from, to).replaceAll(/\s*\n[\s>]*/gu, " ");
-    const text = only === undefined ? `[${raw}](${address})` : `${raw} [${only}](${address})`;
+    const words = raw.replaceAll(/\\.|[[\]]/gu, (sign) => (sign.length > 1 ? sign : `\\${sign}`));
+    const text =
+      only === undefined ? `[${words}](${inSource(address)})` : `${raw} [${only}](${inSource(address)})`;
     tr.insertText(text, from, to);
     return from + text.length;
   }
@@ -138,39 +163,48 @@ export const linkWords = (tr: Transaction, { from, to }: Range, { address, only 
   return to;
 };
 
+/** What ends a sentence or a bracket behind the words that were typed. */
+const END = /[\s.,;:!?)\]}"'”“»«…]*$/u;
+
 /**
- * The words of a link to `target` where a person typed `typed` to find it: an ID, or the title, with the letters that
- * were typed behind its words.
+ * The words of a link to `target` where a person typed `typed` to find it, and what was typed behind them. The words
+ * are an ID, or the title with the letters that were typed behind its words.
  */
-export const wordsFor = ({ name, title, isTerm, only }: LinkTarget, typed: string): string => {
-  if (only !== undefined) {
-    return only;
+export const wordsFor = (
+  { name, title, isTerm, only }: LinkTarget,
+  typed: string,
+): { readonly words: string; readonly rest: string } => {
+  const isEnd = title.toLowerCase().endsWith(typed.trim().toLowerCase());
+  const at = isEnd ? typed.trimEnd().length : typed.search(END);
+  const rest = typed.slice(at);
+  if (only !== undefined || (!isTerm && name !== "")) {
+    return { words: only ?? name, rest };
   }
-  if (!isTerm && name !== "") {
-    return name;
-  }
-  const [words, given] = [title.split(/\s+/u), typed.trim().split(/\s+/u)];
-  const isWhole =
-    words.length === given.length &&
-    words.every((word, i) => given[i]?.toLowerCase().startsWith(word.toLowerCase()) === true);
-  return isWhole ? words.map((word, i) => word + (given[i] ?? "").slice(word.length)).join(" ") : title;
+  const [words, given] = [title.split(/\s+/u), typed.slice(0, at).trim().split(/\s+/u)];
+  const endings = words.map((word, i) => {
+    const own = given[i] ?? "";
+    const ending = own.slice(word.length);
+    return own.toLowerCase().startsWith(word.toLowerCase()) && /^\p{L}*$/u.test(ending) ? ending : undefined;
+  });
+  const isWhole = words.length === given.length && !endings.includes(undefined);
+  return { words: isWhole ? words.map((word, i) => word + (endings[i] ?? "")).join(" ") : title, rest };
 };
 
-/** Puts a link in the place of what was typed to find it; gives the end of the link. */
+/** Puts a link in the place of a range, where `typed` found it; gives the end of what stands there then. */
 export const insertLink = (
   tr: Transaction,
   { from, to }: Range,
   target: LinkTarget,
   typed: string,
 ): number => {
-  const words = wordsFor(target, typed);
+  const { words, rest } = wordsFor(target, typed);
   const around = tr.doc
     .resolve(from)
     .marks()
     .filter(({ type }) => type !== marks.link && type !== marks.soft && type !== marks.code);
   const link = schema.text(words, marks.link.create({ address: target.address }).addToSet(around));
-  tr.replaceWith(from, to, /\s$/u.test(typed) ? [link, schema.text(" ", around)] : link);
-  return from + words.length + (/\s$/u.test(typed) ? 1 : 0);
+  tr.replaceWith(from, to, rest === "" ? link : [link, schema.text(rest, around)]);
+  return from + words.length + rest.length;
 };
 
 /** Does `act` as a step of its own, with the cursor where `act` says. */

@@ -143,11 +143,17 @@ export class Sheet {
     () => {
       (this.shownCells.find((cell) => cell === this.last) ?? this.state.texts.get(TEXT))?.editor.focus();
     },
+    () => {
+      this.answered();
+    },
   );
   /** The elements the texts name, and the links to them. */
   private readonly linking = new Linking(
     () => {
       this.update();
+    },
+    () => {
+      this.answered();
     },
     (link) => {
       const { focused } = this;
@@ -818,8 +824,8 @@ export class Sheet {
     if (focused !== undefined) {
       const isField = button instanceof HTMLInputElement;
       return () => {
-        // The field for a link stays open with what is typed in it.
-        (isField ? button : focused.editor).focus();
+        // The field for a link stays open with what is typed in it, unless its words are new in the file.
+        (isField && button.checkVisibility() ? button : focused.editor).focus();
       };
     }
     if (!(button instanceof HTMLElement) || this.page?.contains(button) !== true) {
@@ -982,8 +988,16 @@ export class Sheet {
     return words.map((each) => (each === "" ? "" : `${each} `)).join("");
   }
 
+  /** Shows an answer; while a person types it waits for the pause, since reading the texts asks about them again. */
+  private answered(): void {
+    if (this.timer === undefined) {
+      this.update();
+    }
+  }
+
   private update(): void {
     clearTimeout(this.timer);
+    this.timer = undefined;
     this.settle();
     const { changes, history } = this;
     const isChanged = changes.length > 0;

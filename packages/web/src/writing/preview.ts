@@ -80,6 +80,8 @@ export class Preview {
     redraw: () => void,
     /** Gives the focus back to the text once the person goes on writing. */
     onBack: () => void,
+    /** An answer is there. */
+    onAnswer: () => void,
   ) {
     this.button = h("button", { type: "button", class: "wr-show", "data-ctl": "write-changes" });
     this.button.addEventListener("click", () => {
@@ -96,7 +98,7 @@ export class Preview {
     });
     this.redraw = redraw;
     this.onBack = onBack;
-    this.asking = new Asking(dryRun, redraw, PAUSE);
+    this.asking = new Asking(dryRun, onAnswer, PAUSE);
   }
 
   /** Whether the page shows the changes instead of the fields. */

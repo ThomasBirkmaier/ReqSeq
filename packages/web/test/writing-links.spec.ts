@@ -30,6 +30,8 @@ interface Written {
     readonly criteria?: readonly string[];
     readonly notes?: string;
   }): Promise<string>;
+  /** Opens the page of an element there is and begins to write. */
+  write(ref: string): Promise<void>;
   /** The texts of the requirement as its file has them, each reference without its version. */
   saved(ref: string): Promise<{ text: string; criteria: string[] }>;
 }
@@ -40,7 +42,15 @@ const test = base.extend<{ written: Written }>({
     const root = workspace.root;
     const run = runOn(root);
     let server: Awaited<ReturnType<typeof startUi>> | undefined;
+    const write = async (ref: string): Promise<void> => {
+      // Only now, so that the page hears of no change it already shows.
+      server = await startUi(root);
+      await open(page, server.url, `/e/${ref}`);
+      await button(page, "Edit").click();
+      await expect(field(page, "Text")).toBeFocused();
+    };
     await use({
+      write,
       run,
       root,
       begin: async ({ text = "", criteria = ["One."], notes }) => {
@@ -54,11 +64,7 @@ const test = base.extend<{ written: Written }>({
             ...(notes === undefined ? {} : { notes }),
           },
         });
-        // Only now, so that the page hears of no change it already shows.
-        server = await startUi(root);
-        await open(page, server.url, "/e/REQ-9");
-        await button(page, "Edit").click();
-        await expect(field(page, "Text")).toBeFocused();
+        await write("REQ-9");
         return element.id;
       },
       saved: async (ref) => {
@@ -85,6 +91,14 @@ const options = (page: Page): Locator => page.getByRole("option");
 const offer = (page: Page): Locator => page.locator(".me-offer");
 const unlinked = (page: Page): Locator => page.locator(".wr-mentions");
 const live = (page: Page): Locator => page.locator("#live");
+/** Something that waits until it is released. */
+const hold = (): { readonly release: () => void; readonly isHeld: Promise<void> } => {
+  let release = (): void => undefined;
+  const isHeld = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { release, isHeld };
+};
 /** Two frames later the editor has heard of what the browser did. */
 const settled = (page: Page): Promise<unknown> =>
   page.evaluate(
@@ -100,6 +114,35 @@ const press = async (page: Page, key: string): Promise<void> => {
 const save = async (page: Page): Promise<void> => {
   await button(page, "Save").click();
   await expect(page.locator(".wr-bar")).toHaveCount(0);
+};
+/** Marks words of the text, also over a link in them, and opens the field for their link. */
+const openLink = async (page: Page, words: string): Promise<void> => {
+  await field(page, "Text").focus();
+  await field(page, "Text").evaluate((root, wanted) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes: Node[] = [];
+    while (walker.nextNode() !== null) {
+      nodes.push(walker.currentNode);
+    }
+    const from = nodes
+      .map((node) => node.textContent)
+      .join("")
+      .indexOf(wanted);
+    const placeOf = (offset: number): [Node, number] => {
+      let left = offset;
+      for (const node of nodes) {
+        const { length } = node.textContent ?? "";
+        if (left <= length) {
+          return [node, left];
+        }
+        left -= length;
+      }
+      return [root, 0];
+    };
+    getSelection()?.setBaseAndExtent(...placeOf(from), ...placeOf(from + wanted.length));
+  }, words);
+  await press(page, "ControlOrMeta+k");
+  await expect(page.getByRole("combobox")).toBeFocused();
 };
 const atEnd = async (page: Page, name: string): Promise<void> => {
   await field(page, name).focus();
@@ -243,12 +286,9 @@ test("@ and [[ find an element at the cursor by its number, its title or an endi
   expect([PROOF, DOCUMENT].some((each) => text.endsWith(`[${chosen}](reqseq:${each}).`))).toBe(true);
 });
 
-test("an answer that is late is waited for by Enter, and never by typing", async ({ page, written }) => {
+test("an answer to an older query is dropped", async ({ page, written }) => {
   await written.begin({ text: "Siehe" });
-  let release = (): void => undefined;
-  const isHeld = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { release, isHeld } = hold();
   await page.route(/element\.search$/u, async (route) => {
     const { query } = route.request().postDataJSON() as { query: string };
     if (query !== "2") {
@@ -259,19 +299,69 @@ test("an answer that is late is waited for by Enter, and never by typing", async
   await atEnd(page, "Text");
   await page.keyboard.type(" @Too");
   await page.waitForTimeout(200);
-  await press(page, "Backspace");
-  await press(page, "Backspace");
-  await press(page, "Backspace");
+  for (let i = 0; i < 3; i++) {
+    await press(page, "Backspace");
+  }
   await page.keyboard.type("2");
   await expect(options(page)).toHaveText("REQ-2Pakete laden");
-  await press(page, "Backspace");
-  await page.keyboard.type("Lauf");
-  await press(page, "Enter");
-  await expect(field(page, "Text").locator("p")).toHaveCount(1);
   release();
-  // The answers to the older queries are dropped, and the one for the last links.
-  await expect(links(page)).toHaveText("Lauf");
-  await expect(field(page, "Text")).toHaveText("Siehe Lauf");
+  await page.waitForTimeout(300);
+  await expect(options(page)).toHaveText("REQ-2Pakete laden");
+});
+
+test("while the list has no answer, Enter and Tab do what they do in any text, and nothing is linked later", async ({
+  page,
+  written,
+}) => {
+  await written.begin({ text: "Ask" });
+  await atEnd(page, "Text");
+  await page.keyboard.type(" @max", { delay: 30 });
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Next line", { delay: 30 });
+  const lines = field(page, "Text").locator("p");
+  await expect(lines).toHaveText(["Ask @max", "Next line"]);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Ask @max please.", { delay: 30 });
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("End", { delay: 30 });
+  await expect(lines).toHaveText(["Ask @max", "Next line", "Ask @max please.", "End"]);
+  const { release, isHeld } = hold();
+  await page.route(/element\.search$/u, async (route) => {
+    await isHeld;
+    await route.continue();
+  });
+  await page.keyboard.type(" @Lauf");
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Tab");
+  await expect(field(page, "Text")).not.toBeFocused();
+  release();
+  await page.waitForTimeout(300);
+  await expect(links(page)).toHaveCount(0);
+  await expect(page.locator(".me-list:visible")).toHaveCount(0);
+});
+
+test("the end of a sentence stays out of the link, and a list closes when the cursor moves", async ({
+  page,
+  written,
+}) => {
+  const ref = await written.begin({ text: "Ask" });
+  await atEnd(page, "Text");
+  await page.keyboard.type(" @Tool.");
+  await expect(options(page).first()).toBeVisible();
+  await press(page, "Enter");
+  await page.keyboard.type(" (@Läufe)");
+  await press(page, "Escape");
+  await page.keyboard.type(" (@Lauf)");
+  await expect(options(page).first()).toBeVisible();
+  await press(page, "Tab");
+  await page.keyboard.type(" @Lauf");
+  await expect(options(page).first()).toBeVisible();
+  await press(page, "ArrowLeft");
+  await expect(options(page)).toHaveCount(0);
+  await save(page);
+  expect((await written.saved(ref)).text).toBe(
+    `Ask [Tool](reqseq:${TOOL}). (@Läufe) ([Lauf](reqseq:${RUN})) @Lauf`,
+  );
 });
 
 test("Escape leaves what was typed, and an address or a sentence is no search", async ({ page, written }) => {
@@ -405,10 +495,7 @@ test("Link all waits for the places of the text as it is, and an answer to an ol
 }) => {
   await written.begin({ text: "Ein Lauf." });
   await expect(underlined(page)).toHaveText("Lauf");
-  let release = (): void => undefined;
-  const isHeld = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { release, isHeld } = hold();
   await page.route(/element\.mentions$/u, async (route) => {
     await isHeld;
     await route.continue();
@@ -493,21 +580,7 @@ test("what the page does not show counts too: a term linked there is not offered
 test("the link of marked words searches for them, and takes an address", async ({ page, written }) => {
   const ref = await written.begin({ text: "Der Arbeitsbereichs hier dort" });
   const input = page.getByRole("combobox");
-  const mark = async (word: string): Promise<void> => {
-    await field(page, "Text").focus();
-    await field(page, "Text").evaluate((root, wanted) => {
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-        const at = node.textContent?.indexOf(wanted) ?? -1;
-        if (at >= 0) {
-          getSelection()?.setBaseAndExtent(node, at, node, at + wanted.length);
-          return;
-        }
-      }
-    }, word);
-    await press(page, "ControlOrMeta+k");
-    await expect(input).toBeFocused();
-  };
+  const mark = (word: string): Promise<void> => openLink(page, word);
   await mark("Arbeitsbereichs");
   await expect(input).toHaveValue("Arbeitsbereichs");
   await expect(options(page)).toHaveText("Arbeitsbereich");
@@ -557,6 +630,174 @@ test("with the keys, the link of the word at the cursor offers what it names", a
   await expect(links(page)).toHaveText("Beleg");
 });
 
+/** Writes a term into the workspace before its page is opened. */
+const addTerm = async (
+  { root }: Written,
+  end: string,
+  title: string,
+  synonyms: readonly string[] = [],
+  type = "glossary-term",
+): Promise<void> => {
+  const head = { id: id(end), type, status: "draft", title, synonyms };
+  const lines = Object.entries(head).map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
+  await fs.writeFile(path.join(root, "terms", `GT-0000000000${end}.md`), `---\n${lines.join("\n")}\n---\n`);
+};
+
+test("marked words that look like an address are searched for, and become none by themselves", async ({
+  page,
+  written,
+}) => {
+  await addTerm(written, "d1", "Import/Export");
+  const ref = await written.begin({ text: "Der Import/Export, Note: x und 1.2" });
+  const input = page.getByRole("combobox");
+  await openLink(page, "Import/Export");
+  await expect(options(page)).toHaveText("Import/Export");
+  await press(page, "Enter");
+  for (const words of ["Note: x", "1.2"]) {
+    await openLink(page, words);
+    await expect(input).toHaveValue(words);
+    await page.waitForTimeout(400);
+    await press(page, "Enter");
+    await expect(input).toBeFocused();
+    await press(page, "Escape");
+  }
+  await expect(links(page)).toHaveCount(1);
+  // What a person writes there can be a file too.
+  await openLink(page, "1.2");
+  await input.fill("notes.md");
+  await expect(page.locator(".me-bar:visible")).toContainText("Nothing found");
+  await press(page, "Enter");
+  await save(page);
+  expect((await written.saved(ref)).text).toBe(
+    `Der [Import/Export](reqseq:${id("d1")}), Note: x und [1.2](notes.md)`,
+  );
+});
+
+test("Enter links to the element that is marked, also with two types of terms, and like ones are told apart", async ({
+  page,
+  written,
+}) => {
+  const model = path.join(written.root, "metamodel", "model.yaml");
+  const type =
+    "  - key: abbreviation\n    name: Abbreviation\n    prefix: AB\n    properties: [title, synonyms]\n";
+  await fs.writeFile(
+    model,
+    (await fs.readFile(model, "utf8")).replace(
+      "  - key: system-requirement",
+      `${type}  - key: system-requirement`,
+    ),
+  );
+  await addTerm(written, "d1", "Zeppelin A");
+  await addTerm(written, "d2", "Zeppelin B", [], "abbreviation");
+  await addTerm(written, "d3", "Zeppelin C");
+  await addTerm(written, "d4", "Halle");
+  await addTerm(written, "d5", "Halle");
+  await written.begin({ text: "Ask" });
+  await atEnd(page, "Text");
+  await page.keyboard.type(" @zepp");
+  await expect(options(page)).toHaveCount(3);
+  for (let i = 0; i < 3; i++) {
+    if (i > 0) {
+      await page.keyboard.type(" @zepp");
+      await expect(options(page)).toHaveCount(3);
+    }
+    for (let step = 0; step < i; step++) {
+      await press(page, "ArrowDown");
+    }
+    const marked = (await page.locator("[role=option][aria-selected=true] .me-what").textContent()) ?? "";
+    await press(page, "Enter");
+    await expect(links(page).nth(i)).toHaveText(marked);
+  }
+  await page.keyboard.type(" Halle");
+  await expect(offer(page)).toHaveText("Link to one of 2 elementsTab");
+  await press(page, "Tab");
+  await expect(options(page)).toHaveText(["HalleGlossary term GT-0000d4", "HalleGlossary term GT-0000d5"]);
+});
+
+test("a word that can mean the element that is written is not linked to another one", async ({
+  page,
+  written,
+}) => {
+  const { fileSha256 } = await written.run("element.get", { ref: PROOF });
+  await written.run("element.update", {
+    ref: PROOF,
+    expectedFileSha256: fileSha256,
+    text: "Ein Beleg im Tool.",
+  });
+  await written.write(PROOF);
+  await expect(unlinked(page)).toHaveText("Not linked yet: Tool.Link it");
+  await expect(underlined(page)).toHaveText("Tool");
+});
+
+test("words with signs of Markdown in them keep all their meanings", async ({ page, written }) => {
+  await addTerm(written, "d1", "a_b*c*d");
+  await addTerm(written, "d2", "Zug", ["a_b*c*d"]);
+  await written.begin({ text: `Ein [Zug](reqseq:${id("d2")}) mit a\\_b\\*c\\*d im Tool.` });
+  await expect(unlinked(page)).toHaveText("Not linked yet: Tool.Link it");
+});
+
+test("a link goes over more words", async ({ page, written }) => {
+  const ref = await written.begin({
+    text: `[foo](https://a.example) bar und [Tool](reqseq:${TOOL}) runs`,
+  });
+  await openLink(page, "foo bar");
+  await press(page, "Enter");
+  await openLink(page, "Tool runs");
+  await press(page, "Enter");
+  await expect(links(page)).toHaveText(["foo bar", "Tool runs"]);
+  await save(page);
+  expect((await written.saved(ref)).text).toBe(
+    `[foo bar](https://a.example) und [Tool runs](reqseq:${TOOL})`,
+  );
+});
+
+test("a word in a table gets an address", async ({ page, written }) => {
+  const ref = await written.begin({ text: "| Beleg |\n| --- |\n| b |" });
+  const input = page.getByRole("combobox");
+  await underlined(page).click();
+  await press(page, "Escape");
+  await press(page, "ControlOrMeta+k");
+  await input.fill("https://example.com/a b(c)");
+  await press(page, "Enter");
+  await save(page);
+  expect((await written.saved(ref)).text).toBe(
+    ["| [Beleg](https://example.com/a%20b%28c%29) |", "| --- |", "| b |"].join("\n"),
+  );
+});
+
+test("a place over a hard line break is left as it is, and a bracket in a table is escaped", async ({
+  page,
+  written,
+}) => {
+  await addTerm(written, "d1", "Liste A]");
+  const ref = await written.begin({ text: "Festgelegte  \nVersion im Tool\n\n| Liste A] |\n| --- |\n| b |" });
+  await button(page, "Link all 2").click();
+  await save(page);
+  expect((await written.saved(ref)).text).toBe(
+    `Festgelegte\\\nVersion im [Tool](reqseq:${TOOL})\n\n| [Liste A\\]](reqseq:${id("d1")}) |\n| --- |\n| b |`,
+  );
+});
+
+test("the page asks what the text names once a person pauses, and what words mean only once", async ({
+  page,
+  written,
+}) => {
+  await written.begin({ text: "Ein Lauf im Tool." });
+  await expect(underlined(page)).toHaveCount(2);
+  const asked: string[][] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("element.mentions")) {
+      asked.push((request.postDataJSON() as { texts: string[] }).texts);
+    }
+  });
+  await atEnd(page, "Text");
+  await page.keyboard.type(" Das wird ohne Pause geschrieben", { delay: 60 });
+  expect(asked).toEqual([]);
+  await expect.poll(() => asked.length).toBe(1);
+  await page.waitForTimeout(400);
+  expect(asked).toHaveLength(1);
+});
+
 /** Changes another element or the title of `ref` while its page is written. */
 async function outside({ run }: Written, ref: string, change: object): Promise<void> {
   const { fileSha256 } = await run("element.get", { ref });
@@ -575,7 +816,10 @@ test("a file that changes outside leaves what is open and typed, and the focus w
   await expect(page.locator(".wr-bar [role=status]")).toContainText("The file changed outside.");
   await expect(field(page, "Text")).toBeFocused();
   await expect(options(page)).toHaveText("Lauf");
+  const answer = page.waitForResponse(/element\.search$/u);
   await page.keyboard.type("f");
+  await answer;
+  await page.waitForTimeout(200);
   await press(page, "Enter");
   await expect(links(page)).toHaveText("Lauf");
 
@@ -590,6 +834,18 @@ test("a file that changes outside leaves what is open and typed, and the focus w
   await press(page, "Escape");
   await expect(field(page, "Text")).toBeFocused();
   await expect(field(page, "Text")).toHaveText("Siehe Tool Lauf");
+});
+
+test("the field for a link gives the focus to the text when its words are new in the file", async ({
+  page,
+  written,
+}) => {
+  const ref = await written.begin({ text: "Siehe hier" });
+  await openLink(page, "hier");
+  await page.getByRole("combobox").fill("https://exam");
+  await outside(written, ref, { text: "Neu. Siehe hier" });
+  await expect(field(page, "Text")).toHaveText("Neu. Siehe hier");
+  await expect(field(page, "Text")).toBeFocused();
 });
 
 test("a term that changes outside is recognised by its new title", async ({ page, written }) => {
@@ -705,9 +961,12 @@ test("a property that is written for the first time is recognised, and no menu s
 
 type Create = Partial<CommandTypes["element.create"]["input"]>;
 
-test("[SR-005/AK-spnq] a term of another repository keeps the words of the text, and its short ID follows as the link", async ({
-  page,
-}) => {
+/** Writes a requirement of the repository `system` in a workspace whose needs lie in another one, and have synonyms. */
+async function across(
+  page: Page,
+  input: Pick<Create, "text">,
+  act: (run: Run, saved: () => Promise<string>) => Promise<void>,
+): Promise<void> {
   const workspace = await createFixtureWorkspace({ fixture: "SR-005/cross-repository" });
   const root = workspace.path("system");
   // The need gets a name a text can hold: the metamodel gives needs synonyms.
@@ -726,29 +985,64 @@ test("[SR-005/AK-spnq] a term of another repository keeps the words of the text,
     );
   }
   const run = runOn(root);
-  const input: Create = {
+  const calm = await run("element.create", { type: "need", title: "Calm air", repository: "platform" });
+  const own = await run("element.create", { type: "need", title: "Own need", repository: "system" });
+  const { element } = await run("element.create", {
     type: "system-requirement",
     title: "Show the wind",
-    text: "When Gusts stand out, warn.",
-  };
-  const { element } = await run("element.create", input);
+    repository: "system",
+    ...input,
+  });
   const server = await startUi(root);
   try {
     await open(page, server.url, `/e/${element.shortId}`);
     await button(page, "Edit").click();
+    await act(run, async () => {
+      await save(page);
+      const { text = "" } = (await run("element.get", { ref: element.id })).element;
+      return text
+        .replaceAll(calm.element.shortId, "N-calm")
+        .replaceAll(own.element.shortId, "N-own")
+        .replaceAll(/reqseq:[^)?]*/gu, "reqseq:…")
+        .replaceAll(/&version=[^)]*|\?version=[^)]*/gu, "")
+        .trim();
+    });
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+}
+
+test("[SR-005/AK-spnq] a term of another repository keeps the words of the text, and its short ID follows as the link", async ({
+  page,
+}) => {
+  await across(page, { text: "When Gusts stand out, warn." }, async (_run, saved) => {
     await button(page, "Link it").click();
     await expect(field(page, "Text")).toHaveText("When Gusts stand out N-9c0d1e, warn.");
     await atEnd(page, "Text");
     await page.keyboard.type(" @Gusts");
     await expect(options(page).first()).toContainText("Gusts stand out");
     await press(page, "Enter");
-    await save(page);
-    const saved = await run("element.get", { ref: element.id });
-    expect(saved.element.text).toMatch(
-      /^When Gusts stand out \[N-9c0d1e\]\(reqseq:[^)?]*\?repository=platform[^)]*\), warn\. \[N-9c0d1e\]\(reqseq:[^)?]*\?repository=platform[^)]*\)\n$/u,
+    const link = "[N-9c0d1e](reqseq:…?repository=platform)";
+    expect(await saved()).toBe(`When Gusts stand out ${link}, warn. ${link}`);
+  });
+});
+
+test("the short ID of another repository goes with its link", async ({ page }) => {
+  const link = "[N-9c0d1e](reqseq:4c1d9e7a-8b2f-4a3c-9d5e-6f7a8b9c0d1e?repository=platform)";
+  await across(page, { text: `When Gusts stand out ${link}, warn ${link}.` }, async (_run, saved) => {
+    const pick = async (query: string): Promise<void> => {
+      await press(page, "ControlOrMeta+k");
+      await page.getByRole("combobox").fill(query);
+      await expect(options(page).first()).toContainText(query);
+      await press(page, "Enter");
+    };
+    await links(page).first().click();
+    await pick("Calm air");
+    await links(page).last().click();
+    await pick("Own need");
+    expect(await saved()).toBe(
+      "When Gusts stand out [N-calm](reqseq:…?repository=platform), warn [Own need](reqseq:…).",
     );
-  } finally {
-    await server.close();
-    await workspace.cleanup();
-  }
+  });
 });

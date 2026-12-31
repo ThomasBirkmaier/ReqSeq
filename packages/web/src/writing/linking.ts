@@ -8,9 +8,9 @@ import type { Answer } from "./asking.js";
 import { Asking } from "./asking.js";
 import type { Cell } from "./cell.js";
 import type { Meanings } from "./mentions.js";
-import { linkLabel, meaningsOf, placesOf, unlinkedWords, wordsAlone } from "./mentions.js";
+import { alone, linkLabel, meaningsOf, placesOf, unlinkedWords } from "./mentions.js";
 import type { Owner } from "./targets.js";
-import { linksOf, targetOf } from "./targets.js";
+import { linksOf, targetsOf } from "./targets.js";
 
 /** How long the texts rest before the page asks, after the bar followed what is typed. */
 const PAUSE = 60;
@@ -47,15 +47,17 @@ interface Found {
 /** The most texts `element.mentions` takes at once (SR-272 AK6). */
 const MOST = 200;
 
-async function find(input: InputOf<"element.mentions">): Promise<Found> {
+/** Asks what the texts name, and what the words found there mean on their own unless `known` has it. */
+async function find(input: InputOf<"element.mentions">, known: Map<string, number>): Promise<Found> {
   const { mentions } = await call("element.mentions", input);
-  const words = wordsAlone(mentions);
-  const alone: Mentions[number][] = [];
+  const words = [...new Set(mentions.map((each) => each.words))].filter((each) => !known.has(each));
   for (let at = 0; at < words.length; at += MOST) {
-    const out = await call("element.mentions", { ...input, texts: words.slice(at, at + MOST) });
-    alone.push(...out.mentions);
+    const some = words.slice(at, at + MOST);
+    // Without the element that is written: a word can mean that one too.
+    const out = await call("element.mentions", { texts: some.map(alone) });
+    meaningsOf(some, out.mentions).forEach((count, each) => known.set(each, count));
   }
-  return { mentions, meanings: meaningsOf(alone) };
+  return { mentions, meanings: known };
 }
 
 export class Linking {
@@ -71,17 +73,21 @@ export class Linking {
   private asked: { readonly cells: readonly Cell[]; readonly markdown: readonly string[] } | undefined;
   /** The answer whose places the editors show. */
   private marked: Answer<Found> | undefined;
+  /** How many elements words name, until something changes in the workspace. */
+  private meanings = new Map<string, number>();
   /** "Link all" was pressed while the answer for the texts of now was still to come. */
   private isWanted = false;
 
   constructor(
     /** Draws the bar again. */
     redraw: () => void,
+    /** An answer is there. */
+    onAnswer: () => void,
     /** Does what links the places, which gives their number, as one step for undo. */
     asStep: (link: () => number) => void,
   ) {
     this.asStep = asStep;
-    this.asking = new Asking(find, redraw, PAUSE);
+    this.asking = new Asking((input) => find(input, this.meanings), onAnswer, PAUSE);
     this.source = linksOf(() => this.texts?.owner ?? { id: "", repository: "" });
     this.element.append(this.words, this.button);
     // The focus stays in the text.
@@ -101,6 +107,7 @@ export class Linking {
 
   /** Something else in the workspace changed, which what a text names can depend on. */
   again(): void {
+    this.meanings = new Map();
     this.asking.again();
   }
 
@@ -199,7 +206,7 @@ export class Linking {
           .filter(({ text }) => text === i)
           .map((place) => ({
             ...place,
-            targets: place.elements.map((element) => targetOf(texts.owner, element)),
+            targets: targetsOf(texts.owner, place.elements),
           })),
       );
     });

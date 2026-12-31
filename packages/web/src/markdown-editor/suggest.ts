@@ -84,8 +84,8 @@ class Suggest implements PluginView {
     this.found = new Found(view.dom, (target) => {
       this.pick(target);
     });
-    this.search = new Search(source, (targets, isEntered) => {
-      this.answer(targets, isEntered);
+    this.search = new Search(source, (targets) => {
+      this.answer(targets);
     });
     box.append(this.dom);
     // The focus stays in the text.
@@ -120,10 +120,25 @@ class Suggest implements PluginView {
     if (isChanged) {
       this.isDismissed = false;
     }
-    const { open } = this;
+    if (this.open !== undefined) {
+      this.follow(isChanged, !before.selection.eq(state.selection));
+    }
+    if (this.open === undefined && view.hasFocus()) {
+      this.begin(isChanged);
+    }
+  }
+
+  /** Keeps what is open at its words, or closes it when they are gone or the cursor left them. */
+  private follow(isChanged: boolean, isMoved: boolean): void {
+    const { open, view } = this;
+    const { state } = view;
     if (open?.kind === "search") {
       const query = queryAt(state);
-      if (query?.from !== open.query.from || query.sign !== open.query.sign) {
+      if (
+        (isMoved && !isChanged && !view.composing) ||
+        query?.from !== open.query.from ||
+        query.sign !== open.query.sign
+      ) {
         this.close();
       } else if (query.text !== open.query.text) {
         this.seek(query);
@@ -134,9 +149,6 @@ class Suggest implements PluginView {
       if (isChanged || !empty || head < from || head > to) {
         this.close();
       }
-    }
-    if (this.open === undefined && view.hasFocus()) {
-      this.begin(isChanged);
     }
   }
 
@@ -266,7 +278,7 @@ class Suggest implements PluginView {
     this.place();
   }
 
-  private answer(targets: readonly LinkTarget[] | undefined, isEntered: boolean): void {
+  private answer(targets: readonly LinkTarget[] | undefined): void {
     const { open } = this;
     if (open?.kind !== "search") {
       return;
@@ -281,10 +293,6 @@ class Suggest implements PluginView {
     const none = open.query.text.trim().length === 1 ? HINT : NOTHING;
     this.say.textContent = targets === undefined ? NO_ANSWER : first === undefined ? none : "";
     this.place();
-    if (first !== undefined && isEntered) {
-      this.pick(first);
-      return;
-    }
     announce(first === undefined ? this.say.textContent : `${String(targets?.length)} found.`);
   }
 
@@ -339,12 +347,9 @@ class Suggest implements PluginView {
     if (shiftKey || !(key === "Enter" || (key === "Tab" && kind === "search"))) {
       return false;
     }
-    if (this.search.isPending) {
-      this.search.enter();
-      return true;
-    }
     const { chosen } = this.found;
-    if (chosen === undefined) {
+    // Nobody waits for the answer: until it is there, the key does what it does in any text.
+    if (this.search.isPending || chosen === undefined) {
       this.close();
       return false;
     }
