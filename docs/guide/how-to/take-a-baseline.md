@@ -10,7 +10,7 @@ ReqSeq never commits the file. Commit before the baseline, because ReqSeq refuse
 ## Web UI
 
 1. Create the package with **New element**, type Package.
-2. Open each requirement, click **Edit**, choose the package under **Package**, and save.
+2. In each requirement, click **Edit** and **All fields**, set **Package** and save.
 3. The package's list under **Packages** in the rail shows its elements.
 4. Commit the files.
 5. Open **Check before a baseline** in the rail, choose the package under **Elements**, type the name and click **Create baseline**. Commit the new file.

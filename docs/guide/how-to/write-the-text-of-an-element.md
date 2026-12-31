@@ -3,14 +3,19 @@ title: Write the text of an element
 description: Write an element's text in the web UI or a text editor - references to other elements and images - and what each does to the file and the version.
 ---
 
-The text of an element is Markdown (CommonMark with the GitHub extensions) in its file, below the properties. The web UI shows it formatted on the element's page and as plain Markdown in its form. ReqSeq writes nothing but plain Markdown, so the file reads the same in any editor and on the Git server. The text counts to the version of the element: a relation to it is marked outdated when the text changes.
+The text of an element is Markdown (CommonMark with the GitHub extensions) in its file, below the properties. The web UI shows it formatted, also while you write on the element's page, and as plain Markdown in the form with all fields. ReqSeq writes nothing but plain Markdown, so the file reads the same in any editor and on the Git server. The text counts to the version of the element: a relation to it is marked outdated when the text changes.
 
 ## Web UI
 
-1. Open the element and click **Edit**. The text is a field of plain Markdown; **Save** writes it.
-2. Type `[[` and a word of a title, or click **Link element**, for a reference to another element, and pick it in the list that opens. The link shows the title of its target, or its short ID when the target lies in another repository, so that no title leaves its repository. Mark up to 60 characters of one line without square brackets before you click **Link element**, and they are searched for and stay the text of the link; a short ID of another repository goes after them. The reference keeps the version of its target, so it is marked outdated when the target changes. On the element's page a click on it opens the target.
-3. Paste or drop an image file, or click **Add image**. ReqSeq copies the file into a folder next to the element file, named like that file without its extension, and writes a relative Markdown link. The image counts to the version too. An image from the network is never loaded.
-4. **Preview** shows the text formatted, as the element's page does.
+1. Open the element and click **Edit**, or double-click a text. Write its texts and acceptance criteria in place. Mark words to format them; **Show Markdown** shows the Markdown.
+2. In an acceptance criterion, Enter splits it, and Backspace at its start joins it to the one before; the first part keeps the criterion key. **⋯** moves or removes it.
+3. Paste or drop an image file. ReqSeq at once copies it into a folder next to the element file, named like that file without its extension, and writes a relative Markdown link. The image counts to the version too. An image from the network is never loaded.
+4. The bar below names what changed. **Save** writes only that; **Discard** drops it, but a copied image stays. When the file changed outside meanwhile, **Save** asks first.
+
+For a reference to another element, click **Edit** and **All fields**:
+
+1. Type `[[` and a word of a title, or click **Link element**, and pick it in the list that opens. The link shows the title of its target, or its short ID when the target lies in another repository, so that no title leaves its repository. Mark up to 60 characters of one line without square brackets before you click **Link element**, and they are searched for and stay the text of the link; a short ID of another repository goes after them. The reference keeps the version of its target, so it is marked outdated when the target changes. On the element's page a click on it opens the target.
+2. **Preview** shows the text formatted; **Save** writes the form.
 
 ![The text of a requirement in the web UI with two square brackets and "wind" typed below it: the list offers the need "See the wind speed" to link.](../images/ui-edit.png)
 

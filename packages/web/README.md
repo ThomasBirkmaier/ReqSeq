@@ -49,6 +49,16 @@ An area is one module in `src/areas/` with a style sheet of its own in `src/css/
 - What a page has for several editors: `undoSteps`, which grows with each new step and never drops one, read after `onChange`, and `keys`, which gives the page a key such as `Mod-z` or `Enter` before the editor.
 - A plugin of ProseMirror beside `formatBar` can underline places and follow what is typed; `placeOf` and `positionOf` map what core finds.
 
+## Writing on the element page
+
+"Edit" turns the texts of the element page into editors in their place (`src/writing/`); the rest of the page stays. The blocks it takes have `data-field`.
+
+- `values.ts` compares what the file has with what the page has: the changes for the bar and the fields of `element.update`. `merge.ts` brings a list together with a file that changed outside, `order.ts` numbers and moves its entries, `words.ts` says the changes in words. They know nothing of the page.
+- `history.ts` is the one undo: the order of the steps of all editors, and the steps of the page itself, such as a moved criterion, each with the state before and after.
+- `sheet.ts` holds the state (a cell per text, rows per list) and does what a person does. A row keeps the criterion key and the place in the file; one that goes away stays as `gone` until the page is saved. `cell.ts` is one text with its editor, `list.ts` the rows with their menu and grip, `bar.ts` the bar, `fields.ts` the fields by the metamodel.
+- `writing.ts` begins and ends it. A redraw for the same file and view leaves the page alone; a new state goes in around what the person wrote (`Sheet.refresh`).
+- `leaving.ts` asks before a page or form with changes is left, `images.ts` reads and adds images; the form uses both too.
+
 ## Rules
 
 - Every string from a command output goes into the DOM as text (`dom.ts`, `h`), never as markup. The one exception is the element text and the properties the metamodel marks `markdown`: they go through the renderer of the HTML export, `@reqseq/core/markdown`, whose allowlist writer escapes every text and attribute (`markdown.ts`). The word-level difference of two wordings comes from the same subpath (`wordDiff`); a page takes only its `del` and `ins` marks and the text from it. A `reqseq:` reference becomes a route to its element; an image of the repository is read with `element.readImage` and shown from a `blob:` URL revoked once it has loaded (an image that cannot be read stays its Markdown text), and a diagram stays its source.

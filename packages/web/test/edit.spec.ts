@@ -265,7 +265,8 @@ test("editing saves only what changed, on the file it was opened on, and never t
   await withRequirement(ui.run, async (ref, id) => {
     const before = await ui.run("element.get", { ref: id });
     await open(`/e/${ref}`);
-    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("link", { name: "All fields", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Edit To be edited" })).toBeVisible();
     await expect(page.locator("[data-save]")).toBeDisabled();
     await page.locator("#f-title").fill("Edited in the form");
@@ -325,7 +326,8 @@ test("an ID in use is asked about before it is used again, and both elements sta
   const link = page.locator(`#main a[href^="#/e/${first.element.shortId}?"]`).first();
   await link.click();
   await expect(page.locator(".ehead h1")).toHaveText("Has the ID first");
-  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("link", { name: "All fields", exact: true }).click();
   await expect(page.locator("#f-title")).toHaveValue("Has the ID first");
 });
 
@@ -336,7 +338,8 @@ test("an element saved with another ID is shown under it, with its way back", as
   await ui.run("element.create", { type, title: "Changes its ID", properties: { [key]: "BEFORE-1" } });
   await known(page, open, "BEFORE-1");
   await open(`/e/BEFORE-1?from=${encodeURIComponent("/l/all")}`);
-  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("link", { name: "All fields", exact: true }).click();
   await page.locator(`#f-${key}`).fill("AFTER-1");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/#\/e\/AFTER-1\?from=%2Fl%2Fall$/);

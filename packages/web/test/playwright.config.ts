@@ -49,12 +49,12 @@ export default defineConfig<Options>({
     {
       name: "orbit",
       use: { kind: "orbit" },
-      testMatch: /(overview|element|routes|changes|evidence|trace|edit|lists)\.spec\.ts$/,
+      testMatch: /(overview|element|routes|changes|evidence|trace|edit|writing|lists)\.spec\.ts$/,
     },
     {
       name: "no-identifier",
       use: { kind: "no-identifier" },
-      testMatch: /(overview|element|routes|changes|evidence|trace|edit|lists)\.spec\.ts$/,
+      testMatch: /(overview|element|routes|changes|evidence|trace|edit|writing|lists)\.spec\.ts$/,
     },
     // The Markdown editor on a page of its own (ADR-0022): what it holds is the browser's work as much as its own.
     ...Object.entries(BROWSERS).map(([browser, device]) => ({

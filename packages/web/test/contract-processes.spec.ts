@@ -37,9 +37,9 @@ test("[SR-248/AK-spzg] programs and workspace files only in a command, the open 
       }
       const ref = first.identifier ?? first.shortId;
       await open(page, ui.url, `/e/${ref}`);
-      // Changing: the title in the form.
-      await page.getByRole("link", { name: "Edit", exact: true }).click();
-      await page.locator("#f-title").fill("Changed in the web UI");
+      // Changing: the title on the page.
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      await page.getByRole("textbox", { name: "Title", exact: true }).fill("Changed in the web UI");
       await page.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page.locator(".ehead h1")).toHaveText("Changed in the web UI");
       // A change outside the server: its watcher takes it over, and the page shows it.

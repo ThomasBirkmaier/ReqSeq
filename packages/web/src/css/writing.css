@@ -1,0 +1,289 @@
+/* The element page while it is written (src/writing/): the texts stand where they stood, the bar lies under them. */
+.sheet {
+  min-width: 0;
+  align-self: stretch;
+}
+.is-writing .topbar > a.back,
+.is-writing .topbar > .walk,
+.is-writing .topbar > .el-acts,
+.is-writing .topbar > .etabs {
+  display: none;
+}
+.topbar .wr-more {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.trace.still .col-left,
+.trace.still .col-right,
+.trace.still .wr-bar {
+  animation: none;
+}
+.is-writing .card {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+}
+/* What points here is not written on this page. */
+.is-writing .col-right {
+  animation: none;
+  opacity: 0.55;
+}
+.is-writing .card > .me-box:first-child > .me {
+  margin-top: 0;
+}
+/* The copy buttons of the lists have what the file has, not what is written. */
+.is-writing .sect-bar .copy {
+  display: none;
+}
+.me-box.is-empty::before {
+  content: attr(data-hint);
+  position: absolute;
+  inset: auto auto auto 0;
+  color: var(--faint);
+  pointer-events: none;
+  z-index: 1;
+}
+.me-box.is-empty > .prose {
+  min-height: 1.6em;
+}
+.me-box.is-empty:has(> .prose)::before {
+  font-size: 15.5px;
+  line-height: 1.6;
+  margin-top: 12px;
+}
+
+/* ---------- Lists ---------- */
+.is-writing .crit {
+  position: relative;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+}
+.is-writing .crit-end {
+  min-width: var(--end, 0);
+  justify-content: flex-end;
+}
+.wr-new {
+  margin-right: auto;
+}
+.is-writing .crit .n {
+  position: relative;
+}
+.wr-grip {
+  position: absolute;
+  left: -26px;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 26px;
+  border-radius: 5px;
+  color: var(--faint);
+  cursor: grab;
+  opacity: 0;
+}
+.crit:hover .wr-grip,
+.crit:focus-within .wr-grip {
+  opacity: 1;
+}
+.wr-grip:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+.crit.drag {
+  opacity: 0.35;
+}
+.crit.over-t::after,
+.crit.over-b::after {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: var(--accent);
+}
+.crit.over-b::after {
+  inset: auto 0 -1px;
+}
+.crit.gone {
+  color: var(--faint);
+}
+.crit.gone del {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-decoration-color: var(--field);
+}
+.wr-lost {
+  grid-column: 2 / -1;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.wr-back {
+  color: var(--accent);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.wr-back:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.wr-add {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: 14px;
+  color: var(--dim);
+  text-align: left;
+}
+.wr-add:first-child {
+  border-top: 0;
+}
+.wr-add:hover {
+  color: var(--accent);
+}
+.wr-add svg {
+  display: block;
+}
+/* The menu of an entry. */
+.crit .fb {
+  position: relative;
+}
+.crit .fb > button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: -5px;
+  border-radius: 7px;
+  color: var(--faint);
+}
+.crit .fb > button:hover,
+.crit .fb > button[aria-expanded="true"] {
+  background: var(--sunk);
+  color: var(--ink);
+}
+.crit .pop {
+  position: absolute;
+  z-index: 7;
+  top: calc(100% + 4px);
+  right: 0;
+  width: max-content;
+  min-width: 190px;
+  padding: 5px;
+  background: var(--pane);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px -8px var(--shadow-strong);
+  font-size: 13.5px;
+}
+.crit .opt {
+  display: flex;
+  gap: 18px;
+  align-items: baseline;
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 7px;
+  text-align: left;
+}
+.crit .opt:not(:disabled):hover,
+.crit .opt:not(:disabled):focus-visible {
+  background: var(--sel);
+}
+.crit .opt:disabled {
+  color: var(--faint);
+  opacity: 0.6;
+  cursor: default;
+}
+.crit .opt .k {
+  margin-left: auto;
+  font: 400 11.5px var(--mono);
+  color: var(--faint);
+}
+
+/* ---------- The bar ---------- */
+/* What is written scrolls clear of the top bar and of this one; bar.ts gives its height. */
+html:has(.wr-bar) {
+  scroll-padding: 76px 0 calc(var(--wr-bar, 54px) + 24px);
+}
+.wr-bar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 16px;
+  padding: 9px 10px 9px 18px;
+  background: var(--pane);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px -12px var(--shadow-strong);
+  font-size: 13px;
+  color: var(--dim);
+  animation: wr-rise 220ms var(--ease);
+}
+.wr-bar p {
+  flex: 1 1 260px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.wr-bar strong {
+  font-weight: 500;
+  color: var(--warn);
+}
+.wr-acts {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.wr-acts .k {
+  margin-left: 8px;
+  font: 400 11.5px var(--mono);
+  opacity: 0.75;
+}
+@keyframes wr-rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+@media (hover: none) {
+  .wr-grip {
+    opacity: 1;
+  }
+}
+@media (max-width: 720px) {
+  .is-writing .crit {
+    grid-template-columns: 30px minmax(0, 1fr);
+  }
+  .is-writing .crit:not(.gone) > .crit-end {
+    position: absolute;
+    right: -8px;
+    top: 12px;
+    min-width: 0;
+  }
+  .is-writing .crit:not(.gone) > .me-box {
+    padding-right: 26px;
+  }
+  /* "New" stands above the text. */
+  .is-writing .crit:has(.wr-new) > .crit-end {
+    left: 0;
+  }
+  .is-writing .crit:has(.wr-new) > .me-box {
+    margin-top: 25px;
+  }
+  .wr-grip {
+    left: -4px;
+    top: 22px;
+  }
+  .wr-add {
+    grid-template-columns: 30px 1fr;
+    gap: 8px;
+  }
+  .wr-bar {
+    bottom: 8px;
+  }
+}

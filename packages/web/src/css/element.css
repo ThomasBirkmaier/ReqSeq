@@ -60,14 +60,14 @@
 .trace.noright {
   grid-template-columns: minmax(220px, 290px) minmax(0, 1fr);
 }
-.trace.noright > .card {
+.trace.noright > .sheet {
   max-width: 760px;
 }
 .trace.noleft.noright {
   grid-template-columns: minmax(0, 1fr);
   row-gap: 0;
 }
-.trace.noleft.noright > .card {
+.trace.noleft.noright > .sheet {
   width: min(760px, 100%);
 }
 .trace .col-left,
@@ -259,7 +259,7 @@ a.node:hover {
   line-height: 1.55;
   overflow-wrap: break-word;
 }
-.sect + .crit {
+.crits > .crit:first-child {
   border-top: 0;
 }
 .crit .n {
@@ -270,6 +270,7 @@ a.node:hover {
 }
 /* The heading of the acceptance criteria with the button that copies all of them. */
 .sect-bar {
+  min-height: 28px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -278,9 +279,6 @@ a.node:hover {
 .card .sect-bar .sect {
   flex: 1;
   margin: 0;
-}
-.sect-bar + .crit {
-  border-top: 0;
 }
 /* What belongs to one entry alone, at the end of its row: the verification status of a criterion, its copy button. */
 .crit:has(> .crit-end) {
@@ -437,7 +435,7 @@ svg.links path.warn {
     grid-template-columns: minmax(0, 1fr);
     gap: 28px;
   }
-  .trace > .card {
+  .trace > .sheet {
     order: -1;
   }
   svg.links {

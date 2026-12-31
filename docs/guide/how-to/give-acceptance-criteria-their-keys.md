@@ -23,7 +23,7 @@ For a failing test, `reqseq element resolve "[SR-036/AK-kred]"` names the requir
 
 ## Web UI
 
-Open the requirement and click **Edit**. When some of its acceptance criteria have no key, the form says how many and offers **Give keys**, before you change anything else; the form then opens again on the new file.
+Open the requirement and click **Edit** and **All fields**. When some of its acceptance criteria have no key, the form says how many and offers **Give keys**, before you change anything else; the form then opens again on the new file.
 
 ## CLI
 
