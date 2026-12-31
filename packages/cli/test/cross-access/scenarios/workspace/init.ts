@@ -181,8 +181,8 @@ scenariosOf("workspace.init", [
         const written = changed.filter((name) => name.includes("reqseq-practices/"));
         if (
           output.practices?.path !== "../reqseq-practices" ||
-          listed.length !== 30 ||
-          written.length !== 30 ||
+          listed.length !== 22 ||
+          written.length !== 22 ||
           !listed.includes("../reqseq-practices/reqseq-workspace.yaml")
         ) {
           throw new Error(`${access}: the practices were not written: ${output.files.join(", ")}`);

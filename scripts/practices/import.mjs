@@ -1,5 +1,5 @@
 // Takes the practices that `workspace.init` writes on request (SR-270) from a checkout of the practices shelf into
-// packages/core/src/commands/workspace/init/practices-shipped.json: the metamodel and the six packages for requirements
+// packages/core/src/commands/workspace/init/practices-shipped.json: the metamodel and the packages for requirements
 // work, read as Git blobs at a tag, so neither local changes nor the line endings of the checkout reach them. The file
 // holds each file's text as a JSON string, so it keeps its bytes under any line-ending setting and passes the format
 // check without an ignore entry. The build reads only that file and fetches nothing (SR-078).
@@ -19,14 +19,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 export const SHIPPED_FILE = "packages/core/src/commands/workspace/init/practices-shipped.json";
 
 /** The packages of the shelf that are shipped (SR-270 AK1); core takes them from the paths of the file. */
-export const SHIPPED_PACKAGES = [
-  "moments",
-  "requirement-writing",
-  "requirements-traceability",
-  "requirement-changes",
-  "reqseq-requirement-writing",
-  "reqseq-requirements-traceability",
-];
+export const SHIPPED_PACKAGES = ["moments", "requirement-writing", "reqseq-requirement-writing"];
 
 /** A metamodel file, or an element file `packages/<name>/<type folder>/<ID>.md` (SR-270 AK1: exactly these). */
 const SHIPPED_PATH = /^(?:metamodel\/[^/]+\.yaml|packages\/[a-z0-9-]+\/[a-z0-9-]+\/[A-Z]+-[0-9a-f]{12}\.md)$/;

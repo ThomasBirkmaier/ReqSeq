@@ -265,7 +265,7 @@ const initPractices = async (launcher: string): Promise<void> => {
   const init = launch(launcher, ["workspace", "init", "spec", "Spec", "--no-skill", "--practices"], ws);
   expect(await exited(init)).toBe(0);
   const files = Object.entries(SHIPPED_PRACTICES);
-  expect(files).toHaveLength(27);
+  expect(files).toHaveLength(19);
   for (const [file, text] of files) {
     expect(sha256(await fs.readFile(ws.path(`reqseq-practices/${file}`))), file).toBe(sha256(text));
   }
