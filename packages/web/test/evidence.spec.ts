@@ -256,6 +256,44 @@ test("[SR-030/AK-x088] a ticked criterion stays ticked by its key when the crite
   expect(records.find((r) => r.item === "device 7")?.criteria).toEqual([keys[2]]);
 });
 
+test("a refusal of ReqSeq stays when the page is drawn again before or after it arrives", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { ref, criteria, change } = await threeCriteria(ui.run);
+  await open(`/evidence/${ref}`);
+  const form = await openForm(page);
+  const status = form.locator("#rec-status");
+  let answer = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/evidence.record", async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  // The item is missing, and the page is drawn again while ReqSeq has not answered yet.
+  await form.getByRole("button", { name: "Record the check" }).click();
+  await change([{ text: "New." }, ...(await criteria())]);
+  await expect(form.getByLabel("New.")).toBeVisible();
+  answer();
+  await expect(status).toContainText("Fill in Item under test.");
+
+  await change([{ text: "Newer." }, ...(await criteria())]);
+  await expect(form.getByLabel("Newer.")).toBeVisible();
+  await expect(status).toContainText("Fill in Item under test.");
+  await expect(form.getByLabel("Item under test")).toHaveAttribute("aria-invalid", "true");
+
+  // What the person changes answers it: the next drawing does not bring it back.
+  await form.getByLabel("Item under test").fill("device 9");
+  await change([{ text: "Newest." }, ...(await criteria())]);
+  await expect(form.getByLabel("Newest.")).toBeVisible();
+  await expect(status).toBeEmpty();
+  await expect(form.getByLabel("Item under test")).toHaveValue("device 9");
+});
+
 test("[SR-030/AK-x088] a criterion whose key is malformed or carried twice is ticked by its number, and loses the tick with a notice once the key is repaired", async ({
   page,
   open,
