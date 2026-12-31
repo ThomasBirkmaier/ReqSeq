@@ -114,8 +114,9 @@ export class Bar {
     save.disabled = isBusy || !canSave || !isChanged;
     // A field scrolls clear of the bar (writing.css).
     document.documentElement.style.setProperty("--wr-bar", `${String(this.element.offsetHeight)}px`);
-    // A button that went away gives the focus to the one that is there now.
-    if (had instanceof HTMLElement && this.element.contains(had) && had.hasAttribute("hidden")) {
+    // A button that went away, or has nothing to write any more, gives the focus to the one that is there now.
+    const isGone = had?.hasAttribute("hidden") === true || (had === save && !isChanged && !isBusy);
+    if (isGone && this.element.contains(had)) {
       (isChanged ? save : done).focus();
     }
   }

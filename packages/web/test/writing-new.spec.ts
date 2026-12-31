@@ -464,6 +464,52 @@ const edgesOf = (page: Page, name: string): Promise<{ left: number; right: numbe
     return { left, right };
   });
 
+test("leaving while the element is created stays when that fails, with the focus where it was", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { type } = await worldOf(ui.run);
+  await open("/l/all");
+  await begin(page, open, `/new?type=${type.key}`);
+  await page.keyboard.type("Refused late");
+  let answer = (): void => undefined;
+  await page.route("**/api/element.create", async (route) => {
+    if ((route.request().postData() ?? "").includes("dryRun")) {
+      await route.continue();
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await route.fulfill({ status: 400, json: { code: "input.invalid", message: "Not like this" } });
+  });
+  const dialog = page.getByRole("dialog", { name: "Leave now?" });
+  for (const at of [field(page, "Title"), create(page)]) {
+    await expect(create(page)).toBeEnabled();
+    await at.focus();
+    await page.keyboard.press("ControlOrMeta+s");
+    await page.evaluate(() => {
+      history.back();
+    });
+    await expect(dialog).toBeVisible();
+    answer();
+    await expect(dialog).toHaveCount(0);
+    await expect(bar(page)).toContainText("Not like this.");
+    await expect(at).toBeFocused();
+  }
+});
+
+test("Undo that leaves nothing to create gives the focus to Cancel", async ({ page, open, ui }) => {
+  const { type } = await worldOf(ui.run);
+  await begin(page, open, `/new?type=${type.key}`);
+  await addRelation(page);
+  await create(page).focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(create(page)).toBeDisabled();
+  await expect(control(page, "write-done")).toBeFocused();
+});
+
 test("the button that writes never comes where another one was", async ({ page, open, ui }) => {
   const { type } = await worldOf(ui.run);
   const { element } = await ui.run("element.create", { type: type.key, title: "Has a bar" });
@@ -495,7 +541,7 @@ test("the page says what the metamodel says of a property, and stays while the m
 }) => {
   const workspace = await createWorkspace(kind);
   const run = runOn(workspace.root);
-  const { type } = await worldOf(run);
+  const { type, id } = await worldOf(run);
   const folder = path.join(workspace.root, "metamodel");
   const file = path.join(folder, fs.readdirSync(folder)[0] ?? "");
   const [supplier, remark] = ["Only the supplier code in capitals.", "What a reader should know."];
@@ -541,6 +587,13 @@ test("the page says what the metamodel says of a property, and stays while the m
     );
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.keyboard.type("Remarked.");
+    if (id !== undefined) {
+      await control(page, "new-id").click();
+      await panel(page).getByRole("button", { name: "Own ID" }).click();
+      await panel(page).getByRole("textbox").fill("G-77");
+      await page.keyboard.press("Enter");
+      await expect(bar(page)).toContainText("Gets the ID G-77.");
+    }
 
     const whole = fs.readFileSync(file, "utf8");
     fs.writeFileSync(file, "types: [\n");
@@ -558,7 +611,9 @@ test("the page says what the metamodel says of a property, and stays while the m
     fs.writeFileSync(file, whole);
     await expect(bar(page)).toContainText(/Still missing|Starts as/);
     await expect(control(page, "add-supplier")).toBeVisible();
-    await button(page, "Undo").click();
+    for (let i = 0; i < (id === undefined ? 1 : 2); i++) {
+      await button(page, "Undo").click();
+    }
     await expect(field(page, "Remark")).not.toHaveText("Remarked.");
   } finally {
     await server.close();
@@ -664,6 +719,8 @@ test("a refusal keeps what is written, and a lost answer is asked about before a
   await field(page, "Title").click();
   await page.keyboard.press("End");
   await page.keyboard.type(", corrected");
+  await control(page, "new-type").click();
+  await panel(page).locator('[aria-pressed="false"]').first().click();
   await create(page).click();
   await expect(dialog).toContainText("“Answer lost” is there now.");
   await dialog.getByRole("button", { name: "Create another one" }).click();

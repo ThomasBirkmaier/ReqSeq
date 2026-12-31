@@ -1268,6 +1268,8 @@ export class Sheet {
       this.isSaving = false;
       this.saving = undefined;
       settle(false);
+      // A question on leaving closes first: while it is open, nothing on the page takes the focus.
+      await Promise.resolve();
       parts.forEach((part) => {
         part.removeAttribute("inert");
       });

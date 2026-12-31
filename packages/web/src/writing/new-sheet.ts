@@ -301,7 +301,8 @@ export class NewSheet extends Sheet {
   }
 
   protected override barWords(effect: string): string {
-    const left = this.leftOut;
+    // While the metamodel is faulty, no type has a place for anything.
+    const left = store.readOnly ? [] : this.leftOut;
     const lost = left.length === 0 ? "" : `Not part of this type, so not created: ${and(left)}.`;
     return [this.note, effect, lost].filter((each) => each !== "").join(" ");
   }
