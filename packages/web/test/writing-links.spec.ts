@@ -340,6 +340,101 @@ test("while the list has no answer, Enter and Tab do what they do in any text, a
   await expect(page.locator(".me-list:visible")).toHaveCount(0);
 });
 
+test("while a list is shown, Enter and Tab wait for the answer to all letters", async ({ page, written }) => {
+  const ref = await written.begin({ text: "Ask" });
+  let held = hold();
+  await page.route(/element\.search$/u, async (route) => {
+    const { query } = route.request().postDataJSON() as { query: string };
+    if (query.length > 2) {
+      await held.isHeld;
+    }
+    await route.continue();
+  });
+  const lines = field(page, "Text").locator("p");
+  /** Types what is shown a list for, then the rest and a key that finds no answer yet. */
+  const type = async (first: string, rest: string, key: string): Promise<void> => {
+    await page.keyboard.type(` @${first}`);
+    await expect(options(page).first()).toBeVisible();
+    // The later one of the two requests of a search.
+    const asked = page.waitForRequest((request) => {
+      const { query, selection } = (request.postDataJSON() ?? {}) as { query?: string; selection?: unknown };
+      return query === first + rest && selection !== undefined;
+    });
+    await page.keyboard.type(rest);
+    await press(page, key);
+    await asked;
+    await settled(page);
+  };
+  const release = (): void => {
+    held.release();
+    held = hold();
+  };
+  await atEnd(page, "Text");
+  await type("Ar", "beitsbereich", "Enter");
+  // Once more, by somebody who sees nothing happen.
+  await page.keyboard.press("Enter");
+  await expect(links(page)).toHaveCount(0);
+  await expect(lines).toHaveCount(1);
+  release();
+  await expect(links(page)).toHaveText(["Arbeitsbereich"]);
+  await type("La", "uf", "Tab");
+  release();
+  await expect(links(page)).toHaveText(["Arbeitsbereich", "Lauf"]);
+  await expect(field(page, "Text")).toBeFocused();
+  // Nothing is found: the key does what it does in any text.
+  await type("La", "xyz", "Enter");
+  await expect(lines).toHaveCount(1);
+  release();
+  await expect(lines).toHaveCount(2);
+  // Somebody writes on.
+  await type("La", "uf", "Enter");
+  await page.keyboard.type("Next");
+  await expect(lines).toHaveText([/@Laxyz$/u, /@Lauf$/u, "Next"]);
+  release();
+  // Escape and a click end the waiting.
+  await type("La", "uf", "Enter");
+  await press(page, "Escape");
+  release();
+  await type("La", "uf", "Enter");
+  await lines.first().click();
+  release();
+  await page.waitForTimeout(300);
+  await expect(links(page)).toHaveCount(2);
+  await expect(lines).toHaveText([/@Laxyz$/u, /@Lauf$/u, "Next @Lauf @Lauf"]);
+  await atEnd(page, "Text");
+  await type("La", "xyz", "Tab");
+  await expect(field(page, "Text")).toBeFocused();
+  release();
+  await expect(field(page, "Text")).not.toBeFocused();
+  const reached = await page.evaluate(() => document.activeElement?.outerHTML);
+  await field(page, "Text").focus();
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement?.outerHTML)).toBe(reached);
+  await expect(lines).toHaveCount(3);
+  await save(page);
+  expect((await written.saved(ref)).text).toContain(
+    `[Arbeitsbereich](reqseq:${WORKSPACE}) [Lauf](reqseq:${RUN})`,
+  );
+});
+
+test("what the arrow keys chose is linked, when the answer to all letters has it too", async ({
+  page,
+  written,
+}) => {
+  await addTerm(written, "d1", "Laufzeit");
+  const ref = await written.begin({ text: "Ask" });
+  await atEnd(page, "Text");
+  await page.keyboard.type(" @Lau");
+  await expect(options(page).nth(1)).toContainText("Laufzeit");
+  await press(page, "ArrowDown");
+  // The list is that of the letters before: the page asks only after a pause.
+  await page.keyboard.type("f");
+  await page.keyboard.press("Enter");
+  await expect(links(page)).toHaveText(["Laufzeit"]);
+  await save(page);
+  expect((await written.saved(ref)).text).toBe(`Ask [Laufzeit](reqseq:${id("d1")})`);
+});
+
 test("the end of a sentence stays out of the link, and a list closes when the cursor moves", async ({
   page,
   written,

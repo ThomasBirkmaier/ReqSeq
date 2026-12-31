@@ -12,6 +12,8 @@ export class Found {
   private readonly onPick: (target: LinkTarget) => void;
   private targets: readonly LinkTarget[] = [];
   private active = 0;
+  /** Whether the arrow keys chose the option. */
+  private isMoved = false;
 
   /** `owner` is what has the focus while the list is shown. */
   constructor(owner: HTMLElement, onPick: (target: LinkTarget) => void) {
@@ -25,12 +27,23 @@ export class Found {
     return this.targets[this.active];
   }
 
+  /** The option the arrow keys went to: other than the first one, a person chose it. */
+  get marked(): LinkTarget | undefined {
+    return this.isMoved ? this.chosen : undefined;
+  }
+
+  /** The option for `marked` among those shown now, or the first one. */
+  again(marked: LinkTarget | undefined): LinkTarget | undefined {
+    return this.targets.find(({ address }) => address === marked?.address) ?? this.chosen;
+  }
+
   /** Shows `targets` with the first one chosen; none hides the list. `withKind` tells apart what is named alike. */
   show(targets: readonly LinkTarget[], withKind = false): void {
     const groups = [...new Set(targets.map(({ group }) => group))];
     // In the order they are shown.
     this.targets = withKind ? targets : groups.flatMap((group) => targets.filter((x) => x.group === group));
     this.active = 0;
+    this.isMoved = false;
     const option = (target: LinkTarget): HTMLElement => {
       const { name, title, about, kind, isTerm, apart = "" } = target;
       const what = [withKind ? kind : "", apart].filter((each) => each !== "").join(" ");
@@ -75,6 +88,7 @@ export class Found {
       return false;
     }
     this.active = (this.active + step + length) % length;
+    this.isMoved = true;
     this.mark();
     return true;
   }

@@ -60,6 +60,30 @@ const ROOM = 290;
 const LEAST = 150;
 const GAP = 6;
 
+/** Enter or Tab, pressed at a list whose answer for the last letters is still to come. */
+interface Waiting {
+  readonly event: KeyboardEvent;
+  /** What the arrow keys had chosen. */
+  readonly marked: LinkTarget | undefined;
+}
+
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"]);
+
+const STOPS = "a[href], button, input, select, textarea, summary, [tabindex], [contenteditable=true]";
+
+/** Goes to what Tab goes to after `field`: a script cannot press the key. */
+const leave = (field: HTMLElement): void => {
+  [...document.querySelectorAll<HTMLElement>(STOPS)]
+    .find(
+      (stop) =>
+        (field.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
+        !field.contains(stop) &&
+        !stop.matches(":disabled, [tabindex^='-'], [inert] *") &&
+        stop.checkVisibility({ visibilityProperty: true }),
+    )
+    ?.focus();
+};
+
 type Open =
   | { readonly kind: "offer" | "card" | "choice"; readonly named: Named }
   | { readonly kind: "search"; readonly query: Query };
@@ -76,6 +100,7 @@ class Suggest implements PluginView {
   private open: Open | undefined;
   /** Whether Escape closed the offer for what is typed now. */
   private isDismissed = false;
+  private waiting: Waiting | undefined;
 
   constructor(view: EditorView, box: HTMLElement, source: LinkSource) {
     this.view = view;
@@ -104,6 +129,13 @@ class Suggest implements PluginView {
         });
       },
       { signal },
+    );
+    window.addEventListener(
+      "mousedown",
+      () => {
+        this.waiting = undefined;
+      },
+      { signal, capture: true },
     );
     window.addEventListener(
       "resize",
@@ -262,6 +294,7 @@ class Suggest implements PluginView {
   }
 
   private seek(query: Query): void {
+    this.waiting = undefined;
     this.open = { kind: "search", query };
     if (query.text.trim() !== "") {
       // What is shown stays until the answer is there.
@@ -279,11 +312,21 @@ class Suggest implements PluginView {
   }
 
   private answer(targets: readonly LinkTarget[] | undefined): void {
-    const { open } = this;
+    const { open, waiting } = this;
     if (open?.kind !== "search") {
       return;
     }
     const [first] = targets ?? [];
+    if (waiting !== undefined) {
+      this.found.show(targets ?? []);
+      const target = this.found.again(waiting.marked);
+      if (target === undefined) {
+        this.act(waiting.event);
+      } else {
+        this.pick(target);
+      }
+      return;
+    }
     if (first === undefined && goesOn(open.query.text)) {
       this.close();
       return;
@@ -315,8 +358,39 @@ class Suggest implements PluginView {
     announce(`Linked to ${target.title === "" ? target.name : target.title}.`);
   }
 
+  /** Does what a key that waited for a list does in any text. */
+  private act(event: KeyboardEvent): void {
+    const { view } = this;
+    this.close();
+    if (event.key === "Tab") {
+      leave(view.dom);
+    } else {
+      view.someProp("handleKeyDown", (handle) => handle.call(undefined as never, view, event));
+    }
+  }
+
+  /** Whether Enter or Tab still waits after `event`: any other key ends it, the same one again does not. */
+  private goesOnWaiting({ key, shiftKey, ctrlKey, altKey, metaKey }: KeyboardEvent): boolean {
+    const { waiting } = this;
+    if (waiting === undefined || MODIFIERS.has(key)) {
+      return false;
+    }
+    if (key === waiting.event.key && !shiftKey) {
+      return true;
+    }
+    this.waiting = undefined;
+    // Who writes on after Enter has begun a line; after Tab the letter must not press a button.
+    if (waiting.event.key === "Enter" && key.length === 1 && ctrlKey === altKey && !metaKey) {
+      this.act(waiting.event);
+    }
+    return false;
+  }
+
   /** Whether the key did something here; what it did is not for the page. */
   key(event: KeyboardEvent): boolean {
+    if (this.goesOnWaiting(event)) {
+      return true;
+    }
     const { open } = this;
     const { key } = event;
     if (open === undefined || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) {
@@ -339,7 +413,8 @@ class Suggest implements PluginView {
   }
 
   /** A key while a list is open. */
-  private listKey(kind: "search" | "choice", { key, shiftKey }: KeyboardEvent): boolean {
+  private listKey(kind: "search" | "choice", event: KeyboardEvent): boolean {
+    const { key, shiftKey } = event;
     if (key === "ArrowDown" || key === "ArrowUp") {
       return this.found.move(key === "ArrowDown" ? 1 : -1);
     }
@@ -347,11 +422,16 @@ class Suggest implements PluginView {
     if (shiftKey || !(key === "Enter" || (key === "Tab" && kind === "search"))) {
       return false;
     }
-    const { chosen } = this.found;
-    // Nobody waits for the answer: until it is there, the key does what it does in any text.
-    if (this.search.isPending || chosen === undefined) {
+    const { chosen, marked } = this.found;
+    // Where nothing is shown, nobody waits for an answer: the key does what it does in any text.
+    if (chosen === undefined) {
       this.close();
       return false;
+    }
+    // What is shown is for the letters before: the key waits for the answer to all of them.
+    if (this.search.isPending) {
+      this.waiting = { event, marked };
+      return true;
     }
     this.pick(chosen);
     return true;
@@ -359,6 +439,7 @@ class Suggest implements PluginView {
 
   close(): void {
     this.open = undefined;
+    this.waiting = undefined;
     this.search.stop();
     this.found.show([]);
     this.dom.hidden = true;
