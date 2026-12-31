@@ -26,8 +26,8 @@
 #
 # With the argument `packages`, it prints `true` when a finding of the security audit must block (ADR-0015): for changes
 # to the files the audits read, the lockfiles and the pnpm settings with the overrides and audit exceptions. A
-# dependency changed in a package.json or Cargo.toml alone fails the install, so its lockfile changes too. Fail-safe as
-# above.
+# dependency changed in a package.json or Cargo.toml alone fails the install, so its lockfile changes too. Also for
+# .github/, so that a broken audit step does not pass as a finding. Fail-safe as above.
 set -euo pipefail
 
 mode="${1:-tests}"
@@ -48,7 +48,7 @@ while IFS= read -r path || [ -n "$path" ]; do
   if [ "$mode" = packages ]; then
     case "$path" in
       pnpm-lock.yaml | */pnpm-lock.yaml | pnpm-workspace.yaml | */pnpm-workspace.yaml | Cargo.lock | */Cargo.lock | \
-        \"*) needed=true ;;
+        .github/* | \"*) needed=true ;;
     esac
     continue
   fi
