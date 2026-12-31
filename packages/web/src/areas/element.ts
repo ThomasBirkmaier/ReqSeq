@@ -807,7 +807,13 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     cardEl,
     right,
   );
-  await swap(root, elementPage(got, { current: "e", route }, trace), refOf(e));
+  const drawn = await swap(root, elementPage(got, { current: "e", route }, trace), {
+    name: refOf(e),
+    wanted: () => isCurrent(route),
+  });
+  if (!drawn) {
+    return;
+  }
   document.title = `${shownId(e) === "" ? "" : `${shownId(e)} `}${e.title} · ReqSeq`;
   void fillCriterionStatuses(cardEl, e, route);
   void fillStatusHintDates(cardEl, e, route);
