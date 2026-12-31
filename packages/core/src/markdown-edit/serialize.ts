@@ -9,6 +9,7 @@ import type {
   PhrasingContent,
   Root,
   RootContent,
+  Text,
 } from "mdast";
 import { gfmToMarkdown } from "mdast-util-gfm";
 import type { Handle, Options } from "mdast-util-to-markdown";
@@ -171,7 +172,8 @@ const standsApart = (node: Link, parent: Parents | undefined): boolean => {
       (isLast && siblings.length === at + 2 && /^[.,:;!?]*$/u.test(next.value))
     );
   }
-  return next === undefined ? isLast : next.type === "break";
+  // A hard break is a backslash, which would become part of the address.
+  return next === undefined && isLast;
 };
 
 /** An address in its short forms: bare where white space or the end of a sentence follows, else in `<…>`. */
@@ -180,7 +182,18 @@ const link: Handle = (node: Link, parent, state, info) => {
   if (address === undefined) {
     return linkHandlers.link(node, parent, state, info);
   }
-  if (standsApart(node, parent) && /(?:^|[\s(])$/u.test(info.before) && linksItself(address, node.url)) {
+  // Core's scanner takes a backtick in an address for the start of code, and would miss a reference after it.
+  if (address.includes("`")) {
+    return linkHandlers.link(node, parent, state, info);
+  }
+  // `&copy` at the end reads as a character when a semicolon follows.
+  const mayGoOn = /&[#\da-z]*;?$/iu.test(address);
+  if (
+    !mayGoOn &&
+    standsApart(node, parent) &&
+    /(?:^|[\s(])$/u.test(info.before) &&
+    linksItself(address, node.url)
+  ) {
     return address;
   }
   return AUTOLINK.test(address) && !/^www\./iu.test(address)
@@ -198,12 +211,29 @@ const GFM = known(gfmToMarkdown().extensions);
 const isAboutAddresses = (extension: Options): boolean =>
   extension.unsafe?.some(({ character }) => character === "@") === true;
 
+/** What starts a block when it stands first on a line, after its white space and a number. */
+const LINE_MARK = /(^|\n)([ \t]*)(\d*)([-+*=#>.)])/gu;
+
+/** A text with every mark at the start of a line escaped; the serializer misses one after a line that is a mark. */
+const text: Handle = (node: Text, _parent, state, info) => {
+  const isLineStart = info.before.endsWith("\n");
+  return state
+    .safe(node.value, info)
+    .replace(LINE_MARK, (found, end: string, space: string, number: string, mark: string) =>
+      end === "" && !isLineStart ? found : `${end}${space}${number}\\${mark}`,
+    );
+};
+
+const DOLLAR: Options["unsafe"] = [{ character: "$", inConstruct: "phrasing" }];
+
 /** Ways to write a text, the plainest first; a later one is for what an earlier one gives another meaning. */
 const WAYS: readonly Options[] = [
   { extensions: GFM.filter((extension) => !isAboutAddresses(extension)) },
   { extensions: GFM.filter((extension) => !isAboutAddresses(extension)), emphasis: "_" },
-  { extensions: GFM, unsafe: [{ character: "$", inConstruct: "phrasing" }] },
-  { extensions: GFM, unsafe: [{ character: "$", inConstruct: "phrasing" }], emphasis: "_" },
+  { extensions: GFM, unsafe: DOLLAR },
+  { extensions: GFM, unsafe: DOLLAR, emphasis: "_" },
+  { extensions: GFM, unsafe: DOLLAR, handlers: { text } },
+  { extensions: GFM, unsafe: DOLLAR, handlers: { text }, emphasis: "_" },
 ];
 
 const markdownOf = (node: RootContent, marker: Marker, way: Options): string => {
@@ -213,7 +243,7 @@ const markdownOf = (node: RootContent, marker: Marker, way: Options): string => 
     ...(marker === "." || marker === ")"
       ? { bullet: "-", bulletOrdered: marker }
       : { bullet: marker, bulletOther: marker === "-" ? "*" : "-" }),
-    handlers: HANDLERS,
+    handlers: { ...HANDLERS, ...way.handlers },
     listItemIndent: "one",
     fences: true,
     // `link` writes the short forms.

@@ -4,7 +4,16 @@ import { describe, expect, it } from "vitest";
 import type { TextContext } from "../html-export/markdown.js";
 import { renderMarkdown } from "../html-export/markdown.js";
 import type { EditBlock } from "./blocks.js";
-import { listAt, paragraph, says, saysLoosely, text, typed, unnumbered } from "./edits.test-helper.js";
+import {
+  listAt,
+  paragraph,
+  rebuilt,
+  says,
+  saysLoosely,
+  text,
+  typed,
+  unnumbered,
+} from "./edits.test-helper.js";
 import { known } from "./known.js";
 import { read, readForEdit } from "./read.js";
 import { writeFromEdit } from "./write.js";
@@ -22,6 +31,8 @@ interface Sample {
   /** The marker of a list. */
   readonly marker?: string;
   readonly isIndentedCode?: true;
+  /** Two lists of one kind next to each other, which are one when nothing says that they were two. */
+  readonly hasTwoLists?: true;
 }
 
 const SAMPLES: Readonly<Record<string, Sample>> = {
@@ -33,11 +44,27 @@ const SAMPLES: Readonly<Record<string, Sample>> = {
   quote: { markdown: "> _a_ und [x]\n>\n> > b", as: "quote" },
   "lazy quote": { markdown: ">a\nb", as: "quote" },
   "quoted list": { markdown: "> - a\n>   - _b_\n> - c", as: "quote" },
+  "quoted lists": { markdown: "> * a\n> * _b_\n>\n> +  c\n>\n> > 1. d", as: "quote", hasTwoLists: true },
   "tight list": { markdown: "- _a_\n- b  ", as: "list", reach: 2, marker: "-" },
   "starred list": { markdown: "* a\n* _b_", as: "list", reach: 2, marker: "*" },
   "loose list": { markdown: "- a\n\n- b\n\n  c", as: "list", reach: 2, marker: "-" },
   "mixed list": { markdown: "- a\n- b\n\n- _c_", as: "list", reach: 2, marker: "-" },
   "nested list": { markdown: "- a\n  - _b_\n    1. c\n    2. d\n- e", as: "list", reach: 2, marker: "-" },
+  "lists in an item": {
+    markdown: "- a\n  - b\n  * _c_\n- d",
+    as: "list",
+    reach: 2,
+    marker: "-",
+    hasTwoLists: true,
+  },
+  "list with one item indented": { markdown: "- _a_\n - _b_\n- c", as: "list", reach: 2, marker: "-" },
+  "list with numbers to the right": {
+    markdown: " 1. _a_\n 2. b\n03. _c_",
+    as: "list",
+    reach: 4,
+    indent: 1,
+    marker: ".",
+  },
   "indented list": { markdown: "  + a\n  + b", as: "list", reach: 4, indent: 2, marker: "+" },
   "wide list": { markdown: "-   a\n\n    b\n\n-   > c\n    > d", as: "list", reach: 4, marker: "-" },
   "ordered list": { markdown: "1. a\n1. _b_\n1. c", as: "list", reach: 3, marker: "." },
@@ -87,7 +114,7 @@ const besides = (before: Sample, { markdown, ...block }: Sample): string | undef
     return moved;
   }
   const other = block.marker === "-" ? "*" : ")";
-  return moved.replace(/^(\d*)[-.]/gmu, `$1${other}`);
+  return moved.replace(/^( ?\d*)[-.]/gmu, `$1${other}`);
 };
 
 describe("each kind of block between two others", () => {
@@ -97,7 +124,9 @@ describe("each kind of block between two others", () => {
     for (const original of [source, lineEndings(source)]) {
       const { blocks } = readForEdit(original);
       expect(blocks.map(({ type }) => type)).toEqual(["paragraph", as, "paragraph"]);
-      expect(writeFromEdit(original, blocks)).toEqual({ edit: readForEdit(original), origins: [0, 1, 2] });
+      const unchanged = { edit: readForEdit(original), origins: [0, 1, 2] };
+      expect(writeFromEdit(original, blocks)).toEqual(unchanged);
+      expect(writeFromEdit(original, rebuilt(blocks))).toEqual(unchanged);
     }
   });
 
@@ -119,7 +148,7 @@ describe("each kind of block between two others", () => {
       const written = writeFromEdit(source, changed).edit;
       expect(writeFromEdit(lineEndings(source), changed).edit.source).toBe(lineEndings(written.source));
       if (as !== "source" || index !== 1) {
-        expect(written.blocks.map(saysLoosely)).toEqual(changed.map(saysLoosely));
+        expect(written.blocks.map(says)).toEqual(changed.map(says));
       }
       const unit = known(units[known(numbers[0])]);
       expect(written.source.startsWith(source.slice(0, unit.start))).toBe(true);
@@ -127,7 +156,7 @@ describe("each kind of block between two others", () => {
     }
   });
 
-  it.each(NAMES.filter((name) => sample(name).as !== "source"))(
+  it.each(NAMES.filter((name) => sample(name).as !== "source" && !sample(name).hasTwoLists))(
     "%s: written anew, it says and shows the same",
     async (name) => {
       const { markdown } = sample(name);

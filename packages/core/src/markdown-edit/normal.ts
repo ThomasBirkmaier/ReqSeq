@@ -6,16 +6,23 @@ import { normalLine, normalPieces } from "./pieces.js";
 const isEmptyParagraph = (block: FormattedBlock): boolean =>
   block.type === "paragraph" && block.pieces.length === 0;
 
-/** Whether the first line of a list holds only markers: it cannot follow a paragraph without a blank line. */
-const startsEmpty = ({ items }: List): boolean => {
-  const first = items[0]?.blocks[0];
-  return first === undefined || (first.type === "list" && startsEmpty(first));
+/** Whether a block starts with an empty item: that cannot follow a paragraph without a blank line. */
+const startsEmpty = (block: FormattedBlock): boolean => {
+  if (block.type === "quote") {
+    const [first] = block.blocks;
+    return first !== undefined && startsEmpty(first);
+  }
+  if (block.type !== "list") {
+    return false;
+  }
+  const first = block.items[0]?.blocks[0];
+  return first === undefined || startsEmpty(first);
 };
 
 /** Whether `next` can only follow `block` after a blank line, which makes a list loose. */
 export const needsBlankLine = (block: FormattedBlock, next: FormattedBlock): boolean => {
-  if (next.type === "list") {
-    return block.type === "paragraph" && startsEmpty(next);
+  if (block.type === "paragraph" && startsEmpty(next)) {
+    return true;
   }
   if (next.type === "quote") {
     return block.type === "quote";
@@ -68,20 +75,9 @@ export const normalBlock = (block: FormattedBlock): FormattedBlock => {
 export const isNothing = (block: FormattedBlock): boolean =>
   isEmptyParagraph(block) || (block.type === "list" && block.items.length === 0);
 
-/** The blocks of a quote or item in their normal form: without empty ones, and lists of one kind joined. */
-export const normalBlocks = (blocks: readonly FormattedBlock[]): FormattedBlock[] => {
-  const result: FormattedBlock[] = [];
-  for (const block of blocks) {
-    const last = result.at(-1);
-    const normal = normalBlock(block);
-    if (last?.type === "list" && normal.type === "list" && last.ordered === normal.ordered) {
-      result[result.length - 1] = normalList(joinedLists(last, normal));
-    } else if (!isNothing(normal)) {
-      result.push(normal);
-    }
-  }
-  return result;
-};
+/** The blocks of a quote or item in their normal form, without empty ones. */
+const normalBlocks = (blocks: readonly FormattedBlock[]): FormattedBlock[] =>
+  blocks.map(normalBlock).filter((block) => !isNothing(block));
 
 /** Whether a quote or an item without content is in the block. */
 const isHollow = (block: FormattedBlock): boolean => {
@@ -93,13 +89,18 @@ const isHollow = (block: FormattedBlock): boolean => {
   );
 };
 
+/** What counts in a block and its pieces, in the order `keyOf` writes it. */
+const SAID = [
+  ...["type", "ordered", "level", "items", "blocks", "pieces"],
+  ...["kind", "text", "hard", "address", "alt", "marks", "link"],
+];
+
 /**
- * A text that is the same for two blocks exactly when their normal forms are, whatever they were before. An item or
- * quote without content makes the lists around it loose or tight by the blank lines after it, so there it does not
- * count.
+ * A text that is the same for two blocks exactly when their normal forms are, whatever they were before and in
+ * whatever order a caller built their fields. An item or quote without content makes the lists around it loose or
+ * tight by the blank lines after it, so there it does not count.
  */
 export const keyOf = (block: FormattedBlock): string => {
   const normal = normalBlock(block);
-  const leftOut = isHollow(normal) ? ["from", "loose"] : ["from"];
-  return JSON.stringify(normal, (name, value: unknown) => (leftOut.includes(name) ? undefined : value));
+  return JSON.stringify(normal, isHollow(normal) ? SAID : [...SAID, "loose"]);
 };

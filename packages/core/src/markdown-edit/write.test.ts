@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { EditBlock, FormattedBlock, List, Mark, Piece, Quote } from "./blocks.js";
 import { itemOf, listAt, paragraph, says, text, typed } from "./edits.test-helper.js";
 import { known } from "./known.js";
+import { markdownLinks } from "../model/markdown-links.js";
 import { readForEdit } from "./read.js";
 import { writeFromEdit } from "./write.js";
 
@@ -200,6 +201,11 @@ describe("what keeps its source next to a change", () => {
   it("takes the indentation off a block that would become part of a list in the same quote or item", () => {
     const drop = (blocks: Quote["blocks"]): Quote["blocks"] => blocks.filter((_block, i) => i !== 1);
     expect(edited("> - a\n>\n> b\n>\n>   _c_\n>  d", inQuote(drop))).toBe("> - a\n>\n> _c_\n> d");
+    expect(edited("> - a\n>\n> b\n>\n>   1. _c_\n>\n>      d", inQuote(drop))).toBe(
+      "> - a\n>\n> 1. _c_\n>\n>    d",
+    );
+    // A line without the mark of the quote has no indentation to take off, so the block is written anew.
+    expect(edited("> - a\n>\n> b\n>\n>   _c_\nd", inQuote(drop))).toBe("> - a\n>\n> *c*\n> d");
     const inItem = items(0, ({ items: [item] }) => [{ from: 1, blocks: drop(known(item).blocks) }]);
     expect(edited("- 1. a\n\n  b\n\n     _c_\n     d", inItem)).toBe("- 1. a\n\n  _c_\n  d");
   });
@@ -236,8 +242,55 @@ describe("what keeps its source next to a change", () => {
     expect(edit).toMatchObject({ source: "[a]", blocks: [{ type: "paragraph" }] });
   });
 
-  it("keeps two lists apart that were neighbours, whatever changes in them", () => {
+  it("keeps two lists apart that were neighbours, whatever changes in them or beside them", () => {
     expect(edited("- a\n\n* _b_", items(0, retypedItem(0, "neu")))).toBe("- neu\n\n* _b_");
+    const last = (source: string): string =>
+      edited(source, (blocks) => blocks.map((block) => typed(block, "last")));
+    const first = (source: string): string =>
+      edited(source, (blocks) => blocks.map((block) => typed(block, "first")));
+    expect(last("> 1. _a_\n> 2. b\n>\n> 1) c\n> 2) d\n>\n> x")).toBe(
+      "> 1. _a_\n> 2. b\n>\n> 1) c\n> 2) d\n>\n> x neu",
+    );
+    expect(first("> * a\n> * x\n>\n> +  _b_")).toBe("> * a neu\n> * x\n>\n> +  _b_");
+    expect(first("- x\n  - a\n  * _b_")).toBe("- x neu\n  - a\n  * _b_");
+  });
+
+  it("keeps what stands between two blocks of an item or quote beside one that changes", () => {
+    const first = (source: string): string =>
+      edited(source, (blocks) => blocks.map((block) => typed(block, "first")));
+    expect(first("- a\n\n  - _b_\n- c")).toBe("- a neu\n\n  - _b_\n- c");
+    expect(first("- a\n  - _b_\n\n- c")).toBe("- a neu\n  - _b_\n\n- c");
+    expect(first("> a\n>\n>\n> _b_")).toBe("> a neu\n>\n>\n> _b_");
+    expect(first("> # a\n> _b_")).toBe("> # a neu\n> _b_");
+    // An empty item cannot follow a paragraph without the blank line that the text did not have.
+    const emptied = inQuote(([a, list]) => [
+      known(a),
+      {
+        ...listAt([known(list)], 0),
+        items: listAt([known(list)], 0).items.map((item, i) => (i === 0 ? { ...item, blocks: [] } : item)),
+      },
+    ]);
+    expect(edited("> a\n> - b\n> - _c_", emptied)).toBe("> a\n>\n> -\n> - _c_");
+    const emptiedInItem = items(0, ({ items: [item] }) => {
+      const [quote] = emptied([{ from: null, type: "quote", blocks: known(item).blocks }]);
+      return [{ ...known(item), blocks: (quote as Quote).blocks }];
+    });
+    expect(edited("- a\n  - b\n  - _c_", emptiedInItem)).toBe("- a\n\n  -\n  - _c_");
+  });
+
+  it("leaves items of a list with another indentation than its first as they are", () => {
+    expect(edited("- _a_\n - _b_\n- c", items(0, retypedItem(2, "neu")))).toBe("- _a_\n - _b_\n- neu");
+    const numbers = Array.from({ length: 10 }, (_, i) => `${String(i + 1).padStart(2)}. _${String(i)}_`);
+    const source = numbers.join("\n");
+    expect(edited(source, items(0, retypedItem(0, "neu")))).toBe(source.replace("_0_", "neu"));
+    expect(edited(source, items(0, retypedItem(9, "neu")))).toBe(source.replace("_9_", "neu"));
+  });
+
+  it("takes the indentation off each item of a list on its own", () => {
+    expect(edited("- z\n\npara\n\n  1. a\n2. b\n\n   c", without(1))).toBe("- z\n\n1. a\n2. b\n\n   c");
+    expect(edited("- z\n\npara\n\n  1. a\n2. b\n   - c", without(1))).toBe("- z\n\n1. a\n2. b\n   - c");
+    // The tab counts from the start of the line, so without the indentation the item would hold code.
+    expect(edited("1. z\n\npara\n\n   -\ta\n\n           b", without(1))).toBe("1. z\n\n- a\n\n  b");
   });
 });
 
@@ -300,6 +353,14 @@ describe("new text", () => {
       [paragraph("- a", soft, "1. b", soft, "# c")],
       "\\- a\n1\\. b\n\\# c",
     ],
+    ["a line that is a mark, before another", [paragraph("-\n- b")], "\\-\n\\- b"],
+    ["two lines that are marks", [paragraph("-\n-")], "\\-\n\\-"],
+    ["a line that is a number", [paragraph("1.\n1. b")], "1\\.\n1\\. b"],
+    [
+      "a line that is a mark, before a mark that says something",
+      [paragraph("-\n- a ", set("b", "strong", "emphasis"), "- c")],
+      "\\-\n\\- a **_b_**- c",
+    ],
     ["a null character", [paragraph("a\0")], "a\uFFFD"],
     [
       "a heading on one line",
@@ -323,6 +384,39 @@ describe("new text", () => {
     ],
     ["an alert without text", [{ from: null, type: "quote", blocks: [paragraph("[!NOTE]")] }], "> [!NOTE]"],
     ["no alert", [{ from: null, type: "quote", blocks: [paragraph("[!NOTE] a")] }], "> \\[!NOTE] a"],
+    [
+      "an empty item first in a quote in an item, which only a blank line sets apart",
+      [
+        {
+          from: null,
+          type: "list",
+          ordered: false,
+          loose: false,
+          items: [
+            {
+              from: null,
+              blocks: [
+                paragraph("x"),
+                {
+                  from: null,
+                  type: "quote",
+                  blocks: [
+                    {
+                      from: null,
+                      type: "list",
+                      ordered: true,
+                      loose: false,
+                      items: [{ from: null, blocks: [] }, itemOf("b")],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      "- x\n\n  > 1.\n  > 2. b",
+    ],
     ["no list without items", [{ from: null, type: "list", ordered: true, loose: false, items: [] }], ""],
     [
       "two lists as one, also in a quote",
@@ -366,6 +460,16 @@ describe("new text", () => {
     );
   });
 
+  it("writes a block nested deeper than the editor shows, which becomes source", () => {
+    let block: FormattedBlock = paragraph("a");
+    for (let depth = 0; depth < 60; depth += 1) {
+      block = { from: null, type: "quote", blocks: [block] };
+    }
+    const { source, blocks } = writeFromEdit("", [block]).edit;
+    expect(source).toBe(`${"> ".repeat(60)}a`);
+    expect(blocks).toMatchObject([{ type: "source", text: source }]);
+  });
+
   it("uses the line ending of the original, and the marker of a list beside it", () => {
     const list: List = {
       from: null,
@@ -397,10 +501,11 @@ describe("links", () => {
       "see https://e.com/a_b?c=1&d=2, or www.e.com.",
     ],
     [
-      "an address before a break and at the end",
+      "an address before a hard break, whose backslash it would take, and at the end",
       [text("https://e.com", "https://e.com"), hard, text("a@e.com", "mailto:a@e.com")],
-      "https://e.com\\\na@e.com",
+      "<https://e.com>\\\na@e.com",
     ],
+    ["an address that ends like a character reference", ["https://e.com/&copy;"], "<https://e.com/&copy>;"],
     ["an address beside other text", ["x", text("https://e.com", "https://e.com"), "y"], "x<https://e.com>y"],
     [
       "an address that no short form gives",
@@ -414,7 +519,13 @@ describe("links", () => {
   ])("%s", (_name, pieces, result) => {
     const { source, blocks } = writeFromEdit("", [paragraph(...pieces)]).edit;
     expect(source).toBe(result);
-    expect(blocks).toHaveLength(1);
+    expect(blocks.map(says)).toEqual([says(paragraph(...pieces))]);
+  });
+
+  it("hides no reference from the scanner by a backtick in an address before it", () => {
+    const markdown = written(paragraph("see https://e.com/a`b, ", text("SR", REFERENCE), " and ` c"));
+    expect(markdown).toContain(`[SR](${REFERENCE})`);
+    expect(markdownLinks(markdown).filter(({ destination }) => destination === REFERENCE)).toHaveLength(1);
   });
 
   it("writes an address at the end of a heading as itself", () => {
@@ -424,19 +535,21 @@ describe("links", () => {
 
   it.each([
     ["a(b)&c=d_*[e]", "a(b)&c=d_*[e]"],
-    ["a(b", "<a(b>"],
-    ["a)b", "<a)b>"],
-    ["", "<>"],
+    ["a(b", "a\\(b"],
+    ["a)b", "a\\)b"],
+    [`${"(".repeat(32)}${")".repeat(32)}`, `${"(".repeat(32)}${")".repeat(32)}`],
+    [`${"(".repeat(33)}${")".repeat(33)}`, `${"\\(".repeat(33)}${"\\)".repeat(33)}`],
+    ["", ""],
     ["a b", "<a b>"],
-    ["<a>", "<\\<a\\>>"],
-    ["a\\", "<a\\\\>"],
+    ["<a>", "\\<a>"],
+    ["a\\", "a\\\\"],
     ["a\\*b", "a\\\\*b"],
     ["a\\b", "a\\b"],
     ["&amp;", "\\&amp;"],
-    ["a\nb", "<a b>"],
+    ["a\nb", "<a&#xA;b>"],
   ])("writes the destination %j as %j", (address, destination) => {
     const { source, blocks } = writeFromEdit("", [paragraph(text("x", address))]).edit;
     expect(source).toBe(`[x](${destination})`);
-    expect(blocks).toMatchObject([{ pieces: [{ text: "x", link: address.replace("\n", " ") }] }]);
+    expect(blocks).toMatchObject([{ pieces: [{ text: "x", link: address }] }]);
   });
 });

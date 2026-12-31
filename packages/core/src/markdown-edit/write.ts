@@ -76,6 +76,13 @@ const follows = (before: Unit | undefined, unit: Unit | undefined): boolean =>
 const wereNeighbours = (units: readonly Unit[], a: EditBlock, b: EditBlock): boolean =>
   follows(unitOf(units, a.from), unitOf(units, b.from));
 
+/** Whether two texts are read as the same blocks. */
+const saysSame = (a: string, b: string): boolean => keysOf(a) === keysOf(b);
+const keysOf = (text: string): string =>
+  JSON.stringify(
+    read(text).edit.blocks.map((block) => (block.type === "source" ? block.text : keyOf(block))),
+  );
+
 const itemKey = ({ blocks }: Item): string => keyOf({ from: null, type: "quote", blocks });
 
 class Writer {
@@ -95,11 +102,8 @@ class Writer {
     for (const { block } of given) {
       const part = this.topLevel(block);
       const before = parts.at(-1);
-      const text =
-        before === undefined || this.kept(before, part) !== undefined
-          ? part.text
-          : apartFrom(before.text, part.text, this.eol);
-      parts.push(text === part.text ? part : { text, copied: undefined });
+      const isKept = before === undefined || this.kept(before, part) !== undefined;
+      parts.push(isKept ? part : this.apart(before.text, part, block));
     }
     const top = this.units.filter(({ parent }) => parent === null);
     const lead = parts.length === 0 ? "" : this.source.slice(0, top[0]?.start ?? 0);
@@ -127,6 +131,20 @@ class Writer {
           ).origin,
       );
     return { edit, origins };
+  }
+
+  /** `part`, which holds `block`, as it does not become part of `before`. */
+  private apart(before: string, part: Part, block: EditBlock): Part {
+    const text = apartFrom(before, part.text, this.eol);
+    if (text === part.text) {
+      return part;
+    }
+    // A tab after a marker counts from the start of the line, so less indentation can change what follows.
+    const isSame = block.type === "source" || saysSame(text, part.text);
+    const markdown = isSame
+      ? text
+      : apartFrom(before, this.fresh(blockAsMarkdown(block), { prefix: "" }), this.eol);
+    return { text: markdown, copied: undefined };
   }
 
   private topLevel(block: EditBlock): Part {
@@ -170,6 +188,14 @@ class Writer {
       : undefined;
   }
 
+  /** The unit of `block` when it lay in `parent` and still is the same kind of block. */
+  private stays(block: FormattedBlock, parent: number | null): Unit | undefined {
+    const unit = this.unitAt(block.from, parent);
+    return unit !== undefined && "type" in unit.content && unit.content.type === block.type
+      ? unit
+      : undefined;
+  }
+
   /** The unit of an item when its list lay in `parent`. */
   private itemUnit(item: Item, parent: number | null): Unit | undefined {
     const unit = unitOf(this.units, item.from);
@@ -201,13 +227,20 @@ class Writer {
 
   /** `block` with its lists loose or tight as they are written: what is kept between the items decides. */
   private settled(block: FormattedBlock, parent: number | null): FormattedBlock {
+    if (this.unchanged(block, parent) !== undefined) {
+      return block;
+    }
     if (block.type === "quote") {
       return { ...block, blocks: this.settledAll(block.blocks, block.from) };
     }
-    if (block.type !== "list" || this.unchanged(block, parent) !== undefined) {
+    if (block.type !== "list") {
       return block;
     }
-    const items = block.items.map((item) => ({ ...item, blocks: this.settledAll(item.blocks, item.from) }));
+    const items = block.items.map((item) =>
+      this.unchangedItem(item, parent) === undefined
+        ? { ...item, blocks: this.settledAll(item.blocks, item.from) }
+        : item,
+    );
     const separators = this.keptIn(items, parent);
     const loose = separators.length === 0 ? block.loose : separators.some((kept) => BLANK_LINE.test(kept));
     return { ...block, items, loose };
@@ -223,7 +256,7 @@ class Writer {
       units.flatMap((unit, i) => this.keptBetween(units[i - 1], unit) ?? []);
     return [
       ...between(items.map((item) => this.itemUnit(item, parent))),
-      ...items.flatMap((item) => between(item.blocks.map((block) => this.unchanged(block, item.from)))),
+      ...items.flatMap((item) => between(item.blocks.map((block) => this.stays(block, item.from)))),
     ];
   }
 
@@ -272,24 +305,43 @@ class Writer {
     return isBlank ? this.eol + prefix.trimEnd() + this.eol + prefix : this.eol + prefix;
   }
 
-  /** The blocks of a quote or item that stays in its place, one below the other or with a blank line between. */
+  /**
+   * The blocks of a quote or item that stays in its place. What stood between two of them stays also beside one that
+   * changed; otherwise they stand one below the other or with a blank line between.
+   */
   private between(blocks: readonly FormattedBlock[], place: Place, isBlank: boolean): string {
-    let text = "";
-    let before: Part | undefined;
-    blocks.forEach((block, i) => {
-      const part = this.part(block, place);
-      const kept = before === undefined ? "" : this.kept(before, part);
-      if (kept === undefined) {
-        const last = known(blocks[i - 1]);
-        text += this.separator(isBlank || needsBlankLine(last, block), place.prefix);
+    return blocks
+      .map((block, i) => {
+        const { text } = this.part(block, place);
+        const last = blocks[i - 1];
+        if (last === undefined) {
+          return text;
+        }
+        const needsBlank = needsBlankLine(last, block);
+        const kept = this.keptBetween(this.stays(last, place.parent), this.stays(block, place.parent));
+        if (kept !== undefined && (!needsBlank || BLANK_LINE.test(kept))) {
+          return kept + text;
+        }
         // With an indentation it could become part of the last item before it.
-        text += last.type === "list" ? withoutIndentation(part.text, place.prefix) : part.text;
-      } else {
-        text += kept + part.text;
-      }
-      before = part;
-    });
-    return text;
+        const isIndented = last.type === "list" && text.startsWith(" ");
+        return (
+          this.separator(isBlank || needsBlank, place.prefix) +
+          (isIndented ? this.shifted(text, block, place) : text)
+        );
+      })
+      .join("");
+  }
+
+  /** The `text` of `block` in a quote or item without its indentation. */
+  private shifted(text: string, block: FormattedBlock, { prefix }: Place): string {
+    const lines = text.split(this.eol);
+    const isPrefixed = lines.every(
+      (line, i) => i === 0 || line.startsWith(prefix) || line === prefix.trimEnd(),
+    );
+    const markdown = isPrefixed
+      ? withoutIndentation(lines.map((line, i) => (i === 0 ? line : line.slice(prefix.length))).join("\n"))
+      : blockAsMarkdown(block);
+    return this.fresh(markdown, { prefix });
   }
 
   /**
@@ -345,7 +397,9 @@ class Writer {
     }
     const head = this.head(unit);
     const [, space, number = "", own] = known(/^( *)(\d*)([-*+.)])/u.exec(head));
-    if (space !== indent || own !== marker) {
+    // In its own place it keeps its own indentation, which can differ from that of the first item.
+    const isInPlace = unit.parent === list.from && unit.place === index;
+    if (!isInPlace && `${String(space)}${String(own)}` !== indent + marker) {
       return undefined;
     }
     const isPlaced = !list.ordered || unit.place === index;
@@ -354,7 +408,8 @@ class Writer {
     }
     const counted = isPlaced ? number : String(index + 1);
     const isEmpty = item.blocks.length === 0 || (unit.content as Item).blocks.length === 0;
-    if (place.levels <= 1 || isEmpty || counted.length !== number.length || head.includes("\t")) {
+    const isMovable = counted.length === number.length && !head.includes("\t");
+    if (place.levels <= 1 || isEmpty || !isMovable) {
       return undefined;
     }
     const inside = {

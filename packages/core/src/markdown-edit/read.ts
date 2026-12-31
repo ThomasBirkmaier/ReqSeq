@@ -1,6 +1,6 @@
 // Reads a Markdown text into the blocks of an editor (ADR-0022). The full syntax tree decides whether a block is
 // formatted: a node or a set field that the blocks have no place for makes it source, so nothing gets lost unseen.
-import type { Blockquote, ListItem, Nodes, Parents, PhrasingContent } from "mdast";
+import type { Blockquote, List, ListItem, Nodes, Parents, PhrasingContent } from "mdast";
 import { align } from "./align.js";
 import type { EditBlock, EditText, FormattedBlock, Item, Mark, Piece, Run } from "./blocks.js";
 import { known } from "./known.js";
@@ -110,6 +110,19 @@ interface Within {
   readonly path: readonly number[];
   readonly columns: number;
 }
+
+/**
+ * Whether a blank line stands between two items or between two blocks of an item. `spread` of the list is not used: in
+ * a quote it is also set by a blank line between the list and what follows it.
+ */
+const isLoose = ({ children }: List): boolean =>
+  children.some((item, i) => {
+    const next = children[i + 1];
+    return (
+      item.spread === true ||
+      (next !== undefined && known(next.position?.start.line) - known(item.position?.end.line) > 1)
+    );
+  });
 
 const MARKER = /^ *(?:[-*+]|\d+[.)])/u;
 
@@ -226,7 +239,7 @@ class Reader {
           type: "list",
           ordered: node.ordered === true,
           // One blank line between two blocks of any item sets all of them apart when shown.
-          loose: node.spread === true || node.children.some((item) => item.spread === true),
+          loose: isLoose(node),
           items: node.children.map((item, i) =>
             this.item(item, i, { parent: from, path: [...path, i], columns }),
           ),

@@ -33,11 +33,22 @@ const fenced = (text: string, node: RootContent, eol: string): string => {
   return `${fence}${eol}${code}${eol}${fence}${text.slice(endOf(node))}`;
 };
 
-/** `text` without the indentation of its first line on each line, after the `prefix` of a quote or item it lies in. */
-export const withoutIndentation = (text: string, prefix = ""): string => {
-  const width = text.search(/[^ ]/u);
-  const others = new RegExp(`(?<=[\\r\\n]${prefix}) {0,${String(width)}}`, "gu");
-  return text.slice(width).replace(others, "");
+/**
+ * The block `text` without its indentation: that of its first line on each line; in a list, that of each item on the
+ * lines of the item, since they can differ.
+ */
+export const withoutIndentation = (text: string): string => {
+  const node = known(parse(text).children[0]);
+  const starts = node.type === "list" ? node.children.slice(1).map(startOf) : [];
+  const cuts = [0, ...starts.map((start) => text.slice(0, start).search(/ *$/u)), text.length];
+  return cuts
+    .slice(1)
+    .map((cut, i) => {
+      const part = text.slice(cuts[i], cut);
+      const width = part.search(/[^ ]/u);
+      return part.slice(width).replace(new RegExp(`(?<=[\\r\\n]) {0,${String(width)}}`, "gu"), "");
+    })
+    .join("");
 };
 
 /** How far a block has to be indented to become part of `last`; undefined when it never does. */

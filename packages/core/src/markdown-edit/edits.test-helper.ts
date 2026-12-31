@@ -63,6 +63,20 @@ export const unnumbered = <Block extends EditBlock>(block: Block): Block => {
   return { ...block, from: null };
 };
 
+/** `value` as a caller gives it that builds each object itself: with its fields in another order. */
+export const rebuilt = <Value>(value: Value): Value => {
+  if (Array.isArray(value)) {
+    return value.map(rebuilt) as Value;
+  }
+  return typeof value === "object" && value !== null
+    ? (Object.fromEntries(
+        Object.entries(value)
+          .reverse()
+          .map(([name, each]) => [name, rebuilt(each)]),
+      ) as Value)
+    : value;
+};
+
 /** What a block says: a source block by its characters, another by its normal form. */
 export const says = (block: EditBlock): string => (block.type === "source" ? block.text : keyOf(block));
 
