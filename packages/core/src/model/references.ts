@@ -392,7 +392,10 @@ const NONE: readonly never[] = Object.freeze([]);
  * unmarked property is none. Most elements have no link outside the text, so the list is the
  * element's own then, not a copy.
  */
-export const referencesOf = (element: ElementRecord, metamodel: Metamodel): readonly LinkedReference[] => {
+export const referencesOf = (
+  element: Pick<ElementRecord, "references" | "propertyReferences">,
+  metamodel: Metamodel,
+): readonly LinkedReference[] => {
   const { references = NONE, propertyReferences: found } = element;
   if (found === undefined) {
     return references;

@@ -17,10 +17,11 @@ import type { ElementMatch, ElementRecord } from "./elements.js";
 import { classifyFile } from "./elements.js";
 import type { ImageMemo } from "./images.js";
 import { embeddedImages } from "./images.js";
-import type { InlineReference } from "./references.js";
+import type { InlineReference, LinkedReference } from "./references.js";
 import {
   inlineReferences,
   queryOf,
+  referencesOf,
   resolveReference,
   SCHEME,
   unavailableRepositoryHint,
@@ -352,19 +353,26 @@ const withTarget = (
   return `${SCHEME}${reference.id}?${next.join("&")}`;
 };
 
-/** A reference as the stored text has it: UUID, version and repository as written. */
-const referenceKey = (reference: InlineReference): string =>
+/**
+ * The element whose texts are written, as stored before the change: its repository, its frontmatter
+ * and its references. A new element has none.
+ */
+export type SourceElement = Pick<ElementRecord, "repository" | "data" | "references" | "propertyReferences">;
+
+/** A reference as a stored text has it: UUID, version and repository as written. */
+const referenceKey = (reference: LinkedReference): string =>
   JSON.stringify([reference.id, reference.version, reference.repository]);
 
 /**
  * The text as it is stored (SR-021 AK2, D-058): every inline reference carries the UUID and version
- * of its target and, when the target lies in another repository than `sourceRepository`, the
- * workspace name of that repository. A reference with a UUID, version and repository that
- * `storedText` already has is kept as written, also one to another repository without
+ * of its target and, when the target lies in another repository than `source`, the workspace name of
+ * that repository. A reference with a UUID, version and repository that the text or a Markdown
+ * property of `source` already has (`referencesOf`) is kept as written, so one moved between them
+ * keeps its version, whether or not its target can be found; also one to another repository without
  * `repository` (written before references named their repository, decision on ThomasBirkmaier/ReqSeq-archive#177 (c)). A
- * reference whose destination `storedText` has as written, but without a version, gets the current
- * version when its target can be found and is kept as it is otherwise, so it never blocks other
- * changes. Every other reference (new, or with a version or repository changed by hand, spec
+ * reference whose destination `storedText` (the stored value of this one text or property) has as
+ * written, but without a version, gets the current version when its target can be found and is kept
+ * as it is otherwise, so it never blocks other changes. Every other reference (new, or with a version or repository changed by hand, spec
  * question ThomasBirkmaier/ReqSeq-archive#177) gets the current version of its target (`resolveReference`): looked up in the
  * repository it names (`ref.unknown` with reason `repository-not-available` for one that is not on
  * this machine), or, when it names none, in the source's own repository and else in the one other
@@ -377,12 +385,12 @@ export const setInlineReferences = async (
   context: TargetContext,
   given: string,
   storedText: string,
-  sourceRepository: string,
+  source: SourceElement,
 ): Promise<string> => {
+  const sourceRepository = source.repository;
   const text = withUuids(context, given, storedText);
-  const before = inlineReferences(storedText);
-  const kept = new Set(before.flatMap((r) => (r.version === undefined ? [] : [referenceKey(r)])));
-  const destinations = new Set(before.map((r) => r.destination));
+  const kept = new Set(referencesOf(source, context.metamodel).map(referenceKey));
+  const destinations = new Set(inlineReferences(storedText).map((r) => r.destination));
   const targets = new Map<string, Promise<{ readonly version: string; readonly repository: string }>>();
   const targetOf = (
     reference: InlineReference,
@@ -492,29 +500,27 @@ const textOf = (value: unknown): string =>
 
 /**
  * The value of a property marked `markdown` as it is stored (SR-127): every string of it, or of its
- * list, as `setInlineReferences` stores the text, compared with all the strings the property holds
- * now in `stored`, so a reference kept as written stays and a new one gets the version of its
- * target. Other items are kept as given. A target that cannot be stored (`ref.unknown`,
- * `ref.ambiguous`) refuses the write, with the `key` of the property in the message and in the
- * details of the error.
+ * list, as `setInlineReferences` stores the text, with all the strings the property holds now in
+ * `source` as the stored text. Other items are kept as given. A target that cannot be stored
+ * (`ref.unknown`, `ref.ambiguous`) refuses the write, with the `key` of the property in the message
+ * and in the details of the error.
  */
 export const setMarkdownReferences = async (
   context: TargetContext,
   key: string,
-  sourceRepository: string,
+  source: SourceElement,
   given: ElementInputValue,
-  stored: unknown,
 ): Promise<ElementValue> => {
-  const storedText = textOf(stored);
+  const storedText = textOf(source.data[key]);
   const set = async (item: unknown): Promise<unknown> => {
     // The text of an acceptance criterion with its key holds references as any text (SR-204).
     if (isCriterionMapping(item)) {
       return item.text.includes(SCHEME)
-        ? { ...item, text: await setInlineReferences(context, item.text, storedText, sourceRepository) }
+        ? { ...item, text: await setInlineReferences(context, item.text, storedText, source) }
         : item;
     }
     return typeof item === "string" && item.includes(SCHEME)
-      ? await setInlineReferences(context, item, storedText, sourceRepository)
+      ? await setInlineReferences(context, item, storedText, source)
       : item;
   };
   try {

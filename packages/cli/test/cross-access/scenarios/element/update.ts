@@ -98,7 +98,28 @@ const VALIDITY_FIXTURE = {
   },
 } as const;
 
+/** A reference with the outdated version that the text of SR-6e1f05 in SR-021/targets stores (SR-021 AK2). */
+const MOVED = "See [the wind](reqseq:0c8a3e5f-2d1b-4f6e-8a9c-7b3d5e1f2a4c?version=n1:1111111111111111).";
+
 scenariosOf("element.update", [
+  {
+    name: "a reference moved from the text to a Markdown property keeps its version (SR-021 AK2)",
+    fixture: { fixture: "SR-021/targets", git: ["system", "sensor"] },
+    root: "system",
+    input: {
+      ref: "SR-6e1f05",
+      text: "The display shows the wind.\n",
+      set: { rationale: MOVED },
+      expectedFileSha256: fixtureSha256("SR-021/targets", "system/requirements/SR-3d8b2c6e1f05.md"),
+    },
+    tag: "[SR-021/AK-xd28]",
+    expect: "output",
+    check: (results) => {
+      expect(results["core"]?.files["system/requirements/SR-3d8b2c6e1f05.md"]).toContain(
+        `\nrationale: ${MOVED}\n`,
+      );
+    },
+  },
   {
     name: "set stores a criterion's validity by short ID under its key (SR-261)",
     fixture: VALIDITY_FIXTURE,

@@ -6,7 +6,29 @@ import { FILTER, NESTED, NESTED_A, changedFiles } from "../../fixtures.js";
 /** The plan of the preview of `topic remove` on SR-0000b1 and SR-0000b2 of FILTER (#158). */
 const PLAN = "p1:f77058b6376ff78f9f9febef65e53aa6f03c87562777d572ddb121ac6840c29c";
 
+/** A reference with the outdated version that the text of SR-6e1f05 in SR-021/targets stores (SR-021 AK2). */
+const MOVED = "See [the wind](reqseq:0c8a3e5f-2d1b-4f6e-8a9c-7b3d5e1f2a4c?version=n1:1111111111111111).";
+
 scenariosOf("element.bulkUpdate", [
+  {
+    name: "a reference set in a Markdown property keeps the version it has in the text (SR-021 AK2)",
+    fixture: { fixture: "SR-021/targets", git: ["system", "sensor"] },
+    root: "system",
+    input: {
+      selection: { ids: ["SR-6e1f05"] },
+      property: "rationale",
+      operation: "set",
+      value: MOVED,
+      confirm: true,
+    },
+    tag: "[SR-021/AK-xd28]",
+    expect: "output",
+    check: (results) => {
+      expect(results["core"]?.files["system/requirements/SR-3d8b2c6e1f05.md"]).toContain(
+        `\nrationale: ${MOVED}\n`,
+      );
+    },
+  },
   {
     name: "a number given as text is refused, nothing is written (#614)",
     tag: "[SR-085/AK-jx8c]",

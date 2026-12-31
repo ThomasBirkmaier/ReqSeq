@@ -89,7 +89,7 @@ import { buildShortIds, shortIdState } from "./short-id.js";
 import type { ShortIds } from "./short-id.js";
 import type { ElementStore } from "./store.js";
 import { elementStoreState, ignoredBy, recordWrites } from "./store.js";
-import type { TargetContext } from "./targets.js";
+import type { SourceElement, TargetContext } from "./targets.js";
 import {
   relationTargetRefs,
   setInlineReferences,
@@ -554,22 +554,22 @@ const withTargetRefs = (
 /**
  * The given property values with their relation targets (SR-021 AK1, `setRelationTargets`) and the
  * inline references in properties marked `markdown` (SR-127, `setMarkdownReferences`) as stored,
- * compared with the values `stored` in the source file now.
+ * compared with what `source` holds before the change: a relation target with the property itself, a
+ * reference with the text and all Markdown properties (SR-021 AK2).
  */
 const withTargets = async (
   context: TargetContext,
-  sourceRepository: string,
+  source: SourceElement,
   values: readonly (readonly [string, ElementInputValue])[],
-  stored: Readonly<Record<string, unknown>>,
 ): Promise<[string, ElementValue][]> =>
   Promise.all(
     values.map(async ([key, value]): Promise<[string, ElementValue]> => [
       key,
       isRelationProperty(context.metamodel, key)
-        ? await setRelationTargets(context, sourceRepository, value, stored[key])
+        ? await setRelationTargets(context, source.repository, value, source.data[key])
         : markdownKeysOf(context.metamodel).has(key)
           ? // Only the properties the input sets are handled, so a save never changes the links of others (SR-127).
-            await setMarkdownReferences(context, key, sourceRepository, value, stored[key])
+            await setMarkdownReferences(context, key, source, value)
           : // Any other value is stored as given.
             (value as ElementValue),
     ]),
@@ -916,7 +916,7 @@ export const createElement = async (
   const relationPlan = planRelations(validityContext, self, input.relations, undefined);
   const properties = await withTargets(
     context,
-    repository.name,
+    self,
     withTargetRefs(
       context,
       await workspace.get(shortIdState),
@@ -926,7 +926,6 @@ export const createElement = async (
         "properties",
       ),
     ),
-    {},
   );
   const given = folderOf(input.folder ?? type.key);
   // A folder that leaves the repository (`..`, `/x`) is refused with the error `createFolder` gives.
@@ -940,7 +939,7 @@ export const createElement = async (
   if (folder !== "") {
     resolveInRoot(repository.folder, folder);
   }
-  const text = await setInlineReferences(context, input.text ?? "", "", repository.name);
+  const text = await setInlineReferences(context, input.text ?? "", "", self);
   // Each acceptance criterion gets its criterion key (SR-204 AK1) and its validity (SR-261 AK1).
   const stored = await Promise.all(
     properties.map(
@@ -1206,20 +1205,19 @@ const placeItems = (
 };
 
 /**
- * The writer edits of `changes` on the values `stored` in the file now (#177): a position up to the
- * length replaces that item (`replace-item`), the next ones append (`append-item`); a gap, or a value
+ * The writer edits of `changes` on the values `source` holds in the file now (#177): a position up to
+ * the length replaces that item (`replace-item`), the next ones append (`append-item`); a gap, or a value
  * in the file that is no list, is `input.invalid`. A property marked `markdown` gets its references
  * stored as `set` stores them (SR-127, `setMarkdownReferences`, on the whole new list).
  */
 const setItemEdits = async (
   context: ValidityContext,
-  sourceRepository: string,
+  source: SourceElement,
   changes: readonly ItemChange[],
-  stored: Readonly<Record<string, unknown>>,
 ): Promise<FrontmatterEdit[]> => {
   const edits: FrontmatterEdit[] = [];
   for (const { key, items } of changes) {
-    const now = stored[key] ?? [];
+    const now = source.data[key] ?? [];
     if (!Array.isArray(now)) {
       throw invalid(
         `setItems cannot change ${key}: the file holds one value, not a list; give the list in set`,
@@ -1236,13 +1234,7 @@ const setItemEdits = async (
     const list: unknown[] = criteria ? [...carried] : [...(now as unknown[])];
     const named = placeItems(key, criteria, now.length, list, items);
     const value = markdownKeysOf(context.metamodel).has(key)
-      ? ((await setMarkdownReferences(
-          context,
-          key,
-          sourceRepository,
-          list as ElementInputValue,
-          now,
-        )) as unknown[])
+      ? ((await setMarkdownReferences(context, key, source, list as ElementInputValue)) as unknown[])
       : list;
     // The whole list of acceptance criteria, so every item ends up with a key (SR-204 AK1); an item
     // that stays the same keeps its bytes. A validity named by number is stored against the
@@ -1253,7 +1245,7 @@ const setItemEdits = async (
         ? keyed
         : await setCriterionValidity(
             context,
-            sourceRepository,
+            source.repository,
             key,
             keyed,
             (index) => named.has(index),
@@ -1674,7 +1666,7 @@ export const updateElement = async (
   // The acceptance criteria keep and get their criterion keys (SR-204 AK1, AK4, AK5) and their
   // validity (SR-261 AK1, AK3, AK8).
   const set = await Promise.all(
-    (await withTargets(context, record.repository, given, current.record.data)).map(
+    (await withTargets(context, current.record, given)).map(
       async ([key, value]): Promise<[string, ElementValue]> => [
         key,
         await withCriteria(relationState, record.repository, key, current.record.data[key], value),
@@ -1682,11 +1674,11 @@ export const updateElement = async (
     ),
   );
   const relations = await relationEdits(context, relationState, current.record, relationPlan);
-  const items = await setItemEdits(relationState, record.repository, itemChanges, current.record.data);
+  const items = await setItemEdits(relationState, current.record, itemChanges);
   const text =
     input.text === undefined
       ? undefined
-      : await setInlineReferences(context, input.text, elementText(current.file.body), record.repository);
+      : await setInlineReferences(context, input.text, elementText(current.file.body), current.record);
   const edited = editElementFile(current.file, {
     edits: [...updateEdits(input, set, titleKey), ...items, ...relations.edits],
     ...(text === undefined ? {} : { body: bodyForText(current.file.body, text) }),
