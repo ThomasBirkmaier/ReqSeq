@@ -609,7 +609,7 @@ test("the page says what the metamodel says of a property, and stays while the m
     await expect(other).toHaveTitle("New element · ReqSeq");
     await other.close();
     fs.writeFileSync(file, whole);
-    await expect(bar(page)).toContainText(/Still missing|Starts as/);
+    await expect(bar(page)).toContainText(/Not filled in yet|Starts as/);
     await expect(control(page, "add-supplier")).toBeVisible();
     for (let i = 0; i < (id === undefined ? 1 : 2); i++) {
       await button(page, "Undo").click();

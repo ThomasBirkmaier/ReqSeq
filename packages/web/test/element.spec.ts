@@ -242,6 +242,7 @@ test("each acceptance criterion copies with its reference, and all of them at on
   await expect(page.locator("#live")).toHaveText(`Criterion ${String(texts.length)} copied.`);
   await expect(last).toHaveText("Copied");
   expect(await clipboard()).toBe(expected.at(-1));
+  await expect(page.locator(".copied-hint")).toContainText("A test with this reference in its name counts");
   await page.getByRole("button", { name: "Copy all criteria" }).press("Enter");
   await expect(page.locator("#live")).toHaveText("All criteria copied.");
   expect(await clipboard()).toBe(expected.join("\n"));

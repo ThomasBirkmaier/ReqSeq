@@ -451,6 +451,14 @@ a.node:hover {
   font-weight: 500;
   color: var(--ink);
 }
+.copied-hint {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.card .unread-hint {
+  margin: 4px 0 12px;
+}
 svg.links {
   position: absolute;
   inset: 0;

@@ -8,7 +8,7 @@ import { ReqSeqError, call, openWorkspace } from "../api.js";
 import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { announce, h } from "../dom.js";
-import { addRailSection, errorBox, frame, prepareRail, showNotMarked } from "../layout.js";
+import { addRailSection, errorBox, frame, prepareRail, railLink, showNotMarked } from "../layout.js";
 import { addQueue } from "../queues.js";
 import type { QueueRow } from "../queues.js";
 import type { Route } from "../router.js";
@@ -22,7 +22,7 @@ import { problemList as groupedProblems } from "./problems.js";
 import { datatypeNote, emptyMapping, withChoices, withOmitOthers } from "../reqif-mapping.js";
 import { refreshSettings, settingsPage, settingsTitle } from "./settings.js";
 import { createdResult, setCreated } from "./start.js";
-import { unreadResults } from "./unread-results.js";
+import { unreadCount, unreadLinks, unreadResults } from "./unread-results.js";
 import { checkWorkspace, checkedNow } from "../workspace-check.js";
 import type { Problem } from "./workspace-parts.js";
 import { PIN_FINDINGS, button, onPress, path, problemList, result } from "./workspace-parts.js";
@@ -172,7 +172,6 @@ function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
     "w-problems",
     "Problems",
     "What ReqSeq finds when it checks the workspace: errors, warnings and info.",
-    unreadResults(),
     result(out.answer),
     out.problems.length === 0
       ? h("div", { class: "empty" }, h("strong", null, "ReqSeq finds no problem."))
@@ -185,6 +184,19 @@ function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
         }),
   );
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Test results to read in
+
+const resultsPage = (): HTMLElement =>
+  page(
+    "w-results",
+    "New test results",
+    unreadCount() === 0
+      ? "No test results wait to be read in."
+      : "Results of your tests that name a requirement and do not count for it yet.",
+    unreadResults(),
+  );
 
 // ---------------------------------------------------------------------------------------------------------------
 // Workspaces: open, switch and create
@@ -1032,6 +1044,13 @@ const PAGES: Readonly<
       return out === undefined || !isCurrent(route) ? undefined : problemsPage(out);
     },
   },
+  results: {
+    title: "New test results",
+    draw: async (route) => {
+      await check();
+      return isCurrent(route) ? resultsPage() : undefined;
+    },
+  },
   export: { title: "Export", draw: () => Promise.resolve(exportPage()), form: true },
   import: { title: "Import ReqIF", draw: () => Promise.resolve(importPage()), form: true },
   settings: { title: settingsTitle, draw: settingsPage, form: true, refresh: refreshSettings },
@@ -1072,6 +1091,7 @@ addRoute(AREA, render);
 const TITLES: Readonly<Record<string, string>> = {
   open: "Workspaces",
   problems: "Problems",
+  results: "New test results",
   settings: "Settings",
   export: "Export",
   import: "Import",
@@ -1081,8 +1101,13 @@ addPlace(AREA, ({ parts: [, name = ""] }) => TITLES[name]);
 /** How long the rail waits for the check, in milliseconds. */
 const RAIL_WAIT = 1500;
 
-/** Writes the count of problems into the rail drawn already, when the check answered after it was drawn. */
+/** Writes what the check found into the rail drawn already, when it answered after the rail was drawn. */
 function showCount(): void {
+  const [results] = unreadLinks();
+  const inbox = document.querySelector(`.rail a[href="${hashOf("q", "overview")}"]`);
+  if (results !== undefined && document.querySelector(`.rail a[href="${results.href}"]`) === null) {
+    inbox?.after(railLink(results, ""));
+  }
   const link = document.querySelector<HTMLAnchorElement>(`.rail a[href="${hashOf(AREA, "problems")}"]`);
   if (link === null || checkedNow() === undefined) {
     return;

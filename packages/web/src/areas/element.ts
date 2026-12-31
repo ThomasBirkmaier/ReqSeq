@@ -65,6 +65,8 @@ import { leadingBack, wayBack } from "../way-back.js";
 import { deriveHref } from "./start.js";
 import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
 import { packageMembers } from "./package-members.js";
+import { unreadCount } from "./unread-results.js";
+import { checkWorkspace } from "../workspace-check.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
 import { oddTexts } from "../writing/properties.js";
 import { TEXT, entriesOf, noteId } from "../writing/values.js";
@@ -489,44 +491,57 @@ const numbered = async (
   statusSlots = false,
   copy?: CriteriaCopy,
   looks?: { readonly note: HTMLElement | null; readonly of: (at: number) => CriterionLook },
-): Promise<Child> => [
-  copy === undefined || items.length === 0
-    ? h("h2", { class: "sect" }, nameOfProp(key))
-    : h(
-        "div",
-        { class: "sect-bar" },
-        h("h2", { class: "sect" }, nameOfProp(key)),
-        copyButton("Copy all", "Copy all criteria", copy.all, "All criteria copied."),
-      ),
-  items.length === 0 ? null : (looks?.note ?? null),
-  h(
-    "div",
-    { class: "crits", "data-field": key },
-    items.length === 0
-      ? h("p", { class: "none" }, "None yet.")
-      : await Promise.all(
-          items.map(async (item, at) => {
-            const look = looks?.of(at);
-            return listRow(
-              at + 1,
-              await textBlock(e, itemText(item), key, "ct", from),
-              [
-                statusSlots && look?.applies !== false ? h("span", { class: "crit-st" }) : null,
-                copy === undefined
-                  ? null
-                  : copyButton(
-                      "Copy",
-                      `Copy criterion ${String(at + 1)}`,
-                      copy.rows[at] ?? itemText(item),
-                      `Criterion ${String(at + 1)} copied.`,
-                    ),
-              ],
-              look,
-            );
-          }),
+): Promise<Child> => {
+  // What a copied reference is for, once one was copied.
+  const hint = h(
+    "p",
+    { class: "copied-hint", role: "status", hidden: true },
+    "Copied with its reference in brackets. A test with this reference in its name counts for the criterion.",
+  );
+  const copied = (): void => {
+    hint.hidden = copy?.rows.some((row) => row.startsWith("[")) !== true;
+  };
+  return [
+    copy === undefined || items.length === 0
+      ? h("h2", { class: "sect" }, nameOfProp(key))
+      : h(
+          "div",
+          { class: "sect-bar" },
+          h("h2", { class: "sect" }, nameOfProp(key)),
+          copyButton("Copy all", "Copy all criteria", copy.all, "All criteria copied.", copied),
         ),
-  ),
-];
+    copy === undefined ? null : hint,
+    items.length === 0 ? null : (looks?.note ?? null),
+    h(
+      "div",
+      { class: "crits", "data-field": key },
+      items.length === 0
+        ? h("p", { class: "none" }, "None yet.")
+        : await Promise.all(
+            items.map(async (item, at) => {
+              const look = looks?.of(at);
+              return listRow(
+                at + 1,
+                await textBlock(e, itemText(item), key, "ct", from),
+                [
+                  statusSlots && look?.applies !== false ? h("span", { class: "crit-st" }) : null,
+                  copy === undefined
+                    ? null
+                    : copyButton(
+                        "Copy",
+                        `Copy criterion ${String(at + 1)}`,
+                        copy.rows[at] ?? itemText(item),
+                        `Criterion ${String(at + 1)} copied.`,
+                        copied,
+                      ),
+                ],
+                look,
+              );
+            }),
+          ),
+    ),
+  ];
+};
 
 /**
  * Fills the status place of each acceptance criterion with its verification status in the chosen view
@@ -570,6 +585,27 @@ async function fillCriterionStatuses(
       slot.replaceWith(link);
     }
   });
+  if (statuses.some((status) => status !== "verified")) {
+    await fillUnread(cardEl, e, route);
+  }
+}
+
+/** Says at the criteria of `e` that there are test results which are not read in, with the way to read them in. */
+async function fillUnread(cardEl: HTMLElement, e: DataExportElement, route: Route): Promise<void> {
+  await checkWorkspace().catch(() => undefined);
+  const head = cardEl.querySelector(".sect-bar");
+  if (unreadCount() === 0 || head === null || !isCurrent(route) || !cardEl.isConnected) {
+    return;
+  }
+  head.after(
+    h(
+      "p",
+      { class: "notice unread-hint" },
+      "There are new test results that do not count yet. ",
+      h("a", { href: leadingBack(hashOf("evidence", refOf(e)), route.hash) }, "Read them in"),
+      ".",
+    ),
+  );
 }
 
 /**

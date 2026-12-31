@@ -26,6 +26,7 @@ import type { Newest } from "./changes.js";
 import { newestChanges } from "./changes.js";
 import { renderQueue } from "./queue.js";
 import { firstSteps, isStarting, startPage } from "./start.js";
+import { unreadLinks } from "./unread-results.js";
 import type { QueueRow } from "../queues.js";
 import { allQueues, countOf, degreeOf, isRead, queueData, queueOf, rowsOf } from "../queues.js";
 import type { Route } from "../router.js";
@@ -461,6 +462,7 @@ addRailSection({
   },
   links: () => [
     { href: hashOf("q", OVERVIEW), key: OVERVIEW, name: "Overview" },
+    ...unreadLinks(),
     // The page of an element shows the rail before the queues were read (`drawRail`).
     ...(isRead() ? allQueues() : [])
       .map((queue) => ({ queue, count: countOf(queue) }))

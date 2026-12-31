@@ -143,6 +143,9 @@ function message(p: Problem, word: string, { places, pinned, pinStep }: ProblemV
     h("span", { class: "sev" }, word),
     " ",
     readable(p),
+    p.code === "evidence.not-enriched"
+      ? h("span", { class: "step" }, h("a", { href: hashOf("w", "results") }, "Read the results in"))
+      : null,
     pinned.includes(p.code)
       ? h(
           "span",

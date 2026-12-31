@@ -351,13 +351,42 @@ test("the results of a test run are read in on the page and count for the criter
     await row.locator("> summary").click();
   }
   await expect(row.locator(".case .cn").filter({ hasText: "sounds" })).toHaveText("sounds");
-  // The page Problems has nothing to read in any more.
-  await open("/w/problems");
-  await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
+  // The page of the results has nothing to read in any more, and the inbox does not name it.
+  await open("/w/results");
+  await expect(page.getByRole("heading", { level: 1, name: "New test results" })).toBeVisible();
   await expect(page.locator(".unread")).toBeHidden();
+  await expect(page.locator(".rail").getByRole("link", { name: "New test results" })).toHaveCount(0);
 });
 
-test("the page Problems reads results in too, and says which test names an element the workspace lacks", async ({
+test("results that arrive show in the inbox and on the requirement, which leads to reading them in", async ({
+  page,
+}) => {
+  const { server, folder, done } = await withoutEvidence();
+  try {
+    await openPage(page, server.url, "/e/SR-0000d1");
+    const hint = page.locator(".unread-hint");
+    await expect(page.locator(".crits")).toBeVisible();
+    await expect(hint).toHaveCount(0);
+    await fs.writeFile(path.join(folder, "a.xml"), resultFile("[SR-0000d1/AK-kone] a"));
+    await expect(hint).toBeVisible();
+    await expect(
+      page.locator(".rail").getByRole("link", { name: "New test results 1", exact: true }),
+    ).toHaveAttribute("href", "#/w/results");
+    await hint.getByRole("link", { name: "Read them in" }).click();
+    const unread = page.getByRole("form", { name: "New test results" });
+    await unread.getByLabel("Item under test").fill("build 1");
+    await unread.getByRole("button", { name: "Read in" }).click();
+    await expect(page.locator("#read-in")).toContainText("Read in 1 test case.");
+    await expect(page.locator(".rail").getByRole("link", { name: /^New test results/ })).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator(".crits")).toBeVisible();
+    await expect(hint).toHaveCount(0);
+  } finally {
+    await done();
+  }
+});
+
+test("the results of the whole workspace are read in on one page, which the page Problems leads to, and says which test names an element the workspace lacks", async ({
   page,
 }) => {
   const workspace = await createFixtureWorkspace({ fixture: "SR-261/views" });
@@ -372,6 +401,7 @@ test("the page Problems reads results in too, and says which test names an eleme
     await fs.writeFile(path.join(folder, "a.xml"), file("[SR-0000d1] blows"));
     await fs.writeFile(path.join(folder, "b.xml"), file("[SR-0000ff] is a typo"));
     await openPage(page, server.url, "/w/problems");
+    await page.getByRole("link", { name: "Read the results in" }).first().click();
     const unread = page.getByRole("form", { name: "New test results in 2 files" });
     await unread.getByLabel("Item under test").fill("build 42");
     await unread.getByRole("button", { name: "Read in" }).click();
