@@ -325,6 +325,11 @@ test("[SR-080/AK-hn1m] every value the web UI shows is the output of a command t
         if (route.startsWith("/e/") && (await edit.isVisible())) {
           await edit.click();
           await expect(page.getByRole("textbox", { name: "Text", exact: true })).toBeFocused();
+          // What saving would do, in short in the bar and in full beside the changes, comes from a dry run.
+          await page.keyboard.type("X");
+          await page.getByRole("button", { name: "Show 1 change", exact: true }).click();
+          await expect(page.getByRole("heading", { name: "After saving" })).toBeVisible();
+          await page.getByRole("button", { name: "Discard", exact: true }).click();
         }
       }
       const answered = await Promise.all(recorded.answers);
@@ -341,6 +346,7 @@ test("[SR-080/AK-hn1m] every value the web UI shows is the output of a command t
         expect.arrayContaining([
           "element.get",
           "element.list",
+          "element.update",
           "hint.list",
           "trace.graph",
           "trace.matrix",

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 import type { CommandTypes } from "@reqseq/core";
 import type { Ui } from "./fixtures.js";
 import { drawn, expect, open as openAt, test as base } from "./fixtures.js";
@@ -134,12 +134,16 @@ const paste = (page: Page, files: readonly (readonly [name: string, type: string
     [PNG, files] as const,
   );
 
+/** Whether a call only asks what it would do. */
+const isDryRun = (request: Request): boolean =>
+  (request.postDataJSON() as { readonly dryRun?: unknown }).dryRun === true;
+
 /** The names of the write commands the page sent since. */
 function writes(page: Page): { readonly name: string; readonly input: Record<string, unknown> }[] {
   const sent: { name: string; input: Record<string, unknown> }[] = [];
   page.on("request", (request) => {
     const name = /element\.(?:update|addAttachment)/.exec(request.url())?.[0];
-    if (name !== undefined && request.method() === "POST") {
+    if (name !== undefined && request.method() === "POST" && !isDryRun(request)) {
       sent.push({ name, input: request.postDataJSON() as Record<string, unknown> });
     }
   });
@@ -189,7 +193,7 @@ test("only what was changed is sent, and the page shows it saved", async ({ page
   await field(page, "Criterion 2").click();
   await press(page, "End");
   await page.keyboard.type(" Always.");
-  await expect(bar(page)).toHaveText("Changed: Title and Criterion 2.");
+  await expect(button(page, "Show 2 changes")).toBeVisible();
   await press(page, "Mod+s");
   await expect(page.locator(".wr-bar")).toHaveCount(0);
   await expect(page.locator(".ehead h1")).toHaveText(`${before.element.title}, renamed`);
@@ -224,7 +228,7 @@ test("a criterion is split and joined, its key stays with the first part, and un
   await expect(field(page, "Criterion 1")).toHaveText("The one is so.");
   await expect(field(page, "Criterion 2")).toHaveText("And more.");
   await expect(field(page, "Criterion 2")).toBeFocused();
-  await expect(bar(page)).toHaveText("Changed: Criterion 2 (new).");
+  await expect(button(page, "Show 1 change")).toBeVisible();
   await field(page, "Criterion 4").click();
   // For 200 ms after it got the focus ProseMirror takes a way to the start for a fault of the browser.
   await page.waitForTimeout(250);
@@ -234,9 +238,8 @@ test("a criterion is split and joined, its key stays with the first part, and un
   // The cursor stands at the seam.
   await page.keyboard.type("And ");
   await expect(field(page, "Criterion 3")).toHaveText("The two is so. And The three is so.");
-  await expect(bar(page)).toHaveText(
-    `Changed: Criterion 2 (new) and Criterion 3. Criterion 3 of the file (${three ?? ""}) goes away when you save.`,
-  );
+  await expect(button(page, "Show 3 changes")).toBeVisible();
+  await expect(bar(page)).toContainText(`Criterion 3 of the file (${three ?? ""}) goes away when you save.`);
   await press(page, "Mod+z");
   await press(page, "Mod+z");
   await expect(field(page, "Criterion 4")).toHaveText("The three is so.");
@@ -265,7 +268,7 @@ test("a criterion moves with its key by the keyboard, by its menu and by the mou
   await expect(field(page, "Criterion 2")).toHaveText("The one is so.");
   await expect(field(page, "Criterion 2")).toBeFocused();
   await expect(page.locator("#live")).toHaveText("Criterion 1 is criterion 2 now.");
-  await expect(bar(page)).toHaveText(/^Changed: Order of .+\.$/);
+  await expect(button(page, "Show 1 change")).toBeVisible();
   await button(page, "More for criterion 3").focus();
   await press(page, "Enter");
   await press(page, "ArrowDown");
@@ -294,7 +297,7 @@ test("a removed criterion says so before it is saved and comes back with its key
   await begin(page, open, made);
   await button(page, "More for criterion 2").click();
   await button(page, "Remove").click();
-  await expect(bar(page)).toHaveText(`Criterion 2 of the file (${two ?? ""}) goes away when you save.`);
+  await expect(bar(page)).toContainText(`Criterion 2 of the file (${two ?? ""}) goes away when you save.`);
   await expect(page.locator(".wr-lost")).toContainText(`/AK-${two ?? ""}]`);
   await expect(field(page, "Criterion 2")).toHaveText("The three is so.");
   await button(page, "Bring back").click();
@@ -372,13 +375,13 @@ test("one undo goes over all fields, and Discard is a step of it", async ({ page
   await field(page, "Criterion 1").click();
   await press(page, "End");
   await page.keyboard.type(" Two");
-  await expect(bar(page)).toHaveText("Changed: Text and Criterion 1.");
+  await expect(button(page, "Show 2 changes")).toBeVisible();
   await button(page, "Discard").click();
   await expect(bar(page)).toHaveText("Discarded. Undo brings it back.");
   await expect(field(page, "Criterion 1")).toHaveText("The one is so.");
   await expect(button(page, "Done")).toBeVisible();
   await button(page, "Undo").click();
-  await expect(bar(page)).toHaveText("Changed: Text and Criterion 1.");
+  await expect(button(page, "Show 2 changes")).toBeVisible();
   await expect(field(page, "Criterion 1")).toHaveText("The one is so. Two");
   await button(page, "Undo").click();
   await expect(field(page, "Criterion 1")).toHaveText("The one is so.");
@@ -480,7 +483,7 @@ test("a save on a file the page did not hear of is refused, and the text stays",
   let isRefused = false;
   // As the server answers when the file changed a moment ago.
   await page.route(/element\.update/, async (route) => {
-    if (isRefused) {
+    if (isRefused || isDryRun(route.request())) {
       await route.continue();
       return;
     }
@@ -760,7 +763,7 @@ test("a read that failed is forgotten with the next one, and the page says that 
   await expect(bar(page)).toContainText("does not answer", { timeout: 20_000 });
   await page.unroute(/element\.get/);
   await outside(ui, other, { title: "Another one again" });
-  await expect(bar(page)).toHaveText("Changed: Text.", { timeout: 20_000 });
+  await expect(button(page, "Show 1 change")).toBeVisible({ timeout: 20_000 });
   await outside(ui, made, { title: "Outside" });
   await expect(bar(page)).toHaveText(/^The file changed outside\./, { timeout: 20_000 });
 });
@@ -834,7 +837,7 @@ test("a save that fails gives the focus back to its button", async ({ page, open
   await page.route(/element\.update/, (route) => route.abort());
   await button(page, "Save").focus();
   await press(page, "Enter");
-  await expect(bar(page)).toContainText("Changed: Text.");
+  await expect(button(page, "Show 1 change")).toBeVisible();
   await expect(page.locator(".wr-bar strong")).not.toBeEmpty();
   await expect(button(page, "Save")).toBeFocused();
 });

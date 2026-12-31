@@ -10,7 +10,7 @@ export interface Names {
 /** The most changes the bar names one by one. */
 const MOST = 4;
 
-const and = (parts: readonly string[]): string =>
+export const and = (parts: readonly string[]): string =>
   parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
 
 function nameOf({ field, what, number = 0 }: Change, names: Names): string {

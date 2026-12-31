@@ -65,11 +65,12 @@ export interface Change {
 
 const isBlank = (text: string): boolean => text.trim() === "";
 
-const textOf = (file: readonly FileItem[], item: OwnItem): string =>
+/** The text of an entry as saving writes it. */
+export const textOf = (file: readonly FileItem[], item: OwnItem): string =>
   item.text ?? (item.at === undefined ? "" : (file[item.at]?.text ?? ""));
 
 /** Whether an entry is left out when the page is saved: it went away, or the person left nothing in it. */
-const isLeftOut = (file: readonly FileItem[], item: OwnItem): boolean =>
+export const isLeftOut = (file: readonly FileItem[], item: OwnItem): boolean =>
   item.isGone || ((item.at === undefined || item.text !== undefined) && isBlank(textOf(file, item)));
 
 function listChanges(field: string, file: readonly FileItem[], own: readonly OwnItem[]): Change[] {
