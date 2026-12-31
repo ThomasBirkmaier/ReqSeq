@@ -5,7 +5,7 @@ import { gfmFromMarkdown, gfmToMarkdown } from "mdast-util-gfm";
 import { toMarkdown } from "mdast-util-to-markdown";
 import { gfm } from "micromark-extension-gfm";
 import { describe, expect, it } from "vitest";
-import { linkHandlers } from "./link-destination.js";
+import { linkHandlers, referencesOnOneLine } from "./link-destination.js";
 import { inlineReferences, markdownLinks } from "./index.js";
 
 const read = (text: string): Root =>
@@ -75,6 +75,7 @@ describe("linkHandlers", () => {
       { type: "link", url, children: [text(url)] },
       { type: "link", url: "https://a.b", children: [text("https://a.b")] },
     );
+    referencesOnOneLine(lines);
     const markdown = write(lines);
     expect(markdown).toBe(
       `see\\![one two **three![x y](i&j.png)**\`f g\`](${url} "a b")[${url.replace("&", "\\&")}](${url})<https://a.b>`,

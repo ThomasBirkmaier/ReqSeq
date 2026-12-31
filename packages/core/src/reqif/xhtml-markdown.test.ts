@@ -375,6 +375,26 @@ describe("markdownToXhtml", () => {
     }
   });
 
+  it.each([
+    ["<strong>x<br/></strong>y", "**x** y"],
+    ["x<strong><br/>y</strong>", "x **y**"],
+    ["<strong>a <em>b <br/> </em></strong>c", "**a *b*** c"],
+    ["a<strong><em><br/>b</em> c</strong>", "a ***b* c**"],
+    ["<strong>x<br/><br/></strong>", "**x** "],
+    ["<strong>x<em><br/></em></strong>y", "**x** y"],
+    ["<strong>x <em> </em></strong>y", "**x** y"],
+    ["x<em> <br/> </em>y", "x y"],
+    ["<br/>x<br/>", " x "],
+    ["<em><br/>x</em>", " *x*"],
+  ])(
+    "[SR-005/AK-spnq] writes a line break in the text %s of a reference as a space outside the marks",
+    (label, written) => {
+      const url = "reqseq:0b7f0b0e-0000-4000-8000-000000000001?version=n2:0123456789abcdef&repository=lib";
+      const text = markdown(`<p>a<a href="${url.replace("&", "&amp;")}">${label}</a>b</p>`);
+      expect(text).toBe(`a[${written}](${url})b`);
+    },
+  );
+
   it("writes images as object with data and type, through the image option", () => {
     expect(exported("![Start](images/start.png) ![](plain)")).toMatchInlineSnapshot(
       `"<div><p><object data="images/start.png" type="image/png">Start</object> <object data="plain"></object></p></div>"`,

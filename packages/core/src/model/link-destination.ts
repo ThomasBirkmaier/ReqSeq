@@ -1,5 +1,6 @@
 // How a Markdown text ReqSeq writes from a tree holds its links and images (ADR-0022 "Writing"): the
-// handlers `linkHandlers` for `toMarkdown` of mdast-util-to-markdown. The library escapes each `&` before
+// handlers `linkHandlers` for `toMarkdown` of mdast-util-to-markdown, and `referencesOnOneLine` for the
+// tree before it. The library escapes each `&` before
 // a letter, each parenthesis and each `[` in a destination; the scanner of references (`markdown-links.ts`)
 // reads a destination as written, so with `\&repository=` the version before it would be none.
 //
@@ -8,7 +9,8 @@
 //   deeper than a parser reads), a leading `<`, `\` before punctuation, `|` in a table, and `<` and
 //   `>` in `<…>`.
 // - A link to a `reqseq:` destination is `[text](destination)` on one line, never an autolink
-//   `<reqseq:…>`, since the scanner finds no other form: a line break in its text is a space.
+//   `<reqseq:…>`, since the scanner finds no other form: a line break in its text is a space
+//   (`referencesOnOneLine`).
 //
 // Not exported by the index of the model, which would load the Markdown libraries with it.
 import type { Link, Nodes } from "mdast";
@@ -79,19 +81,55 @@ const written =
 
 const isReqseq = (node: Link): boolean => node.url.startsWith(SCHEME);
 
-/** `node` of the text of a link with each line break in it as a space. */
-const onOneLine = <T extends Nodes>(node: T): T => {
-  if (node.type === "break") {
-    return { type: "text", value: " " } as Nodes as T;
-  }
-  const out = { ...node };
-  for (const key of ["value", "alt", "title"] as const) {
-    const text = (out as Partial<Record<typeof key, unknown>>)[key];
-    if (typeof text === "string") {
-      Object.assign(out, { [key]: text.replace(/[ \t]*(?:\r\n?|\n)[ \t]*/g, " ") });
+/** `children` with neighbouring texts as one, so white space at an edge stands in one node. */
+export const joinTexts = <T extends Nodes>(children: readonly T[]): T[] => {
+  const joined: T[] = [];
+  for (const child of children) {
+    const last = joined.at(-1);
+    if (child.type === "text" && last?.type === "text") {
+      joined[joined.length - 1] = { ...last, value: last.value + child.value };
+    } else {
+      joined.push(child);
     }
   }
-  return "children" in out ? { ...out, children: out.children.map(onOneLine) } : out;
+  return joined;
+};
+
+/** `text` with each line break in it, and the blanks around one, as one space. */
+const spaced = (text: string): string => text.replace(/[ \t]*[\r\n][ \t\r\n]*/g, " ");
+
+/** Puts `node`, a part of a link, on one line. */
+const joinLines = (node: Nodes): void => {
+  if ("children" in node) {
+    const lines = (node.children as Nodes[]).map((child): Nodes =>
+      child.type === "break" ? { type: "text", value: "\n" } : child,
+    );
+    node.children = joinTexts(lines) as typeof node.children;
+    node.children.forEach(joinLines);
+  }
+  for (const key of ["value", "alt", "title"] as const) {
+    const text = (node as Partial<Record<typeof key, unknown>>)[key];
+    if (typeof text === "string") {
+      Object.assign(node, { [key]: spaced(text) });
+    }
+  }
+};
+
+/**
+ * Makes each line break in a link of `tree` to a `reqseq:` destination a space. Part of the normal form
+ * before writing (ADR-0022), so call it before white space at the edges of marks moves out of them.
+ */
+export const referencesOnOneLine = (tree: Nodes): void => {
+  const pending: Nodes[] = [tree];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    if (next.type === "link" && isReqseq(next)) {
+      joinLines(next);
+    } else if ("children" in next) {
+      for (const child of next.children) {
+        pending.push(child);
+      }
+    }
+  }
 };
 
 const plainLink = written(defaultHandlers.link);
@@ -107,7 +145,7 @@ const link = (
   }
   const { options } = state;
   state.options = { ...options, resourceLink: true };
-  const text = plainLink(onOneLine(node), parent, state, info);
+  const text = plainLink(node, parent, state, info);
   state.options = options;
   return text;
 };
