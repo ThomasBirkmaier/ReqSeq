@@ -493,7 +493,7 @@ describe("links", () => {
     [
       "a reference whose text is its address",
       [text(REFERENCE, REFERENCE)],
-      `[${REFERENCE.replace("&", "\\&")}](${REFERENCE})`,
+      `[${REFERENCE.replaceAll("&", "\\&")}](${REFERENCE})`,
     ],
     [
       "an address as itself",

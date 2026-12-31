@@ -19,8 +19,9 @@ const remarked = (text: string, list: List, marker: Marker): string => {
   let result = "";
   let at = 0;
   for (const item of list.children) {
-    result += text.slice(at, startOf(item)) + text.slice(startOf(item), endOf(item)).replace(MARKER, marker);
-    at = endOf(item);
+    const place = startOf(item) + text.slice(startOf(item)).search(MARKER);
+    result += text.slice(at, place) + marker;
+    at = place + 1;
   }
   return result + text.slice(at);
 };

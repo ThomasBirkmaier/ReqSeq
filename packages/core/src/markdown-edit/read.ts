@@ -89,8 +89,14 @@ const codeStart = (node: Nodes, source: string): number => {
 };
 
 /** The end of a formatted block or item: in a quote, the parser counts empty lines after a list to it. */
-const endOfText = (node: Nodes, source: string): number =>
-  startOf(node) + source.slice(startOf(node), endOf(node)).replace(/(?:(?:\r\n|\r|\n)[ \t>]*)+$/u, "").length;
+const endOfText = (node: Nodes, source: string): number => {
+  let end = endOf(node);
+  while (end > startOf(node) && " \t>\r\n".includes(source.charAt(end - 1))) {
+    end -= 1;
+  }
+  const lineEnd = source.slice(end, endOf(node)).search(/[\r\n]/u);
+  return lineEnd === -1 ? endOf(node) : end + lineEnd;
+};
 
 /** A block or item of a text, by its number: what is copied when it stays. */
 export interface Unit {

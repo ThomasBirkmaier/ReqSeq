@@ -24,7 +24,14 @@ export const inOrder = (marks: readonly Mark[]): Mark[] => MARKS.filter((mark) =
 const cut = (piece: Piece): Piece[] => {
   const marks = inOrder(piece.marks).filter((mark) => mark !== "code" || piece.kind === "text");
   if (piece.kind === "image") {
-    return [{ ...piece, marks, link: null, alt: piece.alt.replace(/\s*[\r\n]\s*/gu, " ") }];
+    return [
+      {
+        ...piece,
+        marks,
+        link: null,
+        alt: piece.alt.replace(/\s+/gu, (blank) => (/[\r\n]/u.test(blank) ? " " : blank)),
+      },
+    ];
   }
   if (piece.kind === "break") {
     // Core finds a reference only on one line.

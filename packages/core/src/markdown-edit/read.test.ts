@@ -95,6 +95,16 @@ describe("readForEdit", () => {
     }
   });
 
+  it("reads many empty lines after an item at once", () => {
+    for (const eol of ["\r\n", "\r\n> "]) {
+      const source = `${eol.slice(2)}- a${eol.repeat(1_000)}- b`;
+      const started = performance.now();
+      const { blocks } = readForEdit(source);
+      expect(writeFromEdit(source, blocks).edit.source).toBe(source);
+      expect(performance.now() - started).toBeLessThan(2_000);
+    }
+  });
+
   it("keeps a byte order mark, and has nothing for an empty text", () => {
     const { blocks } = readForEdit("\uFEFFa\n");
     expect(blocks).toMatchObject([{ pieces: [{ text: "a" }] }]);
