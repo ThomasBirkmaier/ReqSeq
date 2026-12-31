@@ -39,7 +39,7 @@ const test = base.extend<{ written: Written }>({
     const workspace = await createFixtureWorkspace({ fixture: "SR-272/mentions" });
     const root = workspace.root;
     const run = runOn(root);
-    const server = await startUi(root);
+    let server: Awaited<ReturnType<typeof startUi>> | undefined;
     await use({
       run,
       root,
@@ -54,6 +54,8 @@ const test = base.extend<{ written: Written }>({
             ...(notes === undefined ? {} : { notes }),
           },
         });
+        // Only now, so that the page hears of no change it already shows.
+        server = await startUi(root);
         await open(page, server.url, "/e/REQ-9");
         await button(page, "Edit").click();
         await expect(field(page, "Text")).toBeFocused();
@@ -70,7 +72,7 @@ const test = base.extend<{ written: Written }>({
         };
       },
     });
-    await server.close();
+    await server?.close();
     await workspace.cleanup();
   },
 });
