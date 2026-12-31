@@ -47,7 +47,7 @@ A match starts and ends at a word boundary (the start or end of the name, a char
 
 ## Web UI
 
-The **Evidence** tab copies the reference of a criterion and [reads in the results](/how-to/record-test-evidence/#web-ui). It takes no name pattern.
+The **Evidence** tab copies the reference of a criterion and [reads in the results](/how-to/record-test-evidence/). It takes no name pattern.
 
 ## CLI
 
