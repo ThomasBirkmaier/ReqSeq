@@ -95,8 +95,8 @@ async function route({ keepFocus = false } = {}): Promise<void> {
   }
   root.setAttribute("aria-busy", "false");
   root.dataset["route"] = current.hash;
-  // Also after a redraw that overtook a page on its way, which never arrived.
-  arrive(root, () => focusKept(root, current.hash));
+  // Also after a redraw that overtook a page on its way, which never arrived: the person may be at work on it by now.
+  arrive(root, () => focusKept(root, current.hash) || (keepFocus && root.contains(document.activeElement)));
 }
 
 /** No workspace is open: the page to open or create one (area `workspace`) is the only one drawn. */

@@ -160,3 +160,34 @@ test("an element whose title is on its way does not draw over the page opened me
   await expect(page.locator(".wr-bar")).toBeVisible();
   await expect(page).toHaveTitle("New element · ReqSeq");
 });
+
+test("a page drawn again before it had arrived leaves the cursor where the person put it", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { partial = [] } = await ui.run("element.list", { fields: ["title"], limit: 1 });
+  const ref = partial[0]?.shortId ?? "";
+  await open("/r");
+  // The first reading of the page ends after a second one began, which ends while the person writes.
+  const held: (() => void)[] = [];
+  await page.route("**/element.get", async (route) => {
+    const response = await route.fetch();
+    await new Promise<void>((resolve) => held.push(resolve));
+    await route.fulfill({ response });
+  });
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, `#/e/${ref}`);
+  await expect.poll(() => held.length).toBe(1);
+  await page.evaluate(() => window.dispatchEvent(new Event("reqseq:redraw")));
+  await expect.poll(() => held.length).toBe(2);
+  held[0]?.();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const text = page.getByRole("textbox", { name: "Text", exact: true });
+  await expect(text).toBeFocused();
+  await expect(page.locator("#app")).toHaveAttribute("aria-busy", "true");
+  held[1]?.();
+  await expect(page.locator("#app")).toHaveAttribute("aria-busy", "false");
+  await expect(text).toBeFocused();
+});
