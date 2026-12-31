@@ -3,6 +3,7 @@
 // of the element, to be written on.
 import type { Child } from "../dom.js";
 import { h, icon, s } from "../dom.js";
+import { readBeside, showBeside } from "../beside.js";
 import { backOf } from "../element-tabs.js";
 import { loadMarkdownEditor } from "../markdown-editor.js";
 import { creatable, typesWith } from "../meaning.js";
@@ -13,6 +14,7 @@ import { NewSheet } from "../writing/new-sheet.js";
 import { TEXT, TITLE } from "../writing/values.js";
 import { begin, end, wantWriting, writtenOn } from "../writing/writing.js";
 import { connect } from "./element.js";
+import { leadingBack, wayBack } from "../way-back.js";
 
 /** The type a new element gets first: the one the route names, else the first requirement type, else the first. */
 function firstType(route: Route): string | undefined {
@@ -28,7 +30,7 @@ const pageOf = (topbar: Child, ...body: Child[]): HTMLElement =>
     "div",
     { class: "page-bg" },
     h("header", { class: "topbar" }, topbar),
-    h("main", { id: "main", class: "epage", tabindex: -1 }, body),
+    h("div", { class: "epage" }, body),
   );
 
 /** The page of an element without anything on it, as the element page draws one (`element.ts`). */
@@ -71,7 +73,7 @@ function emptyPage(kick: HTMLElement, hasRelations: boolean): HTMLElement {
 
 /** A page that says why nothing can be created. */
 function refusedPage(route: Route, why: string): HTMLElement {
-  const back = backOf(route.params.get("from"));
+  const back = backOf(wayBack(route));
   return pageOf(
     [
       h("a", { class: "back", href: back.href }, icon.back(), h("span", null, `Back to ${back.title}`)),
@@ -91,19 +93,20 @@ async function renderNew(root: HTMLElement, route: Route): Promise<void> {
   document.title = "New element · ReqSeq";
   const type = firstType(route);
   if (store.readOnly || type === undefined) {
-    root.replaceChildren(refusedPage(route, "The metamodel of the workspace is missing or faulty."));
+    const refused = refusedPage(route, "The metamodel of the workspace is missing or faulty.");
+    await showBeside(root, route, undefined, refused, undefined);
     return;
   }
-  const make = await loadMarkdownEditor();
+  const [make, pane] = await Promise.all([loadMarkdownEditor(), readBeside(route)]);
   if (!isCurrent(route) || writtenOn(route) !== undefined) {
     return;
   }
   const sheet = new NewSheet(type, route, make, emptyPage, () => {
     end();
-    location.hash = backOf(route.params.get("from")).href;
+    location.hash = backOf(wayBack(route)).href;
   });
   begin(sheet);
-  root.replaceChildren(sheet.begin());
+  await showBeside(root, route, pane, sheet.begin(), undefined);
   // Once the page has arrived, which gives the focus to its heading.
   setTimeout(() => {
     if (writtenOn(route) === sheet) {
@@ -116,7 +119,7 @@ async function renderNew(root: HTMLElement, route: Route): Promise<void> {
 function renderEdit(_root: HTMLElement, route: Route): Promise<void> {
   const ref = route.parts[1] ?? "";
   const e = el(ref);
-  const from = route.params.get("from");
+  const from = wayBack(route);
   const back = from === null ? undefined : parseHash(from);
   const page = hashOf("e", e === undefined ? ref : refOf(e));
   if (e !== undefined) {
@@ -124,9 +127,7 @@ function renderEdit(_root: HTMLElement, route: Route): Promise<void> {
   }
   // The way back often was the page of the element itself: it is that page then, with its own way back.
   const isItself = back?.parts[0] === "e" && e !== undefined && el(back.parts[1])?.id === e.id;
-  location.replace(
-    isItself ? `#${back.hash}` : `${page}${from === null ? "" : `?from=${encodeURIComponent(from)}`}`,
-  );
+  location.replace(isItself ? `#${back.hash}` : leadingBack(page, from));
   return Promise.resolve();
 }
 

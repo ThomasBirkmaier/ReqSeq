@@ -16,6 +16,7 @@ import { isInvalid, packageWord, typeName, typePlural, typesWith, listOrder } fr
 import type { Route } from "../router.js";
 import { addRoute, fromOf, hashOf, isCurrent, parseHash } from "../router.js";
 import { el, refOf, shownId, store, variantName, viewSelection } from "../store.js";
+import { leadingBack } from "../way-back.js";
 
 const MATRIX = "matrix";
 /** Rows of one page. */
@@ -89,7 +90,7 @@ function chip(relation: Relation, from: string): HTMLElement {
     ? h("span", { class: cls, title }, labelOf(relation), why)
     : h(
         "a",
-        { class: cls, href: `${hashOf("e", refOf(target))}?from=${encodeURIComponent(from)}`, title },
+        { class: cls, href: leadingBack(hashOf("e", refOf(target)), from), title },
         labelOf(relation),
         why,
       );
@@ -178,7 +179,7 @@ function table(out: TraceMatrixOutput, from: string): HTMLElement {
               { scope: "row", class: "rowh" },
               h(
                 "a",
-                { href: `${hashOf("e", refOf(row))}?from=${encodeURIComponent(from)}` },
+                { href: leadingBack(hashOf("e", refOf(row)), from) },
                 shownId(row) === "" ? null : h("span", { class: "id" }, shownId(row)),
                 h("span", { class: "t" }, row.title === "" ? row.shortId : row.title),
               ),

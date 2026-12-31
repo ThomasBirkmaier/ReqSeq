@@ -104,9 +104,11 @@ test("a control that changes what the page shows keeps the focus", async ({ page
 
 test("a list that was narrowed or searched announces its count", async ({ page, open }) => {
   await open("/l/all");
-  await page.locator('[data-ctl="f-type"]').click();
+  await page.locator('[data-ctl="filter"]').click();
+  await page.locator('.pop details[data-open-key="type"] summary').click();
   await page.locator('[data-facet="type"]').first().press("Space");
-  await expect(page.locator("#app")).toHaveAttribute("data-route", /type=/);
+  await expect(page.locator("#app")).toHaveAttribute("data-route", /type%3D/);
+  await expect(page.locator('[data-facet="type"]').first()).toBeFocused();
   // Beside its name the list shows the number alone; what is read out says of what.
   const number = /^\d+/.exec(await page.locator(".count").innerText())?.[0] ?? "none";
   await expect(page.locator("#live")).toHaveText(new RegExp(`^${number} elements?\\b`));
@@ -117,14 +119,14 @@ test("a list that was narrowed or searched announces its count", async ({ page, 
 });
 
 test("an element opened while its list is drawn again is found on the way back", async ({ page, open }) => {
-  await open("/l/all");
+  await open("/l/all?table=1");
   const row = page.locator(".lscroll a.it").nth(2);
   // The redraw waits for its list, and the person goes on.
   let release = (): void => undefined;
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/element.list", async (route) => {
+  await page.route("**/element.facets", async (route) => {
     await held;
     await route.continue();
   });
@@ -141,7 +143,7 @@ test("an element whose title is on its way does not draw over the page opened me
   page,
   open,
 }) => {
-  await open("/l/all");
+  await open("/l/all?table=1");
   // The person goes on while the browser takes the picture the title travels from, which can take a while.
   await page.evaluate(() => {
     const start = document.startViewTransition.bind(document);

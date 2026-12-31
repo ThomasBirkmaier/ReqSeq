@@ -88,7 +88,7 @@ const field = (page: Page, name: string): Locator => page.getByRole("textbox", {
 const button = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
 const underlined = (page: Page): Locator => page.locator(".me-mention");
 const links = (page: Page): Locator => page.locator(".me a");
-const options = (page: Page): Locator => page.getByRole("option");
+const options = (page: Page): Locator => page.locator("[role=option]");
 const offer = (page: Page): Locator => page.locator(".me-offer");
 const unlinked = (page: Page): Locator => page.locator(".wr-mentions");
 const live = (page: Page): Locator => page.locator("#live");
@@ -1105,7 +1105,7 @@ test("the short ID of another repository goes with its link", async ({ page }) =
   await across(page, { text: `When Gusts stand out ${link}, warn ${link}.` }, async (_run, saved) => {
     const pick = async (query: string): Promise<void> => {
       await press(page, "ControlOrMeta+k");
-      await page.getByRole("combobox").fill(query);
+      await page.locator("[role=combobox]").fill(query);
       await expect(options(page).first()).toContainText(query);
       await press(page, "Enter");
     };

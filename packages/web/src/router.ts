@@ -49,9 +49,18 @@ export const hashOf = (...parts: readonly string[]): string => `#/${parts.map(en
 /** The route to `parts` as the `from` parameter of another route names it: encoded, without `#`. */
 export const fromOf = (...parts: readonly string[]): string => hashOf(...parts).slice(1);
 
-/** `href` with the way back to the route of `parts`. */
-export const withFrom = (href: string, ...parts: readonly string[]): string =>
-  `${href}?from=${encodeURIComponent(fromOf(...parts))}`;
+/** Goes to `hash` in place of the address shown, and waits until its page is on the way. */
+export const redirect = (hash: string): Promise<void> =>
+  new Promise((resolve) => {
+    window.addEventListener(
+      "hashchange",
+      () => {
+        resolve();
+      },
+      { once: true },
+    );
+    location.replace(hash);
+  });
 
 const routes = new Map<string, Render>();
 

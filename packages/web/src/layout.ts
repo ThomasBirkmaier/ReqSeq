@@ -3,10 +3,12 @@
 import { explain } from "./api.js";
 import type { Child } from "./dom.js";
 import { announce, h, icon } from "./dom.js";
+import { rememberPage } from "./focus.js";
 import { preference, setPreference } from "./preferences.js";
 import { hasVariants, setView, store, variantName } from "./store.js";
 import { namesOf, typesWith } from "./meaning.js";
 import { hashOf, parseHash } from "./router.js";
+import { leadingBack } from "./way-back.js";
 
 /** A link of the rail: where it leads, the key of the page it marks as current, its name and its count. */
 export interface RailLink {
@@ -42,9 +44,16 @@ export function addRailSection(section: RailSection): void {
   sections.sort((a, b) => a.order - b.order);
 }
 
+/** The load of the store and the view the rail shows. */
+const stamp = (): string => `${String(store.epoch)}|${store.view}`;
+/** The one the sections were read for last. */
+let prepared: string | undefined;
+
 /** Reads what the rail sections need, before a page with the rail is drawn. */
 export async function prepareRail(): Promise<void> {
+  const reading = stamp();
   await Promise.all(sections.map(async (section) => section.prepare?.()));
+  prepared = reading;
 }
 
 export const railLink = (link: RailLink, current: string): HTMLAnchorElement =>
@@ -119,7 +128,7 @@ const railFind = (current: string): HTMLElement => {
     h(
       "a",
       {
-        href: `${hashOf("new")}?from=${encodeURIComponent(parseHash(location.hash).hash)}`,
+        href: newHref(),
         "aria-label": "New element",
         title: "New element",
       },
@@ -304,10 +313,40 @@ export function rail(current: string): HTMLElement {
   return nav;
 }
 
+/**
+ * The rail for the page of one element, which shows without waiting for the counts of the whole workspace: until they
+ * are read, it has the counts it had before.
+ */
+export function drawRail(current: string): HTMLElement {
+  const before = rail(current);
+  if (prepared !== stamp()) {
+    void prepareRail().then(
+      () => {
+        if (before.isConnected && prepared === stamp()) {
+          const putBack = rememberPage(before);
+          const now = rail(current);
+          before.replaceWith(now);
+          putBack(now);
+        }
+      },
+      // The overview says why ReqSeq could not read them.
+      () => undefined,
+    );
+  }
+  return before;
+}
+
+const newHref = (): string => leadingBack(hashOf("new"), parseHash(location.hash).hash);
+
+/** The new element of the rail leads back to the page shown, also when that one changed beside the rail. */
+export function leadNewBack(root: Element): void {
+  root.querySelector(".rail-find a")?.setAttribute("href", newHref());
+}
+
 /** The phone bar: which workspace is open, and the menu. */
 const mobileNav = (): HTMLElement =>
   h(
-    "div",
+    "header",
     { class: "mobile-nav" },
     h("span", { class: "mn-ws" }, store.workspaceName),
     h(
@@ -324,15 +363,19 @@ const mobileNav = (): HTMLElement =>
   );
 
 /**
- * A workspace page: rail, phone bar and `main`. `wide` gives the main area the room of the list and the panel;
+ * A workspace page: the rail, whose page shown is `current`, or the one drawn for it, phone bar and `main`. `wide` gives the main area the room of the list and the panel;
  * `look` is a class of the page's own columns.
  */
-export function frame(current: string, main: Child, { wide = false, look = "" } = {}): HTMLElement {
+export function frame(
+  current: string | HTMLElement,
+  main: Child,
+  { wide = false, look = "" } = {},
+): HTMLElement {
   return h(
     "div",
     { class: `app${wide ? " wide" : ""}${look === "" ? "" : ` ${look}`}` },
     mobileNav(),
-    rail(current),
+    typeof current === "string" ? rail(current) : current,
     h("div", { class: "menu-backdrop", "aria-hidden": "true" }),
     h("main", { id: "main", tabindex: -1, class: "mainarea" }, main),
   );

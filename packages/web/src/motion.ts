@@ -22,8 +22,10 @@ export async function swap(root: Element, next: Node, travels?: Shared): Promise
     }
     root.replaceChildren(next);
     if (shared !== undefined) {
+      // The list it was opened from can stand beside the page, with the same title in its row.
+      from?.style.removeProperty("view-transition-name");
       root
-        .querySelector<HTMLElement>(`[data-vt="${CSS.escape(shared)}"]`)
+        .querySelector<HTMLElement>(`h1[data-vt="${CSS.escape(shared)}"]`)
         ?.style.setProperty("view-transition-name", "vt-title");
     }
   };

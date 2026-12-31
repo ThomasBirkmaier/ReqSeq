@@ -1,8 +1,10 @@
 // A button that opens its choices below it, as the filter row of a list has them. One is open at a time. It closes on
 // Escape, on a click outside and when the focus moves on, and gives the focus back to its button. A choice that draws
 // the page again keeps it open where the page asks for it (`keepOpen`).
+import { listBeside } from "./beside.js";
 import type { Child } from "./dom.js";
 import { h } from "./dom.js";
+import { parseHash } from "./router.js";
 
 /** The popover open now: its key, on the page of `place`. */
 let open: { readonly place: string; readonly key: string } | undefined;
@@ -80,8 +82,13 @@ document.addEventListener("click", (event) => {
   closePopover(event.target.closest("a, button, input, select, textarea, label, summary") === null);
 });
 
-// Other parameters are the same page drawn again; coming back to a page later finds its popovers closed.
-const pathOf = (url: string): string => new URL(url).hash.replace(/\?.*$/, "");
+// Other parameters are the same page drawn again, and the list beside an element stays the same with another element;
+// coming back to a page later finds its popovers closed.
+const pathOf = (url: string): string => {
+  // An event the page raises itself to be drawn again has no addresses.
+  const route = parseHash(URL.parse(url)?.hash ?? "");
+  return (listBeside(route) ?? route).parts.join("/");
+};
 window.addEventListener("hashchange", (event) => {
   if (pathOf(event.oldURL) !== pathOf(event.newURL)) {
     open = undefined;

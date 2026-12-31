@@ -12,7 +12,7 @@ import { addRailSection, errorBox, frame, prepareRail, showNotMarked } from "../
 import { addQueue } from "../queues.js";
 import type { QueueRow } from "../queues.js";
 import type { Route } from "../router.js";
-import { addRoute, hashOf, isCurrent, withFrom } from "../router.js";
+import { addRoute, fromOf, hashOf, isCurrent } from "../router.js";
 import { el, load, loadAfterWrite, refOf, store } from "../store.js";
 import { absoluteFolder, pathField } from "../shell.js";
 import { mappingFields } from "../reqif-editor.js";
@@ -24,6 +24,7 @@ import { unreadResults } from "./unread-results.js";
 import { checkWorkspace, checkedNow } from "../workspace-check.js";
 import type { Problem } from "./workspace-parts.js";
 import { PIN_FINDINGS, button, onPress, path, problemList, result } from "./workspace-parts.js";
+import { leadingBack } from "../way-back.js";
 
 const AREA = "w";
 /** The page to open or create a workspace; the only page while the server has none open. */
@@ -112,7 +113,11 @@ const elementLink = (
   if (e === undefined) {
     return label === "" ? (fallback.shortId ?? null) : label;
   }
-  return h("a", { href: withFrom(hashOf("e", refOf(e)), AREA, from) }, label === "" ? e.shortId : label);
+  return h(
+    "a",
+    { href: leadingBack(hashOf("e", refOf(e)), fromOf(AREA, from)) },
+    label === "" ? e.shortId : label,
+  );
 };
 
 // ---------------------------------------------------------------------------------------------------------------

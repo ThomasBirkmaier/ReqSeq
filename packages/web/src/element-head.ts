@@ -1,7 +1,7 @@
 // What all pages of one element share (the element page, its evidence, trace graph and impact): the top bar with the
 // way back, the previous and the next element of the list it was opened from, the decisions on its status and the
 // tabs, and the head with its ID, type, status, verification, packages and title. Each stands in the same place on
-// all of them.
+// all of them, in the frame of the workspace and beside the list the element was opened from (`beside.ts`).
 import "./css/element-head.css";
 import type { DataExportElement, ElementGetOutput } from "@reqseq/core";
 import { decisions, flashBox } from "./areas/changes.js";
@@ -10,12 +10,14 @@ import { announce, h, icon } from "./dom.js";
 import type { ElementHead } from "./element-tabs.js";
 import { backOf, elementTabs, hasTab, tabHref } from "./element-tabs.js";
 import { keepFocusOn } from "./focus.js";
+import { listBeside } from "./beside.js";
 import { statusPill, verificationMark, verificationWord } from "./marks.js";
 import { choiceName, kindProps, propKey, typeDef, typeName } from "./meaning.js";
 import { CHANGED_SINCE_STATUS } from "./queues.js";
 import type { Route } from "./router.js";
 import { hashOf, parseHash } from "./router.js";
 import { neighboursOf } from "./sequence.js";
+import { ownParams, wayBack } from "./way-back.js";
 import type { ElementPart } from "./store.js";
 import { TITLE } from "./writing/values.js";
 import { wantWriting } from "./writing/writing.js";
@@ -96,13 +98,13 @@ const head = (e: DataExportElement, page: string | undefined): HTMLElement =>
 
 /** Previous and next in the list the element was opened from, on the same page of the element. */
 function walk(id: string, current: string, route: Route): Child {
-  const from = route.params.get("from");
+  const from = wayBack(route);
   const near = neighboursOf(id, from);
   if (near === undefined) {
     return null;
   }
   // What a page keeps in its address, such as the depth of a graph, goes along; a place in its own list does not.
-  const params = Object.fromEntries([...route.params].filter(([key]) => key !== "from" && key !== "offset"));
+  const params = Object.fromEntries(Object.entries(ownParams(route)).filter(([key]) => key !== "offset"));
   const step = (e: ElementPart | undefined, name: string, cls: string): HTMLElement => {
     const drawn = cls === "prev" ? icon.back() : icon.forward();
     if (e === undefined) {
@@ -151,9 +153,7 @@ function editControl(got: DataExportElement, route: Route, isWritable: boolean):
   if (isWritable) {
     return h("button", { type: "button", class: "btn sm", "data-ctl": "edit" }, "Edit");
   }
-  const from = route.params.get("from");
-  const back = from === null ? "" : `?from=${encodeURIComponent(from)}`;
-  return writes(got, h("a", { class: "btn sm", href: `${hashOf("e", refOf(got))}${back}` }, "Edit"));
+  return writes(got, h("a", { class: "btn sm", href: tabHref("e", got, wayBack(route)) }, "Edit"));
 }
 
 /** Why an element can only be read; `element.get` says that it is so, and there is one reason besides these two. */
@@ -177,12 +177,19 @@ function topbar(
   route: Route,
   isWritable = false,
 ): HTMLElement {
-  const from = route.params.get("from");
+  const from = wayBack(route);
   const back = backOf(from);
+  // The list that stands beside the element needs no way back, but a narrow window has no room for it.
+  const isBeside = listBeside(route)?.hash === from;
   return h(
     "header",
     { class: "topbar" },
-    h("a", { class: "back", href: back.href }, icon.back(), h("span", null, `Back to ${back.title}`)),
+    h(
+      "a",
+      { class: `back${isBeside ? " to-list" : ""}`, href: back.href },
+      icon.back(),
+      h("span", null, `Back to ${back.title}`),
+    ),
     got === undefined ? null : walk(got.id, current, route),
     got === undefined
       ? null
@@ -219,8 +226,8 @@ export const elementPage = (
     { class: "page-bg" },
     topbar(got.element, got.element, current, route, isWritable),
     h(
-      "main",
-      { id: "main", class: "epage", tabindex: -1 },
+      "div",
+      { class: "epage" },
       flashBox(route),
       readOnlyNote(got.element),
       head(got.element, name),
@@ -239,9 +246,5 @@ export const elementErrorPage = (
     "div",
     { class: "page-bg" },
     topbar(el(route.parts[1]), undefined, current, route),
-    h(
-      "main",
-      { id: "main", class: "epage", tabindex: -1 },
-      h("div", { class: "sub" }, h("h1", { class: "sr" }, title), error),
-    ),
+    h("div", { class: "epage" }, h("div", { class: "sub" }, h("h1", { class: "sr" }, title), error)),
   );

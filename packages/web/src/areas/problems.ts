@@ -5,8 +5,9 @@ import "../css/problems.css";
 import type { Problem } from "@reqseq/core";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
-import { hashOf, withFrom } from "../router.js";
+import { fromOf, hashOf } from "../router.js";
 import { el, refOf, shownId } from "../store.js";
+import { leadingBack } from "../way-back.js";
 
 type Severity = Problem["severity"];
 
@@ -162,7 +163,7 @@ function groupLink(g: ProblemGroup, from: readonly string[]): HTMLElement | null
   const name = [shownId(e), e.title ?? ""].filter((x) => x !== "").join(" ");
   return h(
     "a",
-    { class: "btn sm", href: withFrom(hashOf(evidence ? "evidence" : "e", refOf(e)), ...from) },
+    { class: "btn sm", href: leadingBack(hashOf(evidence ? "evidence" : "e", refOf(e)), fromOf(...from)) },
     evidence ? "Open evidence" : "Open",
     h("span", { class: "sr" }, `${evidence ? " of" : ""} ${name === "" ? e.shortId : name}`),
   );

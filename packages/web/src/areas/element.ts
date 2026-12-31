@@ -46,9 +46,8 @@ import {
   typeDef,
 } from "../meaning.js";
 import { markdown } from "../markdown.js";
-import { swap } from "../motion.js";
 import type { Route } from "../router.js";
-import { addRoute, fromOf, hashOf, isCurrent, withFrom } from "../router.js";
+import { addRoute, fromOf, hashOf, isCurrent } from "../router.js";
 import {
   el,
   hasVariants,
@@ -59,6 +58,8 @@ import {
   verificationOf,
   viewSelection,
 } from "../store.js";
+import { readBeside, showBeside } from "../beside.js";
+import { leadingBack, wayBack } from "../way-back.js";
 import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
 import { oddTexts } from "../writing/properties.js";
@@ -191,10 +192,11 @@ export const targetOf = (relation: DataExportRelation): { href: string; shown: s
   };
 };
 
-/** A link to another element that leads back here. */
-const via = (href: string, from: DataExportElement): string => withFrom(href, "e", refOf(from));
+/** The way back to the page of `e`, shown at `route`, that its links to other elements carry. */
+const wayOf = (e: DataExportElement, route: Route): string =>
+  leadingBack(fromOf("e", refOf(e)), wayBack(route));
 
-const nodeOut = (relation: DataExportRelation, from: DataExportElement): HTMLElement => {
+const nodeOut = (relation: DataExportRelation, from: string): HTMLElement => {
   if (relation.targetState !== "available") {
     // No link: there is no one element to open (SR-006 AK1, SR-088 AK2).
     return h("div", { class: "node bad", "data-link": relation.id }, relationText(relation));
@@ -207,7 +209,7 @@ const nodeOut = (relation: DataExportRelation, from: DataExportElement): HTMLEle
     "a",
     {
       class: `node${outdated ? " warn" : ""}${invalid ? " obs" : ""}`,
-      href: via(href, from),
+      href: leadingBack(href, from),
       "data-link": relation.id,
       "data-id": relation.id,
       "data-warn": outdated,
@@ -224,7 +226,7 @@ const nodeOut = (relation: DataExportRelation, from: DataExportElement): HTMLEle
 };
 
 /** The left column: the outgoing relations by kind, as the display model of the element page groups them. */
-function leftColumn(got: ElementGetOutput): HTMLElement {
+function leftColumn(got: ElementGetOutput, from: string): HTMLElement {
   const { element } = got;
   const groups = elementPageDisplay(
     { element, metamodel: store.mm },
@@ -240,7 +242,7 @@ function leftColumn(got: ElementGetOutput): HTMLElement {
           h(
             "div",
             { class: "nodes", "data-kind": g.kind },
-            g.relations.map((r) => nodeOut(r, element)),
+            g.relations.map((r) => nodeOut(r, from)),
           ),
         ])
       : traced
@@ -259,7 +261,7 @@ function leftColumn(got: ElementGetOutput): HTMLElement {
 }
 
 /** The right column: what points to the element, derivations first, one group per kind, in the server's order. */
-function rightColumn(element: DataExportElement, incoming: Incoming): HTMLElement | null {
+function rightColumn(from: string, incoming: Incoming): HTMLElement | null {
   const ordered = [...incoming].sort(
     (a, b) => Number(b.meaning === "derivation") - Number(a.meaning === "derivation"),
   );
@@ -285,7 +287,7 @@ function rightColumn(element: DataExportElement, incoming: Incoming): HTMLElemen
               "a",
               {
                 class: "node",
-                href: via(hashOf("e", refOf(n)), element),
+                href: leadingBack(hashOf("e", refOf(n)), from),
                 "data-link": n.id,
                 "data-id": n.id,
                 "data-right": true,
@@ -694,7 +696,7 @@ function problemsOf(e: DataExportElement): HTMLElement | null {
  * The card: the content of the element; its head stands above (`element-head.ts`). The links in its texts lead back
  * to `from` (an encoded route).
  */
-async function card(got: ElementGetOutput, from = fromOf("e", refOf(got.element))): Promise<HTMLElement> {
+async function card(got: ElementGetOutput, from: string): Promise<HTMLElement> {
   const e = got.element;
   const entries = propEntries(store.mm, e);
   const [prose, more] = await Promise.all([
@@ -818,27 +820,31 @@ export function connect(trace: Element, svg: SVGElement, left: Element): void {
 
 async function render(root: HTMLElement, route: Route): Promise<void> {
   const ref = route.parts[1] ?? "";
+  const reading = readBeside(route);
   let got: ElementGetOutput;
   let incoming: Incoming;
   try {
     got = withStatusHintEnds(await call("element.get", { ref }));
     incoming = await incomingOf(got.element.id).catch((): Incoming => []);
   } catch (error) {
+    const pane = await reading;
     // What a person writes on the page stays there.
     if (isCurrent(route) && !failedOn(route, error)) {
-      root.replaceChildren(elementErrorPage("e", route, "Element", errorBox(error)));
+      const page = elementErrorPage("e", route, "Element", errorBox(error));
+      await showBeside(root, route, pane, page, el(ref)?.id);
     }
     return;
   }
-  const cardEl = await card(got);
+  const from = wayOf(got.element, route);
+  const [cardEl, pane] = await Promise.all([card(got, from), reading]);
   // A page that finishes after the person moved on must not draw over the new one, and one that is written is drawn
   // again only for a new state of its element.
   if (!isCurrent(route) || isWrittenAs(route, got)) {
     return;
   }
   const e = got.element;
-  const left = leftColumn(got);
-  const right = rightColumn(e, incoming);
+  const left = leftColumn(got, from);
+  const right = rightColumn(from, incoming);
   const svg = s("svg", { class: "links", "aria-hidden": "true" });
   const trace = h(
     "div",
@@ -852,7 +858,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   );
   const page = elementPage(got, { current: "e", route, isWritable: true }, trace);
   const drawn = await swapWritten(route, got, page, () =>
-    swap(root, page, { name: refOf(e), wanted: () => isCurrent(route) }),
+    showBeside(root, route, pane, page, e.id, refOf(e)),
   );
   if (!drawn) {
     return;

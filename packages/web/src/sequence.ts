@@ -1,16 +1,27 @@
 // The order of the elements in the list a person opened one from, so that its pages offer the previous and the next
-// one. It is taken from the links of the list at the click that opens an element, by the way back these links carry
-// (`?from=`), so every list and queue has it without doing anything; where a page shows the heads of several queues,
-// each marks its own rows (`data-walk`). It is lost when the page is loaded again.
+// one. A list that stands beside the element says it (`keepOrder`). Of every other list it is taken from its links at
+// the click that opens an element, by the way back these links carry (`?from=`), without the list doing anything;
+// where a page shows the heads of several queues, each marks its own rows (`data-walk`). That one is lost when the page
+// is loaded again.
 import { parseHash } from "./router.js";
 import type { ElementPart } from "./store.js";
 import { el } from "./store.js";
+import { wayBack } from "./way-back.js";
 
 /** How many lists are remembered; the oldest goes first. */
 const KEPT = 10;
 
 /** The elements of the links of a list by their UUID, which stays when an ID changes, in its order, by the route the links lead back to. */
 const lists = new Map<string, readonly string[]>();
+
+/** Remembers `ids`, the elements of the list of the route `from` by their UUID, in its order. */
+export function keepOrder(from: string, ids: Iterable<string>): void {
+  lists.delete(from);
+  lists.set(from, [...new Set(ids)]);
+  for (const oldest of [...lists.keys()].slice(0, -KEPT)) {
+    lists.delete(oldest);
+  }
+}
 
 const ELEMENT = "#/e/";
 
@@ -20,9 +31,9 @@ function linkOf(link: Element): { readonly ref: string; readonly from: string } 
   if (!href.startsWith(ELEMENT)) {
     return undefined;
   }
-  const { parts, params } = parseHash(href);
-  const from = params.get("from");
-  return from === null || parts[1] === undefined ? undefined : { ref: parts[1], from };
+  const route = parseHash(href);
+  const from = wayBack(route);
+  return from === null || route.parts[1] === undefined ? undefined : { ref: route.parts[1], from };
 }
 
 document.addEventListener(
@@ -33,19 +44,15 @@ document.addEventListener(
     if (opened === undefined) {
       return;
     }
-    const refs = new Set<string>();
+    const refs: string[] = [];
     const list = link?.closest("[data-walk]") ?? document;
     for (const row of list.querySelectorAll("#main a.it")) {
       const other = linkOf(row);
       if (other?.from === opened.from) {
-        refs.add(el(other.ref)?.id ?? other.ref);
+        refs.push(el(other.ref)?.id ?? other.ref);
       }
     }
-    lists.delete(opened.from);
-    lists.set(opened.from, [...refs]);
-    for (const oldest of [...lists.keys()].slice(0, -KEPT)) {
-      lists.delete(oldest);
-    }
+    keepOrder(opened.from, refs);
   },
   { capture: true },
 );

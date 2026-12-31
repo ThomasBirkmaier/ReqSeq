@@ -353,7 +353,7 @@
 .dist.gone > summary:hover {
   background: var(--hover);
 }
-@media (max-width: 720px) {
+@container epage (max-width: 720px) {
   .gscroll,
   .garound {
     padding-inline: 14px;

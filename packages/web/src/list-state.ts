@@ -20,6 +20,8 @@ export interface ListState {
   readonly sort?: SortKey | undefined;
   readonly group?: string | undefined;
   readonly query?: string | undefined;
+  /** The list has the page for itself, as a table; else a wide window shows it beside an element. */
+  readonly table?: boolean | undefined;
 }
 
 /** The verification statuses, in the order a list offers them: first what asks for work. */
@@ -68,6 +70,7 @@ export function parseState(params: URLSearchParams): ListState {
     ...(by === "" ? {} : { sort: { by, order: params.get("order") === "desc" ? "desc" : "asc" } }),
     ...(group === "" ? {} : { group }),
     ...(query.trim() === "" ? {} : { query }),
+    ...(params.has("table") ? { table: true } : {}),
   };
 }
 
@@ -90,6 +93,9 @@ export function stateParams(state: ListState): URLSearchParams {
   }
   if (state.group !== undefined) {
     params.append("group", state.group);
+  }
+  if (state.table === true) {
+    params.append("table", "1");
   }
   return params;
 }

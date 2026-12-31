@@ -204,8 +204,11 @@ function rank({ key }: Facet): number {
 
 const popKey = (key: FacetKey): string => `f-${key}`;
 
-/** The values of `facet` with their counts, each a checkbox. */
-function optionList(input: RowInput, facet: Facet): HTMLElement[] {
+/** The facet whose values were used last where all facets stand in one popover: it stays unfolded there. */
+let lastUsed: FacetKey | undefined;
+
+/** The values of `facet` with their counts, each a checkbox; `pop` is the popover that stays open after a choice. */
+function optionList(input: RowInput, facet: Facet, pop = popKey(facet.key)): HTMLElement[] {
   const { state, select, query, change, place } = input;
   const bare = facet.key === "verification";
   return facet.options.map((o) => {
@@ -217,12 +220,13 @@ function optionList(input: RowInput, facet: Facet): HTMLElement[] {
     });
     box.addEventListener("change", () => {
       // The next value is often of the same facet: its values stay open, also when it comes out of "More".
-      keepOpen(place, popKey(facet.key));
+      keepOpen(place, pop);
+      lastUsed = facet.key;
       change(
         toggle(state, facet.key, o.value),
         `[data-facet="${CSS.escape(facet.key)}"][data-value="${CSS.escape(JSON.stringify(o.value))}"]`,
         // A value no element of the list has is gone once it is taken away.
-        `[data-ctl="${CSS.escape(popKey(facet.key))}"]`,
+        `[data-ctl="${CSS.escape(pop)}"]`,
         ".fbar button",
       );
     });
@@ -255,20 +259,65 @@ function facetLabel(facet: Facet, state: ListState): string {
     : `${facet.name}: ${picked.length === 1 ? one.label : String(picked.length)}`;
 }
 
+/** Takes every pick away. */
+function clearButton({ state, change }: RowInput): Child {
+  if (state.picks.size === 0) {
+    return null;
+  }
+  const clear = h("button", { class: "btn sm", type: "button", "data-ctl": "clear" }, "Clear");
+  clear.addEventListener("click", () => {
+    closePopover();
+    change(withoutPicks(state), ".fbar button");
+  });
+  return clear;
+}
+
+/** The facets in one popover, each folded, for a list as narrow as beside an element; and Clear. */
+export function filterButton(input: RowInput): Child {
+  const { place, state, facets } = input;
+  const picked = facets.filter((f) => state.picks.has(f.key));
+  const [one] = picked;
+  const key = "filter";
+  return [
+    popover({
+      key,
+      place,
+      label: h(
+        "span",
+        null,
+        one === undefined
+          ? "Filter"
+          : picked.length === 1
+            ? facetLabel(one, state)
+            : `${String(picked.length)} filters`,
+      ),
+      name: "Filter",
+      set: one !== undefined,
+      content: () =>
+        [...facets]
+          .sort((a, b) => rank(a) - rank(b))
+          .map((facet) =>
+            h(
+              "details",
+              { "data-open-key": facet.key, open: state.picks.has(facet.key) || facet.key === lastUsed },
+              h("summary", null, facetLabel(facet, state)),
+              optionList(input, facet, key),
+            ),
+          ),
+    }),
+    clearButton(input),
+  ];
+}
+
 /** The buttons of the facets, and Clear when something is picked. */
 export function filterButtons(input: RowInput): Child {
-  const { place, state, facets, change } = input;
+  const { place, state, facets } = input;
   const sorted = [...facets].sort((a, b) => rank(a) - rank(b));
   // A single facet needs no "More" around it. A picked one shows in the row, and one that is open stays there.
   const head = sorted.length === ROW + 1 ? ROW + 1 : ROW;
   const inRow = (f: Facet, at: number): boolean =>
     at < head || state.picks.has(f.key) || isOpen(place, popKey(f.key));
   const more = sorted.filter((f, at) => !inRow(f, at));
-  const clear = h("button", { class: "btn sm", type: "button", "data-ctl": "clear" }, "Clear");
-  clear.addEventListener("click", () => {
-    closePopover();
-    change(withoutPicks(state), ".fbar button");
-  });
   return [
     sorted.filter(inRow).map((facet) =>
       popover({
@@ -297,7 +346,7 @@ export function filterButtons(input: RowInput): Child {
               ),
             ),
         }),
-    state.picks.size === 0 ? null : clear,
+    clearButton(input),
   ];
 }
 

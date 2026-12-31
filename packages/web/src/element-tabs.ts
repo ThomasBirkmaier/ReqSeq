@@ -1,6 +1,6 @@
 // The pages of one element: the element page (`#/e/<ref>`) and the pages other areas add for the same element,
 // such as its evidence or its trace graph. Each is a tab in the top bar (`element-head.ts` draws what they share),
-// and every tab keeps the way back the element page was opened with (`?from=<route>`). An area adds a tab with `addElementTab`.
+// and every tab keeps the way back the element page was opened with (`way-back.ts`). An area adds a tab with `addElementTab`.
 import "./css/sub.css";
 import { h } from "./dom.js";
 import type { ElementPart } from "./store.js";
@@ -8,6 +8,7 @@ import { el, refOf } from "./store.js";
 import { queueOf } from "./queues.js";
 import type { Route } from "./router.js";
 import { HOME, hashOf, parseHash } from "./router.js";
+import { addElementPage, leadingBack } from "./way-back.js";
 
 /** What the tabs and the way back need of an element. */
 export interface ElementHead {
@@ -29,6 +30,7 @@ export interface ElementTab {
 const tabs: ElementTab[] = [{ route: "e", name: "Element", order: 0 }];
 
 export function addElementTab(tab: ElementTab): void {
+  addElementPage(tab.route);
   tabs.push(tab);
   tabs.sort((a, b) => a.order - b.order);
 }
@@ -39,19 +41,15 @@ const applies = (tab: ElementTab, type: string | undefined): boolean => tab.appl
 export const hasTab = (route: string, type: string | undefined): boolean =>
   tabs.some((tab) => tab.route === route && applies(tab, type));
 
-/** The route of the tab `route` of the element `e`, with the way back `from` (an encoded route, or none). */
+/** The route of the tab `route` of the element `e`, with the way back `from` (`way-back.ts`). */
 export const tabHref = (
   route: string,
   e: Pick<ElementPart, "identifier" | "shortId">,
   from: string | null,
   params: Readonly<Record<string, string>> = {},
 ): string => {
-  const query = new URLSearchParams(params);
-  if (from !== null) {
-    query.set("from", from);
-  }
-  const text = query.toString();
-  return `${hashOf(route, refOf(e))}${text === "" ? "" : `?${text}`}`;
+  const text = new URLSearchParams(params).toString();
+  return leadingBack(`${hashOf(route, refOf(e))}${text === "" ? "" : `?${text}`}`, from);
 };
 
 /** The tabs of the element `e`; `current` is the route of the page shown. */

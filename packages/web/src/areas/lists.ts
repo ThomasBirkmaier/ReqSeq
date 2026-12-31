@@ -4,14 +4,19 @@
 // renamed and deleted. What a list shows besides its base lives in the parameters of its route (`list-state.ts`).
 // The elements whose status the metamodel marks invalid stand folded at the end, unless the list asks for them.
 //
+// A wide window shows a list beside one of its elements (`beside.ts`): its address leads on to the first one. With
+// `table` in it, the list has the page for itself, with its columns; a narrow window has room for that alone.
+//
 // Routes: `#/l/all`, `#/l/type/<type key>`, `#/l/package/<short ID>`, `#/l/filter/<name>`,
 // `#/l/perspective/<name>`, `#/l/search?q=<words>`, each with the parameters of `list-state.ts`.
 import "../css/lists.css";
 import type { InputOf, OutputOf } from "../api.js";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
+import type { ListPane } from "../beside.js";
+import { addListPane, listBeside, narrow } from "../beside.js";
 import { announce, h } from "../dom.js";
-import { keepFocusOn, rememberOpener } from "../focus.js";
+import { keepFocusOn, passFocusOn, rememberOpener } from "../focus.js";
 import { tellOtherTabs } from "../events.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
 import type { Condition, ListState, SortKey } from "../list-state.js";
@@ -32,14 +37,17 @@ import {
   typesWith,
   listOrder,
 } from "../meaning.js";
+import { STAYED } from "../leaving.js";
 import { swap } from "../motion.js";
 import { PAGE, allPages } from "../pages.js";
 import type { Route } from "../router.js";
-import { addRoute, hashOf, isCurrent, parseHash } from "../router.js";
-import { addPlace } from "../element-tabs.js";
+import { addRoute, hashOf, isCurrent, parseHash, redirect } from "../router.js";
+import { addPlace, hasTab, tabHref } from "../element-tabs.js";
+import { leadingBack, ownParams } from "../way-back.js";
 import { closePopover, popover } from "../popover.js";
 import type { Choice, Facets, FacetsRead, Select, Selection } from "./list-filters.js";
-import { choiceList, filterButtons, readFacets, valueLabel } from "./list-filters.js";
+import { choiceList, filterButton, filterButtons, readFacets, valueLabel } from "./list-filters.js";
+import type { ElementPart } from "../store.js";
 import {
   el,
   hasVariants,
@@ -412,11 +420,27 @@ export const finderKey = (): string => (/Mac|iPhone|iPad/.test(navigator.platfor
 /** The list of `route` without what narrows, sorts and groups it. */
 const placeOf = (route: Route): string => route.parts.join("/");
 
-/** Where the page goes with `state`, keeping its base; the first of `focus` it has keeps the focus. */
+/** The list of `route` with `state` instead of its own. */
+const listHref = (route: Route, state: ListState): string => `${hashOf(...route.parts)}${queryOf(state)}`;
+
+/** The page shown with the list of the address `list` beside its element; that list alone on a page without one. */
+function besideShown(list: string): string {
+  const shown = parseHash(location.hash);
+  const own = new URLSearchParams(ownParams(shown)).toString();
+  return listBeside(shown) === undefined
+    ? list
+    : leadingBack(`${hashOf(...shown.parts)}${own === "" ? "" : `?${own}`}`, parseHash(list).hash);
+}
+
+/**
+ * Where the page goes with `state`, keeping its base; the first of `focus` it has keeps the focus. The element the
+ * list stands beside stays, and `readPane` leads on to another one when the list no longer has it.
+ */
 function go(route: Route, state: ListState, ...focus: readonly string[]): void {
-  location.hash = `#/${route.parts.map(encodeURIComponent).join("/")}${queryOf(state)}`;
-  changedTo = parseHash(location.hash).hash;
-  keepFocusOn(changedTo, ...focus, "[data-ctl]");
+  const list = listHref(route, state);
+  location.hash = besideShown(list);
+  changedTo = parseHash(list).hash;
+  keepFocusOn(parseHash(location.hash).hash, ...focus, "[data-ctl]");
 }
 /** The list as the person just narrowed, searched or sorted it: its count is announced once it is drawn. */
 let changedTo: string | undefined;
@@ -550,8 +574,17 @@ const unfolded = new Set<string>();
 const statusWords = (statuses: readonly string[]): string =>
   statuses.map((key) => statusName(store.mm, key).toLowerCase()).join(" or ");
 
-/** The fold at the end of a list: its number, and its rows once it is open, read by `load` the first time. */
-function invalidFold(route: Route, read: Read, columns: Columns): Child {
+/**
+ * The fold at the end of a list: its number, and its rows once it is open, read by `load` the first time. `from` is the
+ * way back of its rows, and `onRows` gets those that show, none while it is folded.
+ */
+function invalidFold(
+  route: Route,
+  read: Read,
+  columns: Columns,
+  from: string,
+  onRows: (rows: readonly Row[]) => void,
+): Child {
   const { invalid, facets } = read;
   if (invalid.count === 0) {
     return null;
@@ -559,9 +592,14 @@ function invalidFold(route: Route, read: Read, columns: Columns): Child {
   const open = invalid.rows !== undefined;
   const body = h("div", { id: "fold-rows", hidden: !open });
   const own: Columns = { ...columns, folded: facets.invalid.statuses.length === 1 ? "one" : "several" };
+  let filled: readonly Row[] = [];
   const fill = (rows: Rows): void => {
+    filled = rows.rows;
+    if (!body.hasAttribute("hidden")) {
+      onRows(filled);
+    }
     body.replaceChildren(
-      h("div", null, rowsBlock(rows, route.hash, own)),
+      h("div", null, rowsBlock(rows, from, own)),
       rows.cut === true
         ? h(
             "p",
@@ -590,6 +628,7 @@ function invalidFold(route: Route, read: Read, columns: Columns): Child {
     body.hidden = !show;
     button.setAttribute("aria-expanded", String(show));
     unfolded[show ? "add" : "delete"](placeOf(route));
+    onRows(show ? filled : []);
     if (show && progress === "no") {
       progress = "reading";
       body.setAttribute("aria-busy", "true");
@@ -720,13 +759,22 @@ function sortedBy(base: Base, state: ListState, by: string, order: SortKey["orde
 const ORDERS = { asc: "Ascending", desc: "Descending" } as const;
 
 /** Every sort a list can have, also those no column stands for, and its order. */
-function sortPopover(route: Route, base: Base, state: ListState, columns: readonly Column[]): HTMLElement {
+function sortPopover(
+  route: Route,
+  base: Base,
+  state: ListState,
+  columns: readonly Column[] | undefined,
+): HTMLElement {
   const now = sortOf(base, state);
   // A sort saved with several keys has no one order to turn, and the address holds a single key.
   const several = state.sort === undefined && (base.storedSort ?? base.filterSort ?? []).length > 1;
   const chosen = state.sort?.by ?? (isSaved(base) ? "" : (defaultSort(base) ?? ""));
-  // The columns show their own sort.
-  const named = now !== undefined && !columns.some((c) => c.by === now.by);
+  // The columns show their own sort; without them, the usual one needs no words.
+  const named =
+    now !== undefined &&
+    (columns === undefined
+      ? now.by !== defaultSort(base) || now.order === "desc"
+      : !columns.some((c) => c.by === now.by));
   return popover({
     key: "sort",
     place: placeOf(route),
@@ -979,8 +1027,12 @@ const done = (text: string, href: string): void => {
   forgetSaved();
   tellOtherTabs();
   announce(text);
-  location.hash = href;
+  location.hash = besideShown(href);
 };
+
+/** The saved list as it is stored, on the page the list had. */
+const savedHref = (kind: BaseKind, name: string, { table }: ListState): string =>
+  `${hashOf("l", kind, name)}${queryOf({ picks: new Map(), table })}`;
 
 function saveAs(kind: "filter" | "perspective", base: Base, state: ListState, data: Saved): void {
   const word = kind === "filter" ? "saved filter" : "perspective";
@@ -1014,7 +1066,7 @@ function saveAs(kind: "filter" | "perspective", base: Base, state: ListState, da
       await (kind === "filter"
         ? saveFilter(base, state, clean, description, true)
         : savePerspective(base, state, clean, description, true));
-      done(`The ${word} ${clean} is saved.`, hashOf("l", kind, clean));
+      done(`The ${word} ${clean} is saved.`, savedHref(kind, clean, state));
     },
   );
 }
@@ -1029,7 +1081,7 @@ async function saveChanges(route: Route, base: Base, data: Saved): Promise<void>
     const p = perspectiveNamed(data, base.arg);
     await savePerspective(base, state, base.title, p?.description ?? "", false);
   }
-  done(`The changes are saved in ${base.title}.`, hashOf("l", base.kind, base.title));
+  done(`The changes are saved in ${base.title}.`, savedHref(base.kind, base.title, state));
 }
 
 function rename(route: Route, base: Base): void {
@@ -1272,14 +1324,56 @@ const newLink = (route: Route, base: Base): Child =>
         )
       : null;
 
-function listSection(route: Route, base: Base, state: ListState, data: Saved, read: Read): HTMLElement {
-  const { rows, facets, invalid, problem } = read;
+/** The element that stood beside the list of this place last. */
+let last: { readonly place: string; readonly id: string } | undefined;
+
+/** The way between the list beside an element and the list as a table on a page of its own, in a wide window. */
+function tableLink(route: Route, state: ListState): HTMLElement {
+  if (state.table === true) {
+    return h(
+      "a",
+      {
+        class: "btn sm to-table",
+        href: listHref(route, { ...state, table: undefined }),
+        title: "Show the list beside an element",
+      },
+      "Side by side",
+    );
+  }
+  const href = listHref(route, { ...state, table: true });
+  const link = h(
+    "a",
+    { class: "btn sm to-table", href, title: "Show the list on the whole page, with its columns" },
+    "Table",
+  );
+  link.addEventListener("click", () => {
+    // The table opens at the element the list stood beside.
+    if (last?.place === placeOf(route)) {
+      keepFocusOn(parseHash(href).hash, `.it[data-id="${CSS.escape(last.id)}"]`);
+    }
+  });
+  return link;
+}
+
+/** How a list is drawn. */
+interface Look {
+  /** The heading of its name: the element beside it has the heading of the page. */
+  readonly heading: "h1" | "h2";
+  /** Whether it stands in the narrow column beside an element, without columns and with its filters in one button. */
+  readonly isBeside: boolean;
+  /** Gets the rows of the fold that show. */
+  readonly onFold?: (rows: readonly Row[]) => void;
+}
+
+function listSection(list: ReadList, look: Look): HTMLElement {
+  const { route, base, state, data, read } = list;
+  const { heading, isBeside } = look;
+  const { rows, facets, invalid } = read;
   const shown: Columns = {
     type: facets.mixed,
     verification: rows.rows.some((r) => verificationOf(r.id) !== undefined),
   };
   const columns = columnsOf(shown, facets.identified);
-  const empty = rows.rows.length === 0 && invalid.count === 0;
   return h(
     "section",
     {
@@ -1293,7 +1387,7 @@ function listSection(route: Route, base: Base, state: ListState, data: Saved, re
       h(
         "div",
         { class: "lt" },
-        h("h1", { id: "list-h" }, base.title),
+        h(heading, { id: "list-h" }, base.title),
         h("p", { class: "count", "data-count": rows.total + invalid.count }, countText(base, state, read)),
         newLink(route, base),
         savedActions(route, base),
@@ -1303,7 +1397,7 @@ function listSection(route: Route, base: Base, state: ListState, data: Saved, re
       h(
         "div",
         { class: "fbar", role: "group", "aria-label": "Narrow the list" },
-        filterButtons({
+        (isBeside ? filterButton : filterButtons)({
           place: placeOf(route),
           state,
           facets: facets.facets,
@@ -1317,27 +1411,157 @@ function listSection(route: Route, base: Base, state: ListState, data: Saved, re
         h(
           "div",
           { class: "fend" },
-          base.kind === "search" ? null : sortPopover(route, base, state, columns),
+          base.kind === "search" ? null : sortPopover(route, base, state, isBeside ? undefined : columns),
           groupPopover(route, base, state, data.facets),
+          tableLink(route, state),
         ),
       ),
     ),
-    h(
-      "div",
-      { class: "lscroll" },
-      problem === undefined ? null : h("div", { class: "lerr" }, errorBox(problem)),
-      empty && problem === undefined
-        ? h("div", { class: "empty" }, h("strong", null, emptyText(base, state)))
-        : null,
-      empty
-        ? null
-        : [
-            columnHeads(route, base, state, columns),
-            rowsBlock(rows, route.hash, shown),
-            invalidFold(route, read, shown),
-          ],
-    ),
+    listRows(list, look, shown, columns),
   );
+}
+
+/** The rows of a list, or what stands in place of them. */
+function listRows(
+  { route, base, state, read }: ReadList,
+  { isBeside, onFold = () => undefined }: Look,
+  shown: Columns,
+  columns: ReturnType<typeof columnsOf>,
+): HTMLElement {
+  const { rows, invalid, problem } = read;
+  // A row of the table opens its element beside the list.
+  const from =
+    state.table === true ? parseHash(listHref(route, { ...state, table: undefined })).hash : route.hash;
+  const lines =
+    rows.rows.length === 0 && invalid.count === 0
+      ? problem === undefined && h("div", { class: "empty" }, h("strong", null, emptyText(base, state)))
+      : [
+          isBeside ? null : columnHeads(route, base, state, columns),
+          rowsBlock(rows, from, shown),
+          invalidFold(route, read, shown, from, onFold),
+        ];
+  return h(
+    "div",
+    { class: "lscroll" },
+    problem === undefined ? null : h("div", { class: "lerr" }, errorBox(problem)),
+    lines === false ? null : lines,
+  );
+}
+
+/** A list as it was read: what its page and the list beside an element are drawn from. */
+interface ReadList {
+  readonly route: Route;
+  readonly base: Base;
+  readonly state: ListState;
+  readonly data: Saved;
+  readonly read: Read;
+}
+
+/** Reads the list of `route`; a sentence or an error why there is none. */
+async function readOf(route: Route): Promise<ReadList | { readonly none: string | HTMLElement }> {
+  let data: Saved;
+  try {
+    data = await savedData();
+  } catch (error) {
+    return { none: errorBox(error) };
+  }
+  const state = parseState(route.params);
+  const base = baseOf(route, data, state);
+  return typeof base === "string"
+    ? { none: base }
+    : { route, base, state, data, read: await readPage(route, base, state) };
+}
+
+const railKeyOf = ({ route, base }: ReadList): string =>
+  base.kind === "filter" || base.kind === "perspective" ? `l:${base.kind}/${base.title}` : railKey(route);
+
+/** The list beside an element, as it was read last, and drawn once it was needed. */
+let kept:
+  | {
+      readonly key: string;
+      readonly list: ReturnType<typeof readOf>;
+      pane?: ListPane;
+    }
+  | undefined;
+
+/** The list of `route` as the store and the saved lists are now. */
+const keyOf = (route: Route): string =>
+  `${String(store.epoch)}|${store.view}|${String(written)}|${route.hash}`;
+
+function paneOf(list: ReadList): ListPane {
+  let folded: readonly Row[] = [];
+  const box = h(
+    "div",
+    { class: "lv" },
+    listSection(list, {
+      heading: "h2",
+      isBeside: true,
+      onFold: (rows) => {
+        folded = rows;
+      },
+    }),
+  );
+  return {
+    current: railKeyOf(list),
+    box,
+    rowsOf: (id) => [...box.querySelectorAll<HTMLElement>(`.it[data-id="${CSS.escape(id)}"]`)],
+    order: () => [...list.read.rows.rows, ...folded].map((row) => row.id),
+  };
+}
+
+/** The list beside the element `shown`. Just narrowed, a list that no longer has it leads on to its first element. */
+async function readPane(asked: Route, shown: ElementPart | undefined): Promise<ListPane | undefined> {
+  if (!isKind(asked.parts[1])) {
+    return undefined;
+  }
+  // A new element that was started from the table leads back to it; beside the element stands the same list.
+  const route = parseHash(listHref(asked, { ...parseState(asked.params), table: undefined }));
+  const key = keyOf(route);
+  if (kept?.key !== key) {
+    kept = { key, list: readOf(route) };
+  }
+  const mine = kept;
+  const list = await mine.list;
+  if ("none" in list || list.read.problem !== undefined) {
+    // Asked for again, it is read again.
+    if (kept === mine) {
+      kept = undefined;
+    }
+    return undefined;
+  }
+  mine.pane ??= paneOf(list);
+  if (changedTo === route.hash && listBeside(parseHash(location.hash))?.hash === route.hash) {
+    if (shown !== undefined && !mine.pane.order().includes(shown.id)) {
+      await leadOn(list, parseHash(location.hash));
+      return undefined;
+    }
+    announce(countText(list.base, list.state, list.read, true));
+    changedTo = undefined;
+  }
+  if (shown !== undefined) {
+    last = { place: placeOf(route), id: shown.id };
+  }
+  return mine.pane;
+}
+
+/**
+ * Leads on from the page `from` to an element of `list`, on the same page of an element where it has that one: the
+ * element `wanted`, else the first; to the list alone when it is empty.
+ */
+async function leadOn({ route, read }: ReadList, from: Route, wanted?: string): Promise<void> {
+  const row = read.rows.rows.find((r) => r.id === wanted) ?? read.rows.rows[0];
+  const e = row === undefined ? undefined : (el(row.id) ?? row);
+  const [tab = "e"] = from.parts;
+  const to = e === undefined ? `#${route.hash}` : tabHref(hasTab(tab, e.type) ? tab : "e", e, route.hash);
+  passFocusOn(from.hash, parseHash(to).hash);
+  await redirect(to);
+}
+
+/** The element the person comes back to: from the table of the list, or from a new element that was given up. */
+function wantedOf(root: HTMLElement, route: Route): string | undefined {
+  const before = parseHash(root.dataset["route"] ?? "");
+  const isTable = placeOf(before) === placeOf(route) && before.params.has("table");
+  return last?.place === placeOf(route) && (isTable || before.parts[0] === "new") ? last.id : undefined;
 }
 
 async function render(root: HTMLElement, route: Route): Promise<void> {
@@ -1345,37 +1569,33 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     location.replace(hashOf("l", "all"));
     return;
   }
-  await prepareRail();
-  let data: Saved;
-  try {
-    data = await savedData();
-  } catch (error) {
-    if (isCurrent(route)) {
-      await swap(root, noList(route, errorBox(error)));
-    }
-    return;
-  }
-  const state = parseState(route.params);
-  const base = baseOf(route, data, state);
-  if (typeof base === "string") {
-    if (isCurrent(route)) {
-      await swap(root, noList(route, base));
-      document.title = `${titleOfList(route) ?? "List"} · ReqSeq`;
-    }
-    return;
-  }
-  const read = await readPage(route, base, state);
+  const key = keyOf(route);
+  const reading = readOf(route);
+  const [list] = await Promise.all([reading, prepareRail()]);
   // A page that finishes after the person moved on must not draw over the new one.
   if (!isCurrent(route)) {
     return;
   }
+  if ("none" in list) {
+    await swap(root, noList(route, list.none));
+    document.title = `${titleOfList(route) ?? "List"} · ReqSeq`;
+    return;
+  }
+  const { base, state, read } = list;
+  const isBeside = !narrow.matches && state.table !== true && read.problem === undefined;
+  if (isBeside && read.rows.rows.length > 0) {
+    kept = { key, list: reading };
+    await leadOn(list, route, wantedOf(root, route));
+    return;
+  }
+  // A list that is empty keeps its column, with the filters that emptied it; a search without words is only its field.
+  const isColumn = isBeside && (base.kind !== "search" || state.query !== undefined);
+  const section = h("div", { class: "lv" }, listSection(list, { heading: "h1", isBeside: isColumn }));
   await swap(
     root,
-    frame(
-      base.kind === "filter" || base.kind === "perspective" ? `l:${base.kind}/${base.title}` : railKey(route),
-      h("div", { class: "lv" }, listSection(route, base, state, data, read)),
-      { wide: true },
-    ),
+    isColumn
+      ? frame(railKeyOf(list), [section, h("div", { class: "epanel" })], { look: "el beside" })
+      : frame(railKeyOf(list), section, { wide: true }),
   );
   document.title = `${base.title} · ReqSeq`;
   if (changedTo === route.hash) {
@@ -1384,6 +1604,22 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   changedTo = undefined;
 }
 
+// The page of an element with unsaved text stayed: the choice made in the list beside it was not applied.
+window.addEventListener(STAYED, () => {
+  changedTo = undefined;
+  for (const box of kept?.pane?.box.querySelectorAll<HTMLInputElement>("[data-facet]") ?? []) {
+    box.checked = box.defaultChecked;
+  }
+});
+
+// A window that becomes wide while it shows a list alone gets an element beside it.
+narrow.addEventListener("change", () => {
+  if (parseHash(location.hash).parts[0] === "l") {
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }
+});
+
+addListPane("l", readPane);
 addRoute("l", render);
 addPlace("l", titleOfList);
 

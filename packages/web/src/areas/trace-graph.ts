@@ -18,6 +18,7 @@ import type { Chain } from "../trace-blocks.js";
 import { chainOf } from "../trace-blocks.js";
 import type { Parents } from "./trace-picture.js";
 import { drawPicture, fillOf, markedIn, nameOf, titleOf } from "./trace-picture.js";
+import { wayBack } from "../way-back.js";
 
 export const GRAPH = "graph";
 /** The most elements a graph reads; `truncated` says when there are more. */
@@ -478,7 +479,7 @@ export function graphPage(
     groups.show(undefined);
   }
   const toggle = supersededSwitch(whole.ids.length - inForce.ids.length, hides, (hide) =>
-    tabHref(GRAPH, element, route.params.get("from"), params(hide)),
+    tabHref(GRAPH, element, wayBack(route), params(hide)),
   );
   return [
     controls(graph, chain, picture.strips, toggle, data.mermaid),

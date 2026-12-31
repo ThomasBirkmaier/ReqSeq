@@ -172,8 +172,8 @@ test("the check before a baseline says in four lines what ReqSeq checks before a
   // The list it leads to holds the elements the line counts.
   if (left > 0) {
     await lines.nth(2).getByRole("link", { name: "Show them" }).click();
-    await expect(page).toHaveURL(/#\/l\//);
-    await expect(page.locator("#main a.it")).toHaveCount(left);
+    await expect(page).toHaveURL(/#\/e\/.*\?from=%2Fl%2F/);
+    await expect(page.locator(".lv a.it")).toHaveCount(left);
   }
 });
 

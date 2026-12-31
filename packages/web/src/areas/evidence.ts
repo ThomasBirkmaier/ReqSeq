@@ -13,6 +13,7 @@ import { fullOnHover, shortCommits } from "../commits.js";
 import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { copyButton, h } from "../dom.js";
+import { readBeside, showBeside } from "../beside.js";
 import { elementErrorPage, elementPage } from "../element-head.js";
 import { addElementTab } from "../element-tabs.js";
 import { focusNotice } from "../focus.js";
@@ -1099,16 +1100,20 @@ function recordPart(
 
 async function render(root: HTMLElement, route: Route): Promise<void> {
   const ref = route.parts[1] ?? "";
+  const reading = readBeside(route);
   let got: ElementGetOutput;
   let list: EvidenceListOutput;
   try {
     [got, list] = await Promise.all([call("element.get", { ref }), call("evidence.list", { ref })]);
   } catch (error) {
+    const pane = await reading;
     if (isCurrent(route)) {
-      root.replaceChildren(elementErrorPage(ROUTE, route, "Evidence", errorBox(error)));
+      const page = elementErrorPage(ROUTE, route, "Evidence", errorBox(error));
+      await showBeside(root, route, pane, page, el(ref)?.id);
     }
     return;
   }
+  const pane = await reading;
   if (!isCurrent(route)) {
     return;
   }
@@ -1129,7 +1134,10 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   };
   const rows = rowsOf(list, got);
   const { part, record } = recordPart(got, rows.length === 0 && list.records.length === 0, rerender);
-  root.replaceChildren(
+  const drawn = await showBeside(
+    root,
+    route,
+    pane,
     elementPage(
       got,
       { current: ROUTE, route, name: "Evidence" },
@@ -1147,7 +1155,11 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
       part,
       testGuide(rows, got),
     ),
+    e.id,
   );
+  if (!drawn) {
+    return;
+  }
   document.title = `Evidence · ${shownId(e) === "" ? "" : `${shownId(e)} `}${e.title} · ReqSeq`;
 }
 

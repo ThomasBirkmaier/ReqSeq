@@ -16,6 +16,7 @@ import { readImage } from "./images.js";
 import { hashOf } from "./router.js";
 import { opensOutside } from "./shell.js";
 import { el, refOf } from "./store.js";
+import { leadingBack } from "./way-back.js";
 
 /** An image of the repository, as the renderer names it. */
 type ImageLink = Parameters<TextContext["image"]>[0];
@@ -45,7 +46,7 @@ async function imageOf(owner: TextOwner, link: ImageLink, made: Set<string>): Pr
 }
 
 /**
- * The context of the texts of `owner`, shown on the page of `from` (an encoded route, see `fromOf`); `made` collects
+ * The context of the texts of `owner`, shown on the page of `from` (an encoded route, see `way-back.ts`); `made` collects
  * the `blob:` URLs it makes.
  */
 const contextOf = (owner: TextOwner, from: string, made: Set<string>): TextContext => ({
@@ -55,7 +56,7 @@ const contextOf = (owner: TextOwner, from: string, made: Set<string>): TextConte
   reference: ({ id }) => {
     const target = el(id);
     return {
-      href: `${hashOf("e", target === undefined ? id : refOf(target))}?from=${encodeURIComponent(from)}`,
+      href: leadingBack(hashOf("e", target === undefined ? id : refOf(target)), from),
     };
   },
 });
