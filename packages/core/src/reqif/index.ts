@@ -26,7 +26,7 @@ export type {
   PlannedUpdateImage,
   RepeatOptions,
 } from "./import.js";
-export { NO_EXISTING, existingElements, unreadableFiles } from "./repeat.js";
+export { existingElements, unreadableFiles } from "./repeat.js";
 export type { ExistingElement, ExistingElements } from "./repeat.js";
 export { importDate, originKeys } from "./origin.js";
 export { OWN_TOOL_ID, ownMapping } from "./own.js";

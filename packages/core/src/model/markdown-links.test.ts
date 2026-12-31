@@ -16,8 +16,8 @@ describe("Markdown links", () => {
     const text = "See [a [b] \\] c](x/y.md) and ![img](p.png).\r\n";
     const links = markdownLinks(text);
     expect(links).toEqual([
-      { image: false, label: "a [b] \\] c", destination: "x/y.md", start: 17, end: 23 },
-      { image: true, label: "img", destination: "p.png", start: 36, end: 41 },
+      { image: false, label: "a [b] \\] c", destination: "x/y.md", start: 17, end: 23, from: 4, to: 24 },
+      { image: true, label: "img", destination: "p.png", start: 36, end: 41, from: 30, to: 42 },
     ]);
     for (const link of links) {
       expect(text.slice(link.start, link.end)).toBe(link.destination);
@@ -99,8 +99,8 @@ describe("Markdown links", () => {
 
   it("lets code spans in a label take precedence over its brackets", () => {
     expect(markdownLinks("[a `]` b](x) [c `[d](e)` f](g) [h `i](j) k`")).toEqual([
-      { image: false, label: "a `]` b", destination: "x", start: 10, end: 11 },
-      { image: false, label: "c `[d](e)` f", destination: "g", start: 28, end: 29 },
+      { image: false, label: "a `]` b", destination: "x", start: 10, end: 11, from: 0, to: 12 },
+      { image: false, label: "c `[d](e)` f", destination: "g", start: 28, end: 29, from: 13, to: 30 },
     ]);
   });
 
@@ -180,7 +180,7 @@ describe("Markdown links", () => {
 
   it("lets a backslash escape ASCII punctuation only, so it does not escape a space (CommonMark)", () => {
     expect(markdownLinks("[](\\ ) [a](b\\ c)")).toEqual([
-      { image: false, label: "", destination: "\\", start: 3, end: 4 },
+      { image: false, label: "", destination: "\\", start: 3, end: 4, from: 0, to: 6 },
     ]);
     expect(found("[a](b\\(c) [d](e\\\\(f)) [g](h\\a)")).toEqual(["b\\(c", "e\\\\(f)", "h\\a"]);
   });
@@ -192,7 +192,15 @@ describe("Markdown links", () => {
   it("finds 200,000 links on one line", () => {
     const links = markdownLinks("[](x)".repeat(200_000));
     expect(links).toHaveLength(200_000);
-    expect(links.at(-1)).toEqual({ image: false, label: "", destination: "x", start: 999_998, end: 999_999 });
+    expect(links.at(-1)).toEqual({
+      image: false,
+      label: "",
+      destination: "x",
+      start: 999_998,
+      end: 999_999,
+      from: 999_995,
+      to: 1_000_000,
+    });
   });
 
   it("reads 1 MB lines of failing titles and open parentheses in linear time (N-036)", () => {
@@ -224,7 +232,9 @@ describe("Markdown images", () => {
       "r.png",
     ]);
     const text = "x\r[a](1)";
-    expect(markdownLinks(text)).toEqual([{ image: false, label: "a", destination: "1", start: 6, end: 7 }]);
+    expect(markdownLinks(text)).toEqual([
+      { image: false, label: "a", destination: "1", start: 6, end: 7, from: 2, to: 8 },
+    ]);
   });
 
   it("finds inline images, then reference-style images whose label is defined", () => {
