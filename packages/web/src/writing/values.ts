@@ -28,6 +28,8 @@ export interface FileValues {
   readonly texts: Readonly<Record<string, string>>;
   /** By property. */
   readonly lists: Readonly<Record<string, readonly FileItem[]>>;
+  /** The lists the file holds as one value: a command takes no single entry of them. */
+  readonly singles?: readonly string[];
 }
 
 /** An entry of a list as the page holds it. */
@@ -120,6 +122,10 @@ function itemInput(file: readonly FileItem[], item: OwnItem, isCriteria: boolean
   return item.key === undefined ? { text, ...item.validity } : { key: item.key, text };
 }
 
+/** Whether a list can be sent entry by entry: only texts of a list in the file changed. */
+const isByEntry = ({ singles = [] }: FileValues, field: string, changes: readonly Change[]): boolean =>
+  !singles.includes(field) && changes.every((c) => c.field !== field || c.what === "changed");
+
 /** The change of the page as `element.update` takes it; without a change, nothing. `criteria` is the property of the acceptance criteria. */
 export function updateFields(file: FileValues, own: OwnValues, criteria: string | undefined): UpdateFields {
   const out: UpdateFields = {};
@@ -142,7 +148,7 @@ export function updateFields(file: FileValues, own: OwnValues, criteria: string 
     const kept = (own.lists[field] ?? []).filter((item) => !isLeftOut(items, item));
     if (kept.length === 0) {
       unset.push(field);
-    } else if (changes.every((c) => c.field !== field || c.what === "changed")) {
+    } else if (isByEntry(file, field, changes)) {
       // Only texts changed: the other entries are not sent, and each keeps its key and where it applies.
       setItems[field] = Object.fromEntries(
         kept.flatMap((item, i) =>
@@ -178,9 +184,13 @@ export function validityOf(raw: Readonly<Record<string, unknown>>): Validity | u
   return { [kind]: variants };
 }
 
+/** What `element.get` gives for a list: a value that stands alone in the file is its one entry. */
+export const entriesOf = (value: unknown): readonly unknown[] =>
+  Array.isArray(value) ? value : value === undefined || value === null || value === "" ? [] : [value];
+
 /** The entries of a list as `element.get` gives them. */
 export const itemsOf = (value: unknown): FileItem[] =>
-  (Array.isArray(value) ? (value as readonly unknown[]) : []).map((raw) => {
+  entriesOf(value).map((raw) => {
     if (typeof raw !== "object" || raw === null) {
       return { text: String(raw) };
     }

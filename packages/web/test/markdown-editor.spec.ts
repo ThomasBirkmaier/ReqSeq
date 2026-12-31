@@ -771,6 +771,15 @@ test("a page splits a text at the cursor and joins it again, each a step of undo
   expect(await isAtStart(page)).toBe(false);
 });
 
+test("a cut before an indented block keeps the block", async ({ page, show, markdown }) => {
+  await show({ markdown: "Given the file:\n\n    a: 1\n    b: 2" });
+  await focus(page, "start");
+  await press(page, "End");
+  await markdown();
+  expect(await act(page, "cutAfterCursor")).toBe("    a: 1\n    b: 2");
+  expect(await markdown()).toBe("Given the file:");
+});
+
 test("a page puts Markdown at the cursor and gives the field another name", async ({
   page,
   show,

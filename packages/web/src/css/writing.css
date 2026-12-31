@@ -50,6 +50,9 @@
   line-height: 1.6;
   margin-top: 12px;
 }
+.is-writing .card > .me-box:first-child::before {
+  margin-top: 0;
+}
 
 /* ---------- Lists ---------- */
 .is-writing .crit {
@@ -242,7 +245,7 @@ html:has(.wr-bar) {
 .wr-acts .k {
   margin-left: 8px;
   font: 400 11.5px var(--mono);
-  opacity: 0.75;
+  opacity: 0.85;
 }
 @keyframes wr-rise {
   from {

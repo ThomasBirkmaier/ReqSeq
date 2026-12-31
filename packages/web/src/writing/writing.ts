@@ -2,6 +2,7 @@
 // comes with the first "Edit".
 import "../css/writing.css";
 import type { ElementGetOutput } from "@reqseq/core";
+import { REDRAW } from "../layout.js";
 import { guardLeaving } from "../leaving.js";
 import { loadMarkdownEditor } from "../markdown-editor.js";
 import type { Route } from "../router.js";
@@ -14,13 +15,23 @@ let current: Sheet | undefined;
 
 const on = (route: Route): Sheet | undefined => (current?.hash === route.hash ? current : undefined);
 
-/** Whether the page of `route` is written now. */
-export const isWriting = (route: Route): boolean => on(route) !== undefined;
+/** The route of the page that was written last, until it is drawn again. */
+let left: string | undefined;
 
-/** Whether the page of `route` is written and shows `got` already. */
+/** Whether the page of `route` is drawn again for the person who writes on it or just did: nothing on it moves. */
+export const isStill = (route: Route): boolean => on(route) !== undefined || left === route.hash;
+
+/** Whether the page of `route` is written and stays as it is, although `got` was read again. */
 export function isWrittenAs(route: Route, got: ElementGetOutput): boolean {
   const sheet = on(route);
-  return sheet !== undefined && !sheet.isSaved && sheet.shows(got);
+  if (sheet === undefined || sheet.isSaved) {
+    return false;
+  }
+  if (sheet.isOther(got) && !sheet.isUnsaved) {
+    end();
+    return false;
+  }
+  return sheet.keeps(got);
 }
 
 /** Says on the page of `route` that the element could not be read again, while it is written; whether it is. */
@@ -41,13 +52,19 @@ function end(): void {
 
 guardLeaving({
   route: () => current?.hash,
-  isDirty: () => current?.isChanged() === true,
+  isDirty: () => current?.isUnsaved === true && !current.isSaved,
   drop: end,
   alsoSay: () => current?.alsoSay() ?? "",
 });
 
 /** The control that begins writing on the page. */
 const EDIT = '[data-ctl="edit"]';
+
+/** The element whose page is to be written on as soon as it shows. */
+let wanted: string | undefined;
+export const wantWriting = (id: string): void => {
+  wanted = id;
+};
 
 /** Turns `page`, which shows `got` at `route`, into one to write on, with the cursor at `start`. */
 async function write(
@@ -56,23 +73,28 @@ async function write(
   page: HTMLElement,
   start: Start = { field: TEXT },
 ): Promise<void> {
+  // When the page is drawn again before the editor is there, the new one begins.
+  wantWriting(got.element.id);
   const make = await loadMarkdownEditor();
-  if (!isCurrent(route) || !page.isConnected || current !== undefined) {
+  if (isCurrent(route) && !page.isConnected) {
     return;
   }
-  current = new Sheet(got, route, make, () => {
+  wanted = undefined;
+  if (!isCurrent(route) || current !== undefined) {
+    return;
+  }
+  current = new Sheet(got, route, make, (isBehind) => {
     end();
     page.ownerDocument.querySelector<HTMLElement>(EDIT)?.focus({ preventScroll: true });
+    if (isBehind) {
+      left = route.hash;
+      window.dispatchEvent(new Event(REDRAW));
+    }
   });
   current.mount(page);
   current.focus(start);
 }
 
-/** The element whose page is to be written on as soon as it shows. */
-let wanted: string | undefined;
-export const wantWriting = (id: string): void => {
-  wanted = id;
-};
 /** The place in a text that was clicked, to write there. */
 function startAt({ target, clientX: x, clientY: y }: MouseEvent): Start | undefined {
   const place = target instanceof Element ? target.closest<HTMLElement>("[data-field]") : null;
@@ -95,6 +117,7 @@ export async function swapWritten(
   swap: () => Promise<boolean>,
 ): Promise<boolean> {
   const focused = on(route)?.focused;
+  left = undefined;
   if (!(await swap())) {
     return false;
   }

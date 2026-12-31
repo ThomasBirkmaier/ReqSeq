@@ -76,10 +76,11 @@ describe("one undo over all fields", () => {
   it("does not go back to steps a field came with", () => {
     const { history } = made();
     const other = new Field(made().history);
-    other.write("shown");
-    history.adopt(other);
+    history.adopt(other, () => {
+      other.write("shown");
+    });
     history.changed(other);
-    expect(history.canUndo).toBe(false);
+    expect([history.canUndo, history.canRedo]).toEqual([false, false]);
   });
 
   it("keeps after a change of the file only the texts written since the page did something", () => {

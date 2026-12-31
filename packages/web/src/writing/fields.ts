@@ -28,6 +28,7 @@ export function fieldsOf({ element: e }: ElementGetOutput): Fields {
         ...Object.fromEntries(noteProps(mm, e.type).map((key) => [noteId(key), noteOf(key)])),
       },
       lists: Object.fromEntries(lists.map((key) => [key, itemsOf(e.properties[key])])),
+      singles: lists.filter((key) => !Array.isArray(e.properties[key])),
     },
   };
 }

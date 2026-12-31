@@ -84,6 +84,15 @@ const nearest = ({ source, runs }: EditText, offset: number): Place | undefined 
   return run && { block: run.block, path: run.path, character: run === before ? run.to : run.from };
 };
 
+const isBlank = (node: Node): boolean => node.textBetween(0, node.content.size, null, "\ufffc").trim() === "";
+
+/**
+ * The Markdown behind a cut, without the space there. Where the cut ends a line, only blank lines go: the space before
+ * the next block can belong to it, as with indented code.
+ */
+const cutText = (text: string, isAtLineEnd: boolean): string =>
+  (isAtLineEnd ? text.replace(/^(?:[^\S\n]*\r?\n)+/u, "") : text.trimStart()).trimEnd();
+
 /** The scroll padding of the page, which ProseMirror does not know, and at least 5 px. */
 const pagePadding = (): Record<"top" | "right" | "bottom" | "left", number> => {
   const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
@@ -313,6 +322,17 @@ class Editor implements MarkdownEditor {
     return at.depth === 1 && (this.isUnformatted || at.parent.type.name === "paragraph");
   }
 
+  get isEmpty(): boolean {
+    return this.view.state.doc.children.every(
+      ({ type, isTextblock, content }) =>
+        isTextblock &&
+        type.name !== "heading" &&
+        content.content.every((each) =>
+          each.isText ? each.text?.trim() === "" : each.type.name === "hard_break",
+        ),
+    );
+  }
+
   get isAtStart(): boolean {
     const { empty, $from } = this.view.state.selection;
     return empty && $from.pos === 1 && this.isInFlow($from);
@@ -331,10 +351,28 @@ class Editor implements MarkdownEditor {
     tr.replaceWith(0, doc.content.size, doc.cut(0, end).content);
     this.view.dispatch(tr.setSelection(Selection.atEnd(tr.doc)));
     this.view.dispatch(closeHistory(this.view.state.tr));
-    const text = this.isUnformatted
-      ? rest.textContent
-      : writeFromEdit(attrsOf(doc).original, blocksOf(rest)).edit.source;
-    return text.trim();
+    if (this.isUnformatted) {
+      return cutText(rest.textContent, /^[^\S\n]*(?:\n|$)/u.test(rest.textContent));
+    }
+    const { source } = writeFromEdit(attrsOf(doc).original, blocksOf(rest)).edit;
+    return cutText(source, isBlank(rest.child(0)));
+  }
+
+  cutMarkedStart(): boolean {
+    const { tr, selection } = this.view.state;
+    const { $from, $to, empty } = selection;
+    if (empty || this.showsMarkdown || !this.isInFlow($from) || !this.isInFlow($to)) {
+      return false;
+    }
+    if ($from.index(0) > 0 || $from.parent.textBetween(0, $from.parentOffset, null, "\ufffc").trim() !== "") {
+      return false;
+    }
+    const after = $to.parent.textBetween($to.parentOffset, $to.parent.content.size, null, "\ufffc");
+    const spaces = after.length - after.trimStart().length;
+    closeHistory(tr).delete(1, $to.pos + spaces);
+    this.view.dispatch(tr.setSelection(Selection.atStart(tr.doc)));
+    this.view.dispatch(closeHistory(this.view.state.tr));
+    return true;
   }
 
   append(markdown: string): void {

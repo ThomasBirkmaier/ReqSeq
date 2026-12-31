@@ -40,15 +40,21 @@ export interface MarkdownEditor {
   replace(markdown: string): void;
   /** Gives the field the focus, with the cursor where it was, at an edge of the text, or at a point of the window. */
   focus(at?: "start" | "end" | { readonly x: number; readonly y: number }): void;
+  /** Whether nothing is written: there are only paragraphs, and they are blank. */
+  readonly isEmpty: boolean;
   /** Whether the cursor stands before the first character of a text that begins with a paragraph. */
   readonly isAtStart: boolean;
   /**
    * Takes the text after the cursor out of the field, as a step of its own, and gives it as Markdown, with no space at
-   * the cut. Undefined, with
-   * nothing done, where the text has no such two halves: in a list, a quote, a heading or a source block, and while
-   * the whole Markdown is shown.
+   * the cut. Undefined, with nothing done, where the text has no such two halves: in a list, a quote, a heading or a
+   * source block, and while the whole Markdown is shown.
    */
   cutAfterCursor(): string | undefined;
+  /**
+   * Takes out what is marked, as a step of its own, when nothing but it stands before the end of the mark; whether it
+   * did. The cursor then stands before the text.
+   */
+  cutMarkedStart(): boolean;
   /** Puts a text behind this one, as a step of its own: a first paragraph goes on in the last one. The cursor stands between. */
   append(markdown: string): void;
   /** Puts a text in the place of what is marked. */

@@ -6,6 +6,8 @@ export interface Cell {
   readonly editor: MarkdownEditor;
   /** What the person wrote; undefined while the text is the one it was made of. */
   readonly text: string | undefined;
+  /** Whether the file has another text now than the one the person changed. */
+  readonly isContested: boolean;
   /** Whether nothing is written in it. */
   readonly isEmpty: boolean;
   /**
@@ -37,6 +39,7 @@ export function cellOf(
 ): Cell {
   let start = file;
   let inFile = file;
+  let isLost = false;
   let written: string | undefined;
   const markdown = (): string => (written ??= editor.markdown);
   const look = (): void => {
@@ -57,7 +60,10 @@ export function cellOf(
       return markdown() === start ? undefined : markdown();
     },
     get isEmpty() {
-      return editor.element.textContent.trim() === "" && editor.element.querySelector("img, hr") === null;
+      return editor.isEmpty;
+    },
+    get isContested() {
+      return isLost || (inFile !== start && cell.text !== undefined && cell.text !== inFile);
     },
     take: (text) => {
       inFile = text;
@@ -78,6 +84,7 @@ export function cellOf(
       return true;
     },
     detach: () => {
+      isLost = true;
       start = undefined;
       inFile = undefined;
     },

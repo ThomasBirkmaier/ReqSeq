@@ -59,8 +59,8 @@ import {
 } from "../store.js";
 import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
-import { TEXT, noteId } from "../writing/values.js";
-import { failedOn, isWriting, isWrittenAs, swapWritten } from "../writing/writing.js";
+import { TEXT, entriesOf, noteId } from "../writing/values.js";
+import { failedOn, isStill, isWrittenAs, swapWritten } from "../writing/writing.js";
 
 type Incoming = NonNullable<TraceNeighbourhoodOutput["incoming"]>;
 
@@ -509,10 +509,7 @@ async function texts(got: ElementGetOutput, from: string): Promise<Child> {
   const e = got.element;
   const mm = store.mm;
   const criteriaKey = propOfType(mm, e.type, "acceptance-criteria");
-  const listOf = (key: string): readonly unknown[] => {
-    const value = e.properties[key];
-    return Array.isArray(value) ? value : [];
-  };
+  const listOf = (key: string): readonly unknown[] => entriesOf(e.properties[key]);
   const criteria = got.criterionReferences?.criteria ?? [];
   const inView = standsInView(e, criteria);
   const looks =
@@ -809,7 +806,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   }
   const cardEl = await card(got);
   // A page that finishes after the person moved on must not draw over the new one, and one that is written is drawn
-  // again only for a new state of the element.
+  // again only for a new state of its element.
   if (!isCurrent(route) || isWrittenAs(route, got)) {
     return;
   }
@@ -820,7 +817,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   const trace = h(
     "div",
     {
-      class: `trace${isWriting(route) ? " still" : ""}${right === null ? " noright" : ""}${left.childElementCount === 0 ? " noleft" : ""}`,
+      class: `trace${isStill(route) ? " still" : ""}${right === null ? " noright" : ""}${left.childElementCount === 0 ? " noleft" : ""}`,
     },
     svg,
     left,

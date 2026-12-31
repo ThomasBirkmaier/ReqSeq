@@ -123,4 +123,17 @@ describe("the entries of a list as element.get gives them", () => {
     ]);
     expect(itemsOf(undefined)).toEqual([]);
   });
+
+  it("are one where the file holds a value that is no list, which is then written as a whole", () => {
+    expect([itemsOf("Alone"), itemsOf({ key: "aaaa", text: "One" }), itemsOf("")]).toEqual([
+      [{ text: "Alone" }],
+      [{ text: "One", key: "aaaa" }],
+      [],
+    ]);
+    const file: FileValues = { texts: {}, lists: { signs: [{ text: "Red" }] }, singles: ["signs"] };
+    const red = { at: 0, text: "Dark red", isGone: false };
+    expect(updateFields(file, { texts: {}, lists: { signs: [red] } }, "criteria")).toEqual({
+      set: { signs: ["Dark red"] },
+    });
+  });
 });

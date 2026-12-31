@@ -32,6 +32,10 @@ export class History<S> {
     return this.done.length > 0;
   }
 
+  get canRedo(): boolean {
+    return this.undone.length > 0;
+  }
+
   /** A field changed its text: a new step, or more of its last one. */
   changed(field: Undoable): void {
     if (this.isActing) {
@@ -46,8 +50,9 @@ export class History<S> {
     this.done.push({ fields: [field] });
   }
 
-  /** A field that comes with steps of its own, which this undo does not go back to. */
-  adopt(field: Undoable): void {
+  /** A new field; what `prepare` does to it is no step to go back to. */
+  adopt(field: Undoable, prepare: () => void): void {
+    this.quietly(prepare);
     this.look([field]);
   }
 

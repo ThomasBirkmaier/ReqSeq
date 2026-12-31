@@ -78,7 +78,7 @@ Next to a change:
 - The editor packages come with the component: pinned exactly, at least two weeks old, recorded in ADR-0015. `prosemirror-view` releases often and has one npm publisher, so an upgrade needs the browser tests green.
 - The page loads the editor only on "Edit".
 - A real IME and a real screen reader need a check by a person, also in the engines of the desktop shell (ADR-0021). If ProseMirror fails there, the page's mapping is replaced and core's module stays.
-- `element.update` compares stored references per property. A reference moved from one property to another counts as new and gets the current version; the page that offers such a move has to deal with it (#3043).
+- `element.update` compares stored references per property. A reference moved from one property to another counts as new and gets the current version, also on the page that is written in place; whether it should keep its version is open (#3053).
 
 ## Rejected
 

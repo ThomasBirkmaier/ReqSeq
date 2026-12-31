@@ -9,6 +9,7 @@ export interface BarState {
   readonly isChanged: boolean;
   readonly canUndo: boolean;
   readonly isBusy: boolean;
+  readonly canSave: boolean;
 }
 
 export interface BarActs {
@@ -46,7 +47,7 @@ export class Bar {
     );
   }
 
-  show({ warning, text, isChanged, canUndo, isBusy }: BarState): void {
+  show({ warning, text, isChanged, canUndo, isBusy, canSave }: BarState): void {
     // What stays is not read out again.
     for (const [place, words] of [
       [this.warning, warning],
@@ -62,9 +63,10 @@ export class Bar {
     discard.hidden = !isChanged;
     save.hidden = !isChanged;
     done.hidden = isChanged;
-    for (const button of [undo, discard, save]) {
+    for (const button of [undo, discard, done]) {
       button.disabled = isBusy;
     }
+    save.disabled = isBusy || !canSave;
     // A field scrolls clear of the bar (writing.css).
     document.documentElement.style.setProperty("--wr-bar", `${String(this.element.offsetHeight)}px`);
     // A button that went away gives the focus to the one that is there now.

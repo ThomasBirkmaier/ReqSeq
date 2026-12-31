@@ -1,13 +1,14 @@
 // Writing on the reading page of an element: the fields that turn into editors in their place, the criteria with
 // their keys, one undo over all, the bar, saving, and a file that changes meanwhile. These tests write, so they run on
 // a workspace of their own, each on a requirement of its own.
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 import type { CommandTypes } from "@reqseq/core";
 import type { Ui } from "./fixtures.js";
-import { drawn, expect, test as base } from "./fixtures.js";
+import { drawn, expect, open as openAt, test as base } from "./fixtures.js";
 import type { Run } from "./start-ui.js";
 import { createWorkspace, runOn, startUi } from "./start-ui.js";
 
@@ -34,15 +35,20 @@ const test = base.extend<object, { ui: Ui; pool: Made[] }>({
       const workspace = await createWorkspace(kind);
       const run = runOn(workspace.root);
       const { type, criteria } = await requirementType(run);
-      // Before the server starts, so that it knows them all.
-      for (let i = 0; i < 24; i++) {
-        const { element } = await run("element.create", {
-          type,
-          title: `Written on the page ${String(i)}`,
-          text: TEXT,
-          properties: { [criteria]: CRITERIA },
-        });
-        pool.push({ id: element.id, route: `/e/${element.identifier ?? element.shortId}`, criteria });
+      const { element } = await run("element.create", {
+        type,
+        title: "Written on the page",
+        text: TEXT,
+        properties: { [criteria]: CRITERIA },
+      });
+      const file = path.join(workspace.root, element.file);
+      const text = fs.readFileSync(file, "utf8");
+      // Copies of its file, before the server starts: a command for each would take most of a minute in `spec`.
+      for (let i = 0; i < 40; i++) {
+        const id = randomUUID();
+        const [last, was] = [id.slice(-12), element.id.slice(-12)];
+        fs.writeFileSync(file.replace(was, last), text.replace(element.id, id));
+        pool.push({ id, route: `/e/${element.shortId.slice(0, -6)}${id.slice(-6)}`, criteria });
       }
       const server = await startUi(workspace.root);
       await use({ server, root: workspace.root, run });
@@ -105,6 +111,28 @@ async function save(page: Page): Promise<void> {
   await expect(page.locator(".wr-bar")).toHaveCount(0);
   await expect(button(page, "Edit")).toBeFocused();
 }
+
+/** Changes the element while its page is written. */
+async function outside(ui: Ui, made: Made, change: Partial<Parameters<Run>[1]> & object): Promise<void> {
+  const { fileSha256 } = await get(ui, made);
+  await ui.run("element.update", { ref: made.id, expectedFileSha256: fileSha256, ...change });
+}
+
+/** Pastes files, as a file manager or a screenshot gives them. */
+const paste = (page: Page, files: readonly (readonly [name: string, type: string])[]): Promise<void> =>
+  page.evaluate(
+    ([png, given]) => {
+      const clipboardData = new DataTransfer();
+      for (const [name, type] of given) {
+        const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+        clipboardData.items.add(new File([bytes], name, { type }));
+      }
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: clipboardData });
+      document.activeElement?.dispatchEvent(event);
+    },
+    [PNG, files] as const,
+  );
 
 /** The names of the write commands the page sent since. */
 function writes(page: Page): { readonly name: string; readonly input: Record<string, unknown> }[] {
@@ -475,14 +503,7 @@ test("a pasted image is in the workspace at once, and Discard says that it stays
 }) => {
   const made = take(pool);
   await begin(page, open, made);
-  await page.evaluate((png) => {
-    const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
-    const clipboardData = new DataTransfer();
-    clipboardData.items.add(new File([bytes], "dot.png", { type: "image/png" }));
-    const event = new Event("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "clipboardData", { value: clipboardData });
-    document.activeElement?.dispatchEvent(event);
-  }, PNG);
+  await paste(page, [["dot.png", "image/png"]]);
   await expect(bar(page)).toContainText("The image is copied into the workspace: ");
   await expect(field(page, "Text").locator(".me-image img")).toBeVisible();
   const file = /workspace: (\S+)\.$/.exec((await bar(page).textContent()) ?? "")?.[1] ?? "";
@@ -564,5 +585,337 @@ test("the bar covers neither the field with the focus nor the cursor", async ({ 
   for (const name of ["Criterion 1", "Criterion 2", "Criterion 3"]) {
     await field(page, name).focus();
     await expect.poll(isClear).toBe(true);
+  }
+});
+
+test("text is never saved onto another element that took the address", async ({ page, open, ui, pool }) => {
+  const mm = await ui.run("metamodel.get", {});
+  const key = mm.properties.find((p) => p.meaning === "identifier")?.key ?? "";
+  test.skip(key === "", "The workspace has no identifiers");
+  const [made, other] = [take(pool), take(pool)];
+  await outside(ui, made, { set: { [key]: "TAKEN-1" } });
+  await expect(async () => {
+    await open("/q/overview");
+    await open("/e/TAKEN-1");
+    await expect(button(page, "Edit")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await button(page, "Edit").click();
+  await expect(field(page, "Text")).toBeFocused();
+  await page.keyboard.type("Mine. ");
+  await outside(ui, made, { set: { [key]: "TAKEN-2" } });
+  await outside(ui, other, { set: { [key]: "TAKEN-1" }, title: "Took the address" });
+  await expect(bar(page)).toContainText(
+    "This address leads to another element now: TAKEN-1 Took the address.",
+    {
+      timeout: 20_000,
+    },
+  );
+  await expect(field(page, "Text")).toContainText("Mine. ");
+  await expect(button(page, "Save")).toBeDisabled();
+  const sent = writes(page);
+  await press(page, "Mod+s");
+  expect(sent).toEqual([]);
+  // Back to reading, the page shows the element that has the address now.
+  await button(page, "Discard").click();
+  await button(page, "Done").click();
+  await expect(page.locator(".ehead h1")).toHaveText("Took the address");
+  expect((await get(ui, other)).element.text).toBe(TEXT);
+});
+
+test("while a save runs, nothing on the page changes", async ({ page, open, ui, pool }) => {
+  const made = take(pool);
+  await begin(page, open, made);
+  await field(page, "Title").fill("One");
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/element\.update/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await press(page, "Mod+s");
+  await expect(button(page, "Save")).toBeDisabled();
+  await page.keyboard.type(" two");
+  await expect(page.locator(".ehead h1")).toHaveText("One");
+  await press(page, "Mod+z");
+  await press(page, "Escape");
+  await expect(page.locator(".ehead h1")).toHaveText("One");
+  release();
+  await expect(page.locator(".wr-bar")).toHaveCount(0);
+  await expect(page.locator(".ehead h1")).toHaveText("One");
+  expect((await get(ui, made)).element.title).toBe("One");
+});
+
+test("Save still asks when undo brings a change back that the file overtook", async ({
+  page,
+  open,
+  ui,
+  pool,
+}) => {
+  const made = take(pool);
+  await begin(page, open, made);
+  await field(page, "Title").fill("Mine");
+  await outside(ui, made, { title: "Outside" });
+  await expect(bar(page)).toContainText("The file changed outside.", { timeout: 20_000 });
+  await button(page, "Discard").click();
+  await expect(field(page, "Title")).toHaveText("Outside");
+  await button(page, "Undo").click();
+  await expect(bar(page)).toContainText("The file changed outside.");
+  await button(page, "Save").click();
+  await expect(page.getByRole("dialog")).toContainText("Changed in both: Title.");
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  expect((await get(ui, made)).element.title).toBe("Outside");
+});
+
+test("Discard promises no undo any more when the file changed after it", async ({ page, open, ui, pool }) => {
+  const made = take(pool);
+  await begin(page, open, made);
+  await page.keyboard.type("Mine. ");
+  await button(page, "Discard").click();
+  await expect(bar(page)).toContainText("Undo brings it back.");
+  await outside(ui, made, { title: "Outside" });
+  await expect(field(page, "Title")).toHaveText("Outside", { timeout: 20_000 });
+  await expect(bar(page)).toHaveText("Nothing changed yet.");
+  await expect(button(page, "Undo")).toHaveCount(0);
+});
+
+test("the question names the entries changed on both sides, and no others", async ({
+  page,
+  open,
+  ui,
+  pool,
+}) => {
+  const made = take(pool);
+  await begin(page, open, made);
+  await field(page, "Criterion 1").fill("Mine one.");
+  await field(page, "Criterion 2").fill("Mine two.");
+  await outside(ui, made, { setItems: { [made.criteria]: { 2: "Outside two.", 3: "Outside three." } } });
+  await expect(field(page, "Criterion 3")).toHaveText("Outside three.", { timeout: 20_000 });
+  await button(page, "Save").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Changed in both: Criterion 2. There");
+  await dialog.getByRole("button", { name: "Save my changes" }).click();
+  await expect(page.locator(".wr-bar")).toHaveCount(0);
+  expect(textsOf(await get(ui, made), made)).toEqual(["Mine one.", "Mine two.", "Outside three."]);
+});
+
+test("a list the file holds as one value keeps it when an entry is added", async ({
+  page,
+  open,
+  ui,
+  pool,
+}) => {
+  const made = take(pool);
+  const file = path.join(ui.root, (await get(ui, made)).element.file);
+  const text = fs.readFileSync(file, "utf8");
+  const start = text.indexOf(`\n${made.criteria}:`) + 1;
+  const end = start + (/\n(?! )/.exec(text.slice(start))?.index ?? 0);
+  fs.writeFileSync(file, `${text.slice(0, start)}${made.criteria}: The speed is shown.${text.slice(end)}`);
+  await expect(async () => {
+    await open("/q/overview");
+    await open(made.route);
+    await expect(page.locator(".crit .ct")).toHaveText(["The speed is shown."], { timeout: 1000 });
+  }).toPass();
+  await button(page, "Edit").click();
+  await field(page, "Criterion 1").fill("The speed is seen.");
+  await save(page);
+  expect(textsOf(await get(ui, made), made)).toEqual(["The speed is seen."]);
+  await button(page, "Edit").click();
+  await button(page, "Add a criterion").click();
+  await page.keyboard.type("New one.");
+  await save(page);
+  expect(textsOf(await get(ui, made), made)).toEqual(["The speed is seen.", "New one."]);
+});
+
+test("an empty criterion shows its hint, makes no further one, and goes with Backspace", async ({
+  page,
+  open,
+  pool,
+}) => {
+  await begin(page, open, take(pool));
+  await button(page, "Add a criterion").click();
+  const own = page.locator(".crit .me-box");
+  await expect(own).toHaveCount(4);
+  await expect(own.last()).toHaveClass(/is-empty/);
+  expect(await own.last().evaluate((x) => getComputedStyle(x, "::before").content)).toContain("Given …");
+  await press(page, "Enter");
+  await press(page, "Enter");
+  await expect(own).toHaveCount(4);
+  await field(page, "Criterion 1").fill("");
+  await press(page, "Backspace");
+  await expect(page.locator(".crit.gone")).toHaveCount(1);
+  await expect(field(page, "Criterion 1")).toHaveText("The two is so.");
+});
+
+test("a read that failed is forgotten with the next one, and the page says that the file changed", async ({
+  page,
+  open,
+  ui,
+  pool,
+}) => {
+  const [made, other] = [take(pool), take(pool)];
+  await begin(page, open, made);
+  await page.keyboard.type("Mine. ");
+  await page.route(/element\.get/, (route) => route.abort());
+  await outside(ui, other, { title: "Another one" });
+  await expect(bar(page)).toContainText("does not answer", { timeout: 20_000 });
+  await page.unroute(/element\.get/);
+  await outside(ui, other, { title: "Another one again" });
+  await expect(bar(page)).toHaveText("Changed: Text.", { timeout: 20_000 });
+  await outside(ui, made, { title: "Outside" });
+  await expect(bar(page)).toHaveText(/^The file changed outside\./, { timeout: 20_000 });
+});
+
+test("back to reading, the page shows what changed around the element", async ({ page, open, ui, pool }) => {
+  const [made, other] = [take(pool), take(pool)];
+  await begin(page, open, made);
+  const read = page.waitForResponse(/element\.get/);
+  await outside(ui, other, { text: `See [this](reqseq:${made.id}).\n` });
+  await read;
+  await expect(page.locator(".col-right")).toHaveCount(0);
+  await button(page, "Done").click();
+  await expect(page.locator(".col-right")).toContainText((await get(ui, other)).element.title);
+  await expect(button(page, "Edit")).toBeFocused();
+});
+
+test("the criteria keep their verification status after a change outside", async ({
+  page,
+  open,
+  ui,
+  kind,
+}) => {
+  test.skip(kind !== "spec", "Only the specification has evidence");
+  const { element } = await ui.run("element.get", { ref: "SR-166" });
+  const made: Made = { id: element.id, route: "/e/SR-166", criteria: "" };
+  await open(made.route);
+  const marks = page.locator(".crit .crit-end .st");
+  await expect(marks.first()).toBeVisible();
+  const before = await marks.count();
+  await button(page, "Edit").click();
+  await expect(field(page, "Text")).toBeFocused();
+  await outside(ui, made, { title: "Outside" });
+  await expect(field(page, "Title")).toHaveText("Outside", { timeout: 20_000 });
+  await button(page, "Done").click();
+  await expect(marks).toHaveCount(before);
+});
+
+test("an image that cannot be added is named beside one that was", async ({ page, open, pool }) => {
+  await begin(page, open, take(pool));
+  await paste(page, [
+    ["a.heic", "image/heic"],
+    ["b.png", "image/png"],
+  ]);
+  await expect(bar(page)).toContainText("a.heic is not added: ");
+  await expect(bar(page)).toContainText("The image is copied into the workspace: ");
+});
+
+test("a page with an image on its way is not left without a question", async ({ page, open, pool }) => {
+  await begin(page, open, take(pool));
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/element\.addAttachment/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await paste(page, [["late.png", "image/png"]]);
+  await expect(button(page, "Done")).toBeDisabled();
+  await press(page, "Escape");
+  await expect(field(page, "Text")).toBeFocused();
+  await button(page, "Back to element").click();
+  const dialog = page.getByRole("dialog", { name: "Leave without saving?" });
+  await expect(dialog).toContainText("An image is still being copied; it stays in the workspace too.");
+  await dialog.getByRole("button", { name: "Keep editing" }).click();
+  release();
+  await expect(field(page, "Text").locator(".me-image img")).toBeVisible();
+});
+
+test("a save that fails gives the focus back to its button", async ({ page, open, pool }) => {
+  await begin(page, open, take(pool));
+  await page.keyboard.type("Mine. ");
+  await page.route(/element\.update/, (route) => route.abort());
+  await button(page, "Save").focus();
+  await press(page, "Enter");
+  await expect(bar(page)).toContainText("Changed: Text.");
+  await expect(page.locator(".wr-bar strong")).not.toBeEmpty();
+  await expect(button(page, "Save")).toBeFocused();
+});
+
+test("Enter with the first words marked takes them out, and the key stays with the rest", async ({
+  page,
+  open,
+  ui,
+  pool,
+}) => {
+  const made = take(pool);
+  const keys = keysOf(await get(ui, made), made);
+  await begin(page, open, made);
+  await field(page, "Criterion 2").focus();
+  // ProseMirror puts the cursor back that jumps right after the field got the focus.
+  await page.waitForTimeout(250);
+  await press(page, "Home");
+  for (let left = "The two".length; left > 0; left--) {
+    await press(page, "Shift+ArrowRight");
+  }
+  await press(page, "Enter");
+  await expect(field(page, "Criterion 3")).toHaveText("is so.");
+  await expect(field(page, "Criterion 3")).toBeFocused();
+  await press(page, "Mod+z");
+  await expect(field(page, "Criterion 2")).toHaveText("The two is so.");
+  await press(page, "Mod+Shift+z");
+  await save(page);
+  const after = await get(ui, made);
+  expect(textsOf(after, made)).toEqual(["The one is so.", "is so.", "The three is so."]);
+  expect(keysOf(after, made)).toEqual(keys);
+});
+
+test("a criterion added while the Markdown shows is one step of undo", async ({ page, open, pool }) => {
+  await begin(page, open, take(pool));
+  await button(page, "Show Markdown").click();
+  await button(page, "Add a criterion").click();
+  await expect(page.locator(".crit")).toHaveCount(4);
+  await button(page, "Undo").click();
+  await expect(page.locator(".crit")).toHaveCount(3);
+});
+
+test("a repository that cannot be written gives no Edit and says why", async ({ page, open, pool }) => {
+  // The answer of ReqSeq for a folder without write access; its own tests make such a folder.
+  await page.route(/element\.get/, async (route) => {
+    const response = await route.fetch();
+    const got = (await response.json()) as Got;
+    await route.fulfill({ response, json: { ...got, element: { ...got.element, readOnly: true } } });
+  });
+  await open(take(pool).route);
+  await expect(page.locator(".notice")).toHaveText(
+    "Read only. ReqSeq cannot write in the folder of its repository.",
+  );
+  await expect(button(page, "Edit")).toHaveCount(0);
+});
+
+test("with a broken metamodel there is no Edit, and what was being written stays", async ({ page, kind }) => {
+  const workspace = await createWorkspace(kind);
+  const run = runOn(workspace.root);
+  const { type } = await requirementType(run);
+  const { element } = await run("element.create", { type, title: "Written", text: TEXT });
+  const server = await startUi(workspace.root);
+  try {
+    await openAt(page, server.url, `/e/${element.id}`);
+    await button(page, "Edit").click();
+    await expect(field(page, "Text")).toBeFocused();
+    await page.keyboard.type("Mine. ");
+    const folder = path.join(workspace.root, "metamodel");
+    const file = path.join(folder, fs.readdirSync(folder)[0] ?? "");
+    fs.writeFileSync(file, "types: [\n");
+    await expect(async () => {
+      expect((await run("workspace.status", {})).readOnly).toBe(true);
+    }).toPass();
+    await expect(field(page, "Text")).toContainText("Mine. ");
+    const other = await page.context().newPage();
+    await openAt(other, server.url, `/e/${element.id}`);
+    await expect(other.locator(".notice")).toHaveText(
+      "Read only. The metamodel of the workspace is missing or faulty.",
+    );
+    await expect(button(other, "Edit")).toHaveCount(0);
+  } finally {
+    await server.close();
+    await workspace.cleanup();
   }
 });

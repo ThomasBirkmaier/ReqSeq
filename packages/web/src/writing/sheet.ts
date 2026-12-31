@@ -10,7 +10,7 @@ import type { MarkdownEditor, MarkdownEditorOptions } from "../markdown-editor.j
 import { propDef, sentence } from "../meaning.js";
 import type { Route } from "../router.js";
 import { hashOf } from "../router.js";
-import { loadAfterWrite, refOf, store } from "../store.js";
+import { loadAfterWrite, refOf, shownId, store } from "../store.js";
 import { Bar } from "./bar.js";
 import type { Cell, CellOptions } from "./cell.js";
 import { cellOf } from "./cell.js";
@@ -60,7 +60,7 @@ export class Sheet {
   /** Saved: the page is drawn anew without this one. */
   isSaved = false;
   private readonly make: (options: MarkdownEditorOptions) => MarkdownEditor;
-  private readonly onLeft: () => void;
+  private readonly onLeft: (isBehind: boolean) => void;
   private got: ElementGetOutput;
   private fields: ReturnType<typeof fieldsOf>;
   private view = store.view;
@@ -82,19 +82,31 @@ export class Sheet {
   private readonly ends = new Map<string, number>();
   private ids = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private busy = 0;
+  /** Images being copied, and whether the page is being saved: nothing on it changes meanwhile. */
+  private copying = 0;
+  private isSaving = false;
+  /** Why the element could not be read again, and why something the person did failed. */
+  private unread = "";
   private error = "";
   private note = "";
-  /** The file changed outside under own changes: the names of what was changed in both. */
-  private elsewhere: ReadonlySet<string> | undefined;
+  /** The file changed outside under own changes, also under some that undo can still bring back. */
+  private isElsewhere = false;
+  /** The entries the person removed and the file changed. */
+  private readonly contested = new Set<number>();
+  /** What the address of the page leads to now, when it is no longer this element. */
+  private other: string | undefined;
+  /** What the page shows of the element besides its texts can be out of date. */
+  private isBehind = false;
+  private isClosed = false;
+  private readonly workspace = store.workspaceName;
   private readonly images: string[] = [];
 
   constructor(
     got: ElementGetOutput,
     route: Route,
     make: (options: MarkdownEditorOptions) => MarkdownEditor,
-    /** Called when the person is back to reading. */
-    onLeft: () => void,
+    /** Called when the person is back to reading, with whether the page has to be read again. */
+    onLeft: (isBehind: boolean) => void,
   ) {
     this.got = got;
     this.hash = route.hash;
@@ -228,6 +240,7 @@ export class Sheet {
 
   /** Gives the page back as it was read, and ends. */
   close(): void {
+    this.isClosed = true;
     clearTimeout(this.timer);
     for (const { own, read } of this.placed.values()) {
       own.replaceWith(read);
@@ -271,10 +284,11 @@ export class Sheet {
       },
     });
     this.cells.add(cell);
-    if (this.showsMarkdown) {
-      cell.editor.showMarkdown(true);
-    }
-    this.history.adopt(cell.editor);
+    this.history.adopt(cell.editor, () => {
+      if (this.showsMarkdown) {
+        cell.editor.showMarkdown(true);
+      }
+    });
     return cell;
   }
 
@@ -402,12 +416,13 @@ export class Sheet {
     }
     const { at, row } = found;
     const { editor } = row.cell;
-    // Before the text, Enter makes room for an entry in front of it.
-    const isBefore = editor.isAtStart;
+    // Before the text, Enter makes room for an entry in front of it; what is marked from there on goes.
+    let isBefore = editor.isAtStart;
     let next: Row | undefined;
     this.change(
       field,
       (rows) => {
+        isBefore ||= editor.cutMarkedStart();
         const rest = isBefore ? "" : editor.cutAfterCursor();
         if (rest === undefined) {
           return undefined;
@@ -416,7 +431,7 @@ export class Sheet {
         next = this.row(field, { ...row, at: undefined, key: undefined }, undefined, rest);
         return rows.toSpliced(isBefore ? at : at + 1, 0, next);
       },
-      isBefore ? [] : [row.cell],
+      [row.cell],
     );
     if (next === undefined) {
       return false;
@@ -491,6 +506,9 @@ export class Sheet {
 
   /** Undo and redo over all fields; the field it happened in gets the focus. */
   step(way: "undo" | "redo"): true {
+    if (this.isSaving) {
+      return true;
+    }
     const active = this.focused;
     const fields = this.history[way]();
     if (fields !== undefined) {
@@ -553,26 +571,37 @@ export class Sheet {
 
   /** What stays in the workspace whatever happens to the text. */
   alsoSay(): string {
-    const { images } = this;
+    const { images, copying } = this;
     const what = images.length === 1 ? "The image stays" : "The images stay";
-    return images.length === 0 ? "" : ` ${what} in the workspace: ${images.join(", ")}.`;
+    const late = copying === 0 ? "" : " An image is still being copied; it stays in the workspace too.";
+    return images.length === 0 ? late : ` ${what} in the workspace: ${images.join(", ")}.${late}`;
   }
 
   private async addImages(cell: Cell, files: readonly File[]): Promise<void> {
-    this.busy += 1;
+    this.copying += 1;
+    this.error = "";
     this.update();
+    const copied: string[] = [];
+    const failed: string[] = [];
     for (const file of files) {
       try {
         const out = await addImage(this.got.element, file);
+        if (this.isClosed) {
+          return;
+        }
         this.images.push(out.file);
         cell.editor.insert(out.markdown);
-        this.error = "";
-        this.note = `The image is copied into the workspace: ${out.file}.`;
+        copied.push(out.file);
       } catch (error) {
-        this.error = explain(error).todo;
+        failed.push(`${file.name} is not added: ${explain(error).todo}`);
       }
     }
-    this.busy -= 1;
+    this.copying -= 1;
+    this.error = failed.join(" ");
+    if (copied.length > 0) {
+      const what = copied.length === 1 ? "The image is" : "The images are";
+      this.note = `${what} copied into the workspace: ${copied.join(", ")}.`;
+    }
     this.update();
   }
 
@@ -599,6 +628,11 @@ export class Sheet {
     return this.changes.length > 0;
   }
 
+  /** Whether leaving loses something: a change, or an image on its way into a text. */
+  get isUnsaved(): boolean {
+    return this.isChanged() || this.copying > 0;
+  }
+
   /** Finding the changes reads every text, so the bar follows a little behind what is typed. */
   private later(): void {
     clearTimeout(this.timer);
@@ -617,49 +651,68 @@ export class Sheet {
   private update(): void {
     clearTimeout(this.timer);
     this.settle();
-    const { changes } = this;
-    if (changes.length === 0) {
-      this.elsewhere = undefined;
+    const { changes, history } = this;
+    const isChanged = changes.length > 0;
+    if (!isChanged && !history.canUndo && !history.canRedo) {
+      this.isElsewhere = false;
     }
-    const outside = "The file changed outside. What you wrote stays, the rest is the new state. ";
+    const outside = "The file changed outside. What you wrote stays, the rest is the new state.";
+    const other = `This address leads to another element now: ${this.other ?? ""}. What you wrote belongs to the one before and cannot be saved here. Copy it before you leave.`;
+    const warnings = [
+      this.other === undefined ? "" : other,
+      this.error || this.unread,
+      this.isElsewhere && isChanged && this.other === undefined ? outside : "",
+    ].filter((each) => each !== "");
     this.bar.show({
-      warning: this.error === "" ? (this.elsewhere === undefined ? "" : outside) : `${this.error} `,
+      warning: warnings.map((each) => `${each} `).join(""),
       text: this.note || this.wordsOf(changes) || "Nothing changed yet.",
-      isChanged: changes.length > 0,
-      canUndo: this.history.canUndo,
-      isBusy: this.busy > 0,
+      isChanged,
+      canUndo: history.canUndo,
+      isBusy: this.isSaving || this.copying > 0,
+      canSave: this.other === undefined,
     });
     this.markdownButton.textContent = this.showsMarkdown ? "Show formatted" : "Show Markdown";
+  }
+
+  private canSave(): boolean {
+    return !this.isClosed && !this.isSaving && this.copying === 0 && this.other === undefined;
+  }
+
+  /** Asks before the changes go onto a file that changed outside. */
+  private askOnNewFile(changes: readonly Change[]): Promise<boolean> {
+    const both = this.changedInBoth;
+    const replaced =
+      both.length === 0 ? "" : ` Changed in both: ${both.join(", ")}. There it is what you wrote that stays.`;
+    return askFirst({
+      title: "Save on the changed file?",
+      text: `The file changed outside while you wrote. Only what you changed is saved. ${this.wordsOf(changes)}${replaced}`,
+      stay: "Keep editing",
+      go: "Save my changes",
+    });
   }
 
   async save(): Promise<void> {
     const { changes } = this;
     const { element: e, fileSha256 } = this.got;
-    if (changes.length === 0 || this.busy > 0) {
+    if (changes.length === 0 || !this.canSave()) {
       return;
     }
-    if (this.elsewhere !== undefined) {
-      const both = [...this.elsewhere];
-      const replaced =
-        both.length === 0
-          ? ""
-          : ` Changed in both: ${both.join(", ")}. There it is what you wrote that stays.`;
-      const isMeant = await askFirst({
-        title: "Save on the changed file?",
-        text: `The file changed outside while you wrote. Only what you changed is saved. ${this.wordsOf(changes)}${replaced}`,
-        stay: "Keep editing",
-        go: "Save my changes",
-      });
-      if (!isMeant) {
+    if (this.isElsewhere) {
+      const isMeant = await this.askOnNewFile(changes);
+      // Meanwhile the page can have been drawn again.
+      if (!isMeant || !this.canSave() || this.got.fileSha256 !== fileSha256) {
         return;
       }
     }
     const { focused } = this;
-    const card = this.page?.querySelector(".card");
-    this.busy += 1;
+    const active = document.activeElement;
+    const parts = this.page?.querySelectorAll(".topbar, .ehead, .card") ?? [];
+    this.isSaving = true;
     this.error = "";
     this.update();
-    card?.setAttribute("inert", "");
+    parts.forEach((part) => {
+      part.setAttribute("inert", "");
+    });
     try {
       const out = await call("element.update", {
         ref: e.id,
@@ -676,58 +729,98 @@ export class Sheet {
         () => undefined,
       );
     } catch (error) {
-      this.busy -= 1;
-      card?.removeAttribute("inert");
-      if ((error as { readonly code?: unknown }).code === "file.changed-on-disk") {
-        // The new state comes with the page drawn again (`refresh`).
-        window.dispatchEvent(new Event(REDRAW));
-      } else {
+      this.isSaving = false;
+      parts.forEach((part) => {
+        part.removeAttribute("inert");
+      });
+      const isStale = (error as { readonly code?: unknown }).code === "file.changed-on-disk";
+      if (!isStale) {
         this.error = explain(error).todo;
       }
       this.update();
-      focused?.editor.focus();
+      if (focused !== undefined) {
+        focused.editor.focus();
+      } else if (active instanceof HTMLElement) {
+        active.focus();
+      }
+      if (isStale || this.isBehind) {
+        // The new state comes with the page drawn again (`refresh`).
+        window.dispatchEvent(new Event(REDRAW));
+      }
     }
   }
 
   /** Back to reading; asks first when there are changes. */
   private async leave(): Promise<void> {
-    if (!this.isChanged() || (await askLeave(this.alsoSay()))) {
-      this.onLeft();
+    if (this.isSaving) {
+      return;
+    }
+    if (!this.isUnsaved || (await askLeave(this.alsoSay()))) {
+      this.onLeft(this.isBehind);
     }
   }
 
   /** Escape leaves only a page without changes. */
   escape(): void {
-    if (!this.isChanged()) {
-      this.onLeft();
+    if (!this.isUnsaved && !this.isSaving) {
+      this.onLeft(this.isBehind);
     }
   }
 
+  /** The element could not be read again. */
   fail(error: unknown): void {
-    this.error = `${explain(error).what} ${explain(error).todo}`;
+    this.isBehind = true;
+    this.unread = `${explain(error).what} ${explain(error).todo}`;
     this.update();
   }
 
   // ---------- A page drawn again ----------
 
+  /** Whether `got`, which the address of the page leads to now, is another element than the one written here. */
+  isOther({ element }: ElementGetOutput): boolean {
+    const { id, repository } = this.got.element;
+    return element.id !== id || element.repository !== repository || store.workspaceName !== this.workspace;
+  }
+
+  /**
+   * Whether the page stays as it is although `got` was read again: while it is saved, when it shows `got` already, and
+   * when `got` is another element, which must not get what was written here.
+   */
+  keeps(got: ElementGetOutput): boolean {
+    const isOther = this.isOther(got);
+    this.other = isOther ? `${shownId(got.element)} ${got.element.title}`.trim() : undefined;
+    this.unread = "";
+    const isKept = isOther || this.isSaving || this.shows(got);
+    if (isKept) {
+      this.isBehind = true;
+      this.update();
+    }
+    return isKept;
+  }
+
   /** Whether the page on the screen shows `got` already. */
-  shows(got: ElementGetOutput): boolean {
+  private shows(got: ElementGetOutput): boolean {
     return this.got.fileSha256 === got.fileSha256 && this.view === store.view;
   }
 
   /** Goes on on `page`, which shows `got`: what the person wrote stays, the rest is the new state. */
   refresh(got: ElementGetOutput, page: HTMLElement, focused: Cell | undefined): void {
-    const { changes } = this;
     const before = this.fields.values;
+    const isOwn = this.isChanged();
     const isNew = this.got.fileSha256 !== got.fileSha256;
     this.got = got;
     this.view = store.view;
     if (isNew) {
       this.fields = fieldsOf(got);
       this.take(before);
-      this.elsewhere = new Set([...(this.elsewhere ?? []), ...this.changedInBoth(changes, before)]);
+      this.isElsewhere ||= isOwn;
+      // What they say is over: steps before a new file cannot be undone (`History.rebase`).
+      this.note = "";
+      this.error = "";
     }
     this.mount(page);
+    // What the page fills in after it is drawn, such as the statuses of the criteria, finds their rows gone.
+    this.isBehind = true;
     focused?.editor.focus();
   }
 
@@ -758,6 +851,9 @@ export class Sheet {
           row.cell.detach();
           return { ...row, at: undefined, key: undefined };
         }
+        if (row.gone !== undefined && item.text !== before.lists[field]?.[row.at ?? -1]?.text) {
+          this.contested.add(row.id);
+        }
         take(row.cell, item.text);
         return { ...row, at, key: item.key, validity: item.validity };
       });
@@ -776,14 +872,22 @@ export class Sheet {
   }
 
   /** The names of what was changed here and also outside. */
-  private changedInBoth(changes: readonly Change[], before: FileValues): string[] {
-    const now = this.fields.values;
-    return changes.flatMap(({ field, what }) => {
-      const isSame =
-        what === undefined
-          ? now.texts[field] === before.texts[field]
-          : JSON.stringify(now.lists[field]) === JSON.stringify(before.lists[field]);
-      return isSame ? [] : [this.names.field(field)];
-    });
+  private get changedInBoth(): string[] {
+    const { texts, lists } = this.state;
+    return [
+      ...[...texts].flatMap(([field, cell]) => (cell.isContested ? [this.names.field(field)] : [])),
+      ...[...lists].flatMap(([field, rows]) => {
+        const numbers = numbersOf(rows);
+        return rows.flatMap(({ id, cell, gone, at }, i) =>
+          gone !== undefined
+            ? this.contested.has(id) && at !== undefined
+              ? [`${this.names.entry(field, at + 1)} of the file`]
+              : []
+            : cell.isContested
+              ? [this.names.entry(field, numbers[i] ?? 0)]
+              : [],
+        );
+      }),
+    ];
   }
 }
