@@ -292,12 +292,11 @@ test("the sections of the rail stand in one order, and packages and variants are
   const packages = await rail.locator('a[href^="#/l/package/"]').count();
   const variants = await rail.locator('a[href^="#/variant/"]').count();
   const mm = await ui.run("metamodel.get", {});
-  // The section has the name of the type's own list.
-  const packageType = mm.types.find((t) => t.meaning === "package" && !t.abstract)?.key ?? "";
-  const packagesName = packages > 0 ? rail.locator(`a[href="#/l/type/${packageType}"] .qn`) : undefined;
+  // The list of the packages themselves has their name, so the section with what belongs to each has another one.
+  const packageName = mm.types.find((t) => t.meaning === "package" && !t.abstract)?.name ?? "";
   const startFolded = [
-    ...(packagesName === undefined ? [] : [`${await packagesName.innerText()} ${String(packages)}`]),
-    ...(variants > 0 ? [`Variants ${String(variants)}`] : []),
+    ...(packages === 0 ? [] : [new RegExp(`^By ${packageName} ${String(packages)}$`, "i")]),
+    ...(variants > 0 ? [new RegExp(`^Variants ${String(variants)}$`)] : []),
   ];
   expect(startFolded.length).toBeGreaterThan(0);
   await expect(rail.locator('button[data-fold][aria-expanded="false"]')).toHaveText(startFolded);

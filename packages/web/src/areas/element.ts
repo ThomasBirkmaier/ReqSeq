@@ -64,6 +64,7 @@ import { addedTo, isWanted, openedId, readBeside, showBeside } from "../beside.j
 import { leadingBack, wayBack } from "../way-back.js";
 import { deriveHref } from "./start.js";
 import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
+import { packageMembers } from "./package-members.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
 import { oddTexts } from "../writing/properties.js";
 import { TEXT, entriesOf, noteId } from "../writing/values.js";
@@ -264,20 +265,26 @@ function leftColumn(got: ElementGetOutput, from: string): HTMLElement {
 }
 
 /**
- * The right column: what points to the element, derivations first, one group per kind, in the server's order, and for a
- * need the way to write the next requirement for it.
+ * The right column: what belongs to a package, then what points to the element, derivations first, one group per kind,
+ * in the server's order, and for a need the way to write the next requirement for it.
  */
-function rightColumn(element: DataExportElement, from: string, incoming: Incoming): HTMLElement | null {
+function rightColumn(
+  element: DataExportElement,
+  from: string,
+  incoming: Incoming,
+  members: HTMLElement | null,
+): HTMLElement | null {
   const ordered = [...incoming].sort(
     (a, b) => Number(b.meaning === "derivation") - Number(a.meaning === "derivation"),
   );
   const derive = isInvalid(store.mm, element.status) ? undefined : deriveHref(element, from);
-  if (ordered.length === 0 && derive === undefined) {
+  if (ordered.length === 0 && derive === undefined && members === null) {
     return null;
   }
   return h(
     "div",
     { class: "col-right" },
+    members,
     ordered.map((g) => {
       const derivation = g.meaning === "derivation";
       const label = relationGroupLabel(
@@ -330,7 +337,8 @@ function foldLong(column: HTMLElement | null, id: string): void {
     unfolded = { id, groups: new Set() };
   }
   const { groups } = unfolded;
-  for (const nodes of column?.querySelectorAll<HTMLElement>(".nodes") ?? []) {
+  // A package names its first elements only, with a link to the list of all.
+  for (const nodes of column?.querySelectorAll<HTMLElement>(":scope > .nodes") ?? []) {
     const count = nodes.childElementCount;
     const group = `${column?.className ?? ""} ${nodes.previousElementSibling?.firstChild?.textContent ?? ""}`;
     // One more line takes no more room than the button.
@@ -879,7 +887,10 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   const from = wayOf(got.element, route);
   // The list says first why the element is in it.
   const pane = await reading;
-  const cardEl = await card(withoutTold(got, route), from);
+  const [cardEl, members] = await Promise.all([
+    card(withoutTold(got, route), from),
+    packageMembers(got.element, from).catch(() => null),
+  ]);
   // A page that finishes after the person moved on must not draw over the new one, and one that is written is drawn
   // again only for a new state of its element.
   if (!isWanted(route) || isWrittenAs(route, got)) {
@@ -887,7 +898,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   }
   const e = got.element;
   const left = leftColumn(got, from);
-  const right = rightColumn(got.element, from, incoming);
+  const right = rightColumn(got.element, from, incoming, members);
   foldLong(left, e.id);
   foldLong(right, e.id);
   const svg = s("svg", { class: "links", "aria-hidden": "true" });

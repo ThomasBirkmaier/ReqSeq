@@ -24,6 +24,8 @@ import { allOf, changesList, namesInvalid, parseState, pickConditions, queryOf }
 import { statusPill, verificationMark, verificationWord } from "../marks.js";
 import {
   cap,
+  firstSentence,
+  inText,
   isInvalid,
   isOnlySettled,
   packageWord,
@@ -34,7 +36,6 @@ import {
   typeDef,
   typeName,
   typePlural,
-  typesWith,
   listOrder,
 } from "../meaning.js";
 import { STAYED } from "../leaving.js";
@@ -46,6 +47,7 @@ import { addPlace, hasTab, tabHref } from "../element-tabs.js";
 import { leadingBack, ownParams } from "../way-back.js";
 import { closePopover, popover } from "../popover.js";
 import type { Choice, Facets, FacetsRead, Select, Selection } from "./list-filters.js";
+import { isPackage } from "./package-members.js";
 import { choiceList, filterButton, filterButtons, readFacets, valueLabel } from "./list-filters.js";
 import type { ElementPart } from "../store.js";
 import {
@@ -152,8 +154,8 @@ interface Base {
   /** The second part of the route: the type key, package, name; empty for all and search. */
   readonly arg: string;
   readonly title: string;
-  /** A line under the title: the description of a saved filter or perspective, the ID of a package. */
-  readonly note?: string;
+  /** A line under the title: what the elements of a type are, the way to a package, the description of a saved list. */
+  readonly note?: Child;
   /** What `element.list` and `element.facets` select, before the picks. */
   readonly selection: Selection;
   /** The perspective `element.list` lists as. */
@@ -203,17 +205,32 @@ const BASES: Readonly<Record<BaseKind, (plain: Plain, data: Saved, state: ListSt
     }
     // As the rail and the type facet count it: the elements of exactly this type.
     const where: Condition = { type: [plain.arg], subtypes: false };
-    return { ...plain, selection: { where }, where: [where], perspectiveWhere: [where] };
+    return {
+      ...plain,
+      note: firstSentence(typeDef(store.mm, plain.arg)?.description),
+      selection: { where },
+      where: [where],
+      perspectiveWhere: [where],
+    };
   },
-  package: (plain) => {
+  package: (plain, _data, state) => {
     const e = el(plain.arg);
     if (e === undefined) {
       return `There is no element ${plain.arg}.`;
     }
     const where: Condition = { package: e.id };
+    // The way back is this list as it stands, with what narrows, sorts and groups it.
+    const list = listHref(parseHash(hashOf("l", "package", plain.arg)), { ...state, table: undefined });
     return {
       ...plain,
-      note: shownId(e),
+      note: [
+        `Elements that name this ${inText(packageWord(store.mm))}. `,
+        h(
+          "a",
+          { class: "link", href: leadingBack(hashOf("e", refOf(e)), parseHash(list).hash) },
+          `About ${titleOf(e)}`,
+        ),
+      ],
       selection: { package: e.id },
       where: [where],
       perspectiveWhere: [where],
@@ -442,6 +459,9 @@ function go(route: Route, state: ListState, ...focus: readonly string[]): void {
   changedTo = parseHash(list).hash;
   keepFocusOn(parseHash(location.hash).hash, ...focus, "[data-ctl]");
 }
+/** The name of an element in a sentence or the rail: its title, or its short ID without one (the store holds ""). */
+const titleOf = (e: ElementPart): string => (e.title ?? "") || e.shortId;
+
 /** The list as the person just narrowed, searched or sorted it: its count is announced once it is drawn. */
 let changedTo: string | undefined;
 
@@ -1204,6 +1224,9 @@ function emptyText(base: Base, state: ListState): string {
   if (state.picks.size > 0) {
     return "No element matches these choices. Take one away to see more.";
   }
+  if (base.kind === "package") {
+    return `No element belongs to this ${inText(packageWord(store.mm))}.`;
+  }
   return base.kind === "search" ? "Nothing found. Try other or fewer words." : "This list has no elements.";
 }
 
@@ -1509,6 +1532,10 @@ function paneOf(list: ReadList): ListPane {
   };
 }
 
+/** Whether `shown` stands beside `pane`: one of its rows, or the package of the list, which is no row of its own list. */
+const stands = ({ base }: ReadList, pane: ListPane, shown: ElementPart): boolean =>
+  pane.order().includes(shown.id) || (base.kind === "package" && el(base.arg)?.id === shown.id);
+
 /** The list beside the element `shown`. Just narrowed, a list that no longer has it leads on to its first element. */
 async function readPane(asked: Route, shown: ElementPart | undefined): Promise<ListPane | undefined> {
   if (!isKind(asked.parts[1])) {
@@ -1531,7 +1558,7 @@ async function readPane(asked: Route, shown: ElementPart | undefined): Promise<L
   }
   mine.pane ??= paneOf(list);
   if (changedTo === route.hash && listBeside(parseHash(location.hash))?.hash === route.hash) {
-    if (shown !== undefined && !mine.pane.order().includes(shown.id)) {
+    if (shown !== undefined && !stands(list, mine.pane, shown)) {
       await leadOn(list, parseHash(location.hash));
       return undefined;
     }
@@ -1544,13 +1571,20 @@ async function readPane(asked: Route, shown: ElementPart | undefined): Promise<L
   return mine.pane;
 }
 
+/** The package of a list that has nothing in it, without a choice that could have emptied it. */
+const bare = ({ base, state, read }: ReadList): ElementPart | undefined =>
+  base.kind === "package" && state.picks.size === 0 && read.rows.rows.length + read.invalid.count === 0
+    ? el(base.arg)
+    : undefined;
+
 /**
  * Leads on from the page `from` to an element of `list`, on the same page of an element where it has that one: the
- * element `wanted`, else the first; to the list alone when it is empty.
+ * element `wanted`, else the first; to the package itself when nothing belongs to it, and to any other empty list alone.
  */
-async function leadOn({ route, read }: ReadList, from: Route, wanted?: string): Promise<void> {
+async function leadOn(list: ReadList, from: Route, wanted?: string): Promise<void> {
+  const { route, read } = list;
   const row = read.rows.rows.find((r) => r.id === wanted) ?? read.rows.rows[0];
-  const e = row === undefined ? undefined : (el(row.id) ?? row);
+  const e = row === undefined ? bare(list) : (el(row.id) ?? row);
   const [tab = "e"] = from.parts;
   const to = e === undefined ? `#${route.hash}` : tabHref(hasTab(tab, e.type) ? tab : "e", e, route.hash);
   passFocusOn(from.hash, parseHash(to).hash);
@@ -1583,7 +1617,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   }
   const { base, state, read } = list;
   const isBeside = !narrow.matches && state.table !== true && read.problem === undefined;
-  if (isBeside && read.rows.rows.length > 0) {
+  if (isBeside && (read.rows.rows.length > 0 || bare(list) !== undefined)) {
     kept = { key, list: reading };
     await leadOn(list, route, wantedOf(root, route));
     return;
@@ -1651,19 +1685,36 @@ addRailSection({
   order: 30,
   key: "packages",
   folded: true,
-  // A getter: the rail reads it when it is drawn, in the words of the workspace's metamodel.
+  // A getter: the rail reads it when it is drawn, in the words of the workspace's metamodel. The list of the packages
+  // themselves stands under Lists; here is what belongs to each.
   get title() {
-    const type = typesWith(store.mm, "package")[0];
-    return type === undefined ? "Packages" : typePlural(store.mm, type);
+    return `By ${inText(packageWord(store.mm))}`;
   },
   links: () => {
-    const facet = saved === undefined ? undefined : packagesFacet(saved.facets);
-    return (facet?.values ?? []).map((v) => ({
-      href: hashOf("l", "package", String(v.value)),
-      key: `l:package/${String(v.value)}`,
+    // Without the property that says so, nothing can belong to a package.
+    if (saved === undefined || propKey(store.mm, "packages") === undefined) {
+      return [];
+    }
+    const facet = packagesFacet(saved.facets);
+    const filled = (facet?.values ?? []).map((v) => ({
+      value: String(v.value),
       name: v.title ?? String(v.value),
       count: v.count,
     }));
+    // A package without elements stands there too, so that nobody looks for it.
+    const values = new Set(filled.map(({ value }) => value));
+    const empty = [...store.byId.values()]
+      .filter((e) => isPackage(e) && !isInvalid(store.mm, e.status) && !values.has(e.shortId))
+      .map((e) => ({ value: e.shortId, name: titleOf(e), count: 0 }));
+    const all = [...filled, ...empty];
+    return all
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(({ value, name, count }) => ({
+        href: hashOf("l", "package", value),
+        key: `l:package/${value}`,
+        name,
+        count,
+      }));
   },
 });
 

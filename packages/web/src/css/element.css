@@ -157,6 +157,14 @@ a.node:hover {
   border-color: var(--bad-border);
   background: var(--bad-soft);
 }
+.members + .col-h {
+  margin-top: 24px;
+}
+.members .all {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 13px;
+}
 .none {
   font-size: 13px;
   color: var(--faint);
@@ -495,6 +503,13 @@ svg.links path.warn {
     font-size: 13px;
   }
   .trace:not(.is-new) > * > :not(.col-h) {
+    grid-column: 2;
+    margin: 0;
+  }
+  .trace:not(.is-new) .members {
+    display: contents;
+  }
+  .trace:not(.is-new) .members > :not(.col-h) {
     grid-column: 2;
     margin: 0;
   }
