@@ -7,6 +7,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page, Request } from "@playwright/test";
 import type { CommandTypes } from "@reqseq/core";
+import { write } from "./editor.js";
 import type { Ui } from "./fixtures.js";
 import { drawn, expect, open as openAt, test as base } from "./fixtures.js";
 import type { Run } from "./start-ui.js";
@@ -679,7 +680,7 @@ test("text is never saved onto another element that took the address", async ({ 
 test("while a save runs, nothing on the page changes", async ({ page, open, ui, pool }) => {
   const made = take(pool);
   await begin(page, open, made);
-  await field(page, "Title").fill("One");
+  await write(field(page, "Title"), "One");
   let release = (): void => undefined;
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route(/element\.update/, async (route) => {
@@ -707,7 +708,7 @@ test("Save still asks when undo brings a change back that the file overtook", as
 }) => {
   const made = take(pool);
   await begin(page, open, made);
-  await field(page, "Title").fill("Mine");
+  await write(field(page, "Title"), "Mine");
   await outside(ui, made, { title: "Outside" });
   await expect(bar(page)).toContainText("The file changed outside.", { timeout: 20_000 });
   await button(page, "Discard").click();
@@ -740,8 +741,8 @@ test("the question names the entries changed on both sides, and no others", asyn
 }) => {
   const made = take(pool);
   await begin(page, open, made);
-  await field(page, "Criterion 1").fill("Mine one.");
-  await field(page, "Criterion 2").fill("Mine two.");
+  await write(field(page, "Criterion 1"), "Mine one.");
+  await write(field(page, "Criterion 2"), "Mine two.");
   await outside(ui, made, { setItems: { [made.criteria]: { 2: "Outside two.", 3: "Outside three." } } });
   await expect(field(page, "Criterion 3")).toHaveText("Outside three.", { timeout: 20_000 });
   await button(page, "Save").click();
@@ -770,7 +771,7 @@ test("a list the file holds as one value keeps it when an entry is added", async
     await expect(page.locator(".crit .ct")).toHaveText(["The speed is shown."], { timeout: 1000 });
   }).toPass();
   await button(page, "Edit").click();
-  await field(page, "Criterion 1").fill("The speed is seen.");
+  await write(field(page, "Criterion 1"), "The speed is seen.");
   await save(page);
   expect(textsOf(await get(ui, made), made)).toEqual(["The speed is seen."]);
   await button(page, "Edit").click();
@@ -794,7 +795,7 @@ test("an empty criterion shows its hint, makes no further one, and goes with Bac
   await press(page, "Enter");
   await press(page, "Enter");
   await expect(own).toHaveCount(4);
-  await field(page, "Criterion 1").fill("");
+  await write(field(page, "Criterion 1"), "");
   await press(page, "Backspace");
   await expect(page.locator(".crit.gone")).toHaveCount(1);
   await expect(field(page, "Criterion 1")).toHaveText("The two is so.");

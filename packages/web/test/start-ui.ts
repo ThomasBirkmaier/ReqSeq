@@ -9,6 +9,11 @@ import { createUiServer } from "@reqseq/api";
 import type { CommandTypes, InvokeContext } from "@reqseq/core";
 import { Workspace, getCommandRuntime, invoke } from "@reqseq/core";
 import type { FixtureWorkspace, RunCommand } from "@reqseq/testkit";
+import type { Run } from "./run.js";
+import { runOn } from "./run.js";
+
+export type { Run } from "./run.js";
+export { runOn } from "./run.js";
 import {
   createNoIdentifierWorkspace,
   createOrbitLabWorkspace,
@@ -37,26 +42,9 @@ const CREATE: Readonly<Record<WorkspaceKind, () => Promise<FixtureWorkspace>>> =
 
 export const createWorkspace = (kind: WorkspaceKind): Promise<FixtureWorkspace> => CREATE[kind]();
 
-export type Run = <K extends keyof CommandTypes>(
-  command: K,
-  input?: Partial<CommandTypes[K]["input"]>,
-) => Promise<CommandTypes[K]["output"]>;
-
-/** Runs a catalog command on the workspace at `root` in this process, as a fresh `Workspace` reads it. */
-export const runOn =
-  (root: string): Run =>
-  async (command, input = {}) => {
-    const workspace = new Workspace(root);
-    try {
-      return (await invoke(command, input, { workspace })) as never;
-    } finally {
-      await workspace.close();
-    }
-  };
-
 /**
- * Gives `use` the commands on one `Workspace` for all of them. A setup with many commands on the copy of the
- * specification takes it, because each fresh `Workspace` reads all of it again.
+ * Gives `use` the commands on one `Workspace` for all of them. A setup with many writes on the copy of the
+ * specification takes it, because with `runOn` each command after a write reads all elements again.
  */
 export async function withRun<T>(root: string, use: (run: Run) => Promise<T>): Promise<T> {
   const workspace = new Workspace(root);

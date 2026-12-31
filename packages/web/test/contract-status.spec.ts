@@ -2,6 +2,7 @@
 // loads, an element is created, changed and opened: none sets a status. Then a status is set and an element
 // superseded through the confirmations of the review: each gives exactly one call, with the element, the status
 // and the successor the confirmation names. The test writes, so it runs on a workspace of its own.
+import { write } from "./editor.js";
 import type { Ui } from "./fixtures.js";
 import { expect, test as base } from "./fixtures.js";
 import { recordCommandCalls } from "./contract.js";
@@ -40,11 +41,11 @@ test("[SR-248/AK-xgr3] a status is set only by a confirmation that names the ele
   // Load, create, change and open: no call sets a status.
   await open();
   await open(`/new?type=${type.key}`);
-  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Made in the contract test");
+  await write(page.getByRole("textbox", { name: "Title", exact: true }), "Made in the contract test");
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.locator(".ehead h1")).toHaveText("Made in the contract test");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Changed in the contract test");
+  await write(page.getByRole("textbox", { name: "Title", exact: true }), "Changed in the contract test");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   // The heading is what was typed; the bar goes once it is saved.
   await expect(page.locator(".wr-bar")).toHaveCount(0);

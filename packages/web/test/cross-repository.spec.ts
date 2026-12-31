@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createFixtureWorkspace } from "@reqseq/testkit";
 import type { Page } from "@playwright/test";
+import { write } from "./editor.js";
 import { expect, open, test } from "./fixtures.js";
 import { runOn, startUi } from "./start-ui.js";
 
@@ -31,7 +32,7 @@ test("[SR-005/AK-spnq] a link typed into a text shows the short ID of a target i
     const text = page.getByRole("textbox", { name: "Text", exact: true });
     await open(page, server.url, `/e/${REQUIREMENT}`);
     await page.getByRole("button", { name: "Edit", exact: true }).click();
-    await text.fill("See");
+    await write(text, "See");
     await link(page, "Gusts", "Gusts stand out");
     await link(page, "wind", "Show the wind");
     await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -46,8 +47,8 @@ test("[SR-005/AK-spnq] a link typed into a text shows the short ID of a target i
 
     // A new element is written into the main repository, `system`.
     await open(page, server.url, "/new?type=system-requirement");
-    await page.getByRole("textbox", { name: "Title", exact: true }).fill("Warn of the wind");
-    await text.fill("See");
+    await write(page.getByRole("textbox", { name: "Title", exact: true }), "Warn of the wind");
+    await write(text, "See");
     await link(page, "Gusts", "Gusts stand out");
     await link(page, "wind", "Show the wind");
     await expect(text.getByRole("link")).toHaveText([NEED, "Show the wind"]);

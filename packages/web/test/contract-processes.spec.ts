@@ -6,6 +6,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { accessViolations, isBelow, parseAccessRecords } from "@reqseq/testkit";
+import { write } from "./editor.js";
 import { RECORD_ACCESS, scratch, startCliUi } from "./contract.js";
 import { drawn, expect, open, test } from "./fixtures.js";
 import { createWorkspace, runOn } from "./start-ui.js";
@@ -39,7 +40,7 @@ test("[SR-248/AK-spzg] programs and workspace files only in a command, the open 
       await open(page, ui.url, `/e/${ref}`);
       // Changing: the title on the page.
       await page.getByRole("button", { name: "Edit", exact: true }).click();
-      await page.getByRole("textbox", { name: "Title", exact: true }).fill("Changed in the web UI");
+      await write(page.getByRole("textbox", { name: "Title", exact: true }), "Changed in the web UI");
       await page.getByRole("button", { name: "Save", exact: true }).click();
       // The heading is what was typed; the bar goes once it is saved.
       await expect(page.locator(".wr-bar")).toHaveCount(0);
