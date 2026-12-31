@@ -2,7 +2,7 @@
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "..",
-    "lib": ["ES2023", "DOM"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "noEmit": true,
     "tsBuildInfoFile": "../node_modules/.tmp/web-test.tsbuildinfo",
@@ -11,6 +11,6 @@
     "declarationMap": false,
     "sourceMap": false
   },
-  "include": ["**/*.ts", "../vite.config.ts"],
+  "include": ["**/*.ts", "../src/css.d.ts", "../vite.config.ts"],
   "references": [{ "path": "../../api" }, { "path": "../../core" }, { "path": "../../testkit" }]
 }

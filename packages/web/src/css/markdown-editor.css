@@ -1,0 +1,111 @@
+/* The Markdown editor (src/markdown-editor/): the text looks as on the page that shows it, whose class it has
+   (`look`); here is only what writing needs. */
+.me-box {
+  position: relative;
+}
+.me {
+  position: relative;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  font-variant-ligatures: none;
+  caret-color: var(--accent);
+  border-radius: 4px;
+  cursor: text;
+  box-shadow: 0 0 0 6px transparent;
+  transition:
+    background var(--fast),
+    box-shadow var(--fast);
+}
+.me:hover {
+  background: var(--hover);
+  box-shadow: 0 0 0 6px var(--hover);
+}
+.me:focus {
+  outline: 2px solid transparent;
+  --me-focus: color-mix(in srgb, var(--accent) 5%, var(--pane));
+  background: var(--me-focus);
+  box-shadow: 0 0 0 6px var(--me-focus);
+}
+/* The box of a source block stays visible on the colour of the focus. */
+.me:focus :is(pre, p code) {
+  border-color: var(--line);
+}
+.me.me-whole pre {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.me-image img {
+  max-width: 100%;
+}
+.me .ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+.me-linking {
+  background: var(--accent-soft);
+}
+/* What `prosemirror-view` puts beside an image at the edge of a line, so that the cursor finds a place there. */
+.me img.ProseMirror-separator {
+  display: inline !important;
+  border: none !important;
+  margin: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+.me-bar {
+  position: absolute;
+  z-index: 6;
+  max-width: 100%;
+  background: var(--pane);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px -8px var(--shadow-strong);
+  font-size: 13.5px;
+}
+.me-tools {
+  display: flex;
+  gap: 1px;
+  padding: 3px;
+}
+.me-tools button {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.me-tools button:is(:hover, [aria-pressed="true"]) {
+  background: var(--sel);
+  color: var(--accent-ink);
+}
+.me-tools .me-strong {
+  font-weight: 600;
+}
+.me-tools .me-emphasis {
+  font-style: italic;
+}
+.me-tools .me-code {
+  font: 500 12px var(--mono);
+}
+.me-address {
+  flex: 1;
+  min-width: 0;
+  width: 240px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--field);
+  border-radius: 7px;
+  background: var(--pane);
+}
+.me-address:focus-visible {
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+@media (forced-colors: active) {
+  .me-tools button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

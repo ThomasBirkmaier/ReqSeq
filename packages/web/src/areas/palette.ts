@@ -225,6 +225,10 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+  // In a Markdown editor the key sets a link.
+  if (event.defaultPrevented) {
+    return;
+  }
   if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
     // Only on a workspace page: a page of its own (no token, no workspace) calls nothing.
     if (document.querySelector(".app, .page-bg") === null) {
