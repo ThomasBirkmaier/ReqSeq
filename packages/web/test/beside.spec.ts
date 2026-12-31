@@ -101,6 +101,74 @@ test("narrowing the list keeps the element it still has, and else leads on to it
   await expect(title(page)).toHaveText(kept ?? "");
 });
 
+test("saving the list and narrowing it leave what is typed beside it, and the tab", async ({
+  page,
+  open,
+  ui,
+}) => {
+  await open(await requirements(ui.run));
+  await rows(page).nth(2).click();
+  await page.locator(".etabs").getByRole("link", { name: "Evidence" }).click();
+  await expect(title(page)).toHaveText(`Evidence: ${await titleOf(page, 2)}`);
+  const shown = (await title(page).textContent()) ?? "";
+  const recordButton = page.locator(".rec-open");
+  if (await recordButton.isVisible()) {
+    await recordButton.click();
+  }
+  const note = page.locator(".epanel form").getByRole("textbox", { name: "Test case" });
+  await note.fill("Seen on the bench.");
+  await control(page, "sort").click();
+  await page.locator('.pop [data-choice="title"]').click();
+  await expect(control(page, "sort")).toHaveText("Sorted by title");
+  await expect(title(page)).toHaveText(shown);
+  await expect(note).toHaveValue("Seen on the bench.");
+
+  await control(page, "save").click();
+  await page.getByRole("button", { name: "Save as filter" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Beside");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Beside" })).toBeVisible();
+  await expect(title(page)).toHaveText(shown);
+  await ui.run("filter.delete", { name: "Beside", confirm: true });
+});
+
+test("a choice in the list is taken back when the person stays with the text not saved", async ({
+  page,
+  open,
+}) => {
+  await open("/l/all");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "Title", exact: true }).press("End");
+  await page.keyboard.type(" more");
+  await control(page, "filter").click();
+  await page.locator('.pop details[data-open-key="type"] summary').click();
+  const value = page.locator('.pop [data-facet="type"]').first();
+  await value.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Keep editing" }).click();
+  await control(page, "filter").click();
+  const facet = page.locator('.pop details[data-open-key="type"]');
+  if ((await facet.getAttribute("open")) === null) {
+    await facet.locator("summary").click();
+  }
+  await expect(value).not.toBeChecked();
+  await expect(page).toHaveURL(/from=%2Fl%2Fall$/);
+});
+
+test("an element opened from the table's address stands beside the list, with the way to the table", async ({
+  page,
+  open,
+  ui,
+}) => {
+  // As a new element started from the table is, which leads back to it.
+  const list = `${await requirements(ui.run)}?table=1`;
+  const { partial = [] } = await ui.run("element.list", { fields: ["title"], limit: 1 });
+  await open(`/e/${partial[0]?.shortId ?? ""}?from=${encodeURIComponent(list)}`);
+  await expect(page.getByRole("link", { name: "Side by side" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Table", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Sort by column" })).toBeVisible();
+});
+
 test("a list without an element keeps its column, with the filter that emptied it", async ({
   page,
   open,
@@ -153,6 +221,28 @@ test("the list stays beside elements reached by links, and the way back keeps it
   await expect(pane(page)).toBeVisible();
   // The address keeps the page before and the list. Beside the list there is no way back to it.
   await expect(page.locator(".topbar .back")).toBeHidden();
+});
+
+test("without a list the way back ends at the element it began at", async ({ page, open, ui }) => {
+  const { partial = [] } = await ui.run("element.list", { fields: ["title"], limit: 3 });
+  const [a, b, c] = partial.map((e) => e.shortId);
+  const from = encodeURIComponent(`/e/${b ?? ""}`);
+  await open(`/e/${c ?? ""}?from=${from}&list=${encodeURIComponent(`/e/${a ?? ""}`)}`);
+  await expect(pane(page)).toHaveCount(0);
+  for (const at of [1, 0]) {
+    await page.locator(".topbar .back").click();
+    await expect(title(page)).toHaveText(partial[at]?.title ?? "");
+  }
+});
+
+test("on a phone the menu lies over the element", async ({ page, open, ui }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const { partial = [] } = await ui.run("element.list", { fields: ["title"], limit: 1 });
+  await open(`/e/${partial[0]?.shortId ?? ""}`);
+  const before = await title(page).boundingBox();
+  await page.getByRole("button", { name: "Menu" }).click();
+  await expect(page.locator(".rail")).toHaveCSS("position", "fixed");
+  expect(await title(page).boundingBox()).toEqual(before);
 });
 
 test("a narrow window shows the list or the element", async ({ page, open }) => {

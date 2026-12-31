@@ -86,6 +86,9 @@ const pages: Guarded[] = [];
 /** The page shown, when it is one that can hold a change. */
 const shown = (): Guarded | undefined => pages.find((page) => page.route() !== undefined);
 
+/** Raised on the window when the person was asked and stays on the page. */
+export const STAYED = "reqseq:stayed";
+
 let isAsking = false;
 
 /** Asks once whether to leave `page`, and runs `go` on yes. */
@@ -100,6 +103,8 @@ function leaveWith(page: Guarded, go: () => void): void {
     if (leave) {
       page.drop();
       go();
+    } else {
+      window.dispatchEvent(new Event(STAYED));
     }
   });
 }

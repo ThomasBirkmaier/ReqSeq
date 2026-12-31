@@ -1,6 +1,6 @@
 // The way back of a page (`?from=<route>`). Inside the pages it is one route, which can have a way back of its own: the
 // element an element was opened from, and the list that one was opened from. The address keeps both flat, the page
-// before as `from` and the list the way began at as `list`, so it stays as short however many links a person follows.
+// before as `from` and the page the way began at, mostly a list, as `list`, so it stays as short however many links a person follows.
 import type { Route } from "./router.js";
 import { parseHash } from "./router.js";
 
@@ -27,16 +27,13 @@ export function wayBack({ params }: Pick<Route, "params">): string | null {
     : withParam(from, "from", list);
 }
 
-/** The page the way `way` began at, when it is none of an element: a list, a queue, the changes. */
+/** The page the way `way` began at: a list, a queue, the changes, or an element that was opened without one. */
 export function startOf(way: string | null): string | null {
-  const seen = new Set<string>();
-  for (let at = way; at !== null && !seen.has(at); at = wayBack(parseHash(at))) {
-    if (!isElementPage(parseHash(at))) {
-      return at;
-    }
-    seen.add(at);
+  let start = way;
+  for (let at = way; at !== null; at = isElementPage(parseHash(at)) ? wayBack(parseHash(at)) : null) {
+    start = at;
   }
-  return null;
+  return start;
 }
 
 /** The parameters of `route` besides its way back. */
@@ -52,7 +49,7 @@ export function leadingBack(href: string, way: string | null): string {
   if (!isElementPage(back)) {
     return withParam(href, "from", way);
   }
-  const start = startOf(way);
+  const start = startOf(wayBack(back));
   const own = new URLSearchParams(ownParams(back)).toString();
   const from = withParam(
     href,

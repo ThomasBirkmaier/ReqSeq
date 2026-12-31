@@ -150,6 +150,9 @@ export async function queueData(): Promise<QueueData> {
   return read;
 }
 
+/** Whether the rows of the queues can be asked for: their data was read, maybe for an earlier load. */
+export const isRead = (): boolean => data !== undefined;
+
 const current = (): QueueData => {
   if (data === undefined) {
     throw new Error("The queues are read before their data");

@@ -315,26 +315,24 @@ export function rail(current: string): HTMLElement {
 
 /**
  * The rail for the page of one element, which shows without waiting for the counts of the whole workspace: until they
- * are read, it is the rail as the page before had it.
+ * are read, it has the counts it had before.
  */
-export function drawRail(root: Element, current: string): HTMLElement {
-  if (prepared === stamp()) {
-    return rail(current);
+export function drawRail(current: string): HTMLElement {
+  const before = rail(current);
+  if (prepared !== stamp()) {
+    void prepareRail().then(
+      () => {
+        if (before.isConnected && prepared === stamp()) {
+          const putBack = rememberPage(before);
+          const now = rail(current);
+          before.replaceWith(now);
+          putBack(now);
+        }
+      },
+      // The overview says why ReqSeq could not read them.
+      () => undefined,
+    );
   }
-  const before = (root.querySelector(".rail")?.cloneNode(true) ??
-    h("nav", { class: "rail", "aria-label": "Workspace", "aria-busy": "true" })) as HTMLElement;
-  void prepareRail().then(
-    () => {
-      if (before.isConnected && prepared === stamp()) {
-        const putBack = rememberPage(before);
-        const now = rail(current);
-        before.replaceWith(now);
-        putBack(now);
-      }
-    },
-    // The rail stays as it was; the overview says why ReqSeq could not read it.
-    () => undefined,
-  );
   return before;
 }
 

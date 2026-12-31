@@ -125,7 +125,7 @@ export async function showBeside(
     shown.replaceChildren(page);
     leadNewBack(root);
   } else {
-    const rail = drawRail(root, pane?.current ?? "");
+    const rail = drawRail(pane?.current ?? "");
     const app = frame(rail, [pane?.box, h("div", { class: "epanel" }, page)], {
       look: pane === undefined ? "el" : "el beside",
     });

@@ -37,6 +37,7 @@ import {
   typesWith,
   listOrder,
 } from "../meaning.js";
+import { STAYED } from "../leaving.js";
 import { swap } from "../motion.js";
 import { PAGE, allPages } from "../pages.js";
 import type { Route } from "../router.js";
@@ -422,18 +423,22 @@ const placeOf = (route: Route): string => route.parts.join("/");
 /** The list of `route` with `state` instead of its own. */
 const listHref = (route: Route, state: ListState): string => `${hashOf(...route.parts)}${queryOf(state)}`;
 
+/** The page shown with the list of the address `list` beside its element; that list alone on a page without one. */
+function besideShown(list: string): string {
+  const shown = parseHash(location.hash);
+  const own = new URLSearchParams(ownParams(shown)).toString();
+  return listBeside(shown) === undefined
+    ? list
+    : leadingBack(`${hashOf(...shown.parts)}${own === "" ? "" : `?${own}`}`, parseHash(list).hash);
+}
+
 /**
  * Where the page goes with `state`, keeping its base; the first of `focus` it has keeps the focus. The element the
  * list stands beside stays, and `readPane` leads on to another one when the list no longer has it.
  */
 function go(route: Route, state: ListState, ...focus: readonly string[]): void {
-  const shown = parseHash(location.hash);
   const list = listHref(route, state);
-  const own = new URLSearchParams(ownParams(shown)).toString();
-  location.hash =
-    shown.parts[0] === "l"
-      ? list
-      : leadingBack(`${hashOf(...shown.parts)}${own === "" ? "" : `?${own}`}`, parseHash(list).hash);
+  location.hash = besideShown(list);
   changedTo = parseHash(list).hash;
   keepFocusOn(parseHash(location.hash).hash, ...focus, "[data-ctl]");
 }
@@ -1022,7 +1027,7 @@ const done = (text: string, href: string): void => {
   forgetSaved();
   tellOtherTabs();
   announce(text);
-  location.hash = href;
+  location.hash = besideShown(href);
 };
 
 /** The saved list as it is stored, on the page the list had. */
@@ -1505,10 +1510,12 @@ function paneOf(list: ReadList): ListPane {
 }
 
 /** The list beside the element `shown`. Just narrowed, a list that no longer has it leads on to its first element. */
-async function readPane(route: Route, shown: ElementPart | undefined): Promise<ListPane | undefined> {
-  if (!isKind(route.parts[1])) {
+async function readPane(asked: Route, shown: ElementPart | undefined): Promise<ListPane | undefined> {
+  if (!isKind(asked.parts[1])) {
     return undefined;
   }
+  // A new element that was started from the table leads back to it; beside the element stands the same list.
+  const route = parseHash(listHref(asked, { ...parseState(asked.params), table: undefined }));
   const key = keyOf(route);
   if (kept?.key !== key) {
     kept = { key, list: readOf(route) };
@@ -1596,6 +1603,14 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   }
   changedTo = undefined;
 }
+
+// The page of an element with unsaved text stayed: the choice made in the list beside it was not applied.
+window.addEventListener(STAYED, () => {
+  changedTo = undefined;
+  for (const box of kept?.pane?.box.querySelectorAll<HTMLInputElement>("[data-facet]") ?? []) {
+    box.checked = box.defaultChecked;
+  }
+});
 
 // A window that becomes wide while it shows a list alone gets an element beside it.
 narrow.addEventListener("change", () => {

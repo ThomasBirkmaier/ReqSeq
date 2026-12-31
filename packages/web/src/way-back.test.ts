@@ -38,11 +38,14 @@ describe("the way back", () => {
     expect(wayBack(back)).toBe(LIST);
   });
 
-  it("is short where no list was left", () => {
+  it("begins at an element that was opened without a list", () => {
     const first = parseHash(leadingBack(N, "/e/SR-1")).hash;
     expect(first).toBe("/e/N-1?from=%2Fe%2FSR-1");
-    expect(leadingBack(hashOf("e", "SR-2"), first)).toBe("#/e/SR-2?from=%2Fe%2FN-1");
-    expect(startOf("/e/SR-1")).toBeNull();
+    const second = parseHash(leadingBack(hashOf("e", "SR-2"), first)).hash;
+    expect(second).toBe("/e/SR-2?from=%2Fe%2FN-1&list=%2Fe%2FSR-1");
+    expect(wayBack(parseHash(second))).toBe(first);
+    expect(startOf(first)).toBe("/e/SR-1");
+    expect(startOf(null)).toBeNull();
   });
 
   it("adds to the parameters of a link, and nothing without a way", () => {

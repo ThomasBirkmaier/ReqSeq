@@ -97,30 +97,6 @@ window.addEventListener("hashchange", (event) => {
 
 const FOCUSABLE = "button, input, summary";
 
-// The page stays as tall as it is while the pointer is down: a popover that closes on the press can shorten a page that
-// is scrolled to its end, and what was pressed would move away from under the pointer before the click.
-document.addEventListener(
-  "pointerdown",
-  () => {
-    if (current() === undefined) {
-      return;
-    }
-    const { style, scrollHeight } = document.documentElement;
-    style.minHeight = `${String(scrollHeight)}px`;
-    const release = (): void => {
-      document.removeEventListener("pointerup", release);
-      document.removeEventListener("pointercancel", release);
-      // The click comes after the release.
-      setTimeout(() => {
-        style.removeProperty("min-height");
-      });
-    };
-    document.addEventListener("pointerup", release);
-    document.addEventListener("pointercancel", release);
-  },
-  { capture: true },
-);
-
 /** Whether Up and Down belong to the field `target`: a number, a date, lines of text, or a search with its own list. */
 const hasOwnArrows = (target: EventTarget | null): boolean =>
   target instanceof Element && target.matches('[type="number"], [type="date"], textarea, [role="combobox"]');
