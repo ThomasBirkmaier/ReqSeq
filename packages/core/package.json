@@ -37,6 +37,10 @@
       "types": "./dist/html-export/markdown.d.ts",
       "default": "./dist/html-export/markdown.js"
     },
+    "./markdown-edit": {
+      "types": "./dist/markdown-edit/index.d.ts",
+      "default": "./dist/markdown-edit/index.js"
+    },
     "./problem-titles": {
       "types": "./dist/problem-titles.d.ts",
       "default": "./dist/problem-titles.js"

@@ -114,6 +114,7 @@ One file per block, so you read only the area you work on. Update the file of th
 - ReqIF block (`src/reqif/`): [model and parser](docs/reqif.md), [mapping files](docs/reqif-mapping.md)
 - [Displays block (`src/displays/`, `@reqseq/core/displays`): the display models the web UI and the HTML export share](docs/displays.md)
 - HTML export block (`src/html-export/`): [pages, safe content and the export folder](docs/html-export.md)
+- [Markdown of the editor (`src/markdown-edit/`, `@reqseq/core/markdown-edit`)](docs/markdown-edit.md)
 - [Git reader (`src/git/reader.ts`)](docs/git.md)
 - [Docs-site block (`src/docs-site/`): the offline documentation site, request to file, CSP](docs/docs-site.md)
 - [Version date (`src/model/version-date.ts`)](docs/version-date.md)
