@@ -4,8 +4,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
+import { dateTimeText } from "../src/dates.js";
+import type { DataExportRowVerification } from "@reqseq/core";
 import type { Run } from "./start-ui.js";
-import { expect, test } from "./fixtures.js";
+import { createWorkspace, runOn, startUi } from "./start-ui.js";
+import { expect, open as openAt, test } from "./fixtures.js";
 
 const STATES = ["changed", "added", "superseded", "removed"];
 
@@ -120,7 +123,7 @@ test("Approve is offered only where a type has one status to approve", async ({ 
   }
 });
 
-test("the check before a baseline says in four lines what ReqSeq checks before a baseline", async ({
+test("the check before a baseline says line by line what ReqSeq checks before a baseline", async ({
   page,
   open,
   ui,
@@ -129,7 +132,7 @@ test("the check before a baseline says in four lines what ReqSeq checks before a
   await open("/r");
   await expect(page.getByRole("heading", { level: 1, name: "Ready for a baseline?" })).toBeVisible();
   const lines = page.locator(".rlines > ul > li");
-  await expect(lines).toHaveCount(4);
+  await expect(lines.nth(3)).toBeVisible();
   for (const [at, severity] of [
     [0, "error"],
     [1, "warning"],
@@ -167,17 +170,113 @@ test("the check before a baseline says in four lines what ReqSeq checks before a
       ? ""
       : new RegExp(`; ${String(prep.withoutPassedTest)} (has|have) no passed test`),
   );
-  await expect(lines.nth(3)).toContainText(prep.baseline?.name ?? "The workspace has no baseline yet");
+  // What is still to decide or to cover stands there with the number of the rail.
+  for (const [name, number] of await page
+    .locator('nav a[href="#/q/drafts"], nav a[href="#/q/needs-without"]')
+    .evaluateAll((links) => links.map((a) => /^(.*?)\s*(\d+)$/.exec(a.textContent)?.slice(1) ?? []))) {
+    await expect(lines.filter({ hasText: `${name ?? ""}: ${number ?? ""}` })).toHaveCount(1);
+  }
+  await expect(lines.last()).toContainText(prep.baseline?.name ?? "The workspace has no baseline yet");
   await expect(page.getByRole("heading", { level: 2, name: "Create a baseline" })).toBeVisible();
-  // The list it leads to holds the elements the line counts.
-  if (left > 0) {
-    await lines.nth(2).getByRole("link", { name: "Show them" }).click();
+});
+
+/** What the page says of a requirement that is not verified, from its verification in the chosen view. */
+const lacking = (row: DataExportRowVerification | undefined, titles: ReadonlyMap<string, string>): string => {
+  const entry = row?.verification?.[0];
+  if (entry?.criteria === undefined && entry?.missingChildren !== undefined) {
+    return `Derived from it and not verified: ${entry.missingChildren.map((id) => titles.get(id)).join(", ")}.`;
+  }
+  const criteria = (entry?.criteria ?? row?.criteria)?.notVerified;
+  return criteria === undefined
+    ? "No passed evidence for the current version."
+    : criteria
+        .map((c) => `Criterion ${String(c.criterion)} ${c.text ?? ""}`)
+        .join("")
+        .replaceAll(/\[([^\]]*)\]\(reqseq:[^)]*\)/g, "$1")
+        .replaceAll(/\s+/g, " ")
+        .trim();
+};
+
+test("the check before a baseline names what each requirement lacks, in every view", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const mm = await ui.run("metamodel.get", {});
+  const typed = (meaning: string): string[] =>
+    mm.types.filter((t) => t.meaning === meaning && !t.abstract).map((t) => t.key);
+  const all = await ui.run("element.list", { fields: ["title"], limit: 5000 });
+  const titles = new Map((all.partial ?? []).map((e) => [e.id, e.title ?? ""]));
+  const [variant] =
+    typed("variant").length === 0
+      ? []
+      : ((
+          await ui.run("element.list", {
+            fields: ["title"],
+            selection: { where: { type: typed("variant") } },
+          })
+        ).partial ?? []);
+  for (const view of ["core", ...(variant === undefined ? [] : [variant.id])]) {
+    const selection = variant === undefined ? {} : { view };
+    const { total, counts } = (await ui.run("baseline.prepare", { selection })).degree;
+    const left = total - counts.verified - counts.indirect;
+    if (left === 0) {
+      continue;
+    }
+    await open("/r");
+    if (view !== "core") {
+      await page.evaluate((v) => {
+        localStorage.setItem("reqseq.view", v);
+      }, view);
+      await page.reload();
+    }
+    await page.locator(".rlines").getByRole("button", { name: "Show them" }).click();
+    const missing = page.getByRole("region", { name: /not verified$/ });
+    await expect(missing.getByRole("heading", { level: 2 })).toBeFocused();
+    const rows = missing.locator("li[data-id]");
+    await expect(rows).toHaveCount(Math.min(left, 20));
+    const ids = await rows.evaluateAll((x) => x.map((row) => row.getAttribute("data-id") ?? ""));
+    const { rowVerification = [] } = await ui.run("element.list", {
+      withVerification: true,
+      selection: { ids, ...selection },
+    });
+    for (const [at, id] of ids.entries()) {
+      const words = lacking(
+        rowVerification.find((r) => r.id === id),
+        titles,
+      );
+      await expect(rows.nth(at).locator(".nv-why")).toHaveText(words);
+    }
+    // The list it leads to holds the elements the line counts.
+    await missing.getByRole("link", { name: /^(Open as a list|Show all)/ }).click();
     await expect(page).toHaveURL(/#\/e\/.*\?from=%2Fl%2F/);
     await expect(page.locator(".lv a.it")).toHaveCount(left);
   }
 });
 
-/** `text` with the identifier of each element in place of its short ID, as a person reads a message. */
+test("a requirement that waits for its children names them on the check before a baseline", async ({
+  page,
+}) => {
+  const workspace = await createWorkspace("no-identifier");
+  const run = runOn(workspace.root);
+  const mm = await run("metamodel.get", {});
+  const type = mm.types.find((t) => t.meaning === "requirement" && !t.abstract)?.key ?? "";
+  const kind = mm.relations.find((k) => k.meaning === "derivation")?.key ?? "";
+  const { element: parent } = await run("element.create", { type, title: "Carry the load" });
+  await run("element.create", { type, title: "Carry the rider", relations: { [kind]: [parent.id] } });
+  const server = await startUi(workspace.root);
+  try {
+    await openAt(page, server.url, "/r");
+    await expect(page.locator(`.nv-rows [data-id="${parent.id}"] .nv-why`)).toHaveText(
+      "Derived from it and not verified: Carry the rider.",
+    );
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
+/** `text` with identifiers for short IDs and dates for time stamps, as a person reads a message. */
 async function withIdentifiers(run: Run): Promise<(text: string) => string> {
   const parts: { readonly shortId: string; readonly identifier?: string | undefined }[] = [];
   for (let offset = 0; ; offset += 500) {
@@ -196,7 +295,7 @@ async function withIdentifiers(run: Run): Promise<(text: string) => string> {
     named.reduce(
       (out, { shortId, identifier }) =>
         out.replaceAll(`${shortId} (${identifier})`, identifier).replaceAll(shortId, identifier),
-      text,
+      text.replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (at) => dateTimeText(at)),
     );
 }
 
@@ -248,7 +347,7 @@ test("the check before a baseline shows each element once, with its messages and
   }
 });
 
-test("a baseline file that cannot be read shows in the four lines, apart from the errors of the check", async ({
+test("a baseline file that cannot be read shows in the lines, apart from the errors of the check", async ({
   page,
   open,
   ui,
@@ -265,8 +364,8 @@ test("a baseline file that cannot be read shows in the four lines, apart from th
     if (!prep.problems.some((p) => p.severity === "error")) {
       await expect(lines.nth(0)).toContainText("No errors");
     }
-    await expect(lines.nth(3)).toHaveAttribute("data-mark", "bad");
-    const note = lines.nth(3).locator("small.error");
+    await expect(lines.last()).toHaveAttribute("data-mark", "bad");
+    const note = lines.last().locator("small.error");
     await expect(note).toContainText("1 error about the baselines.");
     await note.getByRole("button", { name: "Show the error" }).click();
     await expect(page.locator('[data-part="baselines"] .pgroup:focus')).toContainText("broken.yaml");
@@ -275,7 +374,7 @@ test("a baseline file that cannot be read shows in the four lines, apart from th
   }
 });
 
-test("the form to create a baseline stands beside the four lines, on a narrow window below them", async ({
+test("the form to create a baseline stands beside the lines, on a narrow window below them", async ({
   page,
   open,
 }) => {

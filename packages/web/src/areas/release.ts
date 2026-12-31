@@ -1,5 +1,6 @@
-// The check before a baseline (`#/r`): what `baseline.prepare` reports, as four lines a person reads first (errors,
-// warnings, requirements that are not verified, changes since the newest baseline), its messages by element
+// The check before a baseline (`#/r`): what `baseline.prepare` reports, as lines a person reads first (errors,
+// warnings, requirements that are not verified, what is still to decide or to cover, changes since the newest
+// baseline), the requirements that are not verified with what each lacks (not-verified.ts), its messages by element
 // (problems.ts), and beside them the form that creates a baseline.
 import "../css/release.css";
 import type { OutputOf } from "../api.js";
@@ -11,10 +12,11 @@ import { frame, prepareRail } from "../layout.js";
 import { isInvalid, packageWord, reqWords, typesWith } from "../meaning.js";
 import { swap } from "../motion.js";
 import type { Route } from "../router.js";
-import { addRoute, isCurrent } from "../router.js";
+import { queueData, queueOf, rowsOf } from "../queues.js";
+import { addRoute, hashOf, isCurrent } from "../router.js";
 import { el, store, variantName, viewSelection } from "../store.js";
 import { RELEASE, actButton, changesHref, dialog, flashBox, plural, written } from "./changes.js";
-import { verificationList } from "./overview.js";
+import { notVerified, notVerifiedSection } from "./not-verified.js";
 import { countSentence, isNote, problemList } from "./problems.js";
 import { PIN_FINDINGS } from "./workspace-parts.js";
 
@@ -63,15 +65,21 @@ function problemLine(problems: Prepared["problems"], severity: "error" | "warnin
   );
 }
 
-/** The line on the requirements that are not verified, with the list of them. */
+/** The heading of the requirements that are not verified. */
+const NOT_VERIFIED = "not-verified-h";
+
+/** How many requirements are not verified, neither by themselves nor through children. */
+const leftOf = ({ degree: { total, counts } }: Prepared): number => total - counts.verified - counts.indirect;
+
+/** The line on the requirements that are not verified, with the way to them on the page. */
 function verifiedLine(prep: Prepared): HTMLElement {
-  const { total, counts } = prep.degree;
+  const { total } = prep.degree;
   const words = reqWords(store.mm);
   const forView = prep.view === "core" ? "" : ` for ${variantName(prep.view)}`;
   if (total === 0) {
     return line("fact", `No ${words} to verify${forView}`);
   }
-  const left = total - counts.verified - counts.indirect;
+  const left = leftOf(prep);
   const untested = prep.withoutPassedTest;
   const tests =
     untested === 0 ? "" : `; ${String(untested)} ${untested === 1 ? "has" : "have"} no passed test`;
@@ -80,9 +88,35 @@ function verifiedLine(prep: Prepared): HTMLElement {
     : line(
         "warn",
         `${String(left)} of ${String(total)} ${words} ${left === 1 ? "is" : "are"} not verified${forView}${tests}`,
-        h("a", { class: "link", href: verificationList(["failed", "outdated", "open"]) }, "Show them"),
+        toNotVerified(),
       );
 }
+
+function toNotVerified(): HTMLButtonElement {
+  const show = h("button", { class: "link", type: "button" }, "Show them");
+  show.addEventListener("click", () => {
+    const heading = document.getElementById(NOT_VERIFIED);
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  });
+  return show;
+}
+
+/** A line for each of these work queues with something in it: a baseline takes such elements as they are. */
+const queueLines = (): readonly HTMLElement[] =>
+  ["drafts", "needs-without"].flatMap((key) => {
+    const queue = queueOf(key);
+    const n = queue === undefined ? 0 : rowsOf(queue).length;
+    return queue === undefined || n === 0
+      ? []
+      : [
+          line(
+            "fact",
+            `${queue.title()}: ${String(n)}`,
+            h("a", { class: "link", href: hashOf("q", key) }, "Open the list"),
+          ),
+        ];
+  });
 
 /** What ReqSeq says about the baselines, which no line counts: how many errors and warnings, with the way to them. */
 const baselinesNote = (problems: Prepared["problems"]): readonly HTMLElement[] =>
@@ -235,9 +269,11 @@ function createForm(): HTMLElement {
 
 async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
   const selection = viewSelection();
-  const [prep] = await Promise.all([
+  const [prep, open] = await Promise.all([
     call("baseline.prepare", selection.view === undefined ? {} : { selection }),
+    notVerified(),
     prepareRail(),
+    queueData(),
   ]);
   if (!isCurrent(route)) {
     return;
@@ -259,6 +295,7 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
         problemLine(prep.problems, "error"),
         problemLine(prep.problems, "warning"),
         verifiedLine(prep),
+        queueLines(),
         changesLine(prep.baseline, onBaselines),
       ),
       prep.incomplete === true
@@ -276,6 +313,7 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
     h(
       "div",
       { class: "rbody" },
+      notVerifiedSection(open, leftOf(prep), NOT_VERIFIED, ["r"]),
       prep.problems.length === 0
         ? null
         : section(

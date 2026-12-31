@@ -1,4 +1,4 @@
-/* The check before a baseline (areas/release.ts): the four lines, the form beside them, the messages below. */
+/* The check before a baseline (areas/release.ts): the lines, the form beside them, the messages below. */
 .release-wrap {
   overflow-y: auto;
   min-height: 0;
@@ -111,7 +111,7 @@
   color: var(--bad);
 }
 
-/* On a narrow window the form stands below the four lines and before the messages, as in the document. */
+/* On a narrow window the form stands below the lines and before the messages, as in the document. */
 @media (max-width: 1180px) {
   .release {
     grid-template-columns: minmax(0, 1fr);

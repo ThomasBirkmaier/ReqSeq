@@ -19,6 +19,7 @@ import { addElementTab } from "../element-tabs.js";
 import { focusNotice } from "../focus.js";
 import { errorBox } from "../layout.js";
 import { cap, isNeed, isReq, propOfType } from "../meaning.js";
+import { referencesAsWords } from "../marks.js";
 import type { Route } from "../router.js";
 import { addRoute, isCurrent, parseHash } from "../router.js";
 import { el, hasVariants, shownId, store, variantName } from "../store.js";
@@ -305,7 +306,7 @@ function rowBlock(
               h("span", { class: "sr" }, "Criterion "),
               h("span", { class: "en num" }, row.criterion),
               // A reference in the text reads as its words; the element page has the link.
-              h("span", { class: "et" }, (row.text ?? "").replace(/\[([^\]]*)\]\(reqseq:[^)]*\)/g, "$1")),
+              h("span", { class: "et" }, referencesAsWords(row.text ?? "")),
             ],
       ),
       row.status === undefined ? h("span", null) : mark(row.status),

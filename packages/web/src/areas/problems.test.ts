@@ -1,5 +1,6 @@
 import type { Problem } from "@reqseq/core";
 import { describe, expect, it } from "vitest";
+import { dateTimeText } from "../dates.js";
 import type { ElementPart } from "../store.js";
 import { store } from "../store.js";
 import { countSentence, groupsOf, isNote, readable } from "./problems.js";
@@ -53,6 +54,14 @@ describe("readable", () => {
     known(["SR-896ace", "REQ-000123"], ["SR-111111", "REQ-000123"], ["SR-222222", "REQ-000124"]);
     expect(readable(problem("The identifier REQ-000123 is also on SR-111111; REQ-000124 is SR-222222"))).toBe(
       "The identifier REQ-000123 is also on SR-111111; REQ-000124 is REQ-000124",
+    );
+  });
+
+  it("shows a time stamp as a date, and keeps the commit beside it", () => {
+    known();
+    const at = "2026-12-31T21:51:56Z";
+    expect(readable(problem(`the metamodel changed on ${at} (07c13a3752b7)`))).toBe(
+      `the metamodel changed on ${dateTimeText(at)} (07c13a3752b7)`,
     );
   });
 
