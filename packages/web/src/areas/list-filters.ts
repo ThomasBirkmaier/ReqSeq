@@ -221,6 +221,8 @@ function optionList(input: RowInput, facet: Facet): HTMLElement[] {
       change(
         toggle(state, facet.key, o.value),
         `[data-facet="${CSS.escape(facet.key)}"][data-value="${CSS.escape(JSON.stringify(o.value))}"]`,
+        // A value no element of the list has is gone once it is taken away.
+        `[data-ctl="${CSS.escape(popKey(facet.key))}"]`,
         ".fbar button",
       );
     });

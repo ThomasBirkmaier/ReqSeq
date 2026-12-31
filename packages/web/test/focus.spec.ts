@@ -2,7 +2,7 @@
 // disk, for a control that changes the address, and for a dialog whose opener left the page.
 import type { Page } from "@playwright/test";
 import type { Ui } from "./fixtures.js";
-import { expect, test } from "./fixtures.js";
+import { drawn, expect, test } from "./fixtures.js";
 
 /** Changes an element on disk and waits until `page` was drawn again for it. */
 async function changeOutside(page: Page, ui: Ui): Promise<void> {
@@ -122,4 +122,28 @@ test("an element opened while its list is drawn again is found on the way back",
   await expect(page.locator("#card")).toBeVisible();
   await page.goBack();
   await expect(row).toBeFocused();
+});
+
+test("an element whose title is on its way does not draw over the page opened meanwhile", async ({
+  page,
+  open,
+}) => {
+  await open("/l/all");
+  // The person goes on while the browser takes the picture the title travels from, which can take a while.
+  await page.evaluate(() => {
+    const start = document.startViewTransition.bind(document);
+    document.startViewTransition = (update) => {
+      location.hash = "/new";
+      return start(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await (update as () => unknown)();
+        document.body.dataset["late"] = "true";
+      });
+    };
+  });
+  await page.locator(".lscroll a.it").first().click();
+  await drawn(page, "/new");
+  await expect(page.locator("body[data-late]")).toBeAttached();
+  await expect(page.locator(".ed-host")).toBeVisible();
+  await expect(page).toHaveTitle("New element · ReqSeq");
 });

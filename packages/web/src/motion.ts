@@ -3,12 +3,23 @@
 
 const reduced = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** A title that is on screen before and after a page is put in place (a list row and the element page). */
+interface Shared {
+  readonly name: string;
+  /** Whether the page is still wanted: the browser puts it in place a frame later, and the person may have moved on. */
+  readonly wanted: () => boolean;
+}
+
 /**
- * Puts `next` in place of the content of `root`. When the title named `shared` is on screen before and after
- * (a list row and the element page), it travels between the two places as a shared element.
+ * Puts `next` in place of the content of `root`; resolves with whether it did. The title of `travels` moves between
+ * its two places as a shared element.
  */
-export async function swap(root: Element, next: Node, shared?: string): Promise<void> {
+export async function swap(root: Element, next: Node, travels?: Shared): Promise<boolean> {
+  const shared = travels?.name;
   const apply = (): void => {
+    if (travels?.wanted() === false) {
+      return;
+    }
     root.replaceChildren(next);
     if (shared !== undefined) {
       root
@@ -20,7 +31,7 @@ export async function swap(root: Element, next: Node, shared?: string): Promise<
     shared === undefined ? null : document.querySelector<HTMLElement>(`[data-vt="${CSS.escape(shared)}"]`);
   if (reduced() || typeof document.startViewTransition !== "function" || from === null) {
     apply();
-    return;
+    return root.contains(next);
   }
   from.style.setProperty("view-transition-name", "vt-title");
   const transition = document.startViewTransition(apply);
@@ -37,6 +48,7 @@ export async function swap(root: Element, next: Node, shared?: string): Promise<
       apply();
     }
   });
+  return root.contains(next);
 }
 
 /** Plays the animation of `cls` on `element` again, also when it has the class already. */
