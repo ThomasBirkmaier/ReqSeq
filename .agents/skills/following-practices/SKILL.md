@@ -4,7 +4,7 @@ description: "Keeps the ways of working of a practices workspace in reqseq-pract
 metadata:
   generator: "ReqSeq"
   reqseq-version: "0.22.0"
-  reqseq-checksum: "sha256:d4e84f60faffc75dd908ecc6a7172a6e5a94353eb517ba9082c23560fe796a10"
+  reqseq-checksum: "sha256:2ca009a9524d25a95a60d4bbf26a03629f8b00453c98a19c47dc91af45ea7d47"
 ---
 
 # Following practices
@@ -19,4 +19,6 @@ A moment is an act of the agent that changes the Git repository; every rule deri
 
 If no moment matches what you are about to do, or its moment has no rule, no practice applies to it. If the folder `reqseq-practices/` is missing, this skill does not apply; do not create the folder on your own. If a call fails, tell a person and go on by the rules of the project.
 
-The rules of the project itself (CLAUDE.md, README, its process for requirements, tests and changes) take precedence; the practices add to them, never replace a step of the project, and do not take precedence over the ReqSeq agent guide. Taking the practices into a repository is a change of its own: it sets up every tool rule and fixes or justifies each finding, so that every later change only keeps that state.
+The rules of the project itself (CLAUDE.md, README, its process for requirements, tests and changes) take precedence; the practices add to them and never replace a step of the project. The practices take precedence over the ReqSeq agent guide only for the numbered rules in its section "Writing requirements": where a practice covers the same point as one of these rules, the practice holds; what no practice covers stays as the agent guide says. In everything else the practices do not take precedence over the agent guide: even for a practice, do not rewrite existing requirements without asking.
+
+Taking the practices into a repository is a change of its own: it sets up every tool rule and fixes or justifies each finding, so that every later change only keeps that state.

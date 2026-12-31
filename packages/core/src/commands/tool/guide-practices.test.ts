@@ -1,9 +1,9 @@
 // The skill file `following-practices` (SR-257, guide/practices.ts), as `tool.guide` with `skill` and `write` writes it
 // at its two places of D-079: its frontmatter and what it says (AK1), its numbered steps with command-line calls
-// (AK2), the precedence of the project's rules and of the agent guide, the takeover, and what to do when nothing
-// applies or a call fails (AK3), and that it is the same English text for every workspace with version and checksum
-// (AK4); every command in it is a command of the catalog (SR-229 AK6), which packages/cli/src/guide-calls.test.ts
-// parses into its input.
+// (AK2), the precedence between the project's rules, the practices and the agent guide, the takeover, and what to do
+// when nothing applies or a call fails (AK3), and that it is the same English text for every workspace with version
+// and checksum (AK4); every command in it is a command of the catalog (SR-229 AK6), which
+// packages/cli/src/guide-calls.test.ts parses into its input.
 // Cross-access: packages/cli/test/cross-access/scenarios/tool/guide.ts.
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -104,10 +104,12 @@ describe("the skill file following-practices", () => {
     expect(text).not.toMatch(/`[a-z]+_[A-Za-z]+`/);
   });
 
-  it("[SR-257/AK-cwt8] puts the project's rules and the agent guide first, says how the practices are taken in, and what to do when none applies or a call fails", async () => {
+  it("[SR-257/AK-cwt8] puts the project's rules first and the practices before the agent guide only for its writing rules, says how the practices are taken in, and what to do when none applies or a call fails", async () => {
     const said = body((await written(await workspace())).text);
     for (const part of [
-      "The rules of the project itself (CLAUDE.md, README, its process for requirements, tests and changes) take precedence; the practices add to them, never replace a step of the project, and do not take precedence over the ReqSeq agent guide.",
+      "The rules of the project itself (CLAUDE.md, README, its process for requirements, tests and changes) take precedence; the practices add to them and never replace a step of the project.",
+      'The practices take precedence over the ReqSeq agent guide only for the numbered rules in its section "Writing requirements": where a practice covers the same point as one of these rules, the practice holds; what no practice covers stays as the agent guide says.',
+      "In everything else the practices do not take precedence over the agent guide: even for a practice, do not rewrite existing requirements without asking.",
       "Taking the practices into a repository is a change of its own: it sets up every tool rule and fixes or justifies each finding, so that every later change only keeps that state.",
       "If no moment matches what you are about to do, or its moment has no rule, no practice applies to it.",
       "If the folder `reqseq-practices/` is missing, this skill does not apply; do not create the folder on your own.",

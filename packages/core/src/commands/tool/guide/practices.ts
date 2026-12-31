@@ -1,11 +1,12 @@
 // The skill file `following-practices` of SR-257: an Agent Skills file with a fixed text that tells an agent how it
 // finds and keeps the ways of working of the project in the workspace `reqseq-practices/` before an act in the Git
-// repository (AK1, AK2), that the rules of the project and the agent guide go first, how the practices are taken
-// into a repository, and what to do when none applies or a call fails (AK3). The text is English and the same for
-// every workspace: the folder `reqseq-practices`, the type key `moment` and the words for topic and tool rules are
-// fixed texts of the tool, and nothing is read from a workspace (AK4). Its commands are command-line calls with
-// `--workspace reqseq-practices` (AK2), each a command of the catalog (SR-229 AK6). Its frontmatter carries the
-// version of the tool and the checksum, as the skill file `managing-requirements` does (`withFrontmatter`).
+// repository (AK1, AK2), that the rules of the project go first and the practices win over the agent guide only for its
+// rules for writing requirements, how the practices are taken into a repository, and what to do when none applies or
+// a call fails (AK3). The text is English and the same for every workspace: the folder `reqseq-practices`, the type
+// key `moment` and the words for topic and tool rules are fixed texts of the tool, and nothing is read from a workspace
+// (AK4). Its commands are command-line calls with `--workspace reqseq-practices` (AK2), each a command of the catalog
+// (SR-229 AK6). Its frontmatter carries the version of the tool and the checksum, as the skill file
+// `managing-requirements` does (`withFrontmatter`).
 import { PRODUCT_VERSION } from "../../../product.js";
 import { PRACTICES_SKILL_NAME, withFrontmatter } from "./skill.js";
 
@@ -27,7 +28,9 @@ const BODY = [
   "",
   "If no moment matches what you are about to do, or its moment has no rule, no practice applies to it. If the folder `reqseq-practices/` is missing, this skill does not apply; do not create the folder on your own. If a call fails, tell a person and go on by the rules of the project.",
   "",
-  "The rules of the project itself (CLAUDE.md, README, its process for requirements, tests and changes) take precedence; the practices add to them, never replace a step of the project, and do not take precedence over the ReqSeq agent guide. Taking the practices into a repository is a change of its own: it sets up every tool rule and fixes or justifies each finding, so that every later change only keeps that state.",
+  'The rules of the project itself (CLAUDE.md, README, its process for requirements, tests and changes) take precedence; the practices add to them and never replace a step of the project. The practices take precedence over the ReqSeq agent guide only for the numbered rules in its section "Writing requirements": where a practice covers the same point as one of these rules, the practice holds; what no practice covers stays as the agent guide says. In everything else the practices do not take precedence over the agent guide: even for a practice, do not rewrite existing requirements without asking.',
+  "",
+  "Taking the practices into a repository is a change of its own: it sets up every tool rule and fixes or justifies each finding, so that every later change only keeps that state.",
 ] as const;
 
 /** The skill file `following-practices` as Markdown (SR-257), with `version` in its frontmatter. */
