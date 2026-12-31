@@ -1,10 +1,14 @@
 // What the bar of the written page says before saving, and "Show changes": the effect comes from the dry run of
 // `element.update`, the difference word by word from core. These tests write, so they run on a workspace of their own.
+import fs from "node:fs/promises";
+import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 import type { CommandTypes } from "@reqseq/core";
+import { Workspace, invoke } from "@reqseq/core";
 import type { Ui } from "./fixtures.js";
 import { expect, test as base } from "./fixtures.js";
+import type { Run } from "./start-ui.js";
 import { createWorkspace, runOn, startUi } from "./start-ui.js";
 
 interface Made {
@@ -17,6 +21,9 @@ interface Made {
 }
 
 const TEXT = "It shows the speed.\n";
+/** A one-pixel PNG. */
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const CRITERIA = ["The one is so.", "The two is so.", "The three is so."];
 
 const test = base.extend<object, { ui: Ui; pool: Made[] }>({
@@ -24,7 +31,10 @@ const test = base.extend<object, { ui: Ui; pool: Made[] }>({
   ui: [
     async ({ kind, pool }, use) => {
       const workspace = await createWorkspace(kind);
-      const run = runOn(workspace.root);
+      // One workspace for all of them: each opened anew would read the whole specification again.
+      const opened = new Workspace(workspace.root);
+      const run: Run = async (command, input = {}) =>
+        (await invoke(command, input, { workspace: opened })) as never;
       const mm = await run("metamodel.get", {});
       const criteria = mm.properties.find((p) => p.meaning === "acceptance-criteria")?.key ?? "";
       const type = mm.types.find(
@@ -33,7 +43,7 @@ const test = base.extend<object, { ui: Ui; pool: Made[] }>({
       const status = mm.statuses.find(
         (s) => type?.statuses.includes(s.key) === true && s.initial !== true && s.invalid !== true,
       );
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 16; i++) {
         const { element } = await run("element.create", {
           type: type?.key ?? "",
           title: `Judged before saving ${String(i)}`,
@@ -62,8 +72,9 @@ const test = base.extend<object, { ui: Ui; pool: Made[] }>({
           other: other.identifier ?? `“${other.title}”`,
         });
       }
+      await opened.close();
       const server = await startUi(workspace.root);
-      await use({ server, root: workspace.root, run });
+      await use({ server, root: workspace.root, run: runOn(workspace.root) });
       await server.close();
       await workspace.cleanup();
     },
@@ -281,6 +292,138 @@ test("a file that changed outside is compared with what the person wrote", async
   await button(page, "Back to editing").click();
   await expect(field(page, "Criterion 2")).toBeFocused();
   await expect(field(page, "Criterion 2")).toHaveText("The two is so. Always.");
+});
+
+/** Changes the element of `made` outside the page. */
+async function outside({ run }: Ui, { id }: Made, change: Update): Promise<void> {
+  const { fileSha256 } = await run("element.get", { ref: id });
+  await run("element.update", { ref: id, expectedFileSha256: fileSha256, ...change });
+}
+
+test("the fields stay when the same change is saved outside while the changes are shown", async ({
+  page,
+  open,
+  ui,
+  pool,
+}) => {
+  const made = take(pool);
+  await write(page, open, made);
+  await button(page, "Show 1 change").click();
+  await outside(ui, made, { setItems: { [made.criteria]: { 2: "The two is so. Always." } } });
+  await expect(bar(page)).toHaveText("Nothing changed yet.", { timeout: 20_000 });
+  await expect(field(page, "Title")).toBeVisible();
+  await expect(field(page, "Text")).toHaveText("It shows the speed.");
+  await expect(field(page, "Criterion 2")).toHaveText("The two is so. Always.");
+  await button(page, "Done").click();
+  await expect(page.locator(".crit .ct")).toHaveCount(3);
+});
+
+test("a change from outside leaves the focus on the button of the bar", async ({ page, open, ui, pool }) => {
+  const made = take(pool);
+  await write(page, open, made);
+  await button(page, "Show 1 change").click();
+  await outside(ui, made, { title: "Changed outside" });
+  await expect(bar(page)).toContainText("The file changed outside.", { timeout: 20_000 });
+  await expect(button(page, "Back to editing")).toBeFocused();
+});
+
+test("what saving does follows the rest of the workspace, and an error goes away by itself", async ({
+  page,
+  open,
+  ui,
+  pool,
+}) => {
+  const made = take(pool);
+  await write(page, open, made);
+  await expect(bar(page)).toHaveText(effectOf(made));
+  const { element } = await ui.run("element.get", { ref: made.id });
+  await ui.run("element.create", {
+    type: element.type,
+    title: "Points to it later",
+    text: `See [it](reqseq:${made.id}).`,
+  });
+  await expect(bar(page)).toContainText(" and ", { timeout: 20_000 });
+  let isDown = true;
+  await page.route(/element\.update$/, (route) => (isDown ? route.abort() : route.continue()));
+  await page.keyboard.type(" X");
+  await expect(bar(page)).toContainText("ReqSeq cannot say what saving does.");
+  isDown = false;
+  await expect(bar(page)).toContainText("New version:", { timeout: 20_000 });
+});
+
+test("evidence that is outdated already is told from evidence that becomes so", async ({
+  page,
+  open,
+  ui,
+  pool,
+}) => {
+  const made = take(pool);
+  await outside(ui, made, { text: "It shows the wind speed.\n" });
+  await ui.run("evidence.record", { ref: made.id, kind: "validation", result: "passed", testCase: "review" });
+  await write(page, open, made);
+  await expect(bar(page)).toContainText("evidence becomes outdated");
+});
+
+test("an unchanged criterion keeps its image beside a changed one", async ({ page, open, ui, pool }) => {
+  const made = take(pool);
+  const { element } = await ui.run("element.get", { ref: made.id });
+  const folder = path.join(ui.root, element.file.replace(/\.md$/, ""));
+  await fs.mkdir(folder, { recursive: true });
+  await fs.writeFile(path.join(folder, "dot.png"), Buffer.from(PNG, "base64"));
+  const image = `![dot](${path.basename(folder)}/dot.png)`;
+  await outside(ui, made, { setItems: { [made.criteria]: { 1: `The one ${image} is so.` } } });
+  await write(page, open, made);
+  const width = (): Promise<number | undefined> =>
+    page.evaluate(() => document.querySelector<HTMLImageElement>(".crit .ct img")?.naturalWidth);
+  await button(page, "Show 1 change").click();
+  await expect.poll(width).toBe(1);
+  await page.waitForTimeout(1000);
+  await button(page, "Back to editing").click();
+  await button(page, "Show 1 change").click();
+  await expect.poll(width).toBe(1);
+  await page.keyboard.press("Escape");
+  await button(page, "Discard").click();
+  await button(page, "Done").click();
+  await expect.poll(width).toBe(1);
+});
+
+/** Presses `key` once for each character of `words`. */
+async function pressEach(page: Page, key: string, words: string): Promise<void> {
+  for (let left = words.length; left > 0; left--) {
+    await page.keyboard.press(key);
+  }
+}
+
+test("a change of white space alone is said at the field, and marked words stand apart", async ({
+  page,
+  open,
+  pool,
+}) => {
+  await write(page, open, take(pool));
+  await field(page, "Text").click();
+  await page.keyboard.press("End");
+  await pressEach(page, "ArrowLeft", "speed.");
+  await page.keyboard.press("Enter");
+  await field(page, "Criterion 1").click();
+  await page.keyboard.press("End");
+  await pressEach(page, "Backspace", " so.");
+  await button(page, "Show 3 changes").click();
+  await expect(page.locator(".prose .wr-white")).toHaveText("Only line breaks or indentation changed.");
+  await expect(page.locator(".crit .ct").first()).toHaveText("The one is so.");
+  await expect(page.locator(".wr-white")).toHaveCount(1);
+});
+
+test("a copied image and what saving does are both said", async ({ page, open, pool }) => {
+  await write(page, open, take(pool));
+  await page.evaluate((png) => {
+    const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([bytes], "dot.png", { type: "image/png" }));
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: clipboardData });
+    document.activeElement?.dispatchEvent(event);
+  }, PNG);
+  await expect(bar(page)).toHaveText(/^The image is copied into the workspace: \S+ New version: evidence/);
 });
 
 test("a narrow window has the bar and the changes in reach", async ({ page, open, pool }) => {

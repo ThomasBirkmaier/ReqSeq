@@ -550,6 +550,22 @@ export class Sheet {
     return this.shownCells.find(({ editor }) => editor.element.contains(document.activeElement));
   }
 
+  /** Gives the focus back to what has it now, a text or a button of the bar, once the page is drawn again. */
+  get giveFocus(): (() => void) | undefined {
+    const { focused } = this;
+    if (focused !== undefined) {
+      return () => {
+        focused.editor.focus();
+      };
+    }
+    const { activeElement: button } = document;
+    return button instanceof HTMLElement && this.bar.element.contains(button)
+      ? () => {
+          button.focus({ preventScroll: true });
+        }
+      : undefined;
+  }
+
   private get showsMarkdown(): boolean {
     return this.shownCells.some(({ editor }) => editor.showsMarkdown);
   }
@@ -666,6 +682,22 @@ export class Sheet {
     return words.filter((each) => each !== "").join(" ");
   }
 
+  /** What needs attention before anything else. */
+  private warningOf(isChanged: boolean): string {
+    const how = this.preview.isShown
+      ? "What you wrote is compared with its new state."
+      : "What you wrote stays, the rest is the new state.";
+    const words = [this.error || this.unread];
+    if (this.other !== undefined) {
+      words.unshift(
+        `This address leads to another element now: ${this.other}. What you wrote belongs to the one before and cannot be saved here. Copy it before you leave.`,
+      );
+    } else if (this.isElsewhere && isChanged) {
+      words.push(`The file changed outside. ${how}`);
+    }
+    return words.map((each) => (each === "" ? "" : `${each} `)).join("");
+  }
+
   private update(): void {
     clearTimeout(this.timer);
     this.settle();
@@ -686,25 +718,14 @@ export class Sheet {
       isBusy,
       canSave,
     });
-    const outside = `The file changed outside. ${
-      this.preview.isShown
-        ? "What you wrote is compared with its new state."
-        : "What you wrote stays, the rest is the new state."
-    }`;
-    const other = `This address leads to another element now: ${this.other ?? ""}. What you wrote belongs to the one before and cannot be saved here. Copy it before you leave.`;
-    const warnings = [
-      canSave ? "" : other,
-      this.error || this.unread,
-      this.isElsewhere && isChanged && canSave ? outside : "",
-    ].filter((each) => each !== "");
     this.bar.show({
-      warning: warnings.map((each) => `${each} `).join(""),
-      text:
-        this.note ||
-        (isChanged
-          ? // Marked on the page, what goes away needs no words here.
-            [this.preview.isShown ? "" : goneWords(changes, this.names), effect].join(" ").trim()
-          : "Nothing changed yet."),
+      warning: this.warningOf(isChanged),
+      text: isChanged
+        ? // Marked on the page, what goes away needs no words here.
+          [this.note, this.preview.isShown ? "" : goneWords(changes, this.names), effect]
+            .filter((each) => each !== "")
+            .join(" ")
+        : this.note || "Nothing changed yet.",
       isChanged,
       canUndo: history.canUndo,
       isBusy,
@@ -849,12 +870,13 @@ export class Sheet {
     if (isShown) {
       // What the element has besides its file, such as outdated evidence, can be new.
       this.got = got;
+      this.preview.askAgain();
     }
     return isShown;
   }
 
   /** Goes on on `page`, which shows `got`: what the person wrote stays, the rest is the new state. */
-  refresh(got: ElementGetOutput, page: HTMLElement, focused: Cell | undefined): void {
+  refresh(got: ElementGetOutput, page: HTMLElement, giveFocus: (() => void) | undefined): void {
     const before = this.fields.values;
     const isOwn = this.isChanged();
     const isNew = this.got.fileSha256 !== got.fileSha256;
@@ -871,7 +893,7 @@ export class Sheet {
     this.mount(page);
     // What the page fills in after it is drawn, such as the statuses of the criteria, finds their rows gone.
     this.isBehind = true;
-    focused?.editor.focus();
+    giveFocus?.();
   }
 
   /** What the person did not change becomes what the file has now. */

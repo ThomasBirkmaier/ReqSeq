@@ -1,5 +1,6 @@
 // What "Show changes" compares: the texts of the file with those of the page, entry by entry. The difference word by
 // word is core's (`marked-words.ts`).
+import type { Part } from "../marked-words.js";
 import type { FileItem, OwnItem } from "./values.js";
 import { isLeftOut, textOf } from "./values.js";
 
@@ -39,20 +40,50 @@ const REFERENCE = /\[((?:[^[\]\\]|\\.)*)\]\((reqseq:[^()\s]+)\)/gu;
 /** The text with its references to elements as the words of their links. */
 export const inWords = (text: string): string => text.replaceAll(REFERENCE, "$1");
 
+/** In the place of a reference while the words are compared, so that it counts as one word: its number in the list. */
+const HOLDER = /\uE000(\d+)\uE001/gu;
+
+const holdersOf = (text: string): string => (text.match(HOLDER) ?? []).join("");
+
 /**
- * Both texts with their references to elements in few words: one that both have shows as the words of its link, another
- * with the ID `nameOf` gives for its target. Texts that differ in nothing else stay as they are, so that no change is
- * hidden.
+ * The runs `compare` finds in both texts, with their references to elements in few words: the words of the link where
+ * a run is the same or its change leaves the references alone, else also the target, by the name `nameOf` gives. Of
+ * targets with one name, such as two versions of an element, the version stands with it.
  */
-export function readable(
+export function readableParts(
   before: string,
   after: string,
+  compare: (before: string, after: string) => readonly Part[],
   nameOf: (target: string) => string,
-): readonly [string, string] {
-  const inOther = (other: string) => (text: string) =>
-    text.replaceAll(REFERENCE, (whole: string, words: string, target: string) =>
-      other.includes(whole) ? words : `[${words}](${nameOf(target)})`,
-    );
-  const [was, is] = [inOther(after)(before), inOther(before)(after)];
-  return was === is ? [before, after] : [was, is];
+): Part[] {
+  const known: { readonly whole: string; readonly words: string; readonly target: string }[] = [];
+  const hold = (text: string): string =>
+    text.replaceAll(REFERENCE, (whole: string, words: string, target: string) => {
+      const at = known.findIndex((each) => each.whole === whole);
+      return `\uE000${String(at < 0 ? known.push({ whole, words, target }) - 1 : at)}\uE001`;
+    });
+  const parts = compare(hold(before), hold(after));
+  const targets = [...new Set(known.map(({ target }) => target))];
+  const inFull = (target: string): string => {
+    const name = nameOf(target);
+    const version = /\?version=(.+)$/u.exec(target)?.[1];
+    return version !== undefined && targets.some((each) => each !== target && nameOf(each) === name)
+      ? `${name}, version ${version}`
+      : name;
+  };
+  return parts.map((part, i) => {
+    // A change is its removed words and, right after them, its added ones.
+    const other = part.kind === "del" ? parts[i + 1] : parts[i - 1];
+    const isSame =
+      part.kind === "same" ||
+      (other !== undefined && other.kind !== "same" && holdersOf(other.text) === holdersOf(part.text));
+    const text = part.text.replaceAll(HOLDER, (holder, at: string) => {
+      const reference = known[Number(at)];
+      if (reference === undefined) {
+        return holder;
+      }
+      return isSame ? reference.words : `[${reference.words}](${inFull(reference.target)})`;
+    });
+    return { ...part, text };
+  });
 }

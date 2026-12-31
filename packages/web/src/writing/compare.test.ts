@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { comparedItems, inWords, readable } from "./compare.js";
+import { wordDiff } from "@reqseq/core/markdown";
+import type { Part } from "../marked-words.js";
+import { comparedItems, inWords, readableParts } from "./compare.js";
 import type { OwnItem } from "./values.js";
 
 const own = (at: number | undefined, text?: string, isGone = false): OwnItem => ({ at, text, isGone });
@@ -24,25 +26,40 @@ describe("the entries side by side", () => {
   });
 });
 
+/** Core's difference in runs, as `wordParts` gives them on a page. */
+const compare = (before: string, after: string): Part[] =>
+  [...wordDiff(before, after).matchAll(/<(del|ins)>(.*?)<\/\1>|[^<]+/gsu)].map(([all, tag, text]) => ({
+    kind: tag === "del" || tag === "ins" ? tag : "same",
+    text: text ?? all,
+  }));
+const NAMES: Readonly<Record<string, string>> = { a: "A-1", b: "B-1" };
+const name = (target: string): string => NAMES[/reqseq:(\w)/u.exec(target)?.[1] ?? ""] ?? target;
+const marked = (before: string, after: string): string =>
+  readableParts(before, after, compare, name)
+    .map(({ kind, text }) => (kind === "same" ? text : `<${kind}>${text.trimEnd()}</${kind}> `))
+    .join("");
+
 describe("references in the difference", () => {
-  const name = (target: string): string =>
-    ({ "reqseq:a?version=1": "A-1", "reqseq:b": "B-1" })[target] ?? target;
-  it("show as their words where both texts have them, else with their target", () => {
+  it("show as their words where they stay, else with their target", () => {
     expect(
-      readable(
-        "The [tool](reqseq:a?version=1) is",
-        "The [tool](reqseq:a?version=1) shows [it](reqseq:b)",
-        name,
-      ),
-    ).toEqual(["The tool is", "The tool shows [it](B-1)"]);
-    expect(readable("a [tool](reqseq:b)", "a [machine](reqseq:b)", name)).toEqual([
-      "a [tool](B-1)",
-      "a [machine](B-1)",
-    ]);
+      marked("The [tool](reqseq:a?version=1) is", "The [tool](reqseq:a?version=1) shows [it](reqseq:b)"),
+    ).toBe("The tool <del>is</del> <ins>shows [it](B-1)</ins> ");
+    expect(marked("a [tool](reqseq:b)", "a [machine](reqseq:b)")).toBe(
+      "a <del>[tool](B-1)</del> <ins>[machine](B-1)</ins> ",
+    );
+    expect(marked("It is [so](reqseq:b).", "It is [so](reqseq:b)!")).toBe(
+      "It is <del>so.</del> <ins>so!</ins> ",
+    );
     expect(inWords("The [tool](reqseq:b), [here](https://x.y)")).toBe("The tool, [here](https://x.y)");
   });
-  it("stay as they are where only their version differs", () => {
-    const texts = ["[x](reqseq:a?version=1)", "[x](reqseq:a?version=2)"] as const;
-    expect(readable(...texts, () => "A-1")).toEqual(texts);
+  it("are marked where one of several goes away, also beside another change", () => {
+    expect(
+      marked("The [tool](reqseq:a) and [tool](reqseq:a) run.", "The [tool](reqseq:a) and tool run now."),
+    ).toBe("The tool and <del>[tool](A-1) run.</del> <ins>tool run now.</ins> ");
+  });
+  it("show their version where only that differs, also beside another change", () => {
+    expect(marked("[x](reqseq:a?version=1) runs", "[x](reqseq:a?version=2) runs now")).toBe(
+      "<del>[x](A-1, version 1)</del> <ins>[x](A-1, version 2)</ins> runs <ins>now</ins> ",
+    );
   });
 });

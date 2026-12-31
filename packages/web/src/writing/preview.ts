@@ -14,6 +14,7 @@ import type { Placed } from "./comparison.js";
 import { Comparison } from "./comparison.js";
 import type { Effect } from "./effect.js";
 import { effectOf, effectWords } from "./effect.js";
+import { elementName } from "./names.js";
 import type { Change, FileValues, OwnValues } from "./values.js";
 
 /** How long a person pauses before the page asks what saving does. */
@@ -46,10 +47,7 @@ const dryRun = (input: InputOf<"element.update">): Promise<OutputOf<"element.upd
     throw error;
   });
 
-const nameOf = ({ id, shortId }: Effect["affected"][number]): string => {
-  const known = el(id);
-  return shownId(known) || (known?.title === undefined ? shortId : `“${known.title}”`);
-};
+const nameOf = ({ id, shortId }: Effect["affected"][number]): string => elementName(id, shortId);
 
 /** The affected elements as people count them, SR-9 before SR-10. */
 const inOrder = (effect: Effect): Effect => ({
@@ -103,6 +101,11 @@ export class Preview {
     this.redraw();
     this.onBack();
     return true;
+  }
+
+  /** Something else in the workspace changed, which what saving does can depend on. */
+  askAgain(): void {
+    this.asking.again();
   }
 
   /** Shows what the page holds now; gives what saving does in words, nothing while ReqSeq has not said. */
@@ -197,7 +200,7 @@ function detailsOf({ outdated, again, affected, status, version }: Effect, statu
   return (
     [
       ["Evidence", evidence.trim()],
-      ["Affected", elements.length === 0 ? "" : elements],
+      ["Directly affected", elements.length === 0 ? "" : elements],
       ["Status", statusWords],
       ["Version", version ?? ""],
     ] as const

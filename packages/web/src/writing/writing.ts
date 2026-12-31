@@ -116,14 +116,14 @@ export async function swapWritten(
   page: HTMLElement,
   swap: () => Promise<boolean>,
 ): Promise<boolean> {
-  const focused = on(route)?.focused;
+  const giveFocus = on(route)?.giveFocus;
   left = undefined;
   if (!(await swap())) {
     return false;
   }
   const sheet = on(route);
   if (sheet?.isSaved === false) {
-    sheet.refresh(got, page, focused);
+    sheet.refresh(got, page, giveFocus);
   } else if (sheet !== undefined) {
     end();
     page.querySelector<HTMLElement>(EDIT)?.focus({ preventScroll: true });

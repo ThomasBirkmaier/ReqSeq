@@ -91,6 +91,42 @@ describe("asking while a person types", () => {
     expect(open).toHaveLength(2);
   });
 
+  it("asks again for the same text after something else changed", async () => {
+    const { asking, open } = asked();
+    asking.want("a");
+    await vi.advanceTimersByTimeAsync(400);
+    // The open question is from before the change.
+    asking.again();
+    asking.want("a");
+    open[0]?.answer("old");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(asking.last).toBeUndefined();
+    expect(open).toHaveLength(2);
+    open[1]?.answer("new");
+    await vi.advanceTimersByTimeAsync(0);
+    asking.again();
+    expect(asking).toMatchObject({ isCurrent: false, last: { out: "new" } });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(open).toHaveLength(3);
+  });
+
+  it("asks a question that failed again, each time after a longer wait", async () => {
+    const { asking, open } = asked();
+    asking.want("a");
+    await vi.advanceTimersByTimeAsync(400);
+    open[0]?.fail("no");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(open).toHaveLength(2);
+    open[1]?.fail("no");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(open).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(5000);
+    open[2]?.answer("A");
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(open).toHaveLength(3);
+    expect(asking.last).toMatchObject({ out: "A" });
+  });
+
   it("asks nothing and takes no answer once it is stopped", async () => {
     const { asking, open, onAnswer } = asked();
     asking.want("a");

@@ -4,7 +4,13 @@ import type { OutputOf } from "../api.js";
 import type { Effect } from "./effect.js";
 import { effectOf, effectWords } from "./effect.js";
 
-const outdated = (view: string): object => ({ code: "evidence.outdated", view });
+/** A hint on evidence: of all of a verification or validation, named by its record, or of some criteria. */
+const outdated = (view: string, file = "run", ...keys: string[]): object => ({
+  code: "evidence.outdated",
+  view,
+  file,
+  ...(keys.length === 0 ? {} : { criteria: keys.map((key) => ({ key })) }),
+});
 const changed = { code: "element.changed-since-status" };
 
 const effect = (was: readonly object[], is: readonly object[], affected: readonly string[] = []): Effect =>
@@ -40,6 +46,28 @@ describe("what saving does", () => {
     expect(words(effect([outdated("core"), changed], []))).toBe(
       "New version: evidence counts again. Approved is no longer marked as changed.",
     );
+  });
+
+  it("says that more evidence of a view becomes outdated", () => {
+    // The verification was outdated before, the validation is now.
+    expect(effect([outdated("core")], [outdated("core"), outdated("core", "review")])).toMatchObject({
+      outdated: ["core"],
+      again: [],
+    });
+    // Two criteria were outdated before, now all are.
+    const some = outdated("core", "run", "k2", "k3");
+    expect(effect([some], [outdated("core")])).toMatchObject({ outdated: ["core"], again: [] });
+    expect(effect([some], [outdated("core", "run", "k1", "k2", "k3")]).outdated).toEqual(["core"]);
+    expect(effect([some], [some])).toMatchObject({ outdated: [], again: [] });
+  });
+
+  it("does not call evidence outdated when less of it is", () => {
+    const less = { outdated: [], again: ["core"] };
+    expect(effect([outdated("core")], [outdated("core", "run", "k2")])).toMatchObject(less);
+    expect(effect([outdated("core", "run", "k1", "k2")], [outdated("core", "run", "k2")])).toMatchObject(
+      less,
+    );
+    expect(effect([outdated("core"), outdated("core", "review")], [outdated("core")])).toMatchObject(less);
   });
 
   it("says that nothing else changes, also when evidence was outdated before", () => {

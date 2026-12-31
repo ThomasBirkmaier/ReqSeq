@@ -509,7 +509,7 @@ test("a pasted image is in the workspace at once, and Discard says that it stays
   await paste(page, [["dot.png", "image/png"]]);
   await expect(bar(page)).toContainText("The image is copied into the workspace: ");
   await expect(field(page, "Text").locator(".me-image img")).toBeVisible();
-  const file = /workspace: (\S+)\.$/.exec((await bar(page).textContent()) ?? "")?.[1] ?? "";
+  const file = /workspace: (\S+)\.(?: |$)/.exec((await bar(page).textContent()) ?? "")?.[1] ?? "";
   expect(fs.existsSync(path.join(ui.root, file))).toBe(true);
   await button(page, "Discard").click();
   await expect(bar(page)).toHaveText(
@@ -618,6 +618,16 @@ test("text is never saved onto another element that took the address", async ({ 
   const sent = writes(page);
   await press(page, "Mod+s");
   expect(sent).toEqual([]);
+  // Nor does the page ask or say what saving would do.
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    asked.push(...(/element\.update/.exec(request.url()) ?? []));
+  });
+  await field(page, "Text").click();
+  await page.keyboard.type("More. ");
+  await page.waitForTimeout(1000);
+  expect(asked).toEqual([]);
+  await expect(bar(page)).toHaveText(/Copy it before you leave\.\s*$/);
   // Back to reading, the page shows the element that has the address now.
   await button(page, "Discard").click();
   await button(page, "Done").click();
@@ -763,7 +773,7 @@ test("a read that failed is forgotten with the next one, and the page says that 
   await expect(bar(page)).toContainText("does not answer", { timeout: 20_000 });
   await page.unroute(/element\.get/);
   await outside(ui, other, { title: "Another one again" });
-  await expect(button(page, "Show 1 change")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".wr-bar strong")).toBeEmpty({ timeout: 20_000 });
   await outside(ui, made, { title: "Outside" });
   await expect(bar(page)).toHaveText(/^The file changed outside\./, { timeout: 20_000 });
 });

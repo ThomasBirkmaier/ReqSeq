@@ -13,7 +13,7 @@ type DryRun = OutputOf<"element.update">;
 type Problems = NonNullable<DryRun["problems"]>;
 
 export interface Effect {
-  /** The views whose evidence is outdated only after saving, and those whose evidence is no longer outdated then. */
+  /** The views with evidence that is outdated only after saving, and those with evidence that no longer is then. */
   readonly outdated: readonly string[];
   readonly again: readonly string[];
   /** The IDs of the affected elements, each with its short ID. */
@@ -24,17 +24,54 @@ export interface Effect {
   readonly version: string | undefined;
 }
 
-const viewsOf = (problems: Problems): string[] => [
-  ...new Set(problems.filter(({ code }) => code === EVIDENCE_OUTDATED).map(({ view = "core" }) => view)),
-];
+type Problem = Problems[number];
+
+/** The record a hint names. */
+const recordOf = ({ repository, file, line }: Problem): string => JSON.stringify([repository, file, line]);
+const keysOf = ({ criteria = [] }: Problem): string[] =>
+  criteria.map(({ key, criterion }) => key ?? String(criterion));
+const isWhole = ({ criteria }: Problem): boolean => criteria === undefined;
+
+/**
+ * What the change does to the evidence of one view. A hint without criteria is about all of a verification or a
+ * validation and names its newest record, one with criteria is about a part of a verification.
+ */
+function evidenceIn(was: readonly Problem[], is: readonly Problem[]): { outdated: boolean; again: boolean } {
+  const isIn = (all: readonly Problem[], hint: Problem): boolean =>
+    all.some((each) => isWhole(each) && recordOf(each) === recordOf(hint));
+  // All of it was outdated and still is.
+  const [before, after] = [
+    was.filter((hint) => !isWhole(hint) || !isIn(is, hint)),
+    is.filter((hint) => !isWhole(hint) || !isIn(was, hint)),
+  ];
+  const part = after.find((hint) => !isWhole(hint));
+  if (part === undefined) {
+    return { outdated: after.length > 0, again: after.length === 0 && before.length > 0 };
+  }
+  const partBefore = before.find((hint) => !isWhole(hint));
+  const [keysBefore, keysAfter] = [partBefore === undefined ? undefined : keysOf(partBefore), keysOf(part)];
+  return {
+    outdated:
+      after.length > 1 ||
+      before.length === 0 ||
+      (keysBefore !== undefined && keysAfter.some((key) => !keysBefore.includes(key))),
+    // A part is left of all of it, or fewer criteria.
+    again: before.length > 0 && (keysBefore?.some((key) => !keysAfter.includes(key)) ?? true),
+  };
+}
 const isChanged = (problems: Problems): boolean => problems.some(({ code }) => code === CHANGED_SINCE_STATUS);
 
 export function effectOf({ element }: ElementGetOutput, out: DryRun): Effect {
   const [was, is] = [element.problems ?? [], out.problems ?? []];
-  const [viewsBefore, viewsAfter] = [viewsOf(was), viewsOf(is)];
+  const inView = (all: Problems, view: string): Problem[] =>
+    all.filter((hint) => hint.code === EVIDENCE_OUTDATED && (hint.view ?? "core") === view);
+  const evidence = [...new Set([...is, ...was].map(({ view = "core" }) => view))].map((view) => ({
+    view,
+    ...evidenceIn(inView(was, view), inView(is, view)),
+  }));
   return {
-    outdated: viewsAfter.filter((view) => !viewsBefore.includes(view)),
-    again: viewsBefore.filter((view) => !viewsAfter.includes(view)),
+    outdated: evidence.filter((each) => each.outdated).map(({ view }) => view),
+    again: evidence.filter((each) => each.again).map(({ view }) => view),
     affected: out.affectedElements,
     status: isChanged(is) ? (isChanged(was) ? "differed" : "differs") : isChanged(was) ? "fits" : undefined,
     version: out.element.version,
