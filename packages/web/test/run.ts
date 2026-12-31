@@ -113,6 +113,7 @@ export function runOn(root: string): Run {
       }
       last = { stamp, workspace: new TestWorkspace(root, kept) };
     }
-    return (await invoke(command, input, { workspace: last.workspace })) as never;
+    // A copy: a test that sorts an answer in place must not change the next one of this workspace.
+    return structuredClone(await invoke(command, input, { workspace: last.workspace })) as never;
   };
 }

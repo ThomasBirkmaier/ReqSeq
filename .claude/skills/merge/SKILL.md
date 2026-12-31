@@ -19,7 +19,7 @@ The filter applies this list and never downgrades a finding on it. Blocking find
 
 ## CI changes
 
-`main` blocks force-pushes and deletion and requires the checks `static`, `shell scope`, `web (ubuntu-24.04)`, `checks` on each of `ubuntu-24.04`, `macos-26` and `windows-2025`, and `CodeQL`, the code scanning of GitHub's default setup, which has no workflow file here. GitHub counts its `neutral` (an analysis is missing) as passed, so auto-merge does not wait for every analysis. `web (ubuntu-24.04)` collects the jobs `web tests (<part>)`, which hold the failed tests and their traces. A CI change that aims at speed or cost names its measure and its baseline (#412). When a condition behind the CI strategy changes (runner cost, visibility, required checks), check the strategy again.
+`main` blocks force-pushes and deletion and requires the checks `static`, `shell scope`, `web (ubuntu-24.04)`, `checks` on each of `ubuntu-24.04`, `macos-26` and `windows-2025`, and `CodeQL`, the code scanning of GitHub's default setup, which has no workflow file here. GitHub counts its `neutral` (an analysis is missing) as passed, so auto-merge does not wait for every analysis. `web (ubuntu-24.04)` collects the jobs `web tests (<part>)`, which hold the failed tests and their traces. It also runs after a cancelled run and is red then: a red `web (ubuntu-24.04)` whose log says `Result of the parts: cancelled` counts like a cancelled one. A CI change that aims at speed or cost names its measure and its baseline (#412). When a condition behind the CI strategy changes (runner cost, visibility, required checks), check the strategy again.
 
 ## Conflicts and stacked PRs
 
