@@ -48,7 +48,7 @@ export interface DesignationTable {
 const MEANINGS: readonly PropertyMeaning[] = ["synonyms", "translation"];
 
 /** The keys of the properties whose values are designations (see the file comment). */
-const designationKeys = (metamodel: Metamodel): string[] =>
+export const designationKeys = (metamodel: Metamodel): string[] =>
   MEANINGS.flatMap((meaning) => {
     const property = propertyWithMeaning(metamodel, meaning);
     return property !== undefined && designationKindProblem(property) === undefined ? [property.key] : [];
@@ -61,6 +61,15 @@ const textsOf = (value: unknown): string[] =>
     : typeof value === "string" || typeof value === "number"
       ? [String(value)]
       : [];
+
+/**
+ * The words of each designation in `value`, the value of a property whose values are designations; a
+ * Markdown one by its visible words; none for one without a letter or digit.
+ */
+export const designationWords = (value: unknown, markdown: boolean): string[][] =>
+  textsOf(value)
+    .map((text) => wordsOf(markdown ? visibleText(text) : text))
+    .filter((words) => words.length > 0);
 
 /** What reading the designations of one record needs, looked up once per table. */
 interface Reading {
@@ -88,21 +97,16 @@ const phraseOf = (reading: Reading, words: readonly string[]): SearchPhrase => {
  */
 const ownDesignations = (reading: Reading, record: ElementRecord): Set<SearchPhrase> => {
   const own = new Set<SearchPhrase>();
-  const add = (text: string): void => {
-    const words = wordsOf(text);
-    if (words.length > 0) {
-      own.add(phraseOf(reading, words));
-    }
-  };
   for (const key of reading.keys) {
-    const markdown = reading.markdown.has(key);
-    for (const text of textsOf(record.data[key])) {
-      add(markdown ? visibleText(text) : text);
+    for (const words of designationWords(record.data[key], reading.markdown.has(key))) {
+      own.add(phraseOf(reading, words));
     }
   }
   const title = reading.titleKey === undefined ? undefined : record.data[reading.titleKey];
   if (own.size > 0 && typeof title === "string") {
-    add(title);
+    for (const words of designationWords(title, false)) {
+      own.add(phraseOf(reading, words));
+    }
   }
   return own;
 };

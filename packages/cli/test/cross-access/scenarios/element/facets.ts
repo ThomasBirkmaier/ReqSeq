@@ -2,7 +2,7 @@
 import type { FixtureOptions } from "@reqseq/testkit";
 import { expect } from "vitest";
 import { scenariosOf } from "../../scenario.js";
-import { DESIGNATIONS, FILTER } from "../../fixtures.js";
+import { DESIGNATIONS, FILTER, NAMED } from "../../fixtures.js";
 
 /** A text property, acceptance criteria and a relation kind (SR-216). */
 const FIELDS: FixtureOptions = { fixture: "SR-216/fields" };
@@ -79,6 +79,20 @@ scenariosOf("element.facets", [
       );
       expect(totals.length).toBeGreaterThan(0);
       expect(new Set(totals)).toEqual(new Set([7]));
+    },
+  },
+  {
+    tag: "[SR-220/AK-dt3r]",
+    name: "the hits of a search by the start of an identifier, as element.search finds them (SR-068 AK7)",
+    fixture: NAMED,
+    input: { search: { query: "REQ-3" } },
+    expect: "output",
+    check: (results) => {
+      const totals = Object.values(results).map(
+        (result) => (result.outcome as { readonly output: { readonly total: number } }).output.total,
+      );
+      expect(totals.length).toBeGreaterThan(0);
+      expect(new Set(totals)).toEqual(new Set([3]));
     },
   },
 ]);

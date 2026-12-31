@@ -87,6 +87,23 @@ export interface PhraseFound {
   readonly fields: string[];
 }
 
+/** The rank of an element whose identifier the query begins or numbers (SR-068 AK7). */
+export const NAMED_BY_IDENTIFIER = 1;
+
+/** How the query names an element (SR-068 AK6, AK7; `search-names.ts`), for the order of its hit. */
+export interface NameMatch {
+  /**
+   * `NAMED_BY_IDENTIFIER`; then by a designation: the title (2), a synonym or the translation (3), the
+   * same with letters appended in the query (4, 5).
+   */
+  readonly rank: number;
+  /**
+   * With the rank `NAMED_BY_IDENTIFIER` the place of the identifier among those found, equal ones the
+   * same (numbers, since a sort of every hit compares them often, SR-098); else 0.
+   */
+  readonly order: number;
+}
+
 /** A document found: its record, the score of its words, what found it and whether it comes late. */
 export interface Found {
   /** Its `recordKey`. */
@@ -96,9 +113,9 @@ export interface Found {
   readonly place: number;
   score: number;
   /** What found its words; none for an ID only. Described for the page only (`hitOf`). */
-  readonly matches: readonly WordsMatch[];
+  matches: readonly WordsMatch[];
   /** The phrases found in it (`phraseFound`). */
-  readonly phrases: readonly PhraseFound[];
+  phrases: readonly PhraseFound[];
   /** Words of the query that matched the ID. */
   ids: number;
   /** The criterion keys found in its criteria (`SearchHit.keys`), maybe more than once. */
@@ -112,15 +129,20 @@ export interface Found {
    * Whether a part of the query found it only through another designation (SR-220 AK2,
    * `withOthers`): it comes after the hits found by every word itself, before the late ones.
    */
-  readonly other: boolean;
+  other: boolean;
+  /** How the query names it (SR-068 AK6, AK7), when it does: after the ID matches, before the others. */
+  named: NameMatch | undefined;
 }
 
 /** The field of a hit that the MiniSearch field `field` is (`SearchHit.fields`). */
 const hitField = (field: string): string => (field.startsWith(PROPERTY_FIELD) ? "properties" : field);
 
-/** The fields a hit was found in by its IDs and criterion keys (SR-222: a key in `properties`). */
-const fieldsBesideWords = (ids: number, keys: readonly string[]): string[] => [
-  ...(ids > 0 ? ["id"] : []),
+/**
+ * The fields a hit was found in by its IDs, the start or number of its identifier (SR-068 AK7) and its
+ * criterion keys (SR-222: a key in `properties`).
+ */
+const fieldsBesideWords = ({ ids, named, keys }: Pick<Found, "ids" | "named" | "keys">): string[] => [
+  ...(ids > 0 || named?.rank === NAMED_BY_IDENTIFIER ? ["id"] : []),
   ...(keys.length > 0 ? ["properties"] : []),
 ];
 
@@ -128,8 +150,9 @@ const fieldsBesideWords = (ids: number, keys: readonly string[]): string[] => [
  * The hit of one document: fields in the order of `SEARCH_FIELDS` (of a phrase only those it
  * stands in, SR-174 AK6), the words that matched, the phrases found.
  */
-export const hitOf = ({ element, score, matches, phrases, ids, keys }: Found): SearchHit => {
-  const fields = new Set<string>(fieldsBesideWords(ids, keys));
+export const hitOf = (found: Found): SearchHit => {
+  const { element, score, matches, phrases, keys } = found;
+  const fields = new Set<string>(fieldsBesideWords(found));
   const terms = new Set<string>();
   // Each word with a query word that found it only in part (`word\0query`), and the words found whole.
   const partial = new Set<string>();
@@ -137,9 +160,9 @@ export const hitOf = ({ element, score, matches, phrases, ids, keys }: Found): S
   for (const words of matches) {
     const match = "match" in words ? words.match : words.scored.matchOf(words.doc);
     const parts = "match" in words ? undefined : words.scored.partsOf(words.doc);
-    for (const [term, found] of Object.entries(match)) {
+    for (const [term, matched] of Object.entries(match)) {
       terms.add(term);
-      for (const field of found) {
+      for (const field of matched) {
         fields.add(hitField(field));
       }
       const queried = parts?.get(term);
@@ -161,8 +184,8 @@ export const hitOf = ({ element, score, matches, phrases, ids, keys }: Found): S
       parts.set(term, [...(parts.get(term) ?? []), queried]);
     }
   }
-  for (const found of phrases) {
-    for (const field of found.fields) {
+  for (const phrase of phrases) {
+    for (const field of phrase.fields) {
       fields.add(hitField(field));
     }
   }
@@ -172,7 +195,7 @@ export const hitOf = ({ element, score, matches, phrases, ids, keys }: Found): S
     fields: SEARCH_FIELDS.filter((field) => fields.has(field)),
     terms: [...terms],
     parts,
-    phrases: [...new Set(phrases.map((found) => found.phrase))],
+    phrases: [...new Set(phrases.map((one) => one.phrase))],
     keys: [...new Set(keys)],
   };
 };
@@ -187,26 +210,41 @@ export const roundScore = (score: number): number => Number(score.toPrecision(SC
 
 const SCORE_DIGITS = 6;
 
+/** Below 0 when `a` comes before `b` by how the query names them (`Found.named`, none last), 0 when that does not tell. */
+const compareNames = (a: NameMatch | undefined, b: NameMatch | undefined): number =>
+  a === b ? 0 : a === undefined ? 1 : b === undefined ? -1 : a.rank - b.rank || a.order - b.order;
+
+/** Whether `a` comes first in the store: by repository, then path (no position of every record is needed, #215). */
+const inStoreBefore = (a: Found, b: Found): boolean =>
+  a.place !== b.place ? a.place < b.place : a.element.file < b.element.file;
+
 /**
- * Whether `a` comes before `b` on the pages: more words matched its ID, else it is not late and `b`
- * is (a word found only through the name of the type or status, SR-068 AK5), else it was found by
- * every word itself and `b` was not (`Found.other`, SR-220 AK2), else a higher score,
- * else it comes first in the store (by repository, then path: no position of every record is
- * needed, #215). A strict total order (no two hits share a repository and file), so any way of
- * finding the first hits gives the same page.
+ * Whether `a` comes before `b` on the pages: more words matched its ID; else, of two without an ID
+ * match, the query names it before `b` (`compareNames`, SR-068 AK6, AK7), two with one identifier in
+ * store order; else it is not late and `b` is (a word found only through the name of the type or status,
+ * SR-068 AK5), else it was found by every word itself and `b` was not (`Found.other`, SR-220 AK2), else a
+ * higher score, else store order (`inStoreBefore`). A strict total order (no two hits share a repository
+ * and file), so any way of finding the first hits gives the same page.
  */
-const before = (a: Found, b: Found): boolean =>
-  a.ids !== b.ids
-    ? a.ids > b.ids
-    : a.late !== b.late
-      ? b.late
-      : a.other !== b.other
-        ? b.other
-        : a.score !== b.score
-          ? a.score > b.score
-          : a.place !== b.place
-            ? a.place < b.place
-            : a.element.file < b.element.file;
+const before = (a: Found, b: Found): boolean => {
+  if (a.ids !== b.ids) {
+    return a.ids > b.ids;
+  }
+  const names = a.ids === 0 ? compareNames(a.named, b.named) : 0;
+  if (names !== 0) {
+    return names < 0;
+  }
+  if (a.ids === 0 && a.named?.rank === NAMED_BY_IDENTIFIER) {
+    return inStoreBefore(a, b);
+  }
+  return a.late !== b.late
+    ? b.late
+    : a.other !== b.other
+      ? b.other
+      : a.score !== b.score
+        ? a.score > b.score
+        : inStoreBefore(a, b);
+};
 
 export const order = (a: Found, b: Found): number => (before(a, b) ? -1 : 1);
 

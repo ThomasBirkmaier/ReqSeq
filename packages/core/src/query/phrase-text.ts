@@ -66,6 +66,9 @@ export const visibleText = (text: string, instead = ""): string => {
 const QUOTES: ReadonlySet<string> = new Set(['"', "„", "“", "”"]);
 const SPACE = /\s/u;
 
+/** Whether `text` has one of these characters, also one that opens no phrase. */
+export const hasQuote = (text: string): boolean => /["„“”]/u.test(text);
+
 /** A phrase of a query as written: its text between the quotes and its words. */
 export interface QueryPhrase {
   readonly content: string;

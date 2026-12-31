@@ -3,7 +3,7 @@ import type { FixtureOptions } from "@reqseq/testkit";
 import { expect } from "vitest";
 import type { Result } from "../../scenario.js";
 import { scenariosOf } from "../../scenario.js";
-import { DESIGNATIONS, FILTER, IDENTIFIERS, NO_DESIGNATIONS, SAVED } from "../../fixtures.js";
+import { DESIGNATIONS, FILTER, IDENTIFIERS, NAMED, NO_DESIGNATIONS, SAVED } from "../../fixtures.js";
 
 /** A Markdown text, a list property, a choice and spec IDs (SR-174). */
 const SNIPPETS: FixtureOptions = { fixture: "SR-174/snippets" };
@@ -307,7 +307,7 @@ scenariosOf("element.search", [
       const output = (outcome !== undefined && "output" in outcome ? outcome.output : {}) as {
         hits: { shortId: string }[];
       };
-      // Without the filter the order is b2, b1, d1, a1, b3 (search-group.test.ts): b1 before b3 stays.
+      // Without the filter the order is d1, b2, b1, a1, b3 (search-group.test.ts): b1 before b3 stays.
       expect(output.hits.map((hit) => hit.shortId)).toEqual(["SR-0000b1", "SR-0000b3"]);
     },
   },
@@ -336,6 +336,37 @@ scenariosOf("element.search", [
         "PKG-0000a3 0.882281",
       ]);
       expect(output.total).toBe(8);
+    },
+  },
+  {
+    tag: "[SR-068/AK-pj35]",
+    name: "a whole title with a letter appended: its element before a requirement with the word itself",
+    fixture: NAMED,
+    input: { query: "Pakets" },
+    expect: "output",
+    check: (results) => {
+      expect(order(results).slice(0, 2)).toEqual(["GT-0000d1", "SR-0000e1"]);
+    },
+  },
+  {
+    tag: "[SR-068/AK-mw1w]",
+    name: "the start of an identifier: after the ID match",
+    fixture: NAMED,
+    input: { query: "req-3" },
+    expect: "output",
+    check: (results) => {
+      // SR-0000c8 names REQ-3 in its text.
+      expect(order(results)).toEqual(["SR-0000c3", "SR-0000e1", "SR-0000c8"]);
+    },
+  },
+  {
+    tag: "[SR-068/AK-mw1w]",
+    name: "the number of an identifier, in the IDs only",
+    fixture: NAMED,
+    input: { query: "003", fields: ["id"] },
+    expect: "output",
+    check: (results) => {
+      expect(ranked(results)).toEqual(["SR-0000c3 0"]);
     },
   },
   {

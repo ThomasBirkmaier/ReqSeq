@@ -437,6 +437,15 @@ export const DESIGNATIONS: FixtureOptions = {
   },
 };
 
+/** DESIGNATIONS with one more requirement, whose identifier `REQ-30` begins with that of another (SR-068 AK7). */
+export const NAMED: FixtureOptions = {
+  fixture: "SR-220/designations",
+  files: {
+    "requirements/SR-0000000000e1.md":
+      "---\nid: 22022000-0000-4000-8000-0000000000e1\ntype: system-requirement\nstatus: draft\ntitle: Ordner\nidentifier: REQ-30\n---\n\nPakets Pakets.\n",
+  },
+};
+
 /** DESIGNATIONS without the meanings synonyms and translation in its metamodel (SR-220 AK5). */
 export const NO_DESIGNATIONS: FixtureOptions = {
   fixture: "SR-220/designations",

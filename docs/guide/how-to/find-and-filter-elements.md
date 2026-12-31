@@ -3,7 +3,7 @@ title: Find and filter elements
 description: Search the elements in full text, narrow a list step by step, save a filter as a file, and group and sort a list.
 ---
 
-The search finds words in titles, texts, property values, type and status names and IDs, in any case, despite a typo, best first; typed exactly, 4 letters also match inside words (SR-221); quoted words only as a phrase. A synonym or translation (D-059) also finds the other designations of its element, after direct hits (SR-220). Criterion keys and references find their criterion (SR-222). A filter keeps the elements that meet its conditions on type, status, package, properties and relations, combined with and, or and not. A saved filter is a YAML file in the repository, shared by all. Grouping and sorting change no file, unless saved as a perspective, or the sort with a saved filter.
+The search finds words in titles, texts, property values, type and status names and IDs, in any case, despite a typo, best first; typed exactly, 4 letters also match inside words (SR-221); quoted words only as a phrase. An element named by its whole title, synonym or translation comes first, after matches in the IDs; the start of an identifier with a digit (`SR-25`) or its number (`8`) finds it too (SR-068). A synonym or translation (D-059) also finds the other designations of its element, after direct hits (SR-220). Criterion keys and references find their criterion (SR-222). A filter keeps the elements that meet its conditions on type, status, package, properties and relations, combined with and, or and not. A saved filter is a YAML file in the repository, shared by all. Grouping and sorting change no file, unless saved as a perspective, or the sort with a saved filter.
 
 ## Web UI
 

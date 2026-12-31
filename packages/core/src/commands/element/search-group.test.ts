@@ -69,8 +69,9 @@ describe("element.search grouped (SR-149)", () => {
     const order = plain.hits.map((hit) => hit.id);
     const grouped = await search(workspace, { query: "wind", group: "package" });
     expect(groupLines(grouped)).toEqual(await expected(workspace, order, "package"));
-    // Relevance puts b2 ("Show the wind") before b1, against the store order b1, b2.
-    expect(order.map(tail)).toEqual(["b2", "b1", "d1", "a1", "b3"]);
+    // The package d1 ("Wind") is named (SR-068 AK6); relevance puts b2 ("Show the wind") before b1,
+    // against the store order b1, b2.
+    expect(order.map(tail)).toEqual(["d1", "b2", "b1", "a1", "b3"]);
     expect(groupLines(grouped)).toEqual(["PKG-0000d2: b1", "PKG-0000d1: b2 b1", "-: b3", "other: d1 a1"]);
     // b1 is in two packages; b3 names only d9, not in the workspace.
     expect(grouped.groups?.map((group) => group.unavailable)).toEqual([undefined, undefined, 1, undefined]);

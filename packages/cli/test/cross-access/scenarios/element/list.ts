@@ -10,6 +10,7 @@ import { scenariosOf, templateSetup } from "../../scenario.js";
 import {
   CRITERION_OUT_OF_VIEW_CORE,
   DESIGNATIONS,
+  NAMED,
   EMERGENT,
   EXPORT,
   FILTER,
@@ -876,6 +877,21 @@ scenariosOf("element.list", [
       ]);
     },
   })),
+  {
+    tag: "[SR-220/AK-dt3r]",
+    name: "the condition text finds an element by the number of its identifier, as element.search does (SR-068 AK7)",
+    fixture: NAMED,
+    input: { selection: { where: { text: "003" } } },
+    expect: "output",
+    check: (results) => {
+      const [first] = Object.values(results);
+      const outcome = first?.outcome;
+      const output = (outcome !== undefined && "output" in outcome ? outcome.output : {}) as {
+        elements: { shortId: string }[];
+      };
+      expect(output.elements.map((element) => element.shortId)).toEqual(["SR-0000c3"]);
+    },
+  },
   {
     tag: "[SR-222/AK-b63b]",
     name: "the condition text finds a criterion key and a criterion reference, a property condition only the criterion texts",

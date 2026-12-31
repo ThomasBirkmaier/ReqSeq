@@ -77,6 +77,11 @@
 // per index, from the records of its store (`designationsIn`). The `[[` link search (SR-066) is
 // expanded too, in the title.
 //
+// Named elements (SR-068 AK6, AK7; `search-names.ts`): an element whose title, synonym or translation is
+// the query, also with one or two letters appended to its words, or whose identifier the query begins or
+// numbers, is a hit too (`withNamed`), after the ID matches and before the others; what the words find
+// keeps its score.
+//
 // Built once per store and metamodel, in the calling thread, in slices with a turn of the event
 // loop between them (as the current versions, ADR-0008), and carried over a change of the store:
 // the documents of the changed files are replaced in the same MiniSearch object (see
@@ -131,7 +136,16 @@ import {
   propertyField,
   recordKey,
 } from "./search-build.js";
-import type { Found, RankedHit, SearchElementsOptions, SearchResults, WordsMatch } from "./search-results.js";
+import type { NamedElement, NamedPlace } from "./search-names.js";
+import { namedElements } from "./search-names.js";
+import type {
+  Found,
+  PhraseFound,
+  RankedHit,
+  SearchElementsOptions,
+  SearchResults,
+  WordsMatch,
+} from "./search-results.js";
 import { order, pageOf, roundScore } from "./search-results.js";
 
 export type {
@@ -413,6 +427,7 @@ const wordsFound = (
           keys: NO_KEYS,
           late: scored.late(doc),
           other: false,
+          named: undefined,
         });
       }
     }
@@ -448,6 +463,7 @@ const wordsFound = (
         keys: NO_KEYS,
         late: late[Number(shortIdOfDocument(mini, key))] === 1,
         other: false,
+        named: undefined,
       });
     }
   }
@@ -479,6 +495,7 @@ const idsFound = (search: Search, ids: IdMatch, found: Map<string, Found>): void
           keys: NO_KEYS,
           late: false,
           other: false,
+          named: undefined,
         });
       } else {
         known.ids = 1;
@@ -514,6 +531,7 @@ const criteriaFound = (search: Search, criteria: CriteriaMatch, found: Map<strin
           keys,
           late: false,
           other: false,
+          named: undefined,
         });
       } else {
         known.score += score;
@@ -544,6 +562,7 @@ const combine = (a: Map<string, Found>, b: ReadonlyMap<string, Found>, and: bool
         keys: joinKeys(found.keys, other.keys),
         late: found.late || other.late,
         other: found.other || other.other,
+        named: undefined,
       });
     } else if (!and) {
       out.set(key, found);
@@ -560,7 +579,7 @@ const combine = (a: Map<string, Found>, b: ReadonlyMap<string, Found>, and: bool
 };
 
 /**
- * Every hit of `query` in the order of `searchElements` (ID matches, then hits not found only through
+ * Every hit of `query` in the order of `searchElements` (ID matches, then named elements, then hits not found only through
  * a type or status name, then those found by every word itself, then score, then store order), the
  * scores rounded first as there, without describing them: a grouped search (element.search `group`,
  * SR-149) deals them into groups and describes only its page (`describeHit`).
@@ -570,7 +589,7 @@ export const rankedHits = (
   query: string,
   options: Omit<SearchElementsOptions, "offset" | "limit"> = {},
 ): readonly RankedHit[] =>
-  Array.from(foundBy(index, query, options) ?? [], (one) => {
+  Array.from(foundBy(index, query, options), (one) => {
     one.score = roundScore(one.score);
     return one;
   }).sort(order);
@@ -932,6 +951,7 @@ const phraseFound = (search: Search, phrase: SearchPhrase): Map<string, Found> =
           keys: NO_KEYS,
           late: named[at] === true,
           other: false,
+          named: undefined,
         };
         hits[doc] = hit;
         found.set(key, hit);
@@ -1124,21 +1144,115 @@ const queryContext = (
   return { fields, searched, criteria, references };
 };
 
-/** The documents `query` finds in `index`, each once (see `searchElements`); undefined for a query without a word. */
-const foundBy = (
-  index: SearchIndex,
+/** The place `place` of a designation as a hit has one: one word as a word match, several as a phrase (SR-220 AK3). */
+const placeFound = ({
+  words,
+  field,
+}: NamedPlace): { readonly matches: readonly WordsMatch[]; readonly phrases: readonly PhraseFound[] } => {
+  const [word, ...more] = words;
+  return more.length === 0
+    ? { matches: [{ match: { [String(word)]: [field] } }], phrases: [] }
+    : { matches: [], phrases: [{ phrase: { words, prefix: false }, fields: [field] }] };
+};
+
+/**
+ * Makes `found` the hit of an element the query names: neither late nor `other` (SR-068 AK7), with the
+ * `places` of its designations.
+ */
+const nameFound = (found: Found, one: NamedElement, places: readonly NamedPlace[]): Found => {
+  found.named = one.match;
+  found.late = false;
+  found.other = false;
+  for (const place of places) {
+    const { matches, phrases } = placeFound(place);
+    found.matches = [...found.matches, ...matches];
+    found.phrases = [...found.phrases, ...phrases];
+  }
+  return found;
+};
+
+/** The score of the words of `place` in its field of the document `key`, as a phrase of them has it. */
+const designationScore = (index: SearchIndex, key: string, { words, field }: NamedPlace): number => {
+  const { mini, generation } = index.engine;
+  const doc = Number(shortIdOfDocument(mini, key));
+  const scoring = phraseScoring(field, { words, prefix: false });
+  return Number(scoreDocuments(mini, generation, [words.join(" ")], scoring, [doc])[0]);
+};
+
+/**
+ * `found` with the elements `query` names (SR-068 AK6, AK7; `search-names.ts`), the ones the search
+ * admits. An element the words find already keeps its score, and gets the place of a designation only
+ * when the query has letters appended to it; any other has the score of its designations, 0 for an
+ * identifier only.
+ */
+const withNamed = (
+  search: Search,
   query: string,
-  options: SearchElementsOptions,
-): Iterable<Found> | undefined => {
+  fields: ReadonlySet<SearchField>,
+  found: Iterable<Found>,
+): Iterable<Found> => {
+  const named = namedElements(search.index, query, fields, search.scoring.fields);
+  if (named.size === 0) {
+    return found;
+  }
+  const out: Found[] = [];
+  for (const known of found) {
+    const one = named.get(known.element);
+    if (one === undefined) {
+      out.push(known);
+    } else {
+      named.delete(known.element);
+      const places = one.places.filter((place) => !place.exact);
+      out.push(nameFound(known, one, places));
+    }
+  }
+  // What is left the words did not find.
+  for (const [record, one] of named) {
+    const key = recordKey(record);
+    if (search.admit(record, key)) {
+      const score = one.places.reduce((sum, place) => sum + designationScore(search.index, key, place), 0);
+      const added: Found = {
+        key,
+        element: record,
+        place: search.placeOf(record),
+        score,
+        matches: NO_MATCHES,
+        phrases: [],
+        ids: 0,
+        keys: NO_KEYS,
+        late: false,
+        other: false,
+        named: undefined,
+      };
+      out.push(nameFound(added, one, one.places));
+    }
+  }
+  return out;
+};
+
+/** The documents `query` finds in `index`, each once (see `searchElements`). */
+const foundBy = (index: SearchIndex, query: string, options: SearchElementsOptions): Iterable<Found> => {
   const { fields, searched } = fieldsOf(options);
+  const search = searchOf(index, searched, options);
+  return withNamed(search, query, fields, foundByWords(search, query, fields, options));
+};
+
+/** The documents the words, phrases and IDs of `query` find, each once; none when one can match nothing and all must. */
+const foundByWords = (
+  search: Search,
+  query: string,
+  fields: ReadonlySet<SearchField>,
+  options: SearchElementsOptions,
+): Iterable<Found> => {
+  const { index } = search;
+  const searched = search.scoring.fields;
   const and = options.combineWith !== "or";
   const parsed = parseQuery(query);
   const context = queryContext(index, parsed, fields, searched);
   const split = queryWords(index, parsed, context, { and, prefix: options.prefix ?? true });
   if (split === undefined) {
-    return undefined;
+    return [];
   }
-  const search = searchOf(index, searched, options);
   const literal = splitFound(search, split, and);
   // Other designations only in fields of words (SR-220); without a table the search is SR-068's (AK5).
   const table = searched.length === 0 ? undefined : designationsIn(index);
@@ -1174,7 +1288,8 @@ const foundBy = (
  * The elements of `index` that `query` finds, the best first: each word of the query (split at
  * white space) is searched in the words of the fields (fuzzy, prefix) and compared with the IDs;
  * the words are combined with `options.combineWith`. Elements whose ID a word matched come first
- * (by the number of such words), then those without a word found only through the name of their
+ * (by the number of such words), then those the query names (`search-names.ts`: SR-068 AK7, then AK6), then
+ * those without a word found only through the name of their
  * type or status (SR-068 AK5), then by score; equal ones keep store order. A word without a
  * letter or digit is left out; a word with one that can match nothing in the fields searched (no
  * ID form with only `id`) finds nothing with `and` and is left out with `or`; a query without a
@@ -1188,7 +1303,7 @@ export const searchElements = (
   index: SearchIndex,
   query: string,
   options: SearchElementsOptions = {},
-): SearchResults => pageOf(foundBy(index, query, options) ?? [], options);
+): SearchResults => pageOf(foundBy(index, query, options), options);
 
 /**
  * The elements `searchElements` finds for `query`, all of them, without sorting or describing them: the
@@ -1198,7 +1313,7 @@ export const matchingElements = (
   index: SearchIndex,
   query: string,
   options: Omit<SearchElementsOptions, "offset" | "limit">,
-): readonly ElementRecord[] => Array.from(foundBy(index, query, options) ?? [], (found) => found.element);
+): readonly ElementRecord[] => Array.from(foundBy(index, query, options), (found) => found.element);
 
 /**
  * The keys (`recordKey`) of the elements `searchElements` finds for `query`, all of them, without
@@ -1208,4 +1323,4 @@ export const matchingKeys = (
   index: SearchIndex,
   query: string,
   options: Omit<SearchElementsOptions, "offset" | "limit"> = {},
-): ReadonlySet<string> => new Set(Array.from(foundBy(index, query, options) ?? [], (found) => found.key));
+): ReadonlySet<string> => new Set(Array.from(foundBy(index, query, options), (found) => found.key));
