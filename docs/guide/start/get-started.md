@@ -100,7 +100,7 @@ No problems.
 
 The relation keeps the version of the need, so a changed need shows the relation as outdated.
 
-In the web UI: **New element** with the type System requirement also has fields for the requirement type and the acceptance criteria, one per entry. Under **Derives from**, type a word of the need's title and pick it; **Create** writes the requirement with its relation.
+In the web UI: **New element** with the type System requirement also has places for the requirement type and the acceptance criteria. Click **Add a relation**, choose **Derives from**, type a word of the need's title and pick it; **Create** writes the requirement with its relation.
 
 ![The requirement "Show the wind speed" in the web UI: its type, status and verification, its text and acceptance criteria, and beside them the need it derives from.](../images/ui-element.png)
 

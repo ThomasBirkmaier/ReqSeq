@@ -1,0 +1,27 @@
+/* A question over the page, such as before leaving what is written (leaving.ts). */
+.ask {
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--pane);
+  color: var(--ink);
+  padding: 20px 22px;
+  max-width: min(440px, calc(100vw - 32px));
+}
+.ask::backdrop {
+  background: var(--scrim);
+}
+.ask h2 {
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+.ask-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.ask .danger {
+  color: var(--bad);
+  border-color: var(--bad-border);
+}

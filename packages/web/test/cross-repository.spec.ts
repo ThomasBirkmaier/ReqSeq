@@ -13,11 +13,10 @@ const REQUIREMENT = "SR-7b9d0f";
 
 /** Types `[[` and `query` into the text and picks the hit titled `title`. */
 async function link(page: Page, query: string, title: string): Promise<void> {
-  const text = page.locator("#f-text");
-  await text.press("ControlOrMeta+End");
-  await text.pressSequentially(` [[${query}`);
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(` [[${query}`);
   await expect(page.getByRole("option", { name: title })).toBeVisible();
-  await text.press("Enter");
+  await page.keyboard.press("Enter");
 }
 
 test("[SR-005/AK-spnq] a link typed into a text shows the short ID of a target in another repository, and the title of one in its own", async ({
@@ -29,15 +28,17 @@ test("[SR-005/AK-spnq] a link typed into a text shows the short ID of a target i
   const own = await run("element.create", { type: "system-requirement", title: "Show the wind" });
   const server = await startUi(root);
   try {
-    await open(page, server.url, `/edit/${REQUIREMENT}`);
-    await page.locator("#f-text").fill("See");
+    const text = page.getByRole("textbox", { name: "Text", exact: true });
+    await open(page, server.url, `/e/${REQUIREMENT}`);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await text.fill("See");
     await link(page, "Gusts", "Gusts stand out");
     await link(page, "wind", "Show the wind");
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.locator("#card")).toBeVisible();
+    await expect(page.locator(".wr-bar")).toHaveCount(0);
     const { element } = await run("element.get", { ref: REQUIREMENT });
     expect(element.text).toMatch(
-      /^See \[N-9c0d1e\]\(reqseq:[^)]*&repository=platform\) \[Show the wind\]\(reqseq:[^)]*\)\n$/,
+      /^See \[N-9c0d1e\]\(reqseq:[^)]*[?&]repository=platform[^)]*\) \[Show the wind\]\(reqseq:[^)]*\)\n$/,
     );
     const file = await fs.readFile(path.join(root, "requirements", "SR-1a3c5e7b9d0f.md"), "utf8");
     expect(file).toContain(`[${NEED}](reqseq:`);
@@ -45,23 +46,19 @@ test("[SR-005/AK-spnq] a link typed into a text shows the short ID of a target i
 
     // A new element is written into the main repository, `system`.
     await open(page, server.url, "/new?type=system-requirement");
-    await page.locator("#f-text").fill("See");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("Warn of the wind");
+    await text.fill("See");
     await link(page, "Gusts", "Gusts stand out");
     await link(page, "wind", "Show the wind");
-    await expect(page.locator("#f-text")).toHaveValue(
-      `See [${NEED}](reqseq:${NEED}) [Show the wind](reqseq:${own.element.identifier ?? own.element.shortId})`,
+    await expect(text.getByRole("link")).toHaveText([NEED, "Show the wind"]);
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator(".wr-bar")).toHaveCount(0);
+    const made = await run("element.search", { query: "Warn of the wind", fields: ["title"] });
+    const { element: created } = await run("element.get", { ref: made.hits[0]?.id ?? "" });
+    expect(created.repository).toBe(own.element.repository);
+    expect(created.text).toMatch(
+      /^See \[N-9c0d1e\]\(reqseq:[^)]*[?&]repository=platform[^)]*\) \[Show the wind\]\(reqseq:[^)]*\)\n$/,
     );
-
-    // Marked words stay as they are written, and the link after them shows the short ID.
-    const text = page.locator("#f-text");
-    await text.fill("When gusts stand out, warn.");
-    await text.evaluate((x: HTMLTextAreaElement) => {
-      x.setSelectionRange(5, 20);
-    });
-    await page.getByRole("button", { name: "Link element" }).first().click();
-    await expect(page.getByRole("option", { name: "Gusts stand out" })).toBeVisible();
-    await text.press("Enter");
-    await expect(text).toHaveValue(`When gusts stand out [${NEED}](reqseq:${NEED}), warn.`);
   } finally {
     await server.close();
     await workspace.cleanup();

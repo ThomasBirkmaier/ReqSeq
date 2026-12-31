@@ -55,6 +55,19 @@ export const runOn =
   };
 
 /**
+ * Gives `use` the commands on one `Workspace` for all of them. A setup with many commands on the copy of the
+ * specification takes it, because each fresh `Workspace` reads all of it again.
+ */
+export async function withRun<T>(root: string, use: (run: Run) => Promise<T>): Promise<T> {
+  const workspace = new Workspace(root);
+  try {
+    return await use(async (command, input = {}) => (await invoke(command, input, { workspace })) as never);
+  } finally {
+    await workspace.close();
+  }
+}
+
+/**
  * The product's runtime, except that `workspace.markOpened` and `workspace.forget` change nothing: the list of
  * recent workspaces lies in the OS cache folder of the user who runs the tests, and the temporary workspaces would
  * push out theirs. `workspace.forget` answers as for paths not in the list (`withOsCache` runs it for real).

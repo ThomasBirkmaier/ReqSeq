@@ -2,12 +2,21 @@
 // it can be, and the empty ones are one line under the text that adds them.
 import type { DataExportElement } from "@reqseq/core";
 import { h } from "../dom.js";
-import { allowedTypes, choiceName, kindProps, propDef, propLabel, propOfType, typeDef } from "../meaning.js";
+import {
+  allowedTypes,
+  choiceName,
+  kindProps,
+  propAbout,
+  propDef,
+  propLabel,
+  propOfType,
+  typeDef,
+} from "../meaning.js";
 import type { Target } from "../pick.js";
 import { popover } from "../popover.js";
 import { el, store, variantLabel } from "../store.js";
 import type { Held } from "./panels.js";
-import { choicePanel, placePanel, targetsPanel, textPanel } from "./panels.js";
+import { aboutPanel, choicePanel, placePanel, targetsPanel, textPanel } from "./panels.js";
 import { comparedEntries, isSame, isSet, oddTexts, targetIn, targetText, valueProps } from "./properties.js";
 
 export interface ValueViewOptions {
@@ -15,6 +24,8 @@ export interface ValueViewOptions {
   readonly get: (key: string) => readonly string[];
   /** What the file has. */
   readonly inFile: (key: string) => readonly string[];
+  /** Whether the page shows this property in another place. */
+  readonly isElsewhere: (key: string) => boolean;
   /** `part` is one visit to the value: all of it is one step of undo. */
   readonly set: (key: string, value: readonly string[], part: object) => void;
   /** The text fields and lists the page does not show, by property, and how one is added. */
@@ -59,7 +70,9 @@ export class ValueView {
   constructor(page: HTMLElement, options: ValueViewOptions) {
     this.options = options;
     const { element: e } = options;
-    this.keys = [...valueProps(store.mm, e.type), ...oddTexts(store.mm, e)];
+    this.keys = [...valueProps(store.mm, e.type), ...oddTexts(store.mm, e)].filter(
+      (key) => !options.isElsewhere(key),
+    );
     const card = page.querySelector(".card");
     const list = card?.querySelector<HTMLElement>(".pdl");
     this.hasList = list !== null && list !== undefined;
@@ -254,7 +267,7 @@ export class ValueView {
       name: propLabel(store.mm, key),
       content: () => {
         part = {};
-        return this.panel(key, held);
+        return aboutPanel(propAbout(store.mm, key), this.panel(key, held));
       },
       onOpen: (pop, button) => {
         if (cls === "add") {
@@ -299,7 +312,11 @@ export class ValueView {
   }
 
   private textButton(key: string): HTMLElement {
-    const button = h("button", { type: "button", "data-ctl": `add-${key}` }, propLabel(store.mm, key));
+    const button = h(
+      "button",
+      { type: "button", "data-ctl": `add-${key}`, title: propAbout(store.mm, key) || null },
+      propLabel(store.mm, key),
+    );
     button.addEventListener("click", () => {
       this.options.addText(key);
     });

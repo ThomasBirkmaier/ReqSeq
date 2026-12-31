@@ -50,6 +50,8 @@ export interface MarkdownEditorOptions {
   readonly markdown: string;
   /** What a screen reader calls the field. */
   readonly name: string;
+  /** What a screen reader says of the field besides its name. */
+  readonly about?: string;
   /** One line of plain text, as a title: no formats, and Enter ends nothing. */
   readonly isLine?: boolean;
   /** Plain text that keeps its line breaks: no formats, and Enter breaks the line. */

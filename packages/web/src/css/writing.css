@@ -273,6 +273,11 @@
   font-size: 12.5px;
   color: var(--dim);
 }
+.wr-about {
+  max-width: 300px;
+  padding-bottom: 6px;
+  overflow-wrap: anywhere;
+}
 /* A search is the panel: its field has no box of its own, and its hits stand under it. */
 .wr-find .pick-input {
   border: 0;
@@ -385,6 +390,10 @@
   transform: rotate(45deg);
 }
 /* An identifier is a text like the title; beside another value the mark needs more room. */
+.val.id > button {
+  margin-right: -5px;
+  padding-right: 5px;
+}
 .val.id > button::after {
   content: none;
 }
@@ -427,6 +436,26 @@
 .wr-props .add > button:hover,
 .wr-props .add > button[aria-expanded="true"] {
   color: var(--accent);
+}
+
+/* ---------- A new element ---------- */
+/* Everything is new there, and the line above the title is as high as with the status it gets. */
+.is-new .wr-new {
+  display: none;
+}
+.ehead:has(+ .is-new) .kick {
+  min-height: 23px;
+}
+.kick .kind .val:has(+ span) {
+  margin-right: 12px;
+}
+.wr-keys {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.wr-keys .wr-show {
+  margin-left: 8px;
 }
 
 /* ---------- Relations ---------- */

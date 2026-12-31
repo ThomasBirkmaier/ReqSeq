@@ -3,19 +3,17 @@ title: Write the text of an element
 description: Write an element's text in the web UI or a text editor - references to other elements and images - and what each does to the file and the version.
 ---
 
-The text of an element is Markdown (CommonMark with the GitHub extensions) in its file, below the properties. The web UI shows it formatted, also while you write on the element's page, and as plain Markdown in the form with all fields. ReqSeq writes nothing but plain Markdown, so the file reads the same in any editor and on the Git server. The text counts to the version of the element: a relation to it is marked outdated when the text changes.
+The text of an element is Markdown (CommonMark with the GitHub extensions) in its file, below the properties. The web UI shows it formatted, also while you write. ReqSeq writes nothing but plain Markdown, so the file reads the same in any editor and on the Git server. The text counts to the version of the element: a relation to it is marked outdated when the text changes.
 
 ## Web UI
 
 1. Open the element and click **Edit**, or double-click a text. Write its texts and acceptance criteria in place. Mark words to format them; **Show Markdown** shows the Markdown.
 2. In an acceptance criterion, Enter splits it, and Backspace at its start joins it to the one before; the first part keeps the criterion key. **⋯** moves or removes it.
-3. Paste or drop an image file. ReqSeq at once copies it into a folder next to the element file, named like that file without its extension, and writes a relative Markdown link. The image counts to the version too. An image from the network is never loaded.
+3. Paste or drop an image file, or choose one with **Add image**; a new element takes images once it is created. ReqSeq at once copies it into a folder next to the element file, named like that file without its extension, and writes a relative Markdown link. The image counts to the version too. An image from the network is never loaded.
 4. Type `@` or `[[` and a term, a number or words of a title to link another element; Enter takes the one marked in the list. Where the texts first name an element, the words are underlined with dots: Tab links it right after you typed it, a click offers it later. **Link all** links these places, except those that name several elements ([Find mentions without a reference](/how-to/find-mentions-without-a-reference/)).
 5. The bar says what **Save** does; **Show changes** marks the changes. **Discard** drops them, not a copied image. If the file changed outside, **Save** asks first.
 
 The reference keeps the version of its target, so it is marked outdated when the target changes. A target in another repository is linked by its short ID, so that no title leaves its repository.
-
-The form with all fields (**Edit**, then **All fields**) has the Markdown: there, `[[` or **Link element** opens the list, **Preview** shows the text formatted, and **Save** writes the form.
 
 ![The text of a requirement in the web UI with two square brackets and "wind" typed below it: the list offers the need "See the wind speed" to link.](../images/ui-edit.png)
 

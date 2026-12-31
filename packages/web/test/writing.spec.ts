@@ -170,7 +170,7 @@ test("the texts turn into fields where they stood, and nothing moves", async ({ 
   expect(await places()).toEqual(before);
   await expect(field(page, "Title")).toHaveText((await get(ui, made)).element.title);
   await expect(bar(page)).toHaveText("Nothing changed yet.");
-  await expect(button(page, "Save")).toHaveCount(0);
+  await expect(button(page, "Save")).toBeDisabled();
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
   // Without a change nothing is written, and leaving does not ask.
@@ -430,9 +430,6 @@ test("leaving with changes asks once and says what stays, and leaving without do
   await dialog.getByRole("button", { name: "Leave without saving" }).click();
   await expect(page.locator(".wr-bar")).toHaveCount(0);
   await expect(page.locator(".prose")).not.toContainText("Lost. ");
-  await button(page, "Edit").click();
-  await page.getByRole("link", { name: "All fields" }).click();
-  await expect(page.locator("#f-text")).toHaveValue(TEXT);
   expect((await get(ui, made)).element.text).toBe(TEXT);
 });
 
@@ -589,6 +586,50 @@ test("the bar covers neither the field with the focus nor the cursor", async ({ 
     await field(page, name).focus();
     await expect.poll(isClear).toBe(true);
   }
+});
+
+test("the bar that grows with the answer to what saving does leaves the cursor in sight", async ({
+  page,
+  open,
+  pool,
+}) => {
+  await page.setViewportSize({ width: 390, height: 560 });
+  await begin(page, open, take(pool));
+  let answer = (): void => undefined;
+  await page.route("**/api/element.update", async (route) => {
+    await new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await route.continue();
+  });
+  const edges = (): Promise<{ line: number; bar: number; height: number }> =>
+    page.evaluate(() => {
+      const { anchorNode: at } = getSelection() ?? { anchorNode: null };
+      const line = at instanceof Element ? at : at?.parentElement;
+      const box = document.querySelector(".wr-bar")?.getBoundingClientRect();
+      return {
+        line: line?.getBoundingClientRect().bottom ?? Infinity,
+        bar: box?.top ?? 0,
+        height: box?.height ?? 0,
+      };
+    });
+  const asked = page.waitForRequest("**/api/element.update");
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("X");
+  }
+  await asked;
+  // The cursor stands right above the bar, as it does at the end of a long text.
+  const before = await edges();
+  await page.evaluate(
+    (by) => {
+      window.scrollBy(0, by);
+    },
+    before.line - before.bar + 2,
+  );
+  answer();
+  await expect.poll(async () => (await edges()).height).toBeGreaterThan(before.height);
+  await expect.poll(async () => ((x) => x.line <= x.bar)(await edges())).toBe(true);
 });
 
 test("text is never saved onto another element that took the address", async ({ page, open, ui, pool }) => {
@@ -845,6 +886,7 @@ test("a save that fails gives the focus back to its button", async ({ page, open
   await begin(page, open, take(pool));
   await page.keyboard.type("Mine. ");
   await page.route(/element\.update/, (route) => route.abort());
+  await expect(button(page, "Save")).toBeEnabled();
   await button(page, "Save").focus();
   await press(page, "Enter");
   await expect(button(page, "Show 1 change")).toBeVisible();

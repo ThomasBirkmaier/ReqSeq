@@ -1,7 +1,7 @@
 // The relations the metamodel allows from a type (SR-067, SR-012, SR-086, D-012): which relation
 // kinds an element of a type may get, and which types their targets may have. One rule for
 // `relation.options`, which offers them (AK1, AK2), and `relation.add`, which sets them, so the
-// tool offers exactly what it accepts.
+// tool offers exactly what it accepts. The rule itself is in `allowed-relations.ts`.
 //
 // - A kind is offered when its `source-types` allow the type and its `target-types` allow some type
 //   of the metamodel (`allowsType`: an absent list allows every type, an empty one none, a listed
@@ -13,7 +13,8 @@
 import { CommandError } from "../catalog.js";
 import type { MetamodelKey, MetamodelRelationKind } from "../generated/types.js";
 import type { Metamodel } from "./load.js";
-import { allowsType, findType, keyDefinition } from "./lookup.js";
+import { relationsFrom } from "./allowed-relations.js";
+import { findType, keyDefinition } from "./lookup.js";
 import { commandTitle } from "../runtime/command-titles.js";
 
 /** A relation kind the metamodel allows from a type, with the types its target may have. */
@@ -24,24 +25,8 @@ export interface RelationOption {
 }
 
 /** The relation kinds an element of type `typeKey` may get, in metamodel order (see the file comment). */
-export const relationOptions = (metamodel: Metamodel, typeKey: MetamodelKey): readonly RelationOption[] => {
-  if (findType(metamodel, typeKey) === undefined) {
-    return [];
-  }
-  const options: RelationOption[] = [];
-  for (const kind of metamodel.relations) {
-    if (!allowsType(kind["source-types"], typeKey, metamodel)) {
-      continue;
-    }
-    const targetTypes = metamodel.effectiveTypes
-      .filter((type) => allowsType(kind["target-types"], type.key, metamodel))
-      .map((type) => type.key);
-    if (targetTypes.length > 0) {
-      options.push({ kind, targetTypes });
-    }
-  }
-  return options;
-};
+export const relationOptions = (metamodel: Metamodel, typeKey: MetamodelKey): readonly RelationOption[] =>
+  relationsFrom({ types: metamodel.effectiveTypes, relations: metamodel.relations }, typeKey);
 
 /**
  * The relation kind `key` names, for a source of type `typeKey` (`keyDefinition`: a property of the

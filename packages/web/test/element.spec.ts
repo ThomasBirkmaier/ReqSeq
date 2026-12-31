@@ -4,6 +4,7 @@
 import { elementProblemGroups } from "@reqseq/core/displays";
 import type { Run } from "./start-ui.js";
 import { expect, test } from "./fixtures.js";
+import { withRun } from "./start-ui.js";
 
 /** The route name of an element: its identifier, else its short ID. */
 const refOf = (e: { identifier?: string; shortId: string }): string => e.identifier ?? e.shortId;
@@ -90,8 +91,8 @@ test("what points to the element stands in the groups ReqSeq gives, each by iden
   const mm = await ui.run("metamodel.get", {});
   const packages = mm.properties.find((p) => p.meaning === "packages")?.key;
   const { partial = [] } = await ui.run("element.list", { limit: 100, fields: ["identifier"] });
-  const neighbourhood = (id: string) =>
-    ui.run("trace.neighbourhood", {
+  const neighbourhood = (run: Run, id: string) =>
+    run("trace.neighbourhood", {
       ref: id,
       direction: "down",
       maxDepth: 1,
@@ -104,8 +105,8 @@ test("what points to the element stands in the groups ReqSeq gives, each by iden
       ...(mm.properties.some((p) => p.meaning === "validity") ? { view: "core" } : {}),
     });
   // The element with the largest group of what points to it, so that the order shows.
-  const answers = await Promise.all(
-    partial.map(async (e) => ({ e, incoming: (await neighbourhood(e.id)).incoming ?? [] })),
+  const answers = await withRun(ui.root, (run) =>
+    Promise.all(partial.map(async (e) => ({ e, incoming: (await neighbourhood(run, e.id)).incoming ?? [] }))),
   );
   const size = (a: (typeof answers)[number]): number =>
     Math.max(0, ...a.incoming.map((g) => g.elements.length));

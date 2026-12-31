@@ -57,7 +57,7 @@ async function routes(read: Run): Promise<string[]> {
     });
     for (const e of partial) {
       const ref = enc(e.identifier ?? e.shortId);
-      out.push(`/e/${ref}`, `/evidence/${ref}`, `/graph/${ref}`, `/impact/${ref}`, `/edit/${ref}`);
+      out.push(`/e/${ref}`, `/evidence/${ref}`, `/graph/${ref}`, `/impact/${ref}`);
       if (type.meaning === "variant") {
         out.push(`/variant/${ref}`);
       }

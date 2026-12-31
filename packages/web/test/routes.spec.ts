@@ -124,7 +124,11 @@ test("the frame pages fit the window, so the window itself does not scroll", asy
   );
 });
 
-test("the form, the evidence and the graph need no side scroll at 320 pixels", async ({ page, open, ui }) => {
+test("a new element, the evidence and the graph need no side scroll at 320 pixels", async ({
+  page,
+  open,
+  ui,
+}) => {
   await page.setViewportSize({ width: 320, height: 800 });
   const mm = await ui.run("metamodel.get", {});
   const type = mm.types.find((t) => !t.abstract && t.meaning === "requirement")?.key ?? "";

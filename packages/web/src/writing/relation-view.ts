@@ -15,6 +15,9 @@ import { findPanel, option, placePanel } from "./panels.js";
 /** A kind of relations the page writes; one without target types only lets go of what the element has. */
 export type Kind = RelationOptionsOutput["kinds"][number];
 
+/** The code of a relation the metamodel asks for and the element has too few of. */
+export const TOO_FEW = "relation.too-few";
+
 /** The kinds the page writes: superseding is a decision on the status of both elements (`element.supersede`). */
 export const writtenKinds = (kinds: readonly Kind[]): Kind[] =>
   kinds.filter(({ kind }) => relKind(store.mm, kind)?.meaning !== "succession");
@@ -32,6 +35,8 @@ export interface RelationViewOptions {
   /** What the file has. */
   readonly inFile: (kind: string) => readonly string[];
   readonly set: (kind: string, ids: readonly string[]) => void;
+  /** Whether the metamodel asks for a relation of `kind` that is not there. */
+  readonly isNeeded: (kind: string) => boolean;
 }
 
 const cross = (): SVGElement =>
@@ -41,9 +46,6 @@ const cross = (): SVGElement =>
     s("path", { d: "M3.5 3.5l7 7M10.5 3.5l-7 7", stroke: "currentColor", "stroke-width": 1.4 }),
   );
 
-/** The code of a relation the metamodel asks for and the element has too few of. */
-const TOO_FEW = "relation.too-few";
-
 export class RelationView {
   private readonly options: RelationViewOptions;
   private readonly column: Element | null;
@@ -51,20 +53,16 @@ export class RelationView {
   /** What the page showed: the heading of each group, by kind for those the page writes, and its nodes. */
   private readonly groups: readonly { readonly kind: string | undefined; readonly parts: readonly Node[] }[];
   private readonly nodes = new Map<string, Element>();
-  private readonly needed: ReadonlySet<string>;
   private readonly targets = new Map<string, Target>();
   private drawn = "";
   private isComparing = false;
 
   /** Takes the place of the outgoing relations of `page`. */
   constructor(page: HTMLElement, options: RelationViewOptions) {
-    const { element: e, kinds } = options;
+    const { kinds } = options;
     this.options = options;
     this.column = page.querySelector(".col-left");
     this.was = [...(this.column?.childNodes ?? [])];
-    this.needed = new Set(
-      (e.problems ?? []).flatMap((p) => (p.code === TOO_FEW && p.key !== undefined ? [p.key] : [])),
-    );
     this.groups = [...(this.column?.querySelectorAll<HTMLElement>("[data-kind]") ?? [])].map((nodes) => {
       const kind = kinds.find((k) => k.kind === nodes.dataset["kind"])?.kind;
       nodes.querySelectorAll<HTMLElement>("[data-link]").forEach((node) => {
@@ -85,15 +83,15 @@ export class RelationView {
   }
 
   show(): void {
-    const { kinds, get, inFile } = this.options;
-    const now = JSON.stringify([this.isComparing, kinds.map(({ kind }) => get(kind))]);
+    const { kinds, get, inFile, isNeeded } = this.options;
+    const now = JSON.stringify([this.isComparing, kinds.map(({ kind }) => [get(kind), isNeeded(kind)])]);
     if (this.column === null || kinds.length === 0 || now === this.drawn) {
       return;
     }
     this.drawn = now;
     const isThere = ({ kind, targetTypes }: Kind): boolean =>
       get(kind).length > 0 ||
-      (this.isComparing ? inFile(kind).length > 0 : this.needed.has(kind) && targetTypes.length > 0);
+      (this.isComparing ? inFile(kind).length > 0 : isNeeded(kind) && targetTypes.length > 0);
     const read = this.groups.flatMap((g) => g.kind ?? []);
     const rest = kinds.filter((k) => !isThere(k) && k.targetTypes.length > 0);
     const more = kinds.filter((k) => isThere(k) && !read.includes(k.kind));

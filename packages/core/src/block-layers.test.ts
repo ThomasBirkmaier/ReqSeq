@@ -129,7 +129,7 @@ const TABLE: Readonly<Record<Unit | Shared, Allowed>> = {
     ],
     types: ["runtime state"],
   },
-  displays: { values: ["graph", "model", "query"] },
+  displays: { values: ["graph", "metamodel", "model", "query"] },
   graph: {
     values: ["evidence", "hints", "metamodel", "model", "runtime state", "trace", "variants", "workspace"],
   },

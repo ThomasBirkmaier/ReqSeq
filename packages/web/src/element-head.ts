@@ -149,14 +149,11 @@ function editControl(got: DataExportElement, route: Route, isWritable: boolean):
     return null;
   }
   if (isWritable) {
-    return h("button", { type: "button", class: "btn sm edit-link", "data-ctl": "edit" }, "Edit");
+    return h("button", { type: "button", class: "btn sm", "data-ctl": "edit" }, "Edit");
   }
   const from = route.params.get("from");
   const back = from === null ? "" : `?from=${encodeURIComponent(from)}`;
-  return writes(
-    got,
-    h("a", { class: "btn sm edit-link", href: `${hashOf("e", refOf(got))}${back}` }, "Edit"),
-  );
+  return writes(got, h("a", { class: "btn sm", href: `${hashOf("e", refOf(got))}${back}` }, "Edit"));
 }
 
 /** Why an element can only be read; `element.get` says that it is so, and there is one reason besides these two. */

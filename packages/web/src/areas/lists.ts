@@ -1252,7 +1252,7 @@ function countText(base: Base, state: ListState, { rows, invalid, facets }: Read
   return `${number}${where}${folded}${cut}`;
 }
 
-/** Creates an element from the list it will stand in: of the type of the list, or of a type chosen in the form. */
+/** Creates an element from the list it will stand in: of the type of the list, or of a type chosen on its page. */
 const newLink = (route: Route, base: Base): Child =>
   base.kind === "type"
     ? h(
