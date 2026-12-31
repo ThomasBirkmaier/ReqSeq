@@ -276,13 +276,17 @@ test("the problems of an element stand on its page, several of one kind in one r
     expect(await rows.evaluateAll((li) => li.map((x) => x.getAttribute("data-severity")))).toEqual(
       groups.map((g) => g.severity),
     );
+    // A message names an element by the ID people know.
+    const { identifier = element.shortId, shortId } = element;
+    const shown = (p: { readonly message: string }): string =>
+      p.message.replace(`${shortId} (${identifier})`, identifier).replace(shortId, identifier);
     const row = page.locator(`.card .probs > ul > li[data-code="${several.code}"]`);
     await expect(row.locator("summary")).toContainText(several.title);
     await expect(row.locator("summary")).toContainText(String(several.problems.length));
     const messages = row.locator("details li");
     await expect(messages.first()).toBeHidden();
     await row.locator("summary").click();
-    await expect(messages).toHaveText(several.problems.map((p) => p.message));
+    await expect(messages).toHaveText(several.problems.map(shown));
     // With the keyboard: closed and opened again.
     await row.locator("summary").press("Enter");
     await expect(messages.first()).toBeHidden();
@@ -302,7 +306,7 @@ test("the problems of an element stand on its page, several of one kind in one r
       throw new Error("The third reference added no problem of the same kind");
     }
     await expect(row.locator("summary")).toContainText(String(more.problems.length));
-    await expect(messages).toHaveText(more.problems.map((p) => p.message));
+    await expect(messages).toHaveText(more.problems.map(shown));
     await expect(messages.last()).toBeVisible();
   } finally {
     const after = await ui.run("element.get", { ref });

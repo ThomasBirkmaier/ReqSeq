@@ -5,7 +5,7 @@ import "../css/palette.css";
 import { call } from "../api.js";
 import { h } from "../dom.js";
 import { rememberOpener } from "../focus.js";
-import { typeDef, typeName, typePlural, typesWith } from "../meaning.js";
+import { typeDef, typeName, typePlural } from "../meaning.js";
 import { allQueues } from "../queues.js";
 import { hashOf } from "../router.js";
 import { refOf, shownId, store, viewSelection } from "../store.js";
@@ -22,8 +22,6 @@ const MOST = 8;
 
 async function listEntries(): Promise<Entry[]> {
   const data = await savedData();
-  const packages = typesWith(store.mm, "package")[0];
-  const packageHint = packages === undefined ? "Package" : typeName(store.mm, packages);
   const packageFacet = data.facets.properties.find(
     (p) => store.mm.properties.find((d) => d.key === p.key)?.meaning === "packages",
   );
@@ -38,7 +36,8 @@ async function listEntries(): Promise<Entry[]> {
     })),
     ...(packageFacet?.values ?? []).map((v) => ({
       label: v.title ?? String(v.value),
-      hint: packageHint,
+      // Not the name of the type: the package itself can be among the elements found.
+      hint: "List",
       href: hashOf("l", "package", String(v.value)),
     })),
     ...data.filters.map((f) => ({
@@ -151,7 +150,7 @@ function openFinder(): void {
           }));
           entries = [...named, ...found, search(query)];
           draw();
-          status.textContent = `${String(found.length)} of ${String(out.total)} elements found.`;
+          status.textContent = `${String(out.total)} ${out.total === 1 ? "element" : "elements"} found${found.length < out.total ? `, the best ${String(found.length)} shown` : ""}.`;
         },
         () => {
           if (mine === asked) {

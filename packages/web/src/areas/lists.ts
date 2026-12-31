@@ -1327,7 +1327,7 @@ function countText(base: Base, state: ListState, { rows, invalid, facets }: Read
   return `${number}${where}${folded}${cut}`;
 }
 
-/** Creates an element from the list it will stand in: of the type of the list, or of a type chosen on its page. */
+/** Creates an element from the list it will stand in: of the type or in the package of the list, or of a type chosen on its page. */
 const newLink = (route: Route, base: Base): Child =>
   base.kind === "type"
     ? h(
@@ -1339,10 +1339,13 @@ const newLink = (route: Route, base: Base): Child =>
         "New",
         h("span", { class: "nw" }, ` ${typeName(store.mm, base.arg).toLowerCase()}`),
       )
-    : base.kind === "all"
+    : base.kind === "all" || base.kind === "package"
       ? h(
           "a",
-          { class: "btn new", href: `${hashOf("new")}?from=${encodeURIComponent(route.hash)}` },
+          {
+            class: "btn new",
+            href: `${hashOf("new")}?${base.kind === "package" ? `package=${encodeURIComponent(base.arg)}&` : ""}from=${encodeURIComponent(route.hash)}`,
+          },
           "New element",
         )
       : null;

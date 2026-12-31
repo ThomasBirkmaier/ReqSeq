@@ -62,6 +62,7 @@ import {
 } from "../store.js";
 import { addedTo, isWanted, openedId, readBeside, showBeside } from "../beside.js";
 import { leadingBack, wayBack } from "../way-back.js";
+import { readable } from "./problems.js";
 import { deriveHref } from "./start.js";
 import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
 import { packageMembers } from "./package-members.js";
@@ -279,7 +280,9 @@ function rightColumn(
   const ordered = [...incoming].sort(
     (a, b) => Number(b.meaning === "derivation") - Number(a.meaning === "derivation"),
   );
-  const derive = isInvalid(store.mm, element.status) ? undefined : deriveHref(element, from);
+  const derive = isInvalid(store.mm, element.status)
+    ? undefined
+    : deriveHref(element, from, packagesOf(element));
   if (ordered.length === 0 && derive === undefined && members === null) {
     return null;
   }
@@ -602,7 +605,7 @@ async function fillUnread(cardEl: HTMLElement, e: DataExportElement, route: Rout
       "p",
       { class: "notice unread-hint" },
       "There are new test results that do not count yet. ",
-      h("a", { href: leadingBack(hashOf("evidence", refOf(e)), route.hash) }, "Read them in"),
+      h("a", { class: "link", href: leadingBack(hashOf("evidence", refOf(e)), route.hash) }, "Read them in"),
       ".",
     ),
   );
@@ -748,11 +751,11 @@ async function fillStatusHintDates(cardEl: HTMLElement, e: DataExportElement, ro
     (out) => out.hints[0],
     () => undefined,
   );
-  const shown = cardEl.querySelector(`.probs li[data-code="${CHANGED_SINCE_STATUS}"] .pm`);
+  const shown = cardEl.querySelector(`.probs li[data-code="${CHANGED_SINCE_STATUS}"] details li`);
   if (dated === undefined || shown === null || !isCurrent(route) || !cardEl.isConnected) {
     return;
   }
-  shown.textContent = `${dated.message}. ${statusHintEnds(e)}`;
+  shown.textContent = `${readable(dated)}. ${statusHintEnds(e)}`;
 }
 
 const SEVERITY_WORDS: Readonly<Record<ProblemGroupDisplay["severity"], string>> = {
@@ -764,11 +767,23 @@ const SEVERITY_WORDS: Readonly<Record<ProblemGroupDisplay["severity"], string>> 
 const severityMark = (severity: ProblemGroupDisplay["severity"]): HTMLElement =>
   h("span", { class: "sev" }, SEVERITY_WORDS[severity]);
 
+/** The packages `e` belongs to, which an element derived from it starts with. */
+function packagesOf(e: DataExportElement): string[] {
+  const key = propKey(store.mm, "packages");
+  return e.relations.flatMap((r) => (r.kind === key && r.direction === "out" ? [r.id] : []));
+}
+
+/** Hints whose title says it all: their dates and versions open on click. */
+const SAID_BY_TITLE: ReadonlySet<string> = new Set([CHANGED_SINCE_STATUS, "evidence.outdated"]);
+
 /**
  * `problems` as lines, errors first (`elementProblemGroups`): a kind with one problem as that problem, a kind with
- * several as one row headed by the kind and their count that opens on click or with the keyboard.
+ * several, or one of `saidByTitle`, as one row headed by the kind that opens on click or with the keyboard.
  */
-export const problemLines = (problems: readonly Problem[]): HTMLElement =>
+export const problemLines = (
+  problems: readonly Problem[],
+  saidByTitle: ReadonlySet<string> = new Set(),
+): HTMLElement =>
   h(
     "ul",
     null,
@@ -776,8 +791,8 @@ export const problemLines = (problems: readonly Problem[]): HTMLElement =>
       h(
         "li",
         { "data-severity": g.severity, "data-code": g.code },
-        g.problems.length === 1
-          ? [severityMark(g.severity), h("span", { class: "pm" }, g.problems[0]?.message)]
+        g.problems.length === 1 && !saidByTitle.has(g.code)
+          ? [severityMark(g.severity), h("span", { class: "pm" }, g.problems.map(readable))]
           : h(
               "details",
               // Kept open across a redraw (`refresh` in main.ts), also when the count in its summary changed.
@@ -787,12 +802,12 @@ export const problemLines = (problems: readonly Problem[]): HTMLElement =>
                 null,
                 severityMark(g.severity),
                 h("span", { class: "pm" }, g.title),
-                h("b", null, g.problems.length),
+                g.problems.length === 1 ? null : h("b", null, g.problems.length),
               ),
               h(
                 "ul",
                 null,
-                g.problems.map((p) => h("li", null, p.message)),
+                g.problems.map((p) => h("li", null, readable(p))),
               ),
             ),
       ),
@@ -808,7 +823,7 @@ function problemsOf({ problems = [] }: DataExportElement): HTMLElement | null {
         "section",
         { class: "probs", "aria-labelledby": "el-probs" },
         h("h2", { class: "sect", id: "el-probs" }, "Problems ", h("b", null, count)),
-        problemLines(problems),
+        problemLines(problems, SAID_BY_TITLE),
       );
 }
 

@@ -236,3 +236,57 @@ test("creating a workspace over elements that are there says what it wrote and l
     await done();
   }
 });
+
+test("what derives from an element, or is created from the list of a package, starts in that package", async ({
+  page,
+}) => {
+  const { server, run, done } = await emptyWorkspace();
+  try {
+    const make = async (type: string, name: string, properties = {}): Promise<string> =>
+      (await run("element.create", { type, title: name, properties })).element.id;
+    const renting = await make("package", "Renting");
+    const need = await make("need", "Rent a bike", { packages: [renting] });
+    const packageOf = async (name: string): Promise<readonly string[]> =>
+      (await run("element.list", { fields: ["title", "relations"] })).partial
+        ?.find((e) => e.title === name)
+        ?.relations?.flatMap((r) => (r.kind === "packages" ? [r.id] : [])) ?? [];
+
+    await openAt(page, server.url, `/e/${need}`);
+    await page.getByRole("link", { name: "Add system requirement" }).click();
+    await expect(title(page)).toBeFocused();
+    await expect(page.locator(".card")).toContainText("Renting");
+    // What the page starts with is nothing a person wrote: it closes without a question.
+    await page.locator('[data-ctl="write-done"]').click();
+    await expect(page.locator(".ehead h1")).toHaveText("Rent a bike");
+    await page.getByRole("link", { name: "Add system requirement" }).click();
+    await expect(title(page)).toBeFocused();
+    await page.keyboard.type("Rent by phone");
+    await create(page).click();
+    await expect(page.locator(".ehead h1")).toHaveText("Rent by phone");
+    expect(await packageOf("Rent by phone")).toEqual([renting]);
+
+    await openAt(page, server.url, `/l/package/${renting}`);
+    await page.locator(".lv").getByRole("link", { name: "New element" }).click();
+    await expect(title(page)).toBeFocused();
+    await page.keyboard.type("Rent by card");
+    await create(page).click();
+    await expect(page.locator(".ehead h1")).toHaveText("Rent by card");
+    expect(await packageOf("Rent by card")).toEqual([renting]);
+
+    // The finder tells the list of the package from the package, and counts what it found.
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Find a list or an element" }).fill("Renting");
+    await expect(page.locator(".finder [role=status], .finder .fhint")).toHaveText("1 element found.");
+    await expect(page.locator("#finder-list [role=option] .fk")).toHaveText(["List", "Package", "Search"]);
+    await page.keyboard.press("Escape");
+
+    // Drafts of several types stand together on the overview, so each says which it is.
+    await openAt(page, server.url, "/q/overview");
+    const draft = (name: string) =>
+      page.locator('[data-walk] .it, [role="list"] .it').filter({ hasText: name }).last();
+    await expect(draft("Rent by phone")).toContainText("System requirement");
+    await expect(draft("Rent a bike")).toContainText("Need");
+  } finally {
+    await done();
+  }
+});
