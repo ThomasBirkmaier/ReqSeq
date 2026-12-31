@@ -17,12 +17,11 @@ import type { Node, ResolvedPos } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem } from "prosemirror-schema-list";
 import type { Command, EditorState } from "prosemirror-state";
 import { NodeSelection, Plugin, Selection, TextSelection } from "prosemirror-state";
+import { isMac } from "../dom.js";
 import { schema } from "./schema.js";
 import { finished } from "./typing.js";
 
 const { nodes, marks } = schema;
-
-export const isMac = (): boolean => /Mac|iP(?:hone|[oa]d)/u.test(navigator.platform);
 
 /** The marks of the bar, with their name, their key and what the bar shows for them. */
 export const FORMATS = [
@@ -254,5 +253,11 @@ export const textKeys = (editLink: Command): Plugin[] => {
 /** The keys of a line of plain text: Enter has nothing to end. */
 export const lineKeys = (): Plugin[] => [
   keymap({ ...HISTORY, Enter: () => true, "Shift-Enter": () => true, "Mod-Enter": () => true }),
+  keymap(baseKeymap),
+];
+
+/** The keys of a plain text: Enter is a line break in it. */
+export const plainKeys = (): Plugin[] => [
+  keymap({ ...HISTORY, Enter: newlineInCode, "Shift-Enter": newlineInCode, "Mod-Enter": () => true }),
   keymap(baseKeymap),
 ];

@@ -11,8 +11,8 @@
 import "katex/dist/katex.min.css";
 import type { ImageOutcome, TextContext } from "@reqseq/core/markdown";
 import { renderMarkdown } from "@reqseq/core/markdown";
-import { call } from "./api.js";
 import { h } from "./dom.js";
+import { readImage } from "./images.js";
 import { hashOf } from "./router.js";
 import { opensOutside } from "./shell.js";
 import { el, refOf } from "./store.js";
@@ -34,19 +34,9 @@ async function imageOf(owner: TextOwner, link: ImageLink, made: Set<string>): Pr
     return notShown;
   }
   try {
-    const { content, mediaType } = await call("element.readImage", {
-      ref: owner.id,
-      // The command decodes the destination again, so each name goes in encoded.
-      destination: link.path.split("/").map(encodeURIComponent).join("/"),
-      ...(owner.repository === undefined ? {} : { repository: owner.repository }),
-      file: owner.file,
-    });
-    const binary = atob(content);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    const src = URL.createObjectURL(new Blob([bytes], { type: mediaType }));
+    // The command decodes the destination again, so each name goes in encoded.
+    const destination = link.path.split("/").map(encodeURIComponent).join("/");
+    const src = await readImage({ ...owner, id: owner.id }, destination);
     made.add(src);
     return { src };
   } catch {

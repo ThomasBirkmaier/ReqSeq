@@ -191,11 +191,17 @@ export const isSound = (slice: Slice): boolean => {
 /** The document of a Markdown text. */
 export const schema = new Schema({ nodes, marks });
 
+const unformatted = (line: Pick<NodeSpec, "code" | "whitespace">): Schema<"doc" | "line" | "text", never> =>
+  new Schema({
+    nodes: {
+      doc: { content: "line" },
+      line: { content: "text*", ...line, parseDOM: [{ tag: "p" }], toDOM: () => ["p", 0] },
+      text: {},
+    },
+  });
+
 /** The document of one line of plain text, as a title is. */
-export const lineSchema = new Schema({
-  nodes: {
-    doc: { content: "line" },
-    line: { content: "text*", parseDOM: [{ tag: "p" }], toDOM: () => ["p", 0] },
-    text: {},
-  },
-});
+export const lineSchema = unformatted({});
+
+/** The document of a plain text with line breaks, which are characters of it. */
+export const plainSchema = unformatted({ code: true, whitespace: "pre" });

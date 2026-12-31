@@ -39,11 +39,11 @@ Buttons narrow and group a list; its column heads sort it. **Save as filter** an
 
 ## An element
 
-An element's page shows its text, properties and acceptance criteria (**Copy** and **Copy all** copy them with any test name reference), its verification status, and related elements in both directions. The arrows walk the list it was opened from. Its tabs show its **Evidence** per acceptance criterion, its **Trace graph** and its **Impact**: the elements a change can affect. **Edit** opens its form.
+An element's page shows its text, properties and acceptance criteria (**Copy** and **Copy all** copy them with any test name reference), its verification status, and related elements in both directions. The arrows walk the list it was opened from. Its tabs show its **Evidence** per acceptance criterion, its **Trace graph** and its **Impact**: the elements a change can affect.
 
 ## Write
 
-**New element** and **Edit** open a form with a field per property of the type, its acceptance criteria and its relations. In a text, `[[` and a word of a title link another element, and an image you paste or drop is added to the workspace next to the element file ([Write the text of an element](/how-to/write-the-text-of-an-element/)). **Check** shows what ReqSeq would report before you save. A form never changes a status.
+**Edit** lets you write the title, texts and acceptance criteria where they stand; **Save** in the bar below writes what changed. Its **All fields** and **New element** open a form with every property and relation of the type. There, `[[` and a word of a title link another element; an image you paste or drop is added next to the element file ([Write the text of an element](/how-to/write-the-text-of-an-element/)). **Check** shows what ReqSeq would report before you save. Neither changes a status.
 
 ## Decide
 

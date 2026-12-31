@@ -320,6 +320,12 @@ test("[SR-080/AK-hn1m] every value the web UI shows is the output of a command t
       const recorded = record(page, new URL(ui.url).origin);
       for (const route of walk) {
         await open(page, ui.url, route);
+        // The element page is also written on.
+        const edit = page.getByRole("button", { name: "Edit", exact: true });
+        if (route.startsWith("/e/") && (await edit.isVisible())) {
+          await edit.click();
+          await expect(page.getByRole("textbox", { name: "Text", exact: true })).toBeFocused();
+        }
       }
       const answered = await Promise.all(recorded.answers);
       // (1) Only command calls of the catalog, besides the event stream and the files of the pages.

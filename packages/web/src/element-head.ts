@@ -11,12 +11,14 @@ import type { ElementHead } from "./element-tabs.js";
 import { backOf, elementTabs, hasTab, tabHref } from "./element-tabs.js";
 import { keepFocusOn } from "./focus.js";
 import { statusPill, verificationMark, verificationWord } from "./marks.js";
-import { choiceName, kindProps, propKey, typeName } from "./meaning.js";
+import { choiceName, kindProps, propKey, typeDef, typeName } from "./meaning.js";
 import { CHANGED_SINCE_STATUS } from "./queues.js";
 import type { Route } from "./router.js";
 import { hashOf, parseHash } from "./router.js";
 import { neighboursOf } from "./sequence.js";
 import type { ElementPart } from "./store.js";
+import { TITLE } from "./writing/values.js";
+import { wantWriting } from "./writing/writing.js";
 import { el, hasVariants, refOf, shownId, store, variantName } from "./store.js";
 
 /** Whether ReqSeq reports the element as changed since its status was set. */
@@ -86,7 +88,7 @@ const head = (e: DataExportElement, page: string | undefined): HTMLElement =>
       "h1",
       { id: "el-title", "data-vt": refOf(e) },
       page === undefined ? null : h("span", { class: "sr" }, `${page}: `),
-      e.title === "" ? e.shortId : e.title,
+      h("span", { "data-field": TITLE }, e.title === "" ? e.shortId : e.title),
     ),
   );
 
@@ -126,12 +128,48 @@ function walk(id: string, current: string, route: Route): Child {
   );
 }
 
+/**
+ * "Edit": on the element page it begins there (`writing/`), on the other pages it leads there. None for an element that
+ * can only be read (`whyReadOnly`).
+ */
+function editControl(got: DataExportElement, route: Route, isWritable: boolean): Child {
+  if (got.readOnly === true) {
+    return null;
+  }
+  if (isWritable) {
+    return h("button", { type: "button", class: "btn sm edit-link", "data-ctl": "edit" }, "Edit");
+  }
+  const from = route.params.get("from");
+  const back = from === null ? "" : `?from=${encodeURIComponent(from)}`;
+  const link = h("a", { class: "btn sm edit-link", href: `${hashOf("e", refOf(got))}${back}` }, "Edit");
+  link.addEventListener("click", (event) => {
+    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      wantWriting(got.id);
+    }
+  });
+  return link;
+}
+
+/** Why an element can only be read; `element.get` says that it is so, and there is one reason besides these two. */
+const whyReadOnly = (e: DataExportElement): string =>
+  store.readOnly
+    ? "The metamodel of the workspace is missing or faulty."
+    : typeDef(store.mm, e.type) === undefined
+      ? `The metamodel does not have the type “${e.type}”.`
+      : "ReqSeq cannot write in the folder of its repository.";
+
+const readOnlyNote = (e: DataExportElement): Child =>
+  e.readOnly === true
+    ? h("p", { class: "notice" }, h("strong", null, "Read only."), ` ${whyReadOnly(e)}`)
+    : null;
+
 /** The top bar of a page of one element; `e` is what is known of it, `got` what ReqSeq gave. */
 function topbar(
   e: ElementHead | undefined,
   got: DataExportElement | undefined,
   current: string,
   route: Route,
+  isWritable = false,
 ): HTMLElement {
   const from = route.params.get("from");
   const back = backOf(from);
@@ -142,20 +180,12 @@ function topbar(
     got === undefined ? null : walk(got.id, current, route),
     got === undefined
       ? null
-      : // The decisions on its status, each after its confirmation as on the changes since a baseline, and the form of
-        // the edit area, whose way back leads here.
+      : // The decisions on its status, each after its confirmation as on the changes since a baseline.
         h(
           "span",
           { class: "el-acts" },
           decisions(el(got.id), { again: hasStatusHint(got), version: got.version }),
-          h(
-            "a",
-            {
-              class: "btn sm edit-link",
-              href: `${hashOf("edit", refOf(got))}?from=${encodeURIComponent(route.hash)}`,
-            },
-            "Edit",
-          ),
+          editControl(got, route, isWritable),
         ),
     e === undefined ? null : elementTabs(e, current, from),
   );
@@ -164,17 +194,29 @@ function topbar(
 /** A page of one element: top bar and head, then `body`. `name` is the page's own name, none on the element page. */
 export const elementPage = (
   got: ElementGetOutput,
-  { current, route, name }: { readonly current: string; readonly route: Route; readonly name?: string },
+  {
+    current,
+    route,
+    name,
+    isWritable,
+  }: {
+    readonly current: string;
+    readonly route: Route;
+    readonly name?: string;
+    /** The page can be written on (`writing/`). */
+    readonly isWritable?: boolean;
+  },
   ...body: Child[]
 ): HTMLElement =>
   h(
     "div",
     { class: "page-bg" },
-    topbar(got.element, got.element, current, route),
+    topbar(got.element, got.element, current, route, isWritable),
     h(
       "main",
       { id: "main", class: "epage", tabindex: -1 },
       flashBox(route),
+      readOnlyNote(got.element),
       head(got.element, name),
       name === undefined ? body : h("div", { class: "sub" }, body),
     ),

@@ -59,6 +59,8 @@ import {
 } from "../store.js";
 import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
+import { TEXT, entriesOf, noteId } from "../writing/values.js";
+import { failedOn, isStill, isWrittenAs, swapWritten } from "../writing/writing.js";
 
 type Incoming = NonNullable<TraceNeighbourhoodOutput["incoming"]>;
 
@@ -294,6 +296,13 @@ function rightColumn(element: DataExportElement, incoming: Incoming): HTMLElemen
 
 const nameOfProp = (key: string): string => sentence(propDef(store.mm, key)?.name ?? key);
 
+/** Names the field a text shows, for the page to be written on. */
+const field = async (name: string, text: Promise<HTMLElement>): Promise<HTMLElement> => {
+  const block = await text;
+  block.dataset["field"] = name;
+  return block;
+};
+
 /** A text of the element, whose links lead back to `from` (an encoded route): Markdown where the metamodel marks the property so, else plain paragraphs. */
 const textBlock = (
   e: DataExportElement,
@@ -433,29 +442,33 @@ const numbered = async (
         copyButton("Copy all", "Copy all criteria", copy.all, "All criteria copied."),
       ),
   items.length === 0 ? null : (looks?.note ?? null),
-  items.length === 0
-    ? h("p", { class: "none" }, "None yet.")
-    : await Promise.all(
-        items.map(async (item, at) => {
-          const look = looks?.of(at);
-          return listRow(
-            at + 1,
-            await textBlock(e, itemText(item), key, "ct", from),
-            [
-              statusSlots && look?.applies !== false ? h("span", { class: "crit-st" }) : null,
-              copy === undefined
-                ? null
-                : copyButton(
-                    "Copy",
-                    `Copy criterion ${String(at + 1)}`,
-                    copy.rows[at] ?? itemText(item),
-                    `Criterion ${String(at + 1)} copied.`,
-                  ),
-            ],
-            look,
-          );
-        }),
-      ),
+  h(
+    "div",
+    { class: "crits", "data-field": key },
+    items.length === 0
+      ? h("p", { class: "none" }, "None yet.")
+      : await Promise.all(
+          items.map(async (item, at) => {
+            const look = looks?.of(at);
+            return listRow(
+              at + 1,
+              await textBlock(e, itemText(item), key, "ct", from),
+              [
+                statusSlots && look?.applies !== false ? h("span", { class: "crit-st" }) : null,
+                copy === undefined
+                  ? null
+                  : copyButton(
+                      "Copy",
+                      `Copy criterion ${String(at + 1)}`,
+                      copy.rows[at] ?? itemText(item),
+                      `Criterion ${String(at + 1)} copied.`,
+                    ),
+              ],
+              look,
+            );
+          }),
+        ),
+  ),
 ];
 
 /**
@@ -496,10 +509,7 @@ async function texts(got: ElementGetOutput, from: string): Promise<Child> {
   const e = got.element;
   const mm = store.mm;
   const criteriaKey = propOfType(mm, e.type, "acceptance-criteria");
-  const listOf = (key: string): readonly unknown[] => {
-    const value = e.properties[key];
-    return Array.isArray(value) ? value : [];
-  };
+  const listOf = (key: string): readonly unknown[] => entriesOf(e.properties[key]);
   const criteria = got.criterionReferences?.criteria ?? [];
   const inView = standsInView(e, criteria);
   const looks =
@@ -521,7 +531,7 @@ async function texts(got: ElementGetOutput, from: string): Promise<Child> {
             "div",
             { class: "rationale" },
             h("b", null, `${nameOfProp(key)}.`),
-            await textBlock(e, value, key, "rt", from),
+            await field(noteId(key), textBlock(e, value, key, "rt", from)),
           )
         : null;
     }),
@@ -679,7 +689,10 @@ function problemsOf(e: DataExportElement): HTMLElement | null {
 async function card(got: ElementGetOutput, from = fromOf("e", refOf(got.element))): Promise<HTMLElement> {
   const e = got.element;
   const entries = propEntries(store.mm, e);
-  const [prose, more] = await Promise.all([markdown(e.text, e, from, "prose"), texts(got, from)]);
+  const [prose, more] = await Promise.all([
+    field(TEXT, markdown(e.text, e, from, "prose")),
+    texts(got, from),
+  ]);
   return h(
     "article",
     { class: "card", id: "card", "aria-labelledby": "el-title", "data-id": e.id },
@@ -785,14 +798,16 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     got = withStatusHintEnds(await call("element.get", { ref }));
     incoming = await incomingOf(got.element.id).catch((): Incoming => []);
   } catch (error) {
-    if (isCurrent(route)) {
+    // What a person writes on the page stays there.
+    if (isCurrent(route) && !failedOn(route, error)) {
       root.replaceChildren(elementErrorPage("e", route, "Element", errorBox(error)));
     }
     return;
   }
   const cardEl = await card(got);
-  // A page that finishes after the person moved on must not draw over the new one.
-  if (!isCurrent(route)) {
+  // A page that finishes after the person moved on must not draw over the new one, and one that is written is drawn
+  // again only for a new state of its element.
+  if (!isCurrent(route) || isWrittenAs(route, got)) {
     return;
   }
   const e = got.element;
@@ -801,16 +816,18 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   const svg = s("svg", { class: "links", "aria-hidden": "true" });
   const trace = h(
     "div",
-    { class: `trace${right === null ? " noright" : ""}${left.childElementCount === 0 ? " noleft" : ""}` },
+    {
+      class: `trace${isStill(route) ? " still" : ""}${right === null ? " noright" : ""}${left.childElementCount === 0 ? " noleft" : ""}`,
+    },
     svg,
     left,
-    cardEl,
+    h("div", { class: "sheet" }, cardEl),
     right,
   );
-  const drawn = await swap(root, elementPage(got, { current: "e", route }, trace), {
-    name: refOf(e),
-    wanted: () => isCurrent(route),
-  });
+  const page = elementPage(got, { current: "e", route, isWritable: true }, trace);
+  const drawn = await swapWritten(route, got, page, () =>
+    swap(root, page, { name: refOf(e), wanted: () => isCurrent(route) }),
+  );
   if (!drawn) {
     return;
   }

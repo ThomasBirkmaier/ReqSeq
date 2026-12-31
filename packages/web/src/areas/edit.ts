@@ -27,6 +27,8 @@ import {
   typeName,
   typesWith,
 } from "../meaning.js";
+import { IMAGES, addImage, isImage } from "../images.js";
+import { askFirst, askLeave, guardLeaving } from "../leaving.js";
 import { markdown } from "../markdown.js";
 import type { Route } from "../router.js";
 import { HOME, addRoute, hashOf, isCurrent, parseHash } from "../router.js";
@@ -647,143 +649,12 @@ async function save(d: Draft): Promise<void> {
 
 // ---------- Leaving with typed text ----------
 
-/** A question of the form: its words, and those of the buttons to stay in the form and to go on. */
-interface Question {
-  readonly title: string;
-  readonly text: string;
-  readonly stay: string;
-  readonly go: string;
-}
-
-/** Asks whether to leave and lose the typed text; resolves true to leave. */
-const askLeave = (): Promise<boolean> =>
-  askFirst({
-    title: "Leave without saving?",
-    text: "What you typed in this form is not saved and will be lost.",
-    stay: "Keep editing",
-    go: "Leave without saving",
-  });
-
-/** Asks `question`; resolves true to go on. */
-function askFirst(question: Question): Promise<boolean> {
-  return new Promise((resolve) => {
-    const stay = h("button", { class: "btn", type: "button", autofocus: true }, question.stay);
-    const leave = h("button", { class: "btn ed-danger", type: "button" }, question.go);
-    const dialog = h(
-      "dialog",
-      { class: "ed-dialog", "aria-labelledby": "ed-leave-h", "aria-describedby": "ed-leave-p" },
-      h("h2", { id: "ed-leave-h" }, question.title),
-      h("p", { id: "ed-leave-p" }, question.text),
-      h("div", { class: "ed-dialog-actions" }, stay, leave),
-    );
-    const done = (answer: boolean): void => {
-      dialog.close();
-      dialog.remove();
-      resolve(answer);
-    };
-    stay.addEventListener("click", () => {
-      done(false);
-    });
-    leave.addEventListener("click", () => {
-      done(true);
-    });
-    dialog.addEventListener("cancel", (event) => {
-      event.preventDefault();
-      done(false);
-    });
-    document.body.append(dialog);
-    dialog.showModal();
-    stay.focus();
-  });
-}
-
-let asking = false;
-
-/** Asks once whether to leave the form, and runs `go` on yes. */
-function leaveWith(go: () => void): void {
-  if (asking) {
-    return;
-  }
-  asking = true;
-  void askLeave().then((leave) => {
-    asking = false;
-    if (leave) {
-      draft = undefined;
-      go();
-    }
-  });
-}
-
-const leaveTo = (target: string): void => {
-  leaveWith(() => {
-    location.hash = target;
-  });
-};
-
-// A link out of a form with typed text asks before the address changes, so the history stays as it was. A click
-// that opens another tab or window leaves the form alone.
-document.addEventListener(
-  "click",
-  (event) => {
-    const d = draft;
-    const link = event.target instanceof Element ? event.target.closest("a[href^='#']") : null;
-    const other = event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-    if (d === undefined || other || !(link instanceof HTMLAnchorElement) || link.closest(".skip") !== null) {
-      return;
-    }
-    const href = link.getAttribute("href") ?? "";
-    if (parseHash(href).hash === d.route || !isDirty(d)) {
-      return;
-    }
-    event.preventDefault();
-    leaveTo(href);
-  },
-  { capture: true },
-);
-
-// The browser's way back and forward, where it asks the page first (the Navigation API): the move is cancelled,
-// so the history stays as it was, and made after a yes.
-const navigation = (window as { navigation?: Navigation }).navigation;
-navigation?.addEventListener("navigate", (event) => {
-  const d = draft;
-  if (d === undefined || event.navigationType !== "traverse" || !event.cancelable || !isDirty(d)) {
-    return;
-  }
-  if (parseHash(new URL(event.destination.url).hash).hash === d.route) {
-    return;
-  }
-  event.preventDefault();
-  const key = event.destination.key;
-  const nav = event.currentTarget as Navigation;
-  leaveWith(() => {
-    void nav.traverseTo(key).finished?.catch(() => undefined);
-  });
-});
-
-// Any other change of the address, and back and forward where the browser does not ask first: registered when the
-// module loads, before the router's own listener, a form with typed text puts its address back before the router
-// reads it, so the page stays, and asks. The entry left keeps the form's address then.
-window.addEventListener("hashchange", () => {
-  const d = draft;
-  if (d === undefined) {
-    return;
-  }
-  if (parseHash(location.hash).hash === d.route) {
-    return;
-  }
-  if (!isDirty(d)) {
+guardLeaving({
+  route: () => draft?.route,
+  isDirty: () => isDirty(draft),
+  drop: () => {
     draft = undefined;
-    return;
-  }
-  const target = location.hash;
-  history.replaceState(history.state, "", `#${d.route}`);
-  leaveTo(target);
-});
-
-window.addEventListener("beforeunload", (event) => {
-  if (isDirty(draft)) {
-    event.preventDefault();
-  }
+  },
 });
 
 // ---------- Drawing ----------
@@ -867,25 +738,6 @@ const markedWords = new WeakMap<
   { readonly field: string; readonly at: number; readonly words: string }
 >();
 
-const IMAGES = ".avif,.bmp,.gif,.jpeg,.jpg,.png,.svg,.webp";
-
-const base64Of = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = typeof reader.result === "string" ? reader.result : "";
-      resolve(url.slice(url.indexOf(",") + 1));
-    };
-    reader.onerror = () => {
-      reject(reader.error ?? new Error(`${file.name} could not be read`));
-    };
-    reader.readAsDataURL(file);
-  });
-
-/** Whether `file` is an image the workspace takes, by its type or name. */
-const isImage = (file: File): boolean =>
-  file.type.startsWith("image/") || /\.(avif|bmp|gif|jpe?g|png|svg|webp)$/i.test(file.name);
-
 /** Copies `files` into the workspace for the element and puts their Markdown into `field` at the caret. */
 async function addImages(d: Draft, field: HTMLTextAreaElement, files: readonly File[]): Promise<void> {
   const images = files.filter(isImage);
@@ -894,13 +746,7 @@ async function addImages(d: Draft, field: HTMLTextAreaElement, files: readonly F
   }
   for (const file of images) {
     try {
-      const out = await call("element.addAttachment", {
-        ref: d.id,
-        ...(d.repository === undefined ? {} : { repository: d.repository }),
-        ...(d.file === undefined ? {} : { file: d.file }),
-        content: await base64Of(file),
-        name: file.name,
-      });
+      const out = await addImage({ id: d.id, repository: d.repository, file: d.file }, file);
       if (draft !== d) {
         return;
       }

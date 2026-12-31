@@ -14,7 +14,7 @@ ReqSeq itself does not remove the file, because it never deletes elements.
 ## Web UI
 
 1. Open the draft. Its page lists the elements that point to it, and its **Impact** tab every element a change of it can affect.
-2. Open each of them, click **Edit**, and remove the draft from its relations. An inline reference in a text is removed by changing the text.
+2. Open each of them, click **Edit** and **All fields**, and remove the draft from its relations. An inline reference is removed by changing the text on the page.
 3. Remove the file with `git rm` in a terminal; the web UI does not remove files.
 4. Open **Problems** in the rail.
 

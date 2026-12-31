@@ -438,6 +438,10 @@ let draft:
   | undefined;
 /** What the last record wrote, shown once on the page of its element. */
 let recorded: { readonly hash: string; readonly text: string } | undefined;
+/** ReqSeq's refusal of the last record, kept across a redraw of the page until the person changes the form. */
+let refusal: { readonly id: string; readonly error: unknown } | undefined;
+/** Shows `refusal` on the form that stands on the page; a redraw can have replaced the one that asked. */
+let showRefusal = (): void => undefined;
 
 const field = (label: string, control: HTMLElement, hint?: string, cls = ""): HTMLElement =>
   h(
@@ -782,7 +786,14 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
       criteria: [...ticked, ...gone.map((c) => c.value)].join("\n"),
     });
   }
+  showRefusal = () => {
+    if (refusal?.id === e.id) {
+      status.replaceChildren(refused(form, refusal.error));
+    }
+  };
+  showRefusal();
   form.addEventListener("input", (event) => {
+    refusal = undefined;
     if (event.target instanceof Element && event.target.getAttribute("aria-invalid") === "true") {
       unmark([event.target]);
     }
@@ -797,6 +808,7 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
       return;
     }
     button?.setAttribute("aria-disabled", "true");
+    refusal = undefined;
     status.replaceChildren();
     unmark(form.querySelectorAll("[aria-invalid]"));
     // Without the criterion that is gone, the record would hold for every criterion.
@@ -825,7 +837,8 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
         return rerender();
       })
       .catch((error: unknown) => {
-        status.replaceChildren(refused(form, error));
+        refusal = { id: e.id, error };
+        showRefusal();
         button?.removeAttribute("aria-disabled");
       });
   });
@@ -881,6 +894,7 @@ function recordPart(
       cancel.addEventListener("click", () => {
         recording = undefined;
         draft = undefined;
+        refusal = undefined;
         // The next check starts from an empty form.
         const next = newForm();
         form.replaceWith(next);

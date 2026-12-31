@@ -719,6 +719,104 @@ test("the page takes the keys it asks for before the editor", async ({ page, sho
   expect(await markdown()).toBe("ab");
 });
 
+/** Does `act` with the first editor. */
+const act = (
+  page: Page,
+  name: "cutAfterCursor" | "append" | "insert" | "rename",
+  text = "",
+): Promise<unknown> =>
+  page.evaluate(
+    ([what, given]) => {
+      const [editor] = (window as unknown as PagesWindow).pages.editors();
+      return what === "cutAfterCursor" ? editor?.cutAfterCursor() : editor?.[what](given);
+    },
+    [name, text] as const,
+  );
+const isAtStart = (page: Page): Promise<boolean | undefined> =>
+  page.evaluate(() => (window as unknown as PagesWindow).pages.editors()[0]?.isAtStart);
+
+test("a page splits a text at the cursor and joins it again, each a step of undo", async ({
+  page,
+  show,
+  markdown,
+}) => {
+  const both = `One [ref](${REFERENCE}) *two* three\n\n- four`;
+  await show({ markdown: both });
+  await focus(page, "start");
+  expect(await isAtStart(page)).toBe(true);
+  for (let left = "One ".length; left > 0; left--) {
+    await press(page, "ArrowRight");
+  }
+  await markdown();
+  expect(await isAtStart(page)).toBe(false);
+  const rest = await act(page, "cutAfterCursor");
+  expect(rest).toBe(`[ref](${REFERENCE}) *two* three\n\n- four`);
+  expect(await markdown()).toBe("One");
+  await act(page, "append", String(rest));
+  expect(await markdown()).toBe(both);
+  // The cursor stands at the seam.
+  await page.keyboard.type("x ");
+  expect(await markdown()).toBe(both.replace("One ", "One x "));
+  await undo(page, "undo");
+  expect(await markdown()).toBe(both);
+  await undo(page, "undo");
+  expect(await markdown()).toBe("One");
+  await undo(page, "undo");
+  expect(await markdown()).toBe(both);
+  // A list has no two halves, and neither has the whole Markdown.
+  await focus(page, "end");
+  expect(await act(page, "cutAfterCursor")).toBeUndefined();
+  await showMarkdown(page, true);
+  expect(await act(page, "cutAfterCursor")).toBeUndefined();
+  expect(await isAtStart(page)).toBe(false);
+});
+
+test("a cut before an indented block keeps the block", async ({ page, show, markdown }) => {
+  await show({ markdown: "Given the file:\n\n    a: 1\n    b: 2" });
+  await focus(page, "start");
+  await press(page, "End");
+  await markdown();
+  expect(await act(page, "cutAfterCursor")).toBe("    a: 1\n    b: 2");
+  expect(await markdown()).toBe("Given the file:");
+});
+
+test("a page puts Markdown at the cursor and gives the field another name", async ({
+  page,
+  show,
+  markdown,
+}) => {
+  await show({ markdown: "ab" });
+  await focus(page, "start");
+  await press(page, "ArrowRight");
+  await markdown();
+  await act(page, "insert", "![dot](found.png)");
+  expect(await markdown()).toBe("a![dot](found.png)b");
+  await showMarkdown(page, true);
+  await focus(page, "end");
+  await act(page, "insert", "**c**");
+  expect(await markdown()).toBe("a![dot](found.png)b**c**");
+  await act(page, "rename", "Criterion 2");
+  await expect(field(page, "Criterion 2")).toBeVisible();
+});
+
+test("a plain text keeps its line breaks and characters, and splits", async ({ page, show, markdown }) => {
+  await show({ markdown: "*a*", isPlain: true });
+  await focus(page, "end");
+  await press(page, "Enter");
+  await page.keyboard.type("- b");
+  expect(await markdown()).toBe("*a*\n- b");
+  await expect(field(page).locator("li, em")).toHaveCount(0);
+  await act(page, "append", "c");
+  expect(await markdown()).toBe("*a*\n- b c");
+  await page.evaluate(() => {
+    const editor = (window as unknown as PagesWindow).pages.editors()[0];
+    const { left, top } = editor?.element.getBoundingClientRect() ?? { left: 0, top: 0 };
+    editor?.focus({ x: left + 1, y: top + 8 });
+  });
+  expect(await act(page, "cutAfterCursor")).toBe("*a*\n- b c");
+  expect(await markdown()).toBe("");
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`every part has a name and enough contrast, ${colorScheme}, also in a narrow window`, async ({
     page,

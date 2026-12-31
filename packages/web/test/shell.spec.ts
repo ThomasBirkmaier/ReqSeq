@@ -109,8 +109,8 @@ test("a change made in one tab shows in the other tabs, and is read once in its 
     reads += new URL(r.url()).pathname === "/api/metamodel.get" ? 1 : 0;
   });
   const save = async (text: string): Promise<void> => {
-    await page.getByRole("link", { name: "Edit", exact: true }).click();
-    await page.locator("#f-title").fill(text);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill(text);
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.locator(".ehead h1")).toHaveText(text);
     await expect(other.locator(".ehead h1")).toHaveText(text);

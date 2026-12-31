@@ -5,8 +5,8 @@ import type { Command, EditorState, PluginView } from "prosemirror-state";
 import { NodeSelection, Plugin, PluginKey, Selection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { Decoration, DecorationSet } from "prosemirror-view";
-import { h } from "../dom.js";
-import { FORMATS, LINK_KEY, isMac, toggle } from "./keys.js";
+import { h, isMac } from "../dom.js";
+import { FORMATS, LINK_KEY, toggle } from "./keys.js";
 import { schema } from "./schema.js";
 
 const { nodes, marks } = schema;
