@@ -1,0 +1,61 @@
+/* The first steps of a workspace without requirements, on the overview. */
+.first-steps {
+  list-style: none;
+  counter-reset: step;
+  padding: 0;
+  margin-top: 14px;
+  display: grid;
+  gap: 20px;
+  max-width: 560px;
+}
+.first-steps li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 40px;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  color: var(--dim);
+}
+.first-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.first-steps .note {
+  margin: 0;
+}
+.first-steps strong {
+  font-size: 15px;
+  font-weight: 500;
+}
+.first-steps .is-now strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.first-steps .is-now::before {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-strong);
+}
+.first-steps .is-done::before {
+  content: "✓" / "";
+  color: var(--ok);
+}
+.first-steps .btn {
+  margin-top: 8px;
+}
+.wcreated {
+  display: grid;
+  gap: 10px;
+}

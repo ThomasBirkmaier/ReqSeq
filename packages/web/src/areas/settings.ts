@@ -8,7 +8,16 @@ import type { Child } from "../dom.js";
 import { announce, copyButton, h, icon, s } from "../dom.js";
 import { errorBox, frame } from "../layout.js";
 import type { Metamodel } from "../meaning.js";
-import { propDef, relKind, sentence, statusDef, statusRole, typeName, typesWith } from "../meaning.js";
+import {
+  inText,
+  propDef,
+  relKind,
+  sentence,
+  statusDef,
+  statusRole,
+  typeName,
+  typesWith,
+} from "../meaning.js";
 import type { Route } from "../router.js";
 import { hashOf, isCurrent } from "../router.js";
 import { store } from "../store.js";
@@ -448,9 +457,6 @@ async function agentsArea({ agents, info }: Facts): Promise<Child> {
 type Property = Metamodel["properties"][number];
 type Relation = Metamodel["relations"][number];
 type Type = Metamodel["types"][number];
-
-/** A name inside a sentence: "System requirement" becomes "system requirement", "ECU" stays. */
-const inText = (name: string): string => name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
 
 const typeWords = (mm: Metamodel, keys: readonly string[] | undefined): string =>
   keys === undefined

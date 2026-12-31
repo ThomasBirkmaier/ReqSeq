@@ -60,6 +60,7 @@ import {
 } from "../store.js";
 import { readBeside, showBeside } from "../beside.js";
 import { leadingBack, wayBack } from "../way-back.js";
+import { deriveHref } from "./start.js";
 import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
 import { oddTexts } from "../writing/properties.js";
@@ -260,12 +261,16 @@ function leftColumn(got: ElementGetOutput, from: string): HTMLElement {
   );
 }
 
-/** The right column: what points to the element, derivations first, one group per kind, in the server's order. */
-function rightColumn(from: string, incoming: Incoming): HTMLElement | null {
+/**
+ * The right column: what points to the element, derivations first, one group per kind, in the server's order, and for a
+ * need the way to write the next requirement for it.
+ */
+function rightColumn(element: DataExportElement, from: string, incoming: Incoming): HTMLElement | null {
   const ordered = [...incoming].sort(
     (a, b) => Number(b.meaning === "derivation") - Number(a.meaning === "derivation"),
   );
-  if (ordered.length === 0) {
+  const derive = isInvalid(store.mm, element.status) ? undefined : deriveHref(element, from);
+  if (ordered.length === 0 && derive === undefined) {
     return null;
   }
   return h(
@@ -307,6 +312,7 @@ function rightColumn(from: string, incoming: Incoming): HTMLElement | null {
           : null,
       ];
     }),
+    derive === undefined ? null : h("a", { class: "btn sm derive", href: derive.href }, `Add ${derive.name}`),
   );
 }
 
@@ -844,7 +850,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   }
   const e = got.element;
   const left = leftColumn(got, from);
-  const right = rightColumn(from, incoming);
+  const right = rightColumn(got.element, from, incoming);
   const svg = s("svg", { class: "links", "aria-hidden": "true" });
   const trace = h(
     "div",

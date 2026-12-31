@@ -25,6 +25,7 @@ import { animateValues, swap } from "../motion.js";
 import type { Newest } from "./changes.js";
 import { newestChanges } from "./changes.js";
 import { renderQueue } from "./queue.js";
+import { firstSteps, isStarting, startPage } from "./start.js";
 import type { QueueRow } from "../queues.js";
 import { allQueues, countOf, degreeOf, isRead, queueData, queueOf, rowsOf } from "../queues.js";
 import type { Route } from "../router.js";
@@ -88,7 +89,7 @@ function overviewList(degree: DataExportVerificationDegree, changes: Newest): HT
       h(
         "p",
         { class: "ov-mini" },
-        verifiedSentence(degree),
+        isStarting() ? null : verifiedSentence(degree),
         changes.count === undefined || changes.name === undefined
           ? null
           : [
@@ -104,6 +105,8 @@ function overviewList(degree: DataExportVerificationDegree, changes: Newest): HT
     h(
       "div",
       { class: "lscroll" },
+      // Where the panel is hidden, its steps stand here.
+      isStarting() ? h("div", { class: "ov-steps" }, firstSteps()) : null,
       groups.length === 0 ? empty("Nothing needs a look or a decision.") : null,
       groups.map(({ queue, rows }) => [
         h(
@@ -403,7 +406,14 @@ const overviewPanel = (
   packages: readonly PackageDegree[],
   changes: Newest,
 ): HTMLElement =>
-  h("div", { class: "ov" }, degreePart(degree), openPart(packages, degree), sincePart(changes));
+  h(
+    "div",
+    { class: "ov" },
+    isStarting()
+      ? [h("h2", { class: "headline" }, "First steps"), firstSteps()]
+      : [degreePart(degree), openPart(packages, degree)],
+    sincePart(changes),
+  );
 
 async function render(root: HTMLElement, route: Route): Promise<void> {
   const key = route.parts[1] ?? OVERVIEW;
@@ -417,6 +427,14 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     return;
   }
   await prepareRail();
+  const start = await startPage();
+  if (start !== undefined) {
+    if (isCurrent(route)) {
+      root.replaceChildren(frame(OVERVIEW, start, { wide: true }));
+      document.title = "Overview · ReqSeq";
+    }
+    return;
+  }
   const degree = degreeOf();
   const [packages, changes] = await Promise.all([
     propKey(store.mm, "packages") === undefined ? [] : packagesDegree(),

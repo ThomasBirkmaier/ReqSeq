@@ -1,12 +1,12 @@
 // The page of a new element (`#/new[?type=<type>&from=<route>]`): the page of an element, empty, to be written on
-// (`writing/new-sheet.ts`). `#/edit/<identifier or short ID>` is an address people may have kept: it leads to the page
+// (`writing/new-sheet.ts`), and with `relation` and `target` one that points to the element `target` already. `#/edit/<identifier or short ID>` is an address people may have kept: it leads to the page
 // of the element, to be written on.
 import type { Child } from "../dom.js";
 import { h, icon, s } from "../dom.js";
 import { readBeside, showBeside } from "../beside.js";
 import { backOf } from "../element-tabs.js";
 import { loadMarkdownEditor } from "../markdown-editor.js";
-import { creatable, typesWith } from "../meaning.js";
+import { creatable, isNeed, isReq, typesWith } from "../meaning.js";
 import type { Route } from "../router.js";
 import { addRoute, hashOf, isCurrent, parseHash } from "../router.js";
 import { el, refOf, store } from "../store.js";
@@ -16,13 +16,19 @@ import { begin, end, wantWriting, writtenOn } from "../writing/writing.js";
 import { connect } from "./element.js";
 import { leadingBack, wayBack } from "../way-back.js";
 
-/** The type a new element gets first: the one the route names, else the first requirement type, else the first. */
+/**
+ * The type a new element gets first: the one the route names, else a need while the workspace has neither needs nor
+ * requirements, else the first requirement type, else the first.
+ */
 function firstType(route: Route): string | undefined {
   const asked = route.params.get("type");
   const types = creatable(store.mm);
-  return asked !== null && types.includes(asked)
-    ? asked
-    : (typesWith(store.mm, "requirement").find((type) => types.includes(type)) ?? types[0]);
+  if (asked !== null && types.includes(asked)) {
+    return asked;
+  }
+  const isBegun = [...store.byId.values()].some((e) => isNeed(store.mm, e.type) || isReq(store.mm, e.type));
+  const wanted = [...(isBegun ? [] : typesWith(store.mm, "need")), ...typesWith(store.mm, "requirement")];
+  return wanted.find((type) => types.includes(type)) ?? types[0];
 }
 
 const pageOf = (topbar: Child, ...body: Child[]): HTMLElement =>

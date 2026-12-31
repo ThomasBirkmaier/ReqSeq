@@ -224,6 +224,13 @@
   outline: 1.5px solid var(--accent);
   outline-offset: -1.5px;
 }
+.pop .opt-about {
+  display: block;
+  max-width: 320px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--faint);
+}
 .pop .opt:disabled {
   color: var(--faint);
   opacity: 0.6;

@@ -12,14 +12,16 @@ import { addRailSection, errorBox, frame, prepareRail, showNotMarked } from "../
 import { addQueue } from "../queues.js";
 import type { QueueRow } from "../queues.js";
 import type { Route } from "../router.js";
+import { addPlace } from "../element-tabs.js";
 import { addRoute, fromOf, hashOf, isCurrent } from "../router.js";
 import { el, load, loadAfterWrite, refOf, store } from "../store.js";
 import { absoluteFolder, pathField } from "../shell.js";
 import { mappingFields } from "../reqif-editor.js";
 import type { Mapping } from "../reqif-mapping.js";
-import { problemList as groupedProblems, where } from "./problems.js";
+import { problemList as groupedProblems } from "./problems.js";
 import { datatypeNote, emptyMapping, withChoices, withOmitOthers } from "../reqif-mapping.js";
 import { refreshSettings, settingsPage, settingsTitle } from "./settings.js";
+import { createdResult, setCreated } from "./start.js";
 import { unreadResults } from "./unread-results.js";
 import { checkWorkspace, checkedNow } from "../workspace-check.js";
 import type { Problem } from "./workspace-parts.js";
@@ -187,11 +189,8 @@ function problemsPage(out: OutputOf<"workspace.check">): HTMLElement {
 // ---------------------------------------------------------------------------------------------------------------
 // Workspaces: open, switch and create
 
-/**
- * Opens the workspace at `root`, reads it and lets the page draw its overview; with `stay`, the page of the current
- * address is drawn again instead, in the frame of the opened workspace. Resolves with the root the server opened.
- */
-async function openAt(root: string, stay = false): Promise<string> {
+/** Opens the workspace at `root`, reads it and lets the page draw its overview. */
+async function openAt(root: string): Promise<void> {
   let opened;
   try {
     opened = await openWorkspace(root);
@@ -207,151 +206,14 @@ async function openAt(root: string, stay = false): Promise<string> {
   }
   showNotMarked(opened.notMarked, opened.generation);
   await load();
-  window.dispatchEvent(new CustomEvent(WORKSPACE_OPENED, { detail: { stay } }));
-  return opened.root;
+  window.dispatchEvent(new CustomEvent(WORKSPACE_OPENED));
 }
-
-/** The output of `workspace.init` this page created and opened last, shown on the page drawn after the opening. */
-let created: { readonly root: string; readonly output: OutputOf<"workspace.init"> } | undefined;
-window.addEventListener("hashchange", () => {
-  // Shown once on this page: another page forgets it.
-  if (!location.hash.startsWith(`#${WORKSPACES}`)) {
-    created = undefined;
-  }
-});
-
-/** A problem with its place: the message, then repository, file and line where the problem names them. */
-const placedProblems = (problems: readonly Problem[]): Child =>
-  problems.length === 0
-    ? null
-    : h(
-        "ul",
-        { class: "wproblems" },
-        problems.map((p) =>
-          h(
-            "li",
-            { class: `sev-${p.severity}` },
-            h("span", { class: "sev" }, p.severity),
-            p.message,
-            where(p) === "" ? null : [" ", h("span", { class: "pw" }, where(p))],
-          ),
-        ),
-      );
 
 /**
  * The form of a ReqSeq version that a new workspace pins (SR-255 AK1), as core's `PINNED_VERSION_PATTERN`: three
  * numbers, each `0` or up to five digits without a leading `0`. The page imports nothing of core but its types.
  */
 const PINNABLE = /^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$/;
-
-/** A button that puts `text` on the clipboard and says whether it could. */
-function copyButton(label: string, text: string): HTMLButtonElement {
-  const copy = button(label, false);
-  copy.addEventListener("click", () => {
-    void navigator.clipboard.writeText(text).then(
-      () => {
-        announce("Copied.");
-      },
-      () => {
-        announce("The browser did not allow copying. Select the text and copy it.");
-      },
-    );
-  });
-  return copy;
-}
-
-/** The pages of the next steps after `workspace.init` (SR-226 AK2), by command, with the command's title. */
-const NEXT_STEPS: Readonly<Record<string, { readonly title: string; readonly href: string }>> = {
-  "metamodel.get": { title: "Show metamodel", href: hashOf(AREA, "settings", "metamodel") },
-  "workspace.connectAgent": { title: "Connect AI agent", href: hashOf(AREA, "settings", "agents") },
-  "element.create": { title: "Create element", href: "#/new" },
-};
-
-/** Where the file `.mcp.json` holds, by the systems ReqSeq names (SR-227 AK8). */
-const SYSTEMS: Readonly<Record<string, string>> = {
-  "macos-linux": "macOS and Linux",
-  windows: "Windows",
-};
-
-/**
- * What `.mcp.json` became (SR-227 AK8): the file written and the operating systems it holds for, or the warning
- * with its place and reason; then the entries for the other operating systems to copy, why one for Windows is
- * missing, and that the server of the file does not start for the PATH of this computer.
- */
-function mcpJsonResult(
-  mcp: NonNullable<OutputOf<"workspace.init">["mcpJson"]>,
-  refusals: readonly Problem[],
-): HTMLElement {
-  return h(
-    "div",
-    { class: "wmcp", "data-mcp-json": true },
-    h("h3", null, ".mcp.json for Claude Code"),
-    mcp.written === undefined
-      ? [h("p", null, "Not written."), placedProblems(refusals)]
-      : h("p", null, `Written for ${SYSTEMS[mcp.written] ?? mcp.written}: `, path(mcp.path)),
-    mcp.entries.length === 0
-      ? null
-      : [
-          h(
-            "p",
-            null,
-            mcp.written === undefined
-              ? "The entry to put into .mcp.json yourself:"
-              : "The entry for the other operating systems:",
-          ),
-          mcp.entries.map((entry) =>
-            h(
-              "div",
-              { "data-systems": entry.systems },
-              h("p", null, `For ${entry.title}:`),
-              h("pre", { class: "wpre" }, entry.text),
-              copyButton(`Copy for ${entry.title}`, entry.text),
-            ),
-          ),
-        ],
-    mcp.windowsMissing === undefined ? null : h("p", { class: "note" }, mcp.windowsMissing),
-    mcp.pathNote === undefined ? null : h("p", { class: "notice wwarn" }, mcp.pathNote),
-  );
-}
-
-/**
- * What `workspace.init` answered (SR-014 AK1, SR-227 AK8, SR-226 AK2): its sentence, the files written, the problems
- * of a metamodel taken as it is, the other problems with their place, `.mcp.json`, and the next steps.
- */
-function createdResult(output: OutputOf<"workspace.init">): HTMLElement {
-  const refusals = (output.problems ?? []).filter((p) => p.code === "workspace.mcp-json-not-written");
-  const others = (output.problems ?? []).filter((p) => p.code !== "workspace.mcp-json-not-written");
-  const steps = output.next.flatMap((step) => {
-    const shown = NEXT_STEPS[step.command];
-    return shown === undefined ? [] : [shown];
-  });
-  return result(
-    output.answer,
-    output.files.length === 0
-      ? null
-      : h(
-          "ul",
-          { class: "wfiles", "aria-label": "Files written" },
-          output.files.map((f) => h("li", null, path(f))),
-        ),
-    output.existingMetamodel === undefined || output.existingMetamodel.problems.length === 0
-      ? null
-      : [
-          h("p", null, "Problems of the metamodel it takes:"),
-          placedProblems(output.existingMetamodel.problems),
-        ],
-    placedProblems(others),
-    output.mcpJson === undefined ? placedProblems(refusals) : mcpJsonResult(output.mcpJson, refusals),
-    steps.length === 0
-      ? null
-      : h(
-          "p",
-          { class: "wnext" },
-          "Next: ",
-          steps.map((s, at) => [at === 0 ? null : " · ", h("a", { href: s.href }, s.title)]),
-        ),
-  );
-}
 
 /** What the page says after `workspace.forget`: its answer, then the paths it took off and those it kept. */
 function forgotten(output: OutputOf<"workspace.forget">): HTMLElement {
@@ -599,11 +461,6 @@ function createCard(info: OutputOf<"tool.info"> | undefined): HTMLElement {
   );
   const createButton = button("Create and open");
   const createOut = h("div", { "aria-live": "polite" });
-  // The result of the last creation, on the page drawn in the frame of the workspace it opened.
-  const shown = created !== undefined && created.root === info?.workspace.path ? created.output : undefined;
-  if (shown !== undefined) {
-    createOut.append(createdResult(shown));
-  }
   onPress(createButton, createOut, async () => {
     const folder = await absoluteFolder(newField.input.value);
     const metamodel = metamodelField.input.value.trim();
@@ -625,12 +482,11 @@ function createCard(info: OutputOf<"tool.info"> | undefined): HTMLElement {
     });
     announce(output.answer);
     try {
-      // The page is drawn again in the frame of the new workspace, with this result: set before the opening, which
-      // draws it, and again with the root the server opened.
-      created = { root: folder, output };
-      created = { root: await openAt(folder, true), output };
+      // The overview of the new workspace shows the result: set before the opening, which draws it.
+      setCreated(output, nameField.input.value.trim());
+      await openAt(folder);
     } catch (error) {
-      created = undefined;
+      setCreated(undefined);
       return h("div", null, createdResult(output), errorBox(error));
     }
     return null;
@@ -1213,6 +1069,14 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
 }
 
 addRoute(AREA, render);
+const TITLES: Readonly<Record<string, string>> = {
+  open: "Workspaces",
+  problems: "Problems",
+  settings: "Settings",
+  export: "Export",
+  import: "Import",
+};
+addPlace(AREA, ({ parts: [, name = ""] }) => TITLES[name]);
 
 /** How long the rail waits for the check, in milliseconds. */
 const RAIL_WAIT = 1500;

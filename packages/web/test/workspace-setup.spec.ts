@@ -59,6 +59,15 @@ async function moreOptions(card: Locator): Promise<void> {
   }
 }
 
+/** What the overview of the new workspace says of its creation. */
+const createdPart = (page: Page): Locator => page.getByRole("region", { name: "Workspace created" });
+
+/** The files written, which the page folds. */
+async function filesOf(out: Locator): Promise<Locator> {
+  await out.getByText("Show the files", { exact: true }).click();
+  return out.getByRole("list", { name: "Files written" }).getByRole("listitem");
+}
+
 /** Fills the card "Create a workspace" and presses its button. */
 async function create(
   page: Page,
@@ -123,13 +132,11 @@ test("[SR-014/AK-yh7s] [SR-226/AK-sz63] a new workspace takes the metamodel in t
     await drawn(page, "/w/open");
     await create(page, { folder: root, name: "Brakes", metamodel: "model" });
 
-    // The page stays, in the frame of the new workspace, with the result of the call.
+    // The overview of the new workspace, with the result of the call.
     await expect(workspaceName(page)).toHaveText("Brakes");
-    const out = page.getByRole("region", { name: "Create a workspace" }).getByRole("status");
+    const out = createdPart(page).getByRole("status");
     await expect(out.locator("> p").first()).toHaveText(expected.answer);
-    await expect(out.getByRole("list", { name: "Files written" }).getByRole("listitem")).toHaveText(
-      expected.files,
-    );
+    await expect(await filesOf(out)).toHaveText(expected.files);
     expect(expected.files).not.toContain("model/standard-model.yaml");
     await expect(fs.access(path.join(root, "model", "standard-model.yaml"))).rejects.toThrow();
     // The next steps in the order of the output: Show metamodel, Connect AI agent, Create element.
@@ -183,11 +190,9 @@ test("[SR-014/AK-yh7s] a metamodel in a repository of its own is named in the ne
     await create(page, { folder: root, name: "Own", repository: "models", metamodel: "mm" });
 
     await expect(workspaceName(page)).toHaveText("Own");
-    const out = page.getByRole("region", { name: "Create a workspace" }).getByRole("status");
+    const out = createdPart(page).getByRole("status");
     await expect(out.locator("> p").first()).toHaveText(expected.answer);
-    await expect(out.getByRole("list", { name: "Files written" }).getByRole("listitem")).toHaveText(
-      expected.files,
-    );
+    await expect(await filesOf(out)).toHaveText(expected.files);
     await expect(out.locator("> .wproblems li")).toHaveCount(expected.problems?.length ?? 0);
     expect(await fs.readdir(path.join(base, "models"), { recursive: true })).toEqual(before);
     expect(await fs.readFile(file, "utf8")).toBe(
@@ -228,7 +233,7 @@ test("[SR-227/AK-c8jg] .mcp.json in a subfolder of a Git repository is not writt
     await create(page, { folder: path.join(repo, "spec"), name: "Spec", mcpJson: true });
 
     await expect(workspaceName(page)).toHaveText("Spec");
-    const mcp = page.getByRole("region", { name: "Create a workspace" }).locator("[data-mcp-json]");
+    const mcp = createdPart(page).locator("[data-mcp-json]");
     await expect(mcp.locator("> p").first()).toHaveText("Not written.");
     expect(refusal?.message).toContain(expected.mcpJson?.path ?? "-");
     // The warning with its place and reason.
@@ -269,7 +274,7 @@ test("[SR-227/AK-c8jg] .mcp.json is written in a folder without Git, and the pag
     await create(page, { folder: root, name: "Plain", mcpJson: true });
 
     await expect(workspaceName(page)).toHaveText("Plain");
-    const mcp = page.getByRole("region", { name: "Create a workspace" }).locator("[data-mcp-json]");
+    const mcp = createdPart(page).locator("[data-mcp-json]");
     const systems = expected.mcpJson?.written === "windows" ? "Windows" : "macOS and Linux";
     await expect(mcp).toContainText(`Written for ${systems}: .mcp.json`);
     for (const entry of expected.mcpJson?.entries ?? []) {
@@ -436,15 +441,13 @@ test("[SR-270/AK-b4sq] [SR-270/AK-vv1p] the practices are offered unchecked, wri
     await expect(workspaceName(page)).toHaveText("Plain");
     await expect(fs.lstat(path.join(repo, "reqseq-practices"))).rejects.toThrow();
 
-    // The page stays on the workspaces page, in the frame of the new workspace, with the form for the next one.
+    await page.getByRole("link", { name: "Workspaces" }).click();
     await drawn(page, "/w/open");
     await create(page, { folder: path.join(repo, "spec"), name: "Spec", practices: true });
     await expect(workspaceName(page)).toHaveText("Spec");
-    const out = page.getByRole("region", { name: "Create a workspace" }).getByRole("status");
+    const out = createdPart(page).getByRole("status");
     await expect(out.locator("> p").first()).toHaveText(expected.answer);
-    await expect(out.getByRole("list", { name: "Files written" }).getByRole("listitem")).toHaveText(
-      expected.files,
-    );
+    await expect(await filesOf(out)).toHaveText(expected.files);
     expect(await fs.readdir(path.join(repo, "reqseq-practices"))).toContain("reqseq-workspace.yaml");
   } finally {
     await server.close();

@@ -63,7 +63,7 @@ No problems.
 
 `N-7fe707` is its short ID; use yours in its place below. A new element starts as draft; only people change a status.
 
-In the web UI: click **+** (New element) in the rail, choose the type Need, type the title and the text, and click **Create**.
+In the web UI: the overview of the new workspace has **Create need**. Type the title and the text, and click **Create**.
 
 ## Derive a system requirement
 
@@ -100,7 +100,7 @@ No problems.
 
 The relation keeps the version of the need, so a changed need shows the relation as outdated.
 
-In the web UI: **New element** with the type System requirement also has places for the requirement type and the acceptance criteria. Click **Add a relation**, choose **Derives from**, type a word of the need's title and pick it; **Create** writes the requirement with its relation.
+In the web UI: **Add system requirement** on the need's page opens a new requirement that derives from the need, with places for the requirement type and the acceptance criteria. Type the title and click **Create**.
 
 ![The requirement "Show the wind speed" in the web UI: its type, status and verification, its text and acceptance criteria, and beside them the need it derives from.](../images/ui-element.png)
 

@@ -80,6 +80,12 @@
   display: grid;
   gap: 10px;
 }
+.derive {
+  margin-top: 14px;
+}
+.derive:first-child {
+  margin-top: 0;
+}
 .nodes + .col-h {
   margin-top: 24px;
 }

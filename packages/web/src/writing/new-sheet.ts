@@ -20,7 +20,7 @@ import { NewHead } from "./new-head.js";
 import { Planned } from "./planned.js";
 import type { Previewed } from "./preview.js";
 import type { Properties } from "./properties.js";
-import { propertiesOf } from "./properties.js";
+import { propertiesOf, relationId } from "./properties.js";
 import type { Kind } from "./relation-view.js";
 import { writtenKinds } from "./relation-view.js";
 import type { SheetWords, State, Written } from "./sheet.js";
@@ -52,6 +52,21 @@ const metamodelNow = (): string => {
   return JSON.stringify([types, properties, relations, statuses]);
 };
 
+/** The relation a page starts with: from an element, the one that is written for it. */
+interface Given {
+  readonly kind: string;
+  readonly target: string;
+}
+
+/** The relation the address names, where `type` can have it. */
+function givenBy({ params }: Route, type: string): Given | undefined {
+  const target = el(params.get("target") ?? undefined);
+  const kind = kindsOf(type).find((k) => k.kind === params.get("relation"));
+  return target === undefined || kind?.targetTypes.includes(target.type ?? "") !== true
+    ? undefined
+    : { kind: kind.kind, target: target.id };
+}
+
 const isWritten = (rows: readonly Row[]): boolean =>
   rows.some(({ cell, gone }) => gone === undefined && !cell.isEmpty);
 
@@ -70,6 +85,8 @@ export class NewSheet extends Sheet {
     { readonly type: string; readonly title: string; readonly known: ReadonlySet<string> } | undefined;
   /** The metamodel was faulty: the page goes on as it was once it can be read again. */
   private isPaused = false;
+  /** The relation the page starts with. */
+  private readonly given: Given | undefined;
 
   constructor(
     type: string,
@@ -80,7 +97,8 @@ export class NewSheet extends Sheet {
   ) {
     super(emptyElement(type, store.mainRepository ?? ""), route, make, kindsOf(type), onLeft);
     this.draw = draw;
-    this.state = this.stateFor(type);
+    this.given = givenBy(route, type);
+    this.state = this.unchanged();
   }
 
   // ---------- What differs from an element that is there ----------
@@ -205,7 +223,12 @@ export class NewSheet extends Sheet {
   private setType(type: string): void {
     if (type !== this.got.element.type) {
       this.act(() => this.stateFor(type, this.state));
-      this.page?.querySelector<HTMLElement>('[data-ctl="new-type"]')?.focus();
+      // The type is chosen first, and nothing can be created without a title.
+      if (this.written.title === undefined) {
+        this.focus({ field: TITLE });
+      } else {
+        this.page?.querySelector<HTMLElement>('[data-ctl="new-type"]')?.focus();
+      }
     }
   }
 
@@ -258,7 +281,14 @@ export class NewSheet extends Sheet {
 
   protected override get changes(): Change[] {
     const isChosen = !this.isSaved && !isSameChoice(this.draft.identifier, {});
-    return [...super.changes, ...(isChosen ? [{ field: IDENTIFIER }] : [])];
+    const all = [...super.changes, ...(isChosen ? [{ field: IDENTIFIER }] : [])];
+    // The relation the page came with is nothing a person wrote.
+    const kind = this.given?.kind ?? "";
+    return all.length === 1 &&
+      all[0]?.field === relationId(kind) &&
+      this.isGiven(kind, this.state.properties.relations[kind] ?? [])
+      ? []
+      : all;
   }
 
   /** What was written for another type and is not created with this one. */
@@ -273,7 +303,9 @@ export class NewSheet extends Sheet {
       ...[...texts.keys(), ...lists.keys(), ...Object.keys(values)].map((field) =>
         propLabel(store.mm, propertyOf(field)),
       ),
-      ...Object.keys(relations).map(nameOf),
+      ...Object.entries(relations)
+        .filter(([kind, targets]) => !this.isGiven(kind, targets))
+        .map(([kind]) => nameOf(kind)),
     ];
   }
 
@@ -282,7 +314,18 @@ export class NewSheet extends Sheet {
   }
 
   protected override unchanged(): State {
-    return this.stateFor(this.draft.type);
+    const state = this.stateFor(this.draft.type === "" ? this.got.element.type : this.draft.type);
+    const { given } = this;
+    if (given === undefined || !(given.kind in state.properties.relations)) {
+      return state;
+    }
+    const { values, relations } = state.properties;
+    return { ...state, properties: { values, relations: { ...relations, [given.kind]: [given.target] } } };
+  }
+
+  /** Whether `targets` of `kind` are what the page came with. */
+  private isGiven(kind: string, targets: readonly string[]): boolean {
+    return kind === this.given?.kind && targets.length === 1 && targets[0] === this.given.target;
   }
 
   protected override update(): void {
