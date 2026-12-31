@@ -59,7 +59,7 @@
 .trace.noleft.noright > .sheet {
   width: min(760px, 100%);
 }
-@container epage (min-width: 1181px) {
+@container epage (width > 1180px) {
   /* The columns stand beside each other: what it points to, the element, what points to it. */
   .trace:not(.noleft.noright) > :is(.col-left, .sheet, .col-right) {
     grid-row: 1;
@@ -101,7 +101,8 @@
   padding: 0;
   text-align: left;
 }
-.nodes + .col-h {
+.nodes + .col-h,
+.nodes + .more + .col-h {
   margin-top: 24px;
 }
 .node {
@@ -529,7 +530,6 @@ svg.links path.warn {
     margin-left: 0;
   }
   .trace:not(.is-new) > :is(.col-left, .col-right) {
-    grid-template-columns: 84px minmax(0, 1fr);
     padding-inline: 18px;
   }
   .topbar .back span {
@@ -552,5 +552,10 @@ svg.links path.warn {
   .crit-end,
   .crit-val {
     grid-column: 2;
+  }
+}
+@container epage (max-width: 480px) {
+  .trace:not(.is-new) > :is(.col-left, .col-right) {
+    grid-template-columns: 84px minmax(0, 1fr);
   }
 }

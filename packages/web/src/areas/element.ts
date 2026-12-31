@@ -315,17 +315,26 @@ function rightColumn(from: string, incoming: Incoming): HTMLElement | null {
 /** How many relations of a group stand above the text where the page has one column. */
 const LINES = 3;
 
+/** The relation groups a person unfolded on the element shown last: a redraw leaves them open. */
+let unfolded: { readonly id: string; readonly groups: Set<string> } | undefined;
+
 /** Folds the groups of `column` with many relations, where they stand above the text (`element.css`). */
-function foldLong(column: HTMLElement | null): void {
+function foldLong(column: HTMLElement | null, id: string): void {
+  if (unfolded?.id !== id) {
+    unfolded = { id, groups: new Set() };
+  }
+  const { groups } = unfolded;
   for (const nodes of column?.querySelectorAll<HTMLElement>(".nodes") ?? []) {
     const count = nodes.childElementCount;
+    const group = `${column?.className ?? ""} ${nodes.previousElementSibling?.firstChild?.textContent ?? ""}`;
     // One more line takes no more room than the button.
-    if (count <= LINES + 1) {
+    if (count <= LINES + 1 || groups.has(group)) {
       continue;
     }
     nodes.classList.add("folded");
     const more = h("button", { type: "button", class: "more" }, `Show all ${String(count)}`);
     more.addEventListener("click", () => {
+      groups.add(group);
       nodes.classList.remove("folded");
       nodes.querySelectorAll<HTMLElement>(".node")[LINES]?.focus();
       more.remove();
@@ -890,8 +899,8 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   const e = got.element;
   const left = leftColumn(got, from);
   const right = rightColumn(from, incoming);
-  foldLong(left);
-  foldLong(right);
+  foldLong(left, e.id);
+  foldLong(right, e.id);
   const svg = s("svg", { class: "links", "aria-hidden": "true" });
   const trace = h(
     "div",

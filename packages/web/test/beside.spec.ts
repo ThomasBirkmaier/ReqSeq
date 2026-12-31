@@ -300,4 +300,17 @@ test("beside a list the relations are lines above the text, a long group folded;
   await more.click();
   await expect(page.locator(".col-right .more")).toHaveCount(folded - 1);
   await expect(page.locator(".col-right .node:focus")).toHaveCount(1);
+  // The page drawn again leaves the group open.
+  await page.locator(".etabs").getByRole("link", { name: "Impact" }).click();
+  await page.locator(".etabs").getByRole("link", { name: "Element" }).click();
+  await expect(page.locator("#card")).toBeVisible();
+  await expect(page.locator(".col-right .more")).toHaveCount(folded - 1);
+  // While the element is written, the bar with Save stays in reach, also where the relations fill the window.
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+  expect(await top("#card")).toBeGreaterThan(420);
+  await expect(page.locator(".wr-bar")).toBeInViewport({ ratio: 1 });
 });
