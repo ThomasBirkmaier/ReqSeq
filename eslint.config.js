@@ -11,6 +11,21 @@ const testkitInProduct = {
   group: ["@reqseq/testkit", "@reqseq/testkit/*", "**/testkit/src/**"],
   message: "@reqseq/testkit is for tests only.",
 };
+// The web UI imports from the workspace only what runs in a browser (ADR-0020).
+const webImports = [
+  coreInternals,
+  testkitInProduct,
+  {
+    regex: String.raw`^@reqseq/core$`,
+    allowTypeImports: true,
+    message: "The web UI imports only types from @reqseq/core (ADR-0020).",
+  },
+  {
+    regex: String.raw`^@reqseq/(?!core(?:$|/(?:displays|markdown|markdown-edit)$))|^node:`,
+    message:
+      "The web UI imports only @reqseq/core types, displays, markdown and markdown-edit (ADR-0020, ADR-0022).",
+  },
+];
 // `defineTestCommand` builds commands for test-only catalogs; product commands use `defineCommand`.
 const testCommandInProduct = {
   group: ["@reqseq/core", "**/catalog", "**/catalog.js"],
@@ -156,7 +171,7 @@ export default tseslint.config(
   },
   {
     // ADR-0020: the pages of the web UI hold no program logic and run in the browser. They import the command types
-    // of core and its browser-safe subpaths `displays` and `markdown`, nothing of Node and no other package's code.
+    // of core and its browser-safe subpaths, nothing of Node and no other package's code.
     // This block replaces the options of the adapter block, so it repeats its patterns.
     files: ["packages/web/src/**/*.ts"],
     rules: {
@@ -164,22 +179,26 @@ export default tseslint.config(
         "error",
         {
           patterns: [
-            coreInternals,
-            testkitInProduct,
+            ...webImports,
             {
-              regex: String.raw`^@reqseq/core$`,
-              allowTypeImports: true,
-              message: "The web UI imports only types from @reqseq/core (ADR-0020).",
+              regex: "^prosemirror-",
+              message: "Only the Markdown editor imports ProseMirror (ADR-0022).",
             },
             {
-              regex: String.raw`^@reqseq/(?!core(?:$|/(?:displays|markdown|markdown-edit)$))|^node:`,
+              group: ["**/markdown-editor/*"],
+              allowTypeImports: true,
               message:
-                "The web UI imports only @reqseq/core types, displays, markdown and markdown-edit (ADR-0020, ADR-0022).",
+                "Load the Markdown editor through markdown-editor.js, so that it stays a bundle of its own.",
             },
           ],
         },
       ],
     },
+  },
+  {
+    // The Markdown editor of the web UI: its packages and its own modules too (ADR-0022).
+    files: ["packages/web/src/markdown-editor/*.ts"],
+    rules: { "no-restricted-imports": ["error", { patterns: webImports }] },
   },
   {
     // The public entry point re-exports everything of the catalog module, including defineTestCommand,

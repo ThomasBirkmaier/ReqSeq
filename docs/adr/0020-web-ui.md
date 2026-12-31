@@ -160,7 +160,7 @@ A refused request runs nothing and gets 403 (Host, Origin, fetch site) or 401 (t
   - a copy of `spec/` with a generated Git history;
   - a workspace with an unusual metamodel;
   - a workspace without identifiers.
-- **Browsers:** all UI tests run in Chromium. The tests of SR-248, SR-249 AK1 and SR-078 AK3 run in Firefox and WebKit too.
+- **Browsers:** all UI tests run in Chromium. The tests of SR-248, SR-249 AK1 and SR-078 AK3 and those of the Markdown editor (ADR-0022) run in Firefox and WebKit too.
 - **SR-247:** its tests are in the CLI e2e suite (`packages/cli/test/e2e/ui.test.ts`) on the three systems. They start the built `reqseq ui` and send raw HTTP requests, because a browser sends no forged Host, Origin or token header, and the start, the port and the signals are the process's, not the page's.
 - **SR-078 AK3:** each browser context routes every request to a non-loopback address to a recorder that refuses it. The test starts the built `reqseq ui` with the network block of the tests (`scripts/test-support/block-network.mjs`), which refuses and records each connection of the server to another machine (`REQSEQ_NETWORK_LOG`), as for SR-078 AK1. The job runs in a network namespace with loopback only (Linux), as the delivery tests do.
 - **Network:** the browsers are cached in CI, and the tests run with the network blocked.
