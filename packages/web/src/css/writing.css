@@ -543,6 +543,31 @@ html:has(.wr-bar) {
   color: var(--dim);
   animation: wr-rise 220ms var(--ease);
 }
+/* The words and the buttons stand beside each other as long as they can. */
+.wr-bar {
+  container: wr-bar / inline-size;
+}
+@container wr-bar (max-width: 620px) {
+  .wr-say {
+    margin-inline: -4px -5px;
+    font-size: 12.5px;
+  }
+  .wr-acts {
+    gap: 5px;
+  }
+  .wr-acts .btn {
+    padding-inline: 8px;
+  }
+  .wr-acts .k {
+    display: none;
+  }
+}
+/* Here the buttons stand below the words. */
+@container wr-bar (max-width: 420px) {
+  .wr-say {
+    margin-inline: 0;
+  }
+}
 .wr-bar p {
   flex: 1 1 260px;
   line-height: 1.4;

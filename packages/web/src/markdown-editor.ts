@@ -2,6 +2,50 @@
 // own, which the browser loads when a page asks for it.
 import type { ReadImage } from "./markdown-editor/image.js";
 
+/** An element a text can link to, as the lists of the editor show it. */
+export interface LinkTarget {
+  /** The address of a reference to it. */
+  readonly address: string;
+  /** The ID people read; empty where it has none. */
+  readonly name: string;
+  readonly title: string;
+  /** The name of its type. */
+  readonly kind: string;
+  /** Whether texts name it by its title rather than by its ID. */
+  readonly isTerm: boolean;
+  /** What a list says over it, where the list has several kinds. */
+  readonly group: string;
+  /** What it is, in a line; empty where there is nothing to say. */
+  readonly about: string;
+  /**
+   * The words of a reference to an element whose title must not stand in this text: they follow the words of the text,
+   * which stay without a link.
+   */
+  readonly only?: string;
+  /** Tells it apart from another one that reads the same in the same list. */
+  readonly apart?: string;
+}
+
+/** Where a text finds the elements it links to. */
+export interface LinkSource {
+  /** What `query` finds, in the order to show it. */
+  find(query: string): Promise<readonly LinkTarget[]>;
+  /** What an element is, in a line. */
+  about(target: LinkTarget): Promise<string>;
+}
+
+/** A place of the Markdown that names elements without a link to them, from `start` to `end`. */
+export interface MentionPlace {
+  readonly start: number;
+  readonly end: number;
+  /** Its words as a reader sees them. */
+  readonly words: string;
+  /** Several where the words fit more than one element. */
+  readonly targets: readonly LinkTarget[];
+  /** Whether the text underlines it: the first place of an element does. */
+  readonly isFirst: boolean;
+}
+
 export interface MarkdownEditorOptions {
   readonly markdown: string;
   /** What a screen reader calls the field. */
@@ -14,6 +58,8 @@ export interface MarkdownEditorOptions {
   readonly look?: string;
   /** Where an image of the text comes from; without it, an image is its Markdown. */
   readonly readImage?: ReadImage;
+  /** Gives the text links to elements: `@` and `[[` search at the cursor, and the link of marked words searches too. */
+  readonly links?: LinkSource;
   /**
    * Keys the page takes before the editor, by their name in ProseMirror, such as `Enter` or `Mod-z`: true when the
    * page has done what the key is for.
@@ -61,6 +107,18 @@ export interface MarkdownEditor {
   insert(markdown: string): void;
   /** Gives the field another name for a screen reader. */
   rename(name: string): void;
+  /** Whether the text links to elements and is shown formatted, so that `showMentions` does something. */
+  readonly takesMentions: boolean;
+  /** Whether an input method still writes a word: nothing is marked in the text until it is done. */
+  readonly isComposing: boolean;
+  /** Whether the mentions are those of the text as it is now. */
+  readonly hasMentions: boolean;
+  /** Shows the places of `markdown` as it is now that name elements; they stay at their words while the text changes. */
+  showMentions(places: readonly MentionPlace[]): void;
+  /** The underlined places in the order of the text, each with how many elements it names. */
+  readonly mentions: readonly { readonly words: string; readonly count: number }[];
+  /** Links each underlined place that names one element, as one step; how many there were. */
+  linkMentions(): number;
   destroy(): void;
 }
 

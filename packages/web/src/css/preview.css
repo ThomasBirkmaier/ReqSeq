@@ -1,6 +1,7 @@
 /* What saving does, in the bar, and the changes marked on the page (src/writing/preview.ts, comparison.ts). */
 .wr-say {
-  flex: 1 1 260px;
+  flex: 1 1 230px;
+  min-width: 0;
 }
 .wr-say > p {
   display: inline;
@@ -8,7 +9,7 @@
   transition: opacity var(--fast) var(--ease);
 }
 .is-older .wr-say > p > span {
-  opacity: 0.75;
+  opacity: 0.85;
 }
 .wr-show {
   margin-right: 12px;
@@ -18,6 +19,29 @@
 .wr-show:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+/* The places without a link: a line of its own under what saving does. */
+.wr-mentions[hidden] {
+  display: none;
+}
+.wr-mentions .wr-show {
+  flex: none;
+  margin: 0;
+}
+.wr-mentions.is-line {
+  display: flex;
+  gap: 12px;
+  margin-top: 1px;
+}
+/* What is cut off is underlined in the texts, and the button has the number. */
+.wr-mentions.is-line > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wr-say > p > span:not(:empty) {
+  margin-right: 4px;
 }
 /* The effect in full, at the end of the card. */
 .wr-effect {

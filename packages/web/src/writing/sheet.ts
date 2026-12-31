@@ -21,6 +21,7 @@ import { fieldsOf } from "./fields.js";
 import { History } from "./history.js";
 import type { Row, Shown } from "./list.js";
 import { ListView, rowControl } from "./list.js";
+import { Linking } from "./linking.js";
 import { mergeItems } from "./merge.js";
 import { besideOf, moved, numbersOf } from "./order.js";
 import type { Offered } from "./panels.js";
@@ -42,7 +43,16 @@ import type { Kind } from "./relation-view.js";
 import { RelationView, strayKinds, writtenKinds } from "./relation-view.js";
 import { ValueView, isRequired } from "./value-view.js";
 import type { Change, FileItem, FileValues, OwnValues } from "./values.js";
-import { TEXT, TITLE, changesOf, appliesElsewhere, noteId, propertyOf, updateFields } from "./values.js";
+import {
+  TEXT,
+  TITLE,
+  changesOf,
+  appliesElsewhere,
+  itemsOf,
+  noteId,
+  propertyOf,
+  updateFields,
+} from "./values.js";
 import type { Names } from "./words.js";
 import { changedWords, goneWords } from "./words.js";
 
@@ -81,6 +91,10 @@ const shownIn = (list: Element, items: readonly FileItem[] = []): Shown[] =>
     marks: row.querySelector(".crit-val"),
     applies: !row.classList.contains("na"),
   }));
+
+/** The order of the page. */
+const byPlace = (a: Cell, b: Cell): number =>
+  a.editor.element.compareDocumentPosition(b.editor.element) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 
 /** `rows` without `row`: one the file has keeps its place, so that a person can bring it back. */
 const without = (rows: readonly Row[], row: Row, gone: "removed" | "joined"): Row[] =>
@@ -128,6 +142,24 @@ export class Sheet {
     },
     () => {
       (this.shownCells.find((cell) => cell === this.last) ?? this.state.texts.get(TEXT))?.editor.focus();
+    },
+    () => {
+      this.answered();
+    },
+  );
+  /** The elements the texts name, and the links to them. */
+  private readonly linking = new Linking(
+    () => {
+      this.update();
+    },
+    () => {
+      this.answered();
+    },
+    (link) => {
+      const { focused } = this;
+      this.act(() => (link() > 0 ? this.state : undefined), this.shownCells);
+      // The rows of a list are drawn again.
+      focused?.editor.focus();
     },
   );
   /** The cell the person wrote in last. */
@@ -200,6 +232,7 @@ export class Sheet {
       },
       `${MOD}S`,
       this.preview.button,
+      this.linking.element,
     );
     const back = h(
       "button",
@@ -395,6 +428,7 @@ export class Sheet {
     this.isClosed = true;
     clearTimeout(this.timer);
     this.preview.close();
+    this.linking.close();
     closePopover();
     for (const { own, read, made } of this.placed.values()) {
       own.replaceWith(read);
@@ -424,6 +458,7 @@ export class Sheet {
     const { element: e } = this.got;
     const cell = cellOf(this.make, {
       readImage: (address) => readImage(e, address),
+      links: this.linking.source,
       ...options,
       keys: {
         ...options.keys,
@@ -443,6 +478,10 @@ export class Sheet {
     this.cells.add(cell);
     cell.editor.element.addEventListener("focusin", () => {
       this.last = cell;
+    });
+    // What an input method wrote is looked at once it is done.
+    cell.editor.element.addEventListener("compositionend", () => {
+      this.later();
     });
     this.history.adopt(cell.editor, () => {
       if (this.showsMarkdown) {
@@ -781,12 +820,14 @@ export class Sheet {
   /** Gives the focus back to what has it now, a text or a button of the bar, once the page is drawn again. */
   get giveFocus(): (() => void) | undefined {
     const { focused } = this;
+    const { activeElement: button } = document;
     if (focused !== undefined) {
+      const isField = button instanceof HTMLInputElement;
       return () => {
-        focused.editor.focus();
+        // The field for a link stays open with what is typed in it, unless its words are new in the file.
+        (isField && button.checkVisibility() ? button : focused.editor).focus();
       };
     }
-    const { activeElement: button } = document;
     if (!(button instanceof HTMLElement) || this.page?.contains(button) !== true) {
       return undefined;
     }
@@ -947,8 +988,16 @@ export class Sheet {
     return words.map((each) => (each === "" ? "" : `${each} `)).join("");
   }
 
+  /** Shows an answer; while a person types it waits for the pause, since reading the texts asks about them again. */
+  private answered(): void {
+    if (this.timer === undefined) {
+      this.update();
+    }
+  }
+
   private update(): void {
     clearTimeout(this.timer);
+    this.timer = undefined;
     this.settle();
     const { changes, history } = this;
     const isChanged = changes.length > 0;
@@ -969,6 +1018,14 @@ export class Sheet {
       isBusy,
       canSave,
     });
+    this.linking.show({
+      owner: this.got.element,
+      cells: this.shownCells.filter(({ editor }) => editor.element.isConnected).toSorted(byPlace),
+      others: this.otherTexts,
+      isShown: canSave && !this.preview.isShown,
+      isBusy,
+      isChanged,
+    });
     this.bar.show({
       warning: this.warningOf(isChanged),
       text: isChanged
@@ -976,13 +1033,22 @@ export class Sheet {
           [this.note, this.preview.isShown ? "" : goneWords(changes, this.names), effect]
             .filter((each) => each !== "")
             .join(" ")
-        : this.note || "Nothing changed yet.",
+        : this.note || (this.linking.hasMentions ? "" : "Nothing changed yet."),
       isChanged,
       canUndo: history.canUndo,
       isBusy,
       canSave,
     });
     this.markdownButton.textContent = this.showsMarkdown ? "Show formatted" : "Show Markdown";
+  }
+
+  /** Markdown of the element that has no field on this page. */
+  private get otherTexts(): string[] {
+    const { texts, lists } = this.state;
+    const isShown = (key: string): boolean => texts.has(noteId(key)) || lists.has(key);
+    return Object.entries(this.got.element.properties)
+      .filter(([key]) => propDef(store.mm, key)?.markdown === true && !isShown(key))
+      .flatMap(([, value]) => itemsOf(value).map(({ text }) => text));
   }
 
   private canSave(): boolean {
@@ -1169,6 +1235,7 @@ export class Sheet {
       // What the element has besides its file, such as outdated evidence, can be new.
       this.got = got;
       this.preview.askAgain();
+      this.linking.again();
     }
     return isShown;
   }
@@ -1206,6 +1273,7 @@ export class Sheet {
     this.mount(page);
     // What the page fills in after it is drawn, such as the statuses of the criteria, finds their rows gone.
     this.isBehind = true;
+    this.linking.again();
     giveFocus?.();
   }
 

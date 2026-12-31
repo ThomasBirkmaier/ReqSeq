@@ -43,7 +43,7 @@ An element's page shows its text, properties and acceptance criteria (**Copy** a
 
 ## Write
 
-**Edit** lets you change texts, values and relations where you read them; **Save** in the bar below writes what changed. Its **All fields** and **New element** open a form. There, `[[` and a word of a title link another element; an image you paste or drop is added next to the element file ([Write the text of an element](/how-to/write-the-text-of-an-element/)). **Check** shows what ReqSeq would report before you save. Neither changes a status.
+**Edit** lets you change texts, values and relations where you read them; `@` or `[[` links another element, and words that name one are underlined at their first place. **Save** in the bar below writes what changed. Its **All fields** and **New element** open a form. An image you paste or drop is added next to the element file ([Write the text of an element](/how-to/write-the-text-of-an-element/)). **Check** shows what ReqSeq would report before you save. Neither changes a status.
 
 ## Decide
 
