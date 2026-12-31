@@ -127,7 +127,7 @@ export class RelationView {
       h(
         "div",
         { class: "nodes" },
-        comparedEntries(inFile(kind), get(kind)).map(({ text: id, kind: what }) => {
+        comparedEntries(inFile(kind), get(kind), true).map(({ text: id, kind: what }) => {
           const { className, content } = this.contentOf(kind, id);
           return what === "same"
             ? h("div", { class: className, "data-link": id }, content)

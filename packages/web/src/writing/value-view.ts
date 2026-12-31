@@ -8,7 +8,7 @@ import { popover } from "../popover.js";
 import { el, store, variantLabel } from "../store.js";
 import type { Held } from "./panels.js";
 import { choicePanel, placePanel, targetsPanel, textPanel } from "./panels.js";
-import { comparedEntries, isSame, oddTexts, targetIn, targetText, valueProps } from "./properties.js";
+import { comparedEntries, isSame, isSet, oddTexts, targetIn, targetText, valueProps } from "./properties.js";
 
 export interface ValueViewOptions {
   readonly element: DataExportElement;
@@ -146,7 +146,7 @@ export class ValueView {
         : h(
             "span",
             { class: "wr-diff" },
-            comparedEntries(before, now).map(({ text, kind }, i) => [
+            comparedEntries(before, now, isSet(store.mm, key)).map(({ text, kind }, i) => [
               i === 0 ? "" : between,
               h(kind === "same" ? "span" : kind, null, this.textOf(key, text)),
             ]),
@@ -270,20 +270,29 @@ export class ValueView {
 
   private addButton(key: string): HTMLElement {
     const settle = (): void => {
-      const isOn = host.contains(document.activeElement);
       if (this.adding === key) {
         this.adding = undefined;
       }
+      // Written no more, or on a page drawn again.
+      if (!this.add.isConnected) {
+        return;
+      }
+      const { activeElement: active } = document;
+      const next = this.add.contains(active) ? (active as HTMLElement).dataset["ctl"] : undefined;
       this.show();
-      if (isOn) {
-        this.focus(key);
+      // The buttons of the line are new ones, and this one can be a value now.
+      if (next !== undefined && active?.isConnected === false) {
+        this.focus(next.replace(/^add-/, ""));
       }
     };
     const host = this.button(key, h("span", null, propLabel(store.mm, key)), "add", () => {
       if (this.isPressed) {
         document.addEventListener("pointerup", () => setTimeout(settle), { once: true });
-      } else {
+      } else if (host.contains(document.activeElement)) {
         settle();
+      } else {
+        // The focus is on its way to what comes next.
+        setTimeout(settle);
       }
     });
     return host;

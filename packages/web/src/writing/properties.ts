@@ -107,18 +107,31 @@ export const isSame = (a: readonly string[] = [], b: readonly string[] = []): bo
 export const hasSame = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((x) => b.includes(x)) && b.every((x) => a.includes(x));
 
-/** `own` with what is the same as in the file as the file has it: the order of targets and choices says nothing. */
+/** Whether the order and the repetition of the entries say nothing, as in choices and targets, but not in typed entries. */
+export const isSet = (mm: Metamodel, key: string): boolean =>
+  ["choice", "relation"].includes(propDef(mm, key)?.kind ?? "");
+
+/** A number as it is saved: `5.0` is 5. What the file has stays as it reads. */
+const asSaved = (text: string, was: readonly string[]): string =>
+  was.includes(text) || text.trim() === "" || !Number.isFinite(Number(text)) ? text : String(Number(text));
+
+/** `own` with what is the same as in the file as the file has it, whatever the order of targets and choices. */
 export function settled(mm: Metamodel, file: Properties, own: Properties): Properties {
-  const settle = (part: "values" | "relations", isSet: (key: string) => boolean): Held =>
-    Object.fromEntries(
-      Object.entries(own[part]).map(([key, mine]) => {
-        const was = file[part][key] ?? [];
-        return [key, isSet(key) && hasSame(was, mine) ? was : mine];
-      }),
-    );
+  const settle = (was: readonly string[] = [], mine: readonly string[]): readonly string[] =>
+    hasSame(was, mine) ? was : mine;
   return {
-    values: settle("values", (key) => ["choice", "relation"].includes(propDef(mm, key)?.kind ?? "")),
-    relations: settle("relations", () => true),
+    values: Object.fromEntries(
+      Object.entries(own.values).map(([key, mine]) => {
+        const was = file.values[key] ?? [];
+        if (isSet(mm, key)) {
+          return [key, settle(was, mine)];
+        }
+        return [key, propDef(mm, key)?.kind === "number" ? mine.map((text) => asSaved(text, was)) : mine];
+      }),
+    ),
+    relations: Object.fromEntries(
+      Object.entries(own.relations).map(([kind, mine]) => [kind, settle(file.relations[kind], mine)]),
+    ),
   };
 }
 
@@ -152,23 +165,43 @@ export interface ComparedEntry {
   readonly kind: "same" | "del" | "ins";
 }
 
-/** The entries of the file with those that go away marked, then the new ones. */
-export function comparedEntries(was: readonly string[], now: readonly string[]): ComparedEntry[] {
-  const [gone, added] = [without(was, now), without(now, was)];
-  // Only the order or the number of the same entries changed.
-  const isWhole = !isSame(was, now) && gone.length + added.length === 0;
-  return [
-    ...was.map((text) => ({
-      text,
-      kind: isWhole || gone.includes(text) ? ("del" as const) : ("same" as const),
-    })),
-    ...(isWhole ? now : added).map((text) => ({ text, kind: "ins" as const })),
-  ];
+/** The entries in their order, with those that go away and the new ones marked; of a set, the new ones stand last. */
+export function comparedEntries(
+  was: readonly string[],
+  own: readonly string[],
+  isAnyOrder: boolean,
+): ComparedEntry[] {
+  const now = isAnyOrder ? [...was.filter((x) => own.includes(x)), ...without(own, was)] : own;
+  // How many entries the rests of both lists have in common, in the same order.
+  const common = was.map(() => now.map(() => 0));
+  const commonAt = (i: number, j: number): number => common[i]?.[j] ?? 0;
+  for (let i = was.length - 1; i >= 0; i--) {
+    for (let j = now.length - 1; j >= 0; j--) {
+      (common[i] ?? [])[j] =
+        was[i] === now[j] ? commonAt(i + 1, j + 1) + 1 : Math.max(commonAt(i + 1, j), commonAt(i, j + 1));
+    }
+  }
+  const out: ComparedEntry[] = [];
+  let [i, j] = [0, 0];
+  while (i < was.length || j < now.length) {
+    const [before, after] = [was[i], now[j]];
+    if (before !== undefined && before === after) {
+      out.push({ text: before, kind: "same" });
+      i++;
+      j++;
+    } else if (before !== undefined && (after === undefined || commonAt(i + 1, j) >= commonAt(i, j + 1))) {
+      out.push({ text: before, kind: "del" });
+      i++;
+    } else {
+      out.push({ text: after ?? "", kind: "ins" });
+      j++;
+    }
+  }
+  return out;
 }
 
-/** Whether a property is a list of typed entries, not of chosen ones. */
-const isTypedList = (d: Metamodel["properties"][number] | undefined): boolean =>
-  d?.many === true && d.kind !== "choice" && d.kind !== "relation";
+const isTypedList = (mm: Metamodel, key: string): boolean =>
+  propDef(mm, key)?.many === true && !isSet(mm, key);
 
 type SetItems = NonNullable<UpdateFields["setItems"]>;
 type Value = NonNullable<UpdateFields["set"]>[string];
@@ -201,7 +234,7 @@ function valueFields(mm: Metamodel, file: FileProperties, own: Properties): Upda
     const [first] = items;
     if (first === undefined) {
       unset.push(key);
-    } else if (isList && isTypedList(d) && mine.length === entries.length) {
+    } else if (isList && isTypedList(mm, key) && mine.length === entries.length) {
       // Entry by entry, so that the others stay as they are, also one that does not fit.
       setItems[key] = Object.fromEntries(
         items.flatMap((item, i) => (mine[i] === was[i] ? [] : [[String(entries[i]?.number), item]])),
@@ -241,9 +274,13 @@ export function withProperties(
   };
 }
 
+/** Whether a value changed here and outside holds both changes afterwards; else what the person set replaces the other. */
+export const isMerged = (mm: Metamodel, key: string): boolean =>
+  isSet(mm, key) && propDef(mm, key)?.many === true;
+
 /**
- * What the page has after its file went from `before` to `next`: what the person set stays, the rest is the new state. In
- * a list each entry counts for itself.
+ * What the page has after its file went from `before` to `next`: what the person set stays, the rest is the new state.
+ * Of several choices or targets each counts for itself; a list of typed entries stays as a whole.
  */
 export function mergeProperties(
   mm: Metamodel,
@@ -251,20 +288,23 @@ export function mergeProperties(
   own: Properties,
   next: Properties,
 ): Properties {
-  const merge = (part: "values" | "relations", isList: (key: string) => boolean): Held =>
+  const merge = (part: "values" | "relations", isEach: (key: string) => boolean): Held =>
     Object.fromEntries(
       Object.entries(next[part]).map(([key, now]) => {
         const was = before[part][key] ?? [];
         const mine = own[part][key] ?? was;
-        if (isSame(was, mine) || !isList(key)) {
-          return [key, isSame(was, mine) ? now : mine];
+        if (isSame(was, mine)) {
+          return [key, now];
+        }
+        if (isSame(was, now) || !isEach(key)) {
+          return [key, mine];
         }
         const kept = without(now, without(was, mine));
         return [key, [...kept, ...without(without(mine, was), kept)]];
       }),
     );
   return {
-    values: merge("values", (key) => propDef(mm, key)?.many === true),
+    values: merge("values", (key) => isMerged(mm, key)),
     relations: merge("relations", () => true),
   };
 }

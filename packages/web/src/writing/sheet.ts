@@ -29,6 +29,7 @@ import { Preview } from "./preview.js";
 import type { FileProperties, Properties } from "./properties.js";
 import {
   countOf,
+  isMerged,
   isSame,
   kindOf,
   mergeProperties,
@@ -57,10 +58,20 @@ interface State {
   readonly texts: ReadonlyMap<string, Cell>;
   readonly lists: ReadonlyMap<string, readonly Row[]>;
   readonly properties: Properties;
+  /** The values that were changed here and outside, where the own one replaces the other. */
+  readonly contested: ReadonlySet<string>;
 }
 
 const MOD = isMac() ? "⌘" : "Ctrl+";
 const ALT = isMac() ? "⌥" : "Alt+";
+
+/** The controls that take the focus of the control `name` when the page has it no more, the nearest first. */
+const standIns = (name: string): string[] => [
+  name,
+  name.replace(/^(val|add)-/, (kind) => (kind === "val-" ? "add-" : "val-")),
+  name.replace(/^drop-(.+)-[\da-f-]{36}$/, "find-$1"),
+  "add-relation",
+];
 
 /** What the page shows of each entry `items` of a list besides its text. */
 const shownIn = (list: Element, items: readonly FileItem[] = []): Shown[] =>
@@ -146,8 +157,6 @@ export class Sheet {
   private isElsewhere = false;
   /** The entries the person removed and the file changed. */
   private readonly contested = new Set<number>();
-  /** The values and relations that were changed here and outside, as changes name them. */
-  private readonly contestedProperties = new Set<string>();
   /** What the address of the page leads to now, when it is no longer this element. */
   private other: string | undefined;
   /** What the page shows of the element besides its texts can be out of date. */
@@ -171,7 +180,7 @@ export class Sheet {
     this.fields = fieldsOf(got);
     this.kinds = writtenKinds([...kinds, ...strayKinds(got.element, kinds)]);
     this.inFile = this.read();
-    this.state = { texts: new Map(), lists: new Map(), properties: this.inFile };
+    this.state = { texts: new Map(), lists: new Map(), properties: this.inFile, contested: new Set() };
     this.onLeft = onLeft;
     const leave = (): void => {
       void this.leave();
@@ -240,7 +249,7 @@ export class Sheet {
     const texts = new Map<string, Cell>();
     for (const field of Object.keys(this.fields.values.texts)) {
       const cell = this.state.texts.get(field);
-      if (this.takePlace(field, cell?.text !== undefined)) {
+      if (this.takePlace(field, cell !== undefined)) {
         texts.set(field, cell ?? this.textCell(field));
       }
     }
@@ -357,6 +366,9 @@ export class Sheet {
         placed.made?.remove();
         this.placed.delete(field);
       }
+    }
+    if ([...texts.keys(), ...lists.keys()].some((field) => !this.placed.has(field))) {
+      this.preview.uncover();
     }
     for (const [field, cell] of texts) {
       if (!this.placed.has(field)) {
@@ -537,6 +549,7 @@ export class Sheet {
     return offered.map((v, at) => ({
       id: v.id,
       shown: names.some((name, other) => other !== at && name === names[at]) ? shownId(v) : "",
+      repository: v.repository === this.got.element.repository ? undefined : v.repository,
     }));
   }
 
@@ -609,7 +622,10 @@ export class Sheet {
       Object.entries(properties[each]).some(([key, value]) => !isSame(value, now[each][key])),
     );
     if (isNew) {
-      this.act(() => ({ ...this.state, properties }), [], part);
+      // One that is as in the file again is settled.
+      const changed = propertyChanges(this.inFile, properties).map(({ field }) => field);
+      const contested = new Set(changed.filter((field) => this.state.contested.has(field)));
+      this.act(() => ({ ...this.state, properties, contested }), [], part);
     }
   }
 
@@ -736,14 +752,16 @@ export class Sheet {
     if (this.isSaving) {
       return true;
     }
-    const active = this.focused;
     closePopover(true);
+    const { giveFocus } = this;
     const fields = this.history[way]();
     if (fields !== undefined) {
       this.note = "";
-      const cell = this.shownCells.find(({ editor }) => editor === fields[0]) ?? active;
+      const cell = this.shownCells.find(({ editor }) => editor === fields[0]);
       if (cell?.editor.element.isConnected === true) {
         cell.editor.focus();
+      } else {
+        giveFocus?.();
       }
       this.update();
     }
@@ -775,8 +793,12 @@ export class Sheet {
     // The buttons of the bar go on to the new page; those of a value and a relation are made anew.
     const name = button.dataset["ctl"] ?? "";
     return () => {
-      const next = button.isConnected ? button : this.page?.querySelector(`[data-ctl="${CSS.escape(name)}"]`);
-      (next as HTMLElement | null | undefined)?.focus({ preventScroll: true });
+      const next = button.isConnected
+        ? button
+        : standIns(name)
+            .map((each) => this.page?.querySelector<HTMLElement>(`[data-ctl="${CSS.escape(each)}"]`))
+            .find((each) => each !== null);
+      next?.focus({ preventScroll: true });
     };
   }
 
@@ -820,6 +842,7 @@ export class Sheet {
           .map(([field, rows]) => [field, this.rowsOf(field, shownOf(rows))]),
       ),
       properties: this.inFile,
+      contested: new Set(),
     }));
     this.error = "";
     this.note = `Discarded. Undo brings it back.${this.alsoSay()}`;
@@ -1169,21 +1192,32 @@ export class Sheet {
       this.fields = fieldsOf(got);
       this.inFile = this.read();
       const mine = propertyChanges(was, this.state.properties).map(({ field }) => field);
-      propertyChanges(was, this.inFile)
-        .filter(({ field }) => mine.includes(field))
-        .forEach(({ field }) => this.contestedProperties.add(field));
+      const both = propertyChanges(was, this.inFile)
+        .map(({ field }) => field)
+        .filter((field) => mine.includes(field) && kindOf(field) === undefined && !isMerged(store.mm, field));
       const properties = mergeProperties(store.mm, was, this.state.properties, this.inFile);
-      this.state = { ...this.state, properties };
-      this.take(before);
-      this.isElsewhere ||= isOwn;
+      this.state = { ...this.state, properties, contested: new Set([...this.state.contested, ...both]) };
       // What they say is over: steps before a new file cannot be undone (`History.rebase`).
       this.note = "";
-      this.error = "";
+      this.error = this.lostWords();
+      this.take(before);
+      this.isElsewhere ||= isOwn;
     }
     this.mount(page);
     // What the page fills in after it is drawn, such as the statuses of the criteria, finds their rows gone.
     this.isBehind = true;
     giveFocus?.();
+  }
+
+  /** What was written in a text the file has as something else now, such as a list: it goes, so it is said to be copied. */
+  private lostWords(): string {
+    return [...this.state.texts]
+      .filter(([field, { text }]) => text !== undefined && !(field in this.fields.values.texts))
+      .map(
+        ([field, { text = "" }]) =>
+          `${this.names.field(field)} is no text in the file any more. What you wrote there cannot be saved: ${text.trim()}`,
+      )
+      .join(" ");
   }
 
   /** What the person did not change becomes what the file has now. */
@@ -1197,6 +1231,9 @@ export class Sheet {
     };
     for (const [field, cell] of this.state.texts) {
       take(cell, texts[field] ?? "");
+      if (texts[field] === undefined) {
+        replaced.push(cell.editor);
+      }
     }
     const { own } = this;
     const next = new Map<string, readonly Row[]>();
@@ -1260,7 +1297,7 @@ export class Sheet {
         );
       }),
       ...propertyChanges(this.inFile, this.state.properties).flatMap(({ field }) =>
-        this.contestedProperties.has(field) ? [this.names.field(field)] : [],
+        this.state.contested.has(field) ? [this.names.field(field)] : [],
       ),
     ];
   }

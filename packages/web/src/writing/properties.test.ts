@@ -2,6 +2,7 @@ import type { ElementGetOutput } from "@reqseq/core";
 import { describe, expect, it } from "vitest";
 import type { Metamodel } from "../meaning.js";
 import type { Properties } from "./properties.js";
+import type { UpdateFields } from "./values.js";
 import {
   comparedEntries,
   countOf,
@@ -150,21 +151,68 @@ describe("the values and relations of an element", () => {
     });
   });
 
-  it("stand beside those of the file, the ones that go away in their place and the new ones last", () => {
-    expect(comparedEntries(["a", "b"], ["a", "c"])).toEqual([
-      { text: "a", kind: "same" },
-      { text: "b", kind: "del" },
-      { text: "c", kind: "ins" },
-    ]);
-    // Another order alone is a change too, and so is one of two that read the same.
-    expect(comparedEntries(["1", "2"], ["2", "1"]).map(({ kind }) => kind)).toEqual([
-      "del",
-      "del",
-      "ins",
-      "ins",
-    ]);
-    expect(comparedEntries(["1", "1"], ["1"]).map(({ kind }) => kind)).toEqual(["del", "del", "ins"]);
-    expect(comparedEntries(["1"], ["1"])).toEqual([{ text: "1", kind: "same" }]);
+  it("stand beside those of the file in their order, and as a set with the new ones last", () => {
+    const said = (was: string[], now: string[], isAnyOrder = false): string =>
+      comparedEntries(was, now, isAnyOrder)
+        .map(({ text, kind }) => `${{ same: "", del: "-", ins: "+" }[kind]}${text}`)
+        .join(" ");
+    expect(said(["10", "20", "30"], ["10", "5", "30"])).toBe("10 -20 +5 30");
+    expect(said(["10", "20", "30"], ["10", "10", "30"])).toBe("10 -20 +10 30");
+    expect(said(["1", "2"], ["2", "1"])).toBe("-1 2 +1");
+    expect(said(["1", "1"], ["1"])).toBe("1 -1");
+    expect(said(["a", "b", "c"], ["c", "d", "a"], true)).toBe("a -b c +d");
+  });
+
+  it("of typed lists are merged, shown and sent as the person left them, for all short lists", () => {
+    const upTo = (n: number): string[][] =>
+      n === 0
+        ? [[]]
+        : [
+            [],
+            ...upTo(n - 1).flatMap((rest) => [
+              ["1", ...rest],
+              ["2", ...rest],
+            ]),
+          ];
+    const lists = [...new Map(upTo(3).map((list) => [list.join(), list])).values()];
+    const fileOf = (sizes: string[]) =>
+      propertiesOf(
+        MM,
+        { element: { type: "thing", properties: { sizes: sizes.map(Number) }, relations: [] } } as never,
+        [],
+      );
+    const saved = (file: string[], { set, unset, setItems }: UpdateFields): string[] =>
+      unset?.includes("sizes") === true
+        ? []
+        : ((set?.["sizes"] as number[] | undefined)?.map(String) ??
+          file.map((text, i) => JSON.stringify(setItems?.["sizes"]?.[String(i + 1)] ?? Number(text))));
+    for (const was of lists) {
+      for (const mine of lists) {
+        const entries = comparedEntries(was, mine, false);
+        const but = (kind: string): string[] =>
+          entries.filter((x) => x.kind !== kind).map(({ text }) => text);
+        expect([but("ins"), but("del")]).toEqual([was, mine]);
+        for (const next of lists) {
+          const [before, file] = [fileOf(was), fileOf(next)];
+          const page = mergeProperties(
+            MM,
+            before,
+            { ...before, values: { ...before.values, sizes: mine } },
+            file,
+          );
+          const kept = was.join() === mine.join() ? next : mine;
+          expect(page.values["sizes"]).toEqual(kept);
+          expect(saved(next, withProperties({}, MM, file, page))).toEqual(kept);
+        }
+      }
+    }
+  });
+
+  it("are the same number however it is written, but keep what the file has", () => {
+    const sizes = (typed: string[]) => settled(MM, FILE, own({ size: typed })).values["size"];
+    expect(sizes(["3.0"])).toEqual(["3"]);
+    expect(sizes(["4.50"])).toEqual(["4.5"]);
+    expect(sizes(["heavy"])).toEqual(["heavy"]);
   });
 
   it("count as one change each, a relation kind as many as its targets that changed", () => {

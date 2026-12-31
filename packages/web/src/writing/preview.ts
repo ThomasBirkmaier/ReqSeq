@@ -115,6 +115,11 @@ export class Preview {
     return true;
   }
 
+  /** Puts the fields back on the page until `show`, so that something can be placed beside them. */
+  uncover(): void {
+    this.comparison.hide(this.placed);
+  }
+
   /** Something else in the workspace changed, which what saving does can depend on. */
   askAgain(): void {
     this.asking.again();

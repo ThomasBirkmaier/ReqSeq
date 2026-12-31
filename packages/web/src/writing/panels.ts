@@ -251,6 +251,8 @@ export interface Offered {
   readonly id: string;
   /** What tells it from another of the same title. */
   readonly shown: string;
+  /** Its repository, when it is another one than that of the element. */
+  readonly repository?: string | undefined;
 }
 
 const MODES = [
@@ -299,7 +301,7 @@ export function appliesPanel(
   let chosen = entriesOf(get(), mode);
   // One the criterion names stays in reach, also when it is not offered any more.
   const more = chosen.map(idIn).filter((id) => !variants.some((v) => v.id === id));
-  const all = [...variants, ...more.map((id) => ({ id, shown: "" }))];
+  const all: Offered[] = [...variants, ...more.map((id) => ({ id, shown: "" }))];
   const say = (): void => {
     set(mode === "all" || chosen.length === 0 ? undefined : { [mode]: chosen });
     lines.draw();
@@ -319,13 +321,13 @@ export function appliesPanel(
     ),
     mode === "all"
       ? null
-      : all.map(({ id, shown }) =>
+      : all.map(({ id, shown, repository }) =>
           option(
             [variantLabel(id), shown === "" ? null : h("span", { class: "k" }, shown)],
             () => {
               chosen = chosen.some((x) => idIn(x) === id)
                 ? chosen.filter((x) => idIn(x) !== id)
-                : [...chosen, id];
+                : [...chosen, repository === undefined ? id : { id, repository }];
               say();
             },
             chosen.some((x) => idIn(x) === id),

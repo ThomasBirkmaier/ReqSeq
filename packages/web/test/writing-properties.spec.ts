@@ -25,6 +25,8 @@ interface World {
   stray: string;
   /** An element without any value in a list of its page. */
   readonly plain: Made[];
+  /** A variant in another repository, where the workspace knows variants. */
+  readonly far: string | undefined;
   /** A text beside the text of the element. */
   readonly note: string;
   readonly mm: Metamodel;
@@ -76,7 +78,18 @@ const test = base.extend<object, { ui: Ui; world: World }>({
       const note = mm.properties.find(
         (p) => type?.properties.includes(p.key) === true && p.markdown === true && p.many !== true,
       );
-      Object.assign(world, { mm, type, criteria, note: note?.key });
+      const products = path.join(workspace.root, "..", `${path.basename(workspace.root)}-products`);
+      const variant = mm.types.find((t) => t.meaning === "variant" && !t.abstract)?.key;
+      let far: string | undefined;
+      if (variant !== undefined) {
+        const file = path.join(workspace.root, "reqseq-workspace.yaml");
+        const more = `$1main: true\n  - name: products\n    url: ""\n    path: ../${path.basename(products)}\n`;
+        fs.mkdirSync(products);
+        fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/( +)main: true\r?\n/, more));
+        const input = { type: variant, title: "Far variant", repository: "products" };
+        far = (await run("element.create", input)).element.id;
+      }
+      Object.assign(world, { mm, type, criteria, far, note: note?.key });
       /** Makes an element whose file has `lines` of its own. */
       const make = async (title: string, lines: string): Promise<Made> => {
         const { element } = await run("element.create", {
@@ -91,7 +104,7 @@ const test = base.extend<object, { ui: Ui; world: World }>({
         return { id: element.id, ref: element.identifier ?? element.shortId };
       };
       // A property the metamodel does not have, as another tool may leave it.
-      for (let i = 0; i < 26; i++) {
+      for (let i = 0; i < 38; i++) {
         world.pool.push(await make(`Valued on the page ${String(i)}`, `${UNKNOWN}: kept as it is`));
       }
       world.plain.push(await make("Without values", ""));
@@ -116,6 +129,7 @@ const test = base.extend<object, { ui: Ui; world: World }>({
       await use({ server, root: workspace.root, run });
       await server.close();
       await workspace.cleanup();
+      fs.rmSync(products, { recursive: true, force: true });
     },
     { scope: "worker" },
   ],
@@ -816,6 +830,201 @@ test("a value changed on both sides is named before saving", async ({ page, open
   await button(page, "Save my changes").click();
   await expect(page.locator(".wr-bar")).toHaveCount(0);
   expect((await get(ui, made)).element.properties).toMatchObject({ weight: 5, owner: "Ann" });
+});
+
+/** Changes the element of `made` outside the page. */
+async function outside(ui: Ui, made: Made, change: Record<string, unknown>): Promise<void> {
+  const { fileSha256 } = await get(ui, made);
+  await ui.run("element.update", { ref: made.id, expectedFileSha256: fileSha256, ...change });
+}
+
+/** Types `text` into the value `key` in place of what it has. */
+async function type(page: Page, key: string, text: string): Promise<void> {
+  await value(page, key).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type(text);
+  await page.keyboard.press("Enter");
+}
+
+/** Saves on a file that changed outside; gives what the page asks before. */
+async function saveOver(page: Page): Promise<string> {
+  await button(page, "Save").click();
+  const asked = await page.getByRole("dialog").innerText();
+  await button(page, "Save my changes").click();
+  await expect(page.locator(".wr-bar")).toHaveCount(0);
+  return asked;
+}
+
+test("a list of numbers stays in its order when the file changes outside, and is shown as it is saved", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take(world);
+  await outside(ui, made, { set: { weights: [5, 5, 7] } });
+  const sent = updates(page);
+  await begin(page, open, made);
+  await value(page, "weights").click();
+  await panel(page).getByRole("spinbutton").first().fill("9");
+  await page.keyboard.press("Escape");
+  await outside(ui, made, { title: "Named elsewhere" });
+  await expect(field(page, "Title")).toHaveText("Named elsewhere");
+  await expect(control(page, "val-weights")).toHaveText("9, 5, 7");
+  await button(page, "Show 1 change").click();
+  const shown = page.locator(".pdl .wr-diff > *");
+  await expect(shown).toHaveText(["5", "9", "5", "7"]);
+  await expect(page.locator(".pdl .wr-diff > :is(del, ins)")).toHaveText(["5", "9"]);
+  expect(await saveOver(page)).not.toContain("Changed in both");
+  expect(sent.map(changeOf)).toEqual([{ setItems: { weights: { 1: 9 } } }]);
+  expect((await get(ui, made)).element.properties["weights"]).toEqual([9, 5, 7]);
+});
+
+test("a text that was just added stays with the focus when the file changes outside", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take(world);
+  await begin(page, open, made);
+  await control(page, `add-${world.note}`).click();
+  await expect(page.locator(".rationale .me-box:focus-within")).toHaveCount(1);
+  await outside(ui, made, { title: "Named elsewhere" });
+  await expect(field(page, "Title")).toHaveText("Named elsewhere");
+  await page.keyboard.type("Because it is so.");
+  await save(page);
+  expect((await get(ui, made)).element.properties[world.note]).toBe("Because it is so.");
+});
+
+test("a text that redo brings back while the changes are shown stands on the page", async ({
+  page,
+  open,
+  world,
+}) => {
+  await begin(page, open, take(world));
+  await field(page, "Title").click();
+  await page.keyboard.type("X");
+  await control(page, `add-${world.note}`).click();
+  await page.keyboard.type("Because.");
+  await button(page, "Show 2 changes").click();
+  const note = page.locator(".rationale");
+  await expect(note.locator("ins")).toHaveText("Because.");
+  await undo(page);
+  await undo(page);
+  await expect(note).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(note.locator("ins")).toHaveText("Because.");
+  await button(page, "Back to editing").click();
+  await expect(note.locator(".me")).toHaveText("Because.");
+});
+
+test("a criterion applies only in a variant of another repository", async ({ page, open, ui, world }) => {
+  test.skip(world.far === undefined, "The workspace has no variants");
+  const made = take(world);
+  await begin(page, open, made);
+  await button(page, "More for criterion 1").click();
+  await panel(page).getByRole("button", { name: "Applies only in some variants" }).click();
+  await button(page, "Only in").click();
+  await panel(page).getByRole("button", { name: "Far variant" }).click();
+  await page.keyboard.press("Escape");
+  await expect(bar(page)).toContainText(/New version|stay as they are/);
+  await save(page);
+  const criteria = (await get(ui, made)).element.properties[world.criteria] as readonly object[];
+  expect(criteria[0]).toMatchObject({ "only-in": [{ id: world.far, repository: "products" }] });
+});
+
+test("the focus stays in the page when Tab leaves a new value and when undo takes something back", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const [made, target] = [take(world), take(world)];
+  const kind = (await kindsOf(ui, world, made)).kinds.find((k) => k.targetTypes.includes(world.type.key));
+  if (kind !== undefined) {
+    await outside(ui, made, { addRelations: { [kind.kind]: [target.id] } });
+  }
+  await begin(page, open, made);
+  const line = page.getByRole("group", { name: "Add a property" });
+  const names = await line.getByRole("button").allInnerTexts();
+  const next = names[names.indexOf("weight") + 1] ?? "";
+  for (const typed of ["", "5"]) {
+    await control(page, "add-weight").click();
+    await page.keyboard.type(typed);
+    await page.keyboard.press("Tab");
+    await expect(line.getByRole("button", { name: next, exact: true })).toBeFocused();
+  }
+  await expect(control(page, "val-weight")).toHaveText("5");
+  await control(page, "val-weight").focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(control(page, "add-weight")).toBeFocused();
+  if (kind !== undefined) {
+    const cross = control(page, `drop-${kind.kind}-${target.id}`);
+    await cross.focus();
+    await page.keyboard.press("Enter");
+    await expect(cross).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(cross).toHaveCount(1);
+    await expect(page.locator(".col-left :focus")).toHaveCount(1);
+  }
+});
+
+test("only what replaces a change from outside is named, and no longer once it was given up", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const made = take(world);
+  await outside(ui, made, { set: { marks: ["a"] } });
+  await begin(page, open, made);
+  await value(page, "marks").click();
+  await panel(page).getByRole("button", { name: "Beta" }).click();
+  await page.keyboard.press("Escape");
+  await type(page, "owner", "Ann");
+  await outside(ui, made, { set: { marks: ["a", "c"], owner: "Bob" } });
+  await expect(control(page, "val-marks")).toHaveText("Alpha, Gamma, Beta");
+  const dialog = page.getByRole("dialog");
+  await button(page, "Save").click();
+  await expect(dialog).toContainText("Changed in both: owner.");
+  await button(page, "Keep editing").click();
+  await button(page, "Discard").click();
+  await expect(control(page, "val-owner")).toHaveText("Bob");
+  // Undo brings the own one back, and what it replaces with it.
+  await undo(page);
+  await button(page, "Save").click();
+  await expect(dialog).toContainText("Changed in both: owner.");
+  await button(page, "Keep editing").click();
+  await button(page, "Discard").click();
+  await type(page, "owner", "Cid");
+  expect(await saveOver(page)).not.toContain("Changed in both");
+  expect((await get(ui, made)).element.properties).toMatchObject({ marks: ["a", "c"], owner: "Cid" });
+});
+
+test("what was written in a text that is a list in the file now is said, and another way to write a number is no change", async ({
+  page,
+  open,
+  ui,
+  world,
+}) => {
+  const { note } = world;
+  const made = take(world);
+  await outside(ui, made, { set: { [note]: "One", weight: 5 } });
+  await begin(page, open, made);
+  await type(page, "weight", "5.0");
+  await expect(button(page, "Done")).toBeVisible();
+  await expect(button(page, "Undo")).toHaveCount(0);
+  await page.locator(".rationale .me").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Mine.");
+  await expect(button(page, "Show 1 change")).toBeVisible();
+  const file = path.join(ui.root, (await get(ui, made)).element.file);
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(`${note}: One`, `${note}: [One, Two]`));
+  await expect(bar(page)).toContainText("What you wrote there cannot be saved: Mine.");
+  await expect(control(page, `val-${note}`)).toHaveText("One, Two");
+  await expect(button(page, "Undo")).toHaveCount(0);
 });
 
 test("the panels and the relations are accessible, also in a narrow window under the text", async ({
