@@ -96,6 +96,8 @@ test("what looks like Markdown gets its format while it is typed", async ({ page
     ["Das ist **fett** und *kursiv* und `x*y*z`.", "Das ist **fett** und *kursiv* und `x*y*z`."],
     ["~~alt~~ _neu_ __da__!", "~~alt~~ *neu* **da**!"],
     ["siehe [hier](https://e.com/a) nach", "siehe [hier](https://e.com/a) nach"],
+    ["_my_var und __init__x", "\\_my\\_var und \\_\\_init\\_\\_x"],
+    ["[x](https://e.com/_a_) (_neu_)", "[x](https://e.com/_a_) (*neu*)"],
     ["2*3*4 a_b_c", "2\\*3\\*4 a\\_b\\_c"],
     ["## Titel", "## Titel"],
     ["> Zitat", "> Zitat"],
@@ -104,10 +106,17 @@ test("what looks like Markdown gets its format while it is typed", async ({ page
     await show({});
     await field(page).focus();
     await page.keyboard.type(typed);
-    expect((await markdown()).replaceAll("2*3*4", "2\\*3\\*4").replaceAll("a_b_c", "a\\_b\\_c")).toBe(
-      written,
+    // Core sets an escape only where a sign could mean something.
+    expect((await markdown()).replaceAll(/\\(?=[*_])/gu, ""), typed).toBe(
+      written.replaceAll(/\\(?=[*_])/gu, ""),
     );
   }
+  await show({});
+  await field(page).focus();
+  await page.keyboard.type("_a_");
+  await press(page, "Enter");
+  await page.keyboard.type("> Zitat");
+  await expect(field(page).locator("em")).toHaveText("a");
   await expect(field(page).locator("blockquote")).toHaveText("Zitat");
 });
 
@@ -147,6 +156,59 @@ test("lists: items, levels and the way out", async ({ page, show, markdown }) =>
   await press(page, "Home");
   await press(page, "Backspace");
   expect(await markdown()).toBe("- a\n\nb");
+});
+
+test("lists keep their kind when items are indented or lists meet", async ({ page, show, markdown }) => {
+  await show({ markdown: "1. a\n2. b\n   - c\n3. d" });
+  await field(page).getByText("c", { exact: true }).click();
+  await press(page, "Home");
+  await press(page, "Shift+ArrowDown");
+  await press(page, "Shift+End");
+  await press(page, "Mod+]");
+  expect(await markdown()).toBe("1. a\n   1. b\n      - c\n   2. d");
+  await show({ markdown: "- a\n\n1. b\n2. c" });
+  await focus(page, "start");
+  await press(page, "End");
+  await press(page, "Delete");
+  expect(await markdown()).toBe("- a\n\nb\n\n1. c");
+  await press(page, "Delete");
+  expect(await markdown()).toBe("- a\n- b\n\n1. c");
+  await show({ markdown: "- a\n\nb\n\n1. c" });
+  await field(page).getByText("b", { exact: true }).click();
+  await press(page, "Home");
+  await press(page, "Backspace");
+  await page.keyboard.type("x");
+  expect(await markdown()).toBe("- a\n- xb\n\n1. c");
+});
+
+test("Backspace at its start makes a heading a paragraph, also in the first block", async ({
+  page,
+  show,
+  markdown,
+}) => {
+  await show({ markdown: "## a\n\n## b" });
+  for (const at of ["start", "end"] as const) {
+    await focus(page, at);
+    await press(page, "Home");
+    await press(page, "Backspace");
+  }
+  expect(await markdown()).toBe("a\n\nb");
+});
+
+test("the keys of the levels never reach the browser", async ({ page, show }) => {
+  await show({ markdown: "a" });
+  await page.evaluate(() => {
+    Object.assign(window, { left: [] });
+    window.addEventListener("keydown", ({ key, defaultPrevented }) => {
+      if (key === "[" || key === "]") {
+        (window as unknown as { left: boolean[] }).left.push(defaultPrevented);
+      }
+    });
+  });
+  await focus(page, "start");
+  await press(page, "Mod+[");
+  await press(page, "Mod+]");
+  expect(await page.evaluate(() => (window as unknown as { left: boolean[] }).left)).toEqual([true, true]);
 });
 
 test("a paragraph is split and joined, and the blocks beside it keep their lines", async ({
@@ -215,8 +277,9 @@ test("the bar at marked text sets formats and shows them", async ({ page, show, 
   await bold.click();
   await expect(bold).toHaveAttribute("aria-pressed", "true");
   await expect(field(page)).toBeFocused();
-  await bar(page).getByRole("button", { name: "Strikethrough" }).click();
-  expect(await markdown()).toBe("Hier steht ein **~~Wort~~** im Satz.");
+  await expect(bar(page).getByRole("button")).toHaveText(["B", "I", "‹›", "Link"]);
+  await bar(page).getByRole("button", { name: "Italic" }).click();
+  expect(await markdown()).toBe("Hier steht ein **_Wort_** im Satz.");
   await press(page, "Escape");
   await expect(bar(page)).toBeHidden();
   await press(page, "ArrowRight");
@@ -259,6 +322,58 @@ test("a link is set, changed and taken away in the bar", async ({ page, show, ma
   await press(page, "Mod+k");
   await page.getByRole("button", { name: "Remove link" }).click();
   expect(await markdown()).toBe("Hier steht ein Worte im Satz.");
+});
+
+test("a link is changed as a whole, and on the words that are marked", async ({ page, show, markdown }) => {
+  const address = page.getByRole("textbox", { name: "Address of the link" });
+  await show({ markdown: "[foo **bar**\nbaz](https://old) Ende" });
+  await focus(page, "start");
+  await press(page, "ArrowRight");
+  await press(page, "Mod+k");
+  await expect(address).toHaveValue("https://old");
+  await page.keyboard.type("https://new");
+  await press(page, "Enter");
+  expect(await markdown()).toBe("[foo **bar**\nbaz](https://new) Ende");
+  // The field for one link is not the one for the next.
+  await show({ markdown: "[A](https://a) Wort" });
+  await focus(page, "start");
+  await press(page, "Mod+k");
+  await expect(address).toHaveValue("https://a");
+  await field(page).getByText("Wort").click();
+  await expect(address).toBeHidden();
+  await mark(page, "Wort");
+  await press(page, "Mod+k");
+  await expect(address).toHaveValue("");
+  await expect(address).toBeFocused();
+  await page.keyboard.type("https://b");
+  // Safari gives a button no focus, and the field loses it.
+  await page.evaluate(() => {
+    document.addEventListener("mousedown", ({ defaultPrevented }) => {
+      if (!defaultPrevented) {
+        (document.activeElement as HTMLElement).blur();
+      }
+    });
+  });
+  await page.getByRole("button", { name: "Apply" }).click();
+  expect(await markdown()).toBe("[A](https://a) [Wort](https://b)");
+  // A selection that reaches into the next block ends with its words.
+  await show({ markdown: "foo\n\nbar" });
+  await focus(page, "start");
+  await press(page, "Shift+End");
+  await press(page, "Shift+ArrowRight");
+  await press(page, "Mod+k");
+  await page.keyboard.type("https://c");
+  await press(page, "Enter");
+  await page.keyboard.type("!");
+  expect(await markdown()).toBe("[foo](https://c)!\n\nbar");
+});
+
+test("the bar stays in the window when more is marked than it shows", async ({ page, show }) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await show({ markdown: Array.from({ length: 60 }, (_, i) => `Absatz ${String(i)}`).join("\n\n") });
+  await field(page).getByText("Absatz 30").click();
+  await press(page, "Mod+a");
+  await expect(bar(page)).toBeInViewport({ ratio: 1 });
 });
 
 test("no address in the text is a live link, and an image comes only from the page", async ({
@@ -328,6 +443,85 @@ test("a source block is written as typed, and the text goes on before and after 
   expect(await markdown()).toBe("vor\n\nnach");
 });
 
+test("an arrow key goes through the lines a long source block has on the screen", async ({
+  page,
+  show,
+  markdown,
+}) => {
+  const long = `$x$ ${"Wort ".repeat(60)}Ende`;
+  await show({ markdown: long });
+  await focus(page, "start");
+  await press(page, "ArrowDown");
+  expect(await steps(page)).toMatchObject({ undo: 0, changes: 0 });
+  await focus(page, "end");
+  await press(page, "ArrowDown");
+  await page.keyboard.type("a");
+  expect(await markdown()).toBe(`${long}\n\na`);
+});
+
+test("the whole Markdown stays Markdown, whatever is pressed", async ({ page, show, markdown }) => {
+  await show({ markdown: "a" });
+  await focus(page, "end");
+  await showMarkdown(page, true);
+  await press(page, "Mod+Enter");
+  await field(page)
+    .locator("pre")
+    .click({ modifiers: ["ControlOrMeta"], position: { x: 3, y: 5 } });
+  await focus(page, "end");
+  await page.keyboard.type(" **b** x");
+  expect(await markdown()).toBe("a **b** x");
+  await expect(field(page).locator("pre")).toHaveCount(1);
+});
+
+test("Show Markdown keeps the cursor at its text where the place has none", async ({
+  page,
+  show,
+  markdown,
+}) => {
+  await show({ markdown: "intro\n\n- eins\n- zwei" });
+  await focus(page, "start");
+  await showMarkdown(page, true);
+  await focus(page, "end");
+  await press(page, "Home");
+  // Also waits until the editor has heard of the cursor.
+  expect(await markdown()).toBe("intro\n\n- eins\n- zwei");
+  await showMarkdown(page, false);
+  await page.keyboard.type("X");
+  expect(await markdown()).toBe("intro\n\n- eins\n- Xzwei");
+  await show({ markdown: "eins\n\nzwei" });
+  await focus(page, "end");
+  await press(page, "Enter");
+  await showMarkdown(page, true);
+  await page.keyboard.type("X");
+  expect(await markdown()).toBe("eins\n\nzweiX");
+});
+
+test("a change in the Markdown leaves the line endings of the other lines", async ({
+  page,
+  show,
+  markdown,
+}) => {
+  await show({ markdown: "a\r\nb\nc\n" });
+  await focus(page, "start");
+  await showMarkdown(page, true);
+  await page.keyboard.type("x");
+  expect(await markdown()).toBe("xa\r\nb\nc\n");
+  await showMarkdown(page, false);
+  expect(await markdown()).toBe("xa\r\nb\nc\n");
+});
+
+test("the number of steps only grows with new steps", async ({ page, show }) => {
+  await show({ markdown: "a" });
+  const counts = await page.evaluate(() => {
+    const [editor] = (window as unknown as PagesWindow).pages.editors();
+    return Array.from({ length: 130 }, (_, i) => {
+      editor?.showMarkdown(i % 2 === 0);
+      return editor?.undoSteps;
+    });
+  });
+  expect(counts).toEqual(Array.from({ length: 130 }, (_, i) => i + 1));
+});
+
 test("Show Markdown and back keeps the text, the cursor, the original and undo", async ({
   page,
   show,
@@ -390,12 +584,26 @@ test("a reference keeps its version and repository in a changed block, and when 
 });
 
 test("cut and pasted blocks keep their source", async ({ page, show, markdown }) => {
-  await show({ markdown: `_a_\n\n- b\n\n${TABLE}\n\nc` });
+  await show({ markdown: `_a_\n\n- b\n\n${TABLE}\n\nc [d](file:///srv/d.pdf)` });
   await focus(page, "start");
   await press(page, "Mod+a");
   await press(page, "ControlOrMeta+x");
   await press(page, "ControlOrMeta+v");
-  expect(await markdown()).toBe(`_a_\n\n- b\n\n${TABLE}\n\nc`);
+  expect(await markdown()).toBe(`_a_\n\n- b\n\n${TABLE}\n\nc [d](file:///srv/d.pdf)`);
+});
+
+test("copied text keeps line breaks and the words of an image", async ({ page, show }) => {
+  await show({ markdown: "eins\\\nzwei ![da](found.png)" });
+  await focus(page, "start");
+  await press(page, "Mod+a");
+  const copied = await page.evaluate(() => {
+    const clipboardData = new DataTransfer();
+    const event = new Event("copy", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: clipboardData });
+    document.activeElement?.dispatchEvent(event);
+    return clipboardData.getData("text/plain");
+  });
+  expect(copied).toBe("eins\nzwei da");
 });
 
 test("pasting keeps only the known formats", async ({ page, show, markdown }) => {
@@ -421,6 +629,21 @@ test("pasting keeps only the known formats", async ({ page, show, markdown }) =>
       "Vor **dick**\n\n- eins\n  1. innen\n- zwei\n\nx y\n\n1 2",
     ],
     [
+      "Word, with a list of the other kind right after a list, and a level that is none",
+      `<p style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">·</span>a</p><p style="mso-list:l1 level1 lfo2"><span style="mso-list:Ignore">1.</span>b</p><p style="mso-list:l0 level0 lfo1">c</p>`,
+      "- a\n\n1. b\n\nc",
+    ],
+    [
+      "bold headings",
+      `<style>h3{font-weight:bold}</style><h2 style="font-weight:700">Titel <span style="font-weight:bold">eins</span></h2><h3>zwei <strong>drei</strong></h3>`,
+      "## Titel eins\n\n### zwei **drei**",
+    ],
+    [
+      "addresses that hide their scheme",
+      `<p><a data-address=" java&#9;script:x">a</a> <a href="&#1;data:x">b</a> <a href=" https://e.com/&#10;a">c</a></p>`,
+      "a b [c](https://e.com/a)",
+    ],
+    [
       "Google Docs",
       `<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1"><p dir="ltr"><span style="font-weight:700;font-style:normal">fett</span><span style="font-weight:400"> normal </span><span style="font-style:italic">schräg</span></p></b>`,
       "**fett** normal *schräg*",
@@ -437,18 +660,24 @@ test("pasting keeps only the known formats", async ({ page, show, markdown }) =>
   await field(page).focus();
   await paste(page, { "text/plain": "eins *zwei*\r\ndrei <b>x</b>" });
   await expect(field(page).locator("p")).toHaveText(["eins *zwei*", "drei <b>x</b>"]);
-  // An image from the clipboard is for the page, which writes it as a file.
-  await show({ markdown: "a" });
-  await field(page).focus();
-  const isTaken = await page.evaluate(() => {
-    const clipboardData = new DataTransfer();
-    clipboardData.items.add(new File(["x"], "x.png", { type: "image/png" }));
-    const event = new Event("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "clipboardData", { value: clipboardData });
-    return document.activeElement?.dispatchEvent(event) === false;
-  });
-  expect(isTaken).toBe(true);
-  expect(await markdown()).toBe("a");
+  // An image from the clipboard is for the page, which writes it as a file; what is marked stays.
+  for (const html of ["", '<meta charset="utf-8"><img src="http://192.0.2.10/i.png" alt="Bild">']) {
+    await show({ markdown: "a" });
+    await focus(page, "start");
+    await press(page, "Shift+End");
+    const isTaken = await page.evaluate((beside) => {
+      const clipboardData = new DataTransfer();
+      if (beside !== "") {
+        clipboardData.setData("text/html", beside);
+      }
+      clipboardData.items.add(new File(["x"], "x.png", { type: "image/png" }));
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: clipboardData });
+      return document.activeElement?.dispatchEvent(event) === false;
+    }, html);
+    expect(isTaken).toBe(true);
+    expect(await markdown()).toBe("a");
+  }
 });
 
 test("into Markdown and into a line, only the characters are pasted", async ({ page, show, markdown }) => {
@@ -459,7 +688,7 @@ test("into Markdown and into a line, only the characters are pasted", async ({ p
   expect(await markdown()).toBe("```y\nz\nx\n```");
   await field(page, "Title").click();
   await press(page, "End");
-  await paste(page, { "text/plain": " a\r\nb" });
+  await paste(page, { "text/html": "<p>a</p><p><b>b</b></p>", "text/plain": " a\r\nb" });
   expect(await markdown(1)).toBe("T a b");
 });
 
@@ -475,18 +704,9 @@ test("a line of text has no formats, and Enter ends nothing", async ({ page, sho
   expect(await markdown()).toBe("a_b_c *x* - 1.");
   await press(page, "Mod+z");
   expect(await markdown()).toBe("a_b_c");
-});
-
-test("a text that is read only can be reached and copied, not changed", async ({ page, show, markdown }) => {
-  await show({ isReadOnly: true, markdown: "Ein **Satz**" });
-  await press(page, "Tab");
-  await expect(field(page)).toBeFocused();
-  await expect(field(page)).toHaveAttribute("aria-readonly", "true");
-  await page.keyboard.type("x");
-  await press(page, "Mod+a");
-  await press(page, "Backspace");
-  expect(await markdown()).toBe("Ein **Satz**");
-  await expect(bar(page)).toHaveCount(0);
+  // Untouched, also a line ending stays.
+  await show({ isLine: true, name: "Title", markdown: "a\nb" });
+  expect(await markdown()).toBe("a\nb");
 });
 
 test("the page takes the keys it asks for before the editor", async ({ page, show, markdown }) => {

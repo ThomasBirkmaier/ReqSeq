@@ -8,8 +8,6 @@ export interface MarkdownEditorOptions {
   readonly name: string;
   /** One line of plain text, as a title: no formats, and Enter ends nothing. */
   readonly isLine?: boolean;
-  /** The text can be read and copied, not changed. */
-  readonly isReadOnly?: boolean;
   /** The class that gives the text its look on the page, such as `prose`. */
   readonly look?: string;
   /** Where an image of the text comes from; without it, an image is its Markdown. */

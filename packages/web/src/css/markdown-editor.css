@@ -10,22 +10,18 @@
   font-variant-ligatures: none;
   caret-color: var(--accent);
   border-radius: 4px;
-}
-.me:focus {
-  outline: 2px solid transparent;
-}
-.me[contenteditable="true"] {
   cursor: text;
   box-shadow: 0 0 0 6px transparent;
   transition:
     background var(--fast),
     box-shadow var(--fast);
 }
-.me[contenteditable="true"]:hover {
+.me:hover {
   background: var(--hover);
   box-shadow: 0 0 0 6px var(--hover);
 }
-.me[contenteditable="true"]:focus {
+.me:focus {
+  outline: 2px solid transparent;
   --me-focus: color-mix(in srgb, var(--accent) 5%, var(--pane));
   background: var(--me-focus);
   box-shadow: 0 0 0 6px var(--me-focus);
@@ -89,9 +85,6 @@
 }
 .me-tools .me-emphasis {
   font-style: italic;
-}
-.me-tools .me-strikethrough {
-  text-decoration: line-through;
 }
 .me-tools .me-code {
   font: 500 12px var(--mono);

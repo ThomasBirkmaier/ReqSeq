@@ -104,6 +104,7 @@ const nodes = {
     ],
     // Without an address the browser would load; the view shows the image (image.ts).
     toDOM: ({ attrs }) => ["img", { "data-address": text(attrs["address"]), alt: text(attrs["alt"]) }],
+    leafText: ({ attrs }) => text(attrs["alt"]),
   },
   hard_break: {
     group: "inline",
@@ -112,6 +113,7 @@ const nodes = {
     linebreakReplacement: true,
     parseDOM: [{ tag: "br" }],
     toDOM: () => ["br"],
+    leafText: () => "\n",
   },
 } satisfies Record<string, NodeSpec>;
 

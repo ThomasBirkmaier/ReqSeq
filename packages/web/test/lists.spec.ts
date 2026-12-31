@@ -709,6 +709,22 @@ test("the finder opens a list or an element from any page", async ({ page, open,
   await settle(page);
   await expect(page.getByRole("heading", { level: 1, name: "All elements" })).toBeVisible();
 
+  // A field that takes the key keeps it, as the Markdown editor does for a link.
+  await page.evaluate(() => {
+    const takes = (event: Event): void => {
+      event.preventDefault();
+    };
+    document.body.addEventListener("keydown", takes);
+    document.body.addEventListener(
+      "keyup",
+      () => {
+        document.body.removeEventListener("keydown", takes);
+      },
+      { once: true },
+    );
+  });
+  await page.keyboard.press("Control+k");
+  await expect(finder).toBeHidden();
   await page.keyboard.press("Control+k");
   await finder.fill(target.identifier ?? target.shortId);
   await expect(

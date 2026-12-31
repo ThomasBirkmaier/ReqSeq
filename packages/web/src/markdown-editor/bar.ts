@@ -2,7 +2,7 @@
 // Alt+F10 goes there at once, Escape comes back.
 import type { ResolvedPos } from "prosemirror-model";
 import type { Command, EditorState, PluginView } from "prosemirror-state";
-import { NodeSelection, Plugin, PluginKey, TextSelection } from "prosemirror-state";
+import { NodeSelection, Plugin, PluginKey, Selection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import { h } from "../dom.js";
@@ -21,11 +21,7 @@ const linking = new PluginKey<Range | null>("link");
 
 const GAP = 6;
 
-const shortcut = (key: string): string => {
-  const letter = key.replace("Shift-", "").toUpperCase();
-  const isShifted = key.startsWith("Shift-");
-  return isMac() ? `${isShifted ? "⇧" : ""}⌘${letter}` : `Ctrl+${isShifted ? "Shift+" : ""}${letter}`;
-};
+const shortcut = (key: string): string => `${isMac() ? "⌘" : "Ctrl+"}${key.toUpperCase()}`;
 
 /** The link at a position of the text, with everything beside it that belongs to it. */
 const linkAt = (at: ResolvedPos): (Range & { readonly address: string }) | undefined => {
@@ -34,10 +30,10 @@ const linkAt = (at: ResolvedPos): (Range & { readonly address: string }) | undef
   let found: { from: number; to: number; address: string } | undefined;
   parent.forEach((node, offset) => {
     const address = marks.link.isInSet(node.marks)?.attrs["address"] as string | undefined;
-    if (address === undefined || (found !== undefined && found.to >= start + parentOffset)) {
+    const isNext = found?.address === address && found?.to === start + offset;
+    if (address === undefined || (!isNext && found !== undefined && found.to >= start + parentOffset)) {
       return;
     }
-    const isNext = found?.address === address && found.to === start + offset;
     found = {
       from: isNext ? (found?.from ?? 0) : start + offset,
       to: start + offset + node.nodeSize,
@@ -49,36 +45,27 @@ const linkAt = (at: ResolvedPos): (Range & { readonly address: string }) | undef
     : undefined;
 };
 
-/** What a link would be put on: the marked words without the spaces around them, or the link at the cursor. */
-const rangeOf = (state: EditorState): Range | undefined => {
-  if (state.selection.empty) {
-    return linkAt(state.selection.$from);
-  }
-  if (!isFormattable(state)) {
-    return undefined;
-  }
-  const marked = TextSelection.between(state.selection.$from, state.selection.$to);
-  const words = state.doc.textBetween(marked.from, marked.to, "\n", "\uFFFC");
-  return {
-    from: marked.from + words.length - words.trimStart().length,
-    to: marked.to - (words.length - words.trimEnd().length),
-  };
-};
-
-/** Whether the selection holds words that formats can be set on. */
-const isFormattable = ({ doc, selection }: EditorState): boolean => {
-  let found = false;
+/** The marked words that formats can be set on, without the spaces around them. */
+const wordsOf = ({ doc, selection }: EditorState): Range | undefined => {
+  let found: Range | undefined;
   if (!(selection instanceof NodeSelection)) {
     doc.nodesBetween(selection.from, selection.to, (node, position, parent) => {
-      const marked = node.text?.slice(
-        Math.max(0, selection.from - position),
-        Math.max(0, selection.to - position),
-      );
-      found ||= parent?.type !== nodes.source && (marked ?? "").trim() !== "";
+      const start = Math.max(selection.from, position);
+      const words = node.text?.slice(start - position, selection.to - position) ?? "";
+      if (words.trim() !== "" && parent?.type !== nodes.source) {
+        found = {
+          from: found?.from ?? start + words.length - words.trimStart().length,
+          to: start + words.trimEnd().length,
+        };
+      }
     });
   }
   return found;
 };
+
+/** What a link would be put on: the marked words, or the link at the cursor. */
+const rangeOf = (state: EditorState): Range | undefined =>
+  state.selection.empty ? linkAt(state.selection.$from) : wordsOf(state);
 
 /** Opens the field for the address of the link. */
 export const editLink: Command = (state, dispatch) => {
@@ -152,10 +139,21 @@ class Bar implements PluginView {
     // The box outlives the bar: another text in the same editor gets a bar of its own.
     const { signal } = this.over;
     const { dom: text } = this.view;
-    // The text keeps the focus and its selection when the mouse presses a button.
-    this.buttons.addEventListener("mousedown", (event) => {
-      event.preventDefault();
+    // The focus stays where it is when the mouse presses a button. Safari gives none to a button, so that the field
+    // for the link would close before the click.
+    this.dom.addEventListener("mousedown", (event) => {
+      if (event.target !== this.address) {
+        event.preventDefault();
+      }
     });
+    // Who goes on in the text is done with the link.
+    text.addEventListener(
+      "focus",
+      () => {
+        this.close();
+      },
+      { signal },
+    );
     text.addEventListener("pointerdown", () => (this.isHeld = true), { signal });
     for (const end of ["pointerup", "pointercancel"]) {
       window.addEventListener(
@@ -273,7 +271,7 @@ class Bar implements PluginView {
     if (address !== "") {
       tr.addMark(from, to, marks.link.create({ address }));
     }
-    this.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, to)));
+    this.view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(to), -1)));
     this.view.focus();
   }
 
@@ -298,7 +296,7 @@ class Bar implements PluginView {
   private show(): void {
     const { state } = this.view;
     const { range } = this;
-    const isWanted = range !== null || (isFormattable(state) && !this.isHeld && !this.isDismissed);
+    const isWanted = range !== null || (wordsOf(state) !== undefined && !this.isHeld && !this.isDismissed);
     this.dom.hidden = !isWanted || !this.box.contains(document.activeElement);
     this.form.hidden = range === null;
     this.buttons.hidden = range !== null;
@@ -313,14 +311,15 @@ class Bar implements PluginView {
     this.place(range ?? state.selection);
   }
 
-  /** Above the marked text, or below it where the window ends; never beyond the sides of the field. */
+  /** Above the marked text, or below it where the window ends; never beyond the window or the sides of the field. */
   private place({ from, to }: Range): void {
     const box = this.box.getBoundingClientRect();
     const start = this.view.coordsAtPos(from, 1);
     const end = this.view.coordsAtPos(to, -1);
     const { offsetHeight, offsetWidth } = this.dom;
     const isAbove = start.top - offsetHeight - GAP >= 0;
-    const top = isAbove ? start.top - offsetHeight - GAP : end.bottom + GAP;
+    const wanted = isAbove ? start.top - offsetHeight - GAP : end.bottom + GAP;
+    const top = Math.max(GAP, Math.min(wanted, window.innerHeight - offsetHeight - GAP));
     const left = Math.max(0, Math.min(start.left - box.left, box.width - offsetWidth));
     this.dom.style.setProperty("top", `${String(top - box.top)}px`);
     this.dom.style.setProperty("left", `${String(left)}px`);

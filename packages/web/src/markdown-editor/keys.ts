@@ -13,33 +13,44 @@ import {
 import { redo, undo } from "prosemirror-history";
 import { undoInputRule } from "prosemirror-inputrules";
 import { keymap } from "prosemirror-keymap";
-import type { ResolvedPos } from "prosemirror-model";
+import type { Node, ResolvedPos } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem } from "prosemirror-schema-list";
-import type { Command, EditorState, Plugin } from "prosemirror-state";
-import { TextSelection } from "prosemirror-state";
+import type { Command, EditorState } from "prosemirror-state";
+import { NodeSelection, Plugin, Selection, TextSelection } from "prosemirror-state";
 import { schema } from "./schema.js";
+import { finished } from "./typing.js";
 
 const { nodes, marks } = schema;
 
 export const isMac = (): boolean => /Mac|iP(?:hone|[oa]d)/u.test(navigator.platform);
 
-/** The marks a person sets, with their name, their key and what the bar shows for them. */
+/** The marks of the bar, with their name, their key and what the bar shows for them. */
 export const FORMATS = [
   { mark: "strong", name: "Bold", key: "b", sign: "B" },
   { mark: "emphasis", name: "Italic", key: "i", sign: "I" },
-  { mark: "strikethrough", name: "Strikethrough", key: "Shift-x", sign: "S" },
   { mark: "code", name: "Code", key: "e", sign: "‹›" },
 ] as const;
 
 export const LINK_KEY = "k";
 
-export const toggle = (mark: (typeof FORMATS)[number]["mark"]): Command => toggleMark(marks[mark]);
+export const toggle = (mark: (typeof FORMATS)[number]["mark"] | "strikethrough"): Command =>
+  toggleMark(marks[mark]);
 
 const cursorOf = ({ selection }: EditorState): ResolvedPos | null =>
   selection instanceof TextSelection ? selection.$cursor : null;
 
 /** Whether the whole text is shown as Markdown, in one source block. */
 const isWhole = ({ doc }: EditorState): boolean => doc.attrs["formatted"] !== null;
+
+/** The whole Markdown stays in its one block: in any other, signs would become formats. */
+const oneBlock = (): Plugin =>
+  new Plugin({
+    filterTransaction: ({ doc, selection }) =>
+      doc.attrs["formatted"] === null ||
+      (doc.childCount === 1 &&
+        doc.firstChild?.type === nodes.source &&
+        !(selection instanceof NodeSelection)),
+  });
 
 const hardBreak: Command = (state, dispatch) => {
   if (state.selection.$from.parent.type.spec.code === true) {
@@ -60,21 +71,77 @@ const outOfList: Command = (state, dispatch) => {
     : false;
 };
 
-/** A source block or heading that holds nothing becomes a paragraph. */
-const emptyToParagraph: Command = (state, dispatch) => {
+/** A heading becomes a paragraph at its start, a source block when it holds nothing. */
+const toParagraph: Command = (state, dispatch) => {
   const cursor = cursorOf(state);
-  return !isWhole(state) && cursor?.parent.content.size === 0 && cursor.parent.type !== nodes.paragraph
+  return cursor?.parentOffset === 0 &&
+    !isWhole(state) &&
+    (cursor.parent.type === nodes.heading ||
+      (cursor.parent.type === nodes.source && cursor.parent.content.size === 0))
     ? setBlockType(nodes.paragraph)(state, dispatch)
     : false;
 };
 
-/** Puts the items of the selection one level below the item before them, in a list of the same kind. */
-const indent: Command = (state, dispatch) => {
-  const { $from } = state.selection;
-  let depth = $from.depth;
-  while (depth > 0 && $from.node(depth).type !== nodes.list) {
+const isOtherList = (list: Node | null, next: Node | null): boolean =>
+  list?.type === nodes.list && next?.type === nodes.list && list.attrs["ordered"] !== next.attrs["ordered"];
+
+/** Where the key would join: before the block that begins at `cursor`, or behind what ends there. */
+const cutAt = (cursor: ResolvedPos, key: "Backspace" | "Delete"): number | undefined => {
+  if (key === "Backspace") {
+    return cursor.parentOffset === 0 ? cursor.before() : undefined;
+  }
+  let { depth } = cursor;
+  while (depth > 0 && cursor.indexAfter(depth - 1) === cursor.node(depth - 1).childCount) {
     depth--;
   }
+  return cursor.parentOffset < cursor.parent.content.size || depth === 0 ? undefined : cursor.after(depth);
+};
+
+/**
+ * Backspace and Delete where two lists of different kinds meet, or have one paragraph between them. ProseMirror would
+ * join the lists, and the numbers of the second would become bullets, or the reverse.
+ */
+const keepKinds =
+  (key: "Backspace" | "Delete"): Command =>
+  (state, dispatch) => {
+    const cursor = cursorOf(state);
+    const cut = cursor === null ? undefined : cutAt(cursor, key);
+    if (cursor === null || cut === undefined) {
+      return false;
+    }
+    const { nodeBefore: list, nodeAfter: next } = state.doc.resolve(cut);
+    if (key === "Delete" && isOtherList(list, next)) {
+      // The first item leaves its list, as Backspace does it from there.
+      const inNext = state.tr.setSelection(Selection.near(state.doc.resolve(cut + 1)));
+      return liftListItem(nodes.item)(
+        state.apply(inNext),
+        dispatch &&
+          ((tr) => {
+            dispatch(tr.setSelection(TextSelection.create(tr.doc, cursor.pos)));
+          }),
+      );
+    }
+    if (next?.type !== nodes.paragraph) {
+      return false;
+    }
+    const end = cut + next.nodeSize;
+    if (!isOtherList(list, state.doc.resolve(end).nodeAfter)) {
+      return false;
+    }
+    // The paragraph becomes the last item of the first list.
+    const tr = state.tr.delete(cut, end).insert(cut - 1, nodes.item.create(null, next));
+    dispatch?.(tr.setSelection(TextSelection.create(tr.doc, key === "Delete" ? cursor.pos : cut + 1)));
+    return true;
+  };
+
+/** Puts the items of the selection one level below the item before them, in a list of the same kind. */
+const indent: Command = (state, dispatch) => {
+  const { $from, $to } = state.selection;
+  const range = $from.blockRange($to, ({ type }) => type === nodes.list);
+  if (range === null) {
+    return false;
+  }
+  const { depth, parent } = range;
   return sinkListItem(nodes.item)(
     state,
     dispatch &&
@@ -83,7 +150,7 @@ const indent: Command = (state, dispatch) => {
         if (inner.index(depth + 2) === 0) {
           tr.setNodeMarkup(inner.before(depth + 2), null, {
             ...inner.node(depth + 2).attrs,
-            ordered: $from.node(depth).attrs["ordered"] === true,
+            ordered: parent.attrs["ordered"] === true,
           });
         }
         dispatch(tr);
@@ -94,9 +161,14 @@ const indent: Command = (state, dispatch) => {
 /** From a source block at the edge of the text, the arrow key makes a paragraph to write in beyond it. */
 const beyond =
   (side: "before" | "after"): Command =>
-  (state, dispatch) => {
+  (state, dispatch, view) => {
     const cursor = cursorOf(state);
-    if (cursor?.parent.type !== nodes.source || isWhole(state)) {
+    if (
+      cursor?.parent.type !== nodes.source ||
+      isWhole(state) ||
+      // A long line has several on the screen.
+      view?.endOfTextblock(side === "after" ? "down" : "up", state) === false
+    ) {
       return false;
     }
     const text = cursor.parent.textContent;
@@ -125,7 +197,7 @@ const selectWhole: Command = (state, dispatch) => {
   return true;
 };
 
-/** Undo and redo take the key also when there is nothing to do, so that the browser's own never runs. */
+/** Takes the key also when there is nothing to do, so that what the browser has for it never runs. */
 const always =
   (command: Command): Command =>
   (...given) => {
@@ -135,6 +207,22 @@ const always =
 
 const HISTORY = { "Mod-z": always(undo), "Shift-Mod-z": always(redo), "Mod-y": always(redo) };
 
+const end = chainCommands(
+  newlineInCode,
+  splitListItem(nodes.item),
+  createParagraphNear,
+  liftEmptyBlock,
+  splitBlock,
+);
+const enter: Command = (state, dispatch, view) => {
+  const formatted = finished(state);
+  if (formatted === undefined || view === undefined) {
+    return end(state, dispatch, view);
+  }
+  dispatch?.(formatted);
+  return end(view.state, dispatch, view);
+};
+
 /** The keys of a formatted text; `editLink` is what the key of the link does. */
 export const textKeys = (editLink: Command): Plugin[] => {
   const nesting = isMac() ? "Shift-Ctrl" : "Shift-Alt";
@@ -142,26 +230,24 @@ export const textKeys = (editLink: Command): Plugin[] => {
     keymap({
       ...HISTORY,
       ...Object.fromEntries(FORMATS.map(({ mark, key }) => [`Mod-${key}`, toggle(mark)])),
+      "Mod-Shift-x": toggle("strikethrough"),
       [`Mod-${LINK_KEY}`]: editLink,
-      Enter: chainCommands(
-        newlineInCode,
-        splitListItem(nodes.item),
-        createParagraphNear,
-        liftEmptyBlock,
-        splitBlock,
-      ),
+      Enter: enter,
       "Shift-Enter": chainCommands(newlineInCode, hardBreak),
-      "Mod-Enter": afterSource,
-      Backspace: chainCommands(undoInputRule, emptyToParagraph, outOfList),
+      "Mod-Enter": always(afterSource),
+      Backspace: chainCommands(undoInputRule, toParagraph, outOfList, keepKinds("Backspace")),
+      Delete: keepKinds("Delete"),
+      "Mod-Delete": keepKinds("Delete"),
       "Mod-a": selectWhole,
       ArrowDown: beyond("after"),
       ArrowUp: beyond("before"),
-      "Mod-]": indent,
-      "Mod-[": liftListItem(nodes.item),
+      "Mod-]": always(indent),
+      "Mod-[": always(liftListItem(nodes.item)),
       [`${nesting}-ArrowRight`]: indent,
       [`${nesting}-ArrowLeft`]: liftListItem(nodes.item),
     }),
     keymap(baseKeymap),
+    oneBlock(),
   ];
 };
 

@@ -5,7 +5,11 @@
 
 /** The links a page opens, and the reference to an element. */
 const KEPT = /^(?:https?|mailto|reqseq):/iu;
-const SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
+/** What a link of an editor may not be, whatever a page says it copied. */
+const REFUSED = /^(?:javascript|vbscript|data):/iu;
+/** What a browser skips when it reads the scheme of an address. */
+const SKIPPED = /[\p{Cc}\s]/gu;
+const HEADING = ":is(h1, h2, h3, h4, h5, h6)";
 
 const all = (root: ParentNode, selector: string): HTMLElement[] => [
   ...root.querySelectorAll<HTMLElement>(selector),
@@ -20,10 +24,12 @@ const make = (beside: Node, tag: string, ...children: readonly Node[]): HTMLElem
 
 const space = ({ ownerDocument }: Element): Text => ownerDocument.createTextNode(" ");
 
-/** Word writes a list as paragraphs with the marker as text; `level` and `ordered` say what they were. */
+/** The level of a paragraph in a list of Word, 0 for any other. */
+const levelOf = (dom: Element | null): number =>
+  Number(/mso-list:[^;]*\blevel(\d)/iu.exec(dom?.getAttribute("style") ?? "")?.[1] ?? 0);
+
+/** Word writes a list as paragraphs with the marker as text; `first` begins one. */
 function listOfWord(first: HTMLElement): void {
-  const levelOf = (dom: Element | null): number =>
-    Number(/mso-list:[^;]*\blevel(\d)/iu.exec(dom?.getAttribute("style") ?? "")?.[1] ?? 0);
   const open: HTMLElement[] = [];
   const top = make(first, "div");
   first.before(top);
@@ -36,6 +42,9 @@ function listOfWord(first: HTMLElement): void {
     const isOrdered = /^\s*\(?(?:\d+|[a-z]{1,4})[.)]/iu.test(marker?.textContent ?? "");
     marker?.remove();
     open.length = Math.min(open.length, level);
+    if (open.length === level && (open.at(-1)?.tagName === "OL") !== isOrdered) {
+      open.pop();
+    }
     while (open.length < level) {
       const list = make(first, isOrdered ? "ol" : "ul");
       (open.at(-1)?.lastElementChild ?? top).append(list);
@@ -51,6 +60,10 @@ function listOfWord(first: HTMLElement): void {
   top.replaceWith(...top.childNodes);
 }
 
+/** Whether `html` has words; an image copied in a browser has none beside its file. */
+export const hasWords = (html: string): boolean =>
+  new DOMParser().parseFromString(html, "text/html").body.textContent.trim() !== "";
+
 /** `html` from the clipboard with only what the schema can take. */
 export function cleaned(html: string): string {
   const { head, body } = new DOMParser().parseFromString(html, "text/html");
@@ -60,12 +73,15 @@ export function cleaned(html: string): string {
     style.textContent = style.textContent.replaceAll(/@import[^;]*;?/giu, "");
   }
   body.prepend(...styles);
-  for (
-    let first = body.querySelector<HTMLElement>("p[style*='mso-list:' i]:not([style*='mso-list:none' i])");
-    first !== null && /level\d/iu.test(first.getAttribute("style") ?? "");
-    first = body.querySelector<HTMLElement>("p[style*='mso-list:' i]:not([style*='mso-list:none' i])")
-  ) {
-    listOfWord(first);
+  for (const paragraph of all(body, "p")) {
+    // The list that begins at one takes the paragraphs after it along.
+    if (paragraph.isConnected && levelOf(paragraph) > 0) {
+      listOfWord(paragraph);
+    }
+  }
+  // A heading is bold by itself, which programs write as a style; `important` holds against their style sheets too.
+  for (const part of all(body, `${HEADING}, ${HEADING} :not(b, strong)`)) {
+    part.style.setProperty("font-weight", "normal", "important");
   }
   // A table row is a line, its cells apart.
   for (const block of all(body, ":is(td, th) :is(p, div)")) {
@@ -76,8 +92,8 @@ export function cleaned(html: string): string {
   }
   for (const link of all(body, "a")) {
     const own = link.dataset["address"];
-    const address = own ?? link.getAttribute("href") ?? "";
-    if (KEPT.test(address) || (own !== undefined && !SCHEME.test(own))) {
+    const address = own ?? (link.getAttribute("href") ?? "").replaceAll(/\p{Cc}/gu, "").trim();
+    if (own === undefined ? KEPT.test(address) : !REFUSED.test(own.replaceAll(SKIPPED, ""))) {
       link.dataset["address"] = address;
     } else {
       link.replaceWith(...link.childNodes);
