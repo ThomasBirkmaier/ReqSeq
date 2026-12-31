@@ -8,7 +8,7 @@ import { askFirst } from "../leaving.js";
 import type { MarkdownEditor, MarkdownEditorOptions } from "../markdown-editor.js";
 import { propLabel, propOfType, typeName } from "../meaning.js";
 import type { Route } from "../router.js";
-import { parseHash } from "../router.js";
+import { hashOf, parseHash } from "../router.js";
 import { backOf } from "../element-tabs.js";
 import { el, loadAfterWrite, refOf, shownId, store } from "../store.js";
 import type { Cell } from "./cell.js";
@@ -29,6 +29,7 @@ import type { Change } from "./values.js";
 import { TEXT, TITLE, propertyOf } from "./values.js";
 import { isRequired } from "./value-view.js";
 import { and } from "./words.js";
+import { leadingBack, wayBack } from "../way-back.js";
 
 /** The empty page of an element of `type`, with `kick` as the line above its title. */
 export type DrawNew = (kick: HTMLElement, hasRelations: boolean) => HTMLElement;
@@ -85,7 +86,7 @@ export class NewSheet extends Sheet {
   // ---------- What differs from an element that is there ----------
 
   protected override get words(): SheetWords {
-    const back = backOf(parseHash(this.hash).params.get("from")).title;
+    const back = backOf(wayBack(parseHash(this.hash))).title;
     return { back: `Back to ${back}`, crumb: "New element", save: "Create", done: "Cancel" };
   }
 
@@ -397,13 +398,10 @@ export class NewSheet extends Sheet {
   /** The page of the new element takes the place of this one, so that Back leads to where the person came from. */
   protected override async follow(saved: Pick<DataExportElement, "identifier" | "shortId">): Promise<void> {
     await loadAfterWrite().catch(() => undefined);
-    const { hash, params } = parseHash(location.hash);
+    const route = parseHash(location.hash);
     // The person can be on another page meanwhile.
-    if (hash === this.hash) {
-      const from = params.get("from");
-      location.replace(
-        `#/e/${encodeURIComponent(refOf(saved))}${from === null ? "" : `?from=${encodeURIComponent(from)}`}`,
-      );
+    if (route.hash === this.hash) {
+      location.replace(leadingBack(hashOf("e", refOf(saved)), wayBack(route)));
     }
   }
 

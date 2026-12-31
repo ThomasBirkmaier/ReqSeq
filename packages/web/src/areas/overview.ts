@@ -28,7 +28,7 @@ import { renderQueue } from "./queue.js";
 import type { QueueRow } from "../queues.js";
 import { allQueues, countOf, degreeOf, queueData, queueOf, rowsOf } from "../queues.js";
 import type { Route } from "../router.js";
-import { HOME, addRoute, hashOf, isCurrent, withFrom } from "../router.js";
+import { HOME, addRoute, hashOf, isCurrent, fromOf } from "../router.js";
 import {
   el,
   hasVariants,
@@ -39,13 +39,14 @@ import {
   verificationOf,
   viewSelection,
 } from "../store.js";
+import { leadingBack } from "../way-back.js";
 
 const OVERVIEW = "overview";
 
 /** Where a row leads: the element page, with the way back to this list. */
 const rowHref = (row: QueueRow, from: string): string => {
   const e = el(row.id) ?? row.fallback;
-  return withFrom(hashOf("e", e === undefined ? row.id : refOf(e)), "q", from);
+  return leadingBack(hashOf("e", e === undefined ? row.id : refOf(e)), fromOf("q", from));
 };
 
 const item = (row: QueueRow, from: string): HTMLElement => {

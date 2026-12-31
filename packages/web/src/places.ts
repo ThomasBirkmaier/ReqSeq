@@ -4,6 +4,7 @@
 import { focusHeading, unfold } from "./focus.js";
 import type { Route } from "./router.js";
 import { parseHash } from "./router.js";
+import { wayBack } from "./way-back.js";
 
 interface Place {
   readonly window: number;
@@ -47,7 +48,7 @@ const pathOf = (hash: string): string => hash.replace(/\?.*$/, "");
 
 /** Whether the way from the page of `from` to `hash` leads back: over a "Back" link, or to the route it came from. */
 const leadsBack = (from: string | undefined, hash: string): boolean =>
-  backLink === `#${hash}` || (from !== undefined && parseHash(from).params.get("from") === hash);
+  backLink === `#${hash}` || (from !== undefined && wayBack(parseHash(from)) === hash);
 
 const rowOf = (root: HTMLElement, href: string | null | undefined): HTMLElement | undefined =>
   [...root.querySelectorAll<HTMLElement>("a.it")].find((a) => a.getAttribute("href") === href);

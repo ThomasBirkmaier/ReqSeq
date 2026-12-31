@@ -104,7 +104,7 @@
 .is-comparing .topbar .wr-more {
   display: none;
 }
-@media (max-width: 720px) {
+@container epage (max-width: 720px) {
   /* What stands beside an entry is above its text there. */
   .is-comparing .crit:has(.wr-new, .wr-was) > .crit-end {
     left: 0;

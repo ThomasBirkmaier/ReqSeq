@@ -104,7 +104,7 @@ test("the frame pages fit the window, so the window itself does not scroll", asy
   for (const route of [
     "/q/overview",
     ...QUEUES.map((q) => `/q/${q}`),
-    "/l/all",
+    "/l/all?table=1",
     "/matrix",
     "/w/settings/agents",
     "/w/settings/metamodel",
@@ -171,12 +171,13 @@ for (const { name, width } of [
     open,
   }) => {
     await page.setViewportSize({ width, height: 700 });
-    await open("/l/all");
+    // Beside an element the list stays where it is (beside.spec.ts).
+    await open(width > 1000 ? "/l/all?table=1" : "/l/all");
     test.skip((await page.locator(".lscroll a.it").count()) <= 40, "The list is too short to scroll");
     const id = (await page.locator(".lscroll a.it").nth(40).getAttribute("data-id")) ?? "";
     const row = page.locator(`.lscroll a.it[data-id="${id}"]`);
     const top = async (): Promise<number> => Math.round((await row.boundingBox())?.y ?? -1);
-    for (const back of ["link", "history"]) {
+    for (const back of width > 1000 ? ["history"] : ["link", "history"]) {
       // The row at a place that neither the top of the list nor the focus alone would give. The rows above it have an
       // estimated height until they are drawn, two frames later, so the first scroll can miss that place.
       await expect

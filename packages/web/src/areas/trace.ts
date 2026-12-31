@@ -5,16 +5,18 @@ import type { ElementGetOutput, TraceAffectedOutput } from "@reqseq/core";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
+import { readBeside, showBeside } from "../beside.js";
 import { elementErrorPage, elementPage } from "../element-head.js";
 import { addElementTab, tabHref } from "../element-tabs.js";
 import { dateTimeText } from "../dates.js";
 import { errorBox } from "../layout.js";
 import { isInvalid, propDef, relKind, sentence, statusName, typeName } from "../meaning.js";
 import type { Route } from "../router.js";
-import { addRoute, fromOf, hashOf, isCurrent } from "../router.js";
+import { addRoute, hashOf, isCurrent } from "../router.js";
 import { el, refOf, shownId, store } from "../store.js";
 import { GRAPH, graphPage, readGraph } from "./trace-graph.js";
 import { centreGraph } from "./trace-picture.js";
+import { leadingBack, wayBack } from "../way-back.js";
 
 const IMPACT = "impact";
 
@@ -30,21 +32,33 @@ async function page<T>(
   draw: (answer: T, element: ElementGetOutput["element"]) => Child,
 ): Promise<boolean> {
   const ref = route.parts[1] ?? "";
+  const reading = readBeside(route);
   let got: ElementGetOutput;
   let answer: T;
   try {
     [got, answer] = await Promise.all([call("element.get", { ref }), read(ref)]);
   } catch (error) {
+    const pane = await reading;
     if (isCurrent(route)) {
-      root.replaceChildren(elementErrorPage(current, route, name, errorBox(error)));
+      await showBeside(
+        root,
+        route,
+        pane,
+        elementErrorPage(current, route, name, errorBox(error)),
+        el(ref)?.id,
+      );
     }
     return false;
   }
+  const pane = await reading;
   if (!isCurrent(route)) {
     return false;
   }
   const { element } = got;
-  root.replaceChildren(elementPage(got, { current, route, name }, draw(answer, element)));
+  const drawn = elementPage(got, { current, route, name }, draw(answer, element));
+  if (!(await showBeside(root, route, pane, drawn, element.id))) {
+    return false;
+  }
   document.title = `${name} · ${shownId(element) === "" ? "" : `${shownId(element)} `}${element.title === "" ? element.shortId : element.title} · ReqSeq`;
   return true;
 }
@@ -90,7 +104,7 @@ function affectedRow(a: Affected, from: string): HTMLElement {
       "a",
       {
         class: `it${isObsolete(a) ? " obs" : ""}`,
-        href: `${hashOf("e", el(a.id) === undefined ? a.shortId : refOf(a))}?from=${encodeURIComponent(from)}`,
+        href: leadingBack(hashOf("e", el(a.id) === undefined ? a.shortId : refOf(a)), from),
         "data-id": a.id,
       },
       h("span", { class: "id" }, id === "" ? type : id),
@@ -168,7 +182,7 @@ async function renderImpact(root: HTMLElement, route: Route): Promise<void> {
           "a",
           {
             class: "btn sm",
-            href: tabHref(IMPACT, element, route.params.get("from"), at === 0 ? {} : { offset: String(at) }),
+            href: tabHref(IMPACT, element, wayBack(route), at === 0 ? {} : { offset: String(at) }),
           },
           text,
         );
@@ -180,7 +194,7 @@ async function renderImpact(root: HTMLElement, route: Route): Promise<void> {
             ? "Nothing points at it, so a change of it affects no other element."
             : `${String(answer.total)} ${answer.total === 1 ? "element points" : "elements point"} at it, directly or through others. A change of it can affect ${answer.total === 1 ? "it" : "them"}.`,
         ),
-        affectedList(answer.affected, fromOf(...route.parts), answer.total > PAGE_AFFECTED),
+        affectedList(answer.affected, route.hash, answer.total > PAGE_AFFECTED),
         answer.total > PAGE_AFFECTED
           ? h(
               "div",

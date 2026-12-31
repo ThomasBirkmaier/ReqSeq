@@ -1,0 +1,115 @@
+/* The page of an element in the frame, beside the list it was opened from (beside.ts). The window scrolls, as the text
+   that is written needs it; the rail and the list stay and scroll on their own. */
+.app.el {
+  grid-template-columns: 256px minmax(0, 1fr);
+  align-items: start;
+  height: auto;
+  min-height: 100vh;
+}
+.app.el.beside {
+  grid-template-columns: 256px 360px minmax(0, 1fr);
+}
+.app.el > .rail,
+.app.beside .lv {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+/* The choices of its buttons lie over the element. */
+.app.beside .lv {
+  z-index: 6;
+}
+.app.beside .lv > .list {
+  border-right: 1px solid var(--line);
+}
+/* The page has the width beside the rail and the list, not that of the window: its styles ask for this one. */
+.epanel {
+  container: epage / inline-size;
+  min-width: 0;
+}
+.app.beside .lh {
+  padding: 16px 18px 12px;
+}
+/* "New" with what it makes for assistive technology, so that it stays on the line of the name. */
+.app.beside .lt .new .nw {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.app.beside .lt .new {
+  height: 28px;
+  padding: 0 11px;
+}
+.app.beside .lt .count {
+  order: 1;
+  flex-basis: 100%;
+}
+.app.beside .lt :is(h1, h2) {
+  flex: 1;
+}
+.app.beside .lh h2 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.app.beside :is(.lscroll .it, .group, .lv .invalid > h2 button) {
+  padding-inline: 18px;
+}
+.app.beside .lscroll .it.tree {
+  padding-left: calc(18px + var(--depth, 0) * 14px);
+}
+.app.beside .lv .group {
+  top: 0;
+}
+/* A row brought into sight stays clear of the heading of its group, which sticks to the top. */
+.app.beside .it {
+  scroll-margin-top: 40px;
+}
+.app.beside .it[aria-current="true"] {
+  background: var(--sel);
+}
+.app.beside .it[aria-current="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--accent);
+}
+.app.beside .back.to-list {
+  display: none;
+}
+@media (max-width: 1180px) {
+  .app.el {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+  .app.el.beside {
+    grid-template-columns: 232px 300px minmax(0, 1fr);
+  }
+}
+/* A narrow window shows the list or the element, not both: the element has a link back to the list. */
+@media (max-width: 1000px) {
+  .app.el.beside {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+  .app.beside .lv,
+  .to-table {
+    display: none;
+  }
+  .app.beside .back.to-list {
+    display: inline-flex;
+  }
+}
+@media (max-width: 720px) {
+  .app.el,
+  .app.el.beside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app.el > .rail {
+    height: auto;
+  }
+}
+@media (forced-colors: active) {
+  .app.beside .it[aria-current="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

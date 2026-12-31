@@ -35,6 +35,7 @@ import type { Route } from "../router.js";
 import { addRoute, hashOf, isCurrent, parseHash } from "../router.js";
 import type { ElementPart } from "../store.js";
 import { el, loadAfterWrite, refOf, shownId, store, variantName } from "../store.js";
+import { leadingBack } from "../way-back.js";
 
 type Entry = OutputOf<"baseline.get">["elements"][number];
 type Changes = OutputOf<"baseline.changes">;
@@ -189,7 +190,7 @@ export const plural = (n: number, one: string, many: string): string =>
   `${String(n)} ${n === 1 ? one : many}`;
 
 /** `href` with the way back to `route`, its baseline included. */
-const via = (href: string, route: Route): string => `${href}?from=${encodeURIComponent(route.hash)}`;
+const via = (href: string, route: Route): string => leadingBack(href, route.hash);
 
 export const changesHref = (baseline: string | undefined, ref?: string): string => {
   const base = ref === undefined ? hashOf("c") : hashOf("c", ref);

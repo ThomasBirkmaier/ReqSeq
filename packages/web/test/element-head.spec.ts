@@ -5,6 +5,9 @@ import { expect, test } from "./fixtures.js";
 const refOf = (e: { identifier?: string; shortId?: string; id: string }): string =>
   e.identifier ?? e.shortId ?? e.id;
 
+/** The route of the address `hash` without its way back. */
+const parted = (hash: string): string => hash.slice(1).replace(/\?.*$/, "");
+
 test("the pages of an element share one head, in the same place", async ({ page, open, ui }) => {
   const mm = await ui.run("metamodel.get", {});
   const type = mm.types.filter((t) => t.meaning === "requirement" && !t.abstract).map((t) => t.key);
@@ -50,7 +53,8 @@ test("an element opened from a list leads to the previous and the next one of th
   open,
 }) => {
   await open("/l/all");
-  const rows = page.locator("#main a.it");
+  // Beside the list, which has its elements whose status is marked invalid folded at the end.
+  const rows = page.locator(".lv a.it");
   await expect(rows.nth(2)).toBeVisible();
   const total = await rows.count();
   const ids = await rows.evaluateAll((links) => links.map((x) => x.getAttribute("href")));
@@ -71,8 +75,12 @@ test("an element opened from a list leads to the previous and the next one of th
   // The first element has no previous one.
   await walk.getByRole("link", { name: /^Previous: / }).click();
   await expect(walk.getByRole("link", { name: /^Previous: / })).toHaveCount(0);
-  // Without a list there is nothing to walk along.
+  // The list is in the address, so it is there again after a reload.
   await page.reload();
+  await expect(walk.locator(".pos")).toHaveText(`1 of ${String(total)}`);
+  // Without a list there is nothing to walk along.
+  const alone = parted(new URL(page.url()).hash);
+  await open(alone);
   await expect(page.locator(".ehead h1")).toBeVisible();
   await expect(walk).toHaveCount(0);
 });
@@ -82,7 +90,7 @@ test("an element keeps its place in the list when its ID changes", async ({ page
   const key = mm.properties.find((p) => p.meaning === "identifier")?.key;
   test.skip(key === undefined, "The elements have no identifiers.");
   await open("/l/all");
-  const row = page.locator("#main a.it").nth(1);
+  const row = page.locator(".lv a.it").nth(1);
   const id = (await row.getAttribute("data-id")) ?? "";
   const { element } = await ui.run("element.get", { ref: id });
   const before = element.identifier ?? "";

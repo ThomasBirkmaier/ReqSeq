@@ -61,7 +61,7 @@
   color: var(--dim);
   white-space: nowrap;
 }
-@media (max-width: 720px) {
+@container epage (max-width: 720px) {
   .epage {
     padding: 18px 16px 64px;
   }

@@ -12,6 +12,7 @@ import { namesOf, reqWords, typeName, typesWith } from "../meaning.js";
 import type { Route } from "../router.js";
 import { addRoute, fromOf, hashOf, isCurrent, parseHash } from "../router.js";
 import { el, hasVariants, loadAfterWrite, refOf, shownId, store } from "../store.js";
+import { leadingBack } from "../way-back.js";
 
 const VARIANT = "variant";
 
@@ -45,7 +46,7 @@ const row = (
       "a",
       {
         class: "it",
-        href: `${hashOf("e", stored === undefined ? e.shortId : refOf(stored))}?from=${encodeURIComponent(from)}`,
+        href: leadingBack(hashOf("e", stored === undefined ? e.shortId : refOf(stored)), from),
       },
       h("span", { class: "id" }, shownId(e)),
       h("span", { class: "t" }, e.title === undefined || e.title === "" ? e.shortId : e.title),
