@@ -191,3 +191,34 @@ test("a page drawn again before it had arrived leaves the cursor where the perso
   await expect(page.locator("#app")).toHaveAttribute("aria-busy", "false");
   await expect(text).toBeFocused();
 });
+
+test("writing that begins while the browser puts the page drawn again in place keeps the cursor", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { partial = [] } = await ui.run("element.list", { fields: ["title"], limit: 1 });
+  await open(`/e/${partial[0]?.shortId ?? ""}`);
+  // The browser calls back a frame after it was asked, here when the test lets it.
+  await page.evaluate(() => {
+    document.startViewTransition = (update) => {
+      const done = new Promise<void>((resolve) => {
+        window.addEventListener("test:frame", () => {
+          resolve();
+        });
+      }).then(async () => {
+        await (typeof update === "function" ? update() : undefined);
+      });
+      document.body.dataset["frame"] = "waits";
+      return { ready: done, finished: done, updateCallbackDone: done } as ViewTransition;
+    };
+    window.dispatchEvent(new Event("reqseq:redraw"));
+  });
+  await expect(page.locator("body")).toHaveAttribute("data-frame", "waits");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const text = page.getByRole("textbox", { name: "Text", exact: true });
+  await expect(text).toBeFocused();
+  await page.evaluate(() => window.dispatchEvent(new Event("test:frame")));
+  await expect(page.locator("#app")).toHaveAttribute("aria-busy", "false");
+  await expect(text).toBeFocused();
+});

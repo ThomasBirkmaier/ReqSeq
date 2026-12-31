@@ -47,7 +47,7 @@ let known: readonly ResultFile[] = [];
 let workspace = "";
 /**
  * The date of the run of which a refusal left files over: they still get it, if the person says that they are from that
- * run. Leaving the page forgets it.
+ * run. Another page with such files forgets it.
  */
 let runDate: string | undefined;
 /** What the last reading did, shown on the page it was asked on until the person leaves it. */
