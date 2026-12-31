@@ -21,10 +21,12 @@ import {
 /**
  * The checks the ruleset of `main` requires, as .claude/skills/merge/SKILL.md lists them. GitHub
  * keeps the ruleset outside the repository, so this is its one copy here; diagrams.test.ts fails when a name is no
- * longer the name of a job of ci.yml.
+ * longer the name of a job of ci.yml. `CodeQL` is required too and missing here, because GitHub's default setup runs it
+ * without a workflow file.
  */
 export const REQUIRED_CHECKS: readonly string[] = [
   "static",
+  "shell scope",
   "web (ubuntu-24.04)",
   ...["ubuntu-24.04", "macos-26", "windows-2025"].map((os) => `checks (${os})`),
 ];

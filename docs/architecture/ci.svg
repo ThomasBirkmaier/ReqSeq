@@ -38,6 +38,7 @@ text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(
 <rect class="req" x="658" y="127" width="52" height="14" rx="7"/><text class="reqt" x="684" y="137.5" text-anchor="middle">required</text>
 <path class="arr" d="M244,157 L286,157" marker-end="url(#ah)"/>
 <rect class="box u" x="286" y="190" width="432" height="46" rx="5"/><text class="n" x="296" y="209">shell scope</text><text class="s" x="296" y="225">job shell-scope</text>
+<rect class="req" x="658" y="183" width="52" height="14" rx="7"/><text class="reqt" x="684" y="193.5" text-anchor="middle">required</text>
 <path class="arr" d="M244,213 L286,213" marker-end="url(#ah)"/>
 <rect class="box u" x="774" y="134" width="432" height="46" rx="5"/><text class="n" x="784" y="153">checks (ubuntu-24.04)</text><text class="s" x="784" y="169">job checks</text>
 <rect class="req" x="1146" y="127" width="52" height="14" rx="7"/><text class="reqt" x="1172" y="137.5" text-anchor="middle">required</text>

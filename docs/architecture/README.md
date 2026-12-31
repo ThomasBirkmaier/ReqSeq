@@ -264,7 +264,7 @@ One portable artifact per platform (zip for Windows and macOS, tar.gz for Linux)
 
 ### Continuous integration
 
-The workflows in `.github/workflows/`, their triggers, jobs, `needs` and runner systems, and the checks `main` requires (`.claude/skills/merge/SKILL.md`):
+The workflows in `.github/workflows/`, their triggers, jobs, `needs` and runner systems, and the checks `main` requires (`.claude/skills/merge/SKILL.md`); the required check `CodeQL` runs without a workflow file and is not in the picture:
 
 ![CI workflows, jobs and required checks](ci.svg)
 
