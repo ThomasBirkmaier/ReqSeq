@@ -1,6 +1,8 @@
 // Review since a baseline, read only: the changes since a baseline as `baseline.get` gives them, the difference of
 // one element word by word as `baseline.compare` gives it, and the check before a baseline of `baseline.prepare`. Runs on
 // each workspace: with several baselines, with a metamodel of two settled statuses, and without a baseline.
+import fs from "node:fs/promises";
+import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Run } from "./start-ui.js";
 import { expect, test } from "./fixtures.js";
@@ -118,22 +120,183 @@ test("Approve is offered only where a type has one status to approve", async ({ 
   }
 });
 
-test("the check before a baseline shows what ReqSeq checks before a baseline", async ({ page, open, ui }) => {
+test("the check before a baseline says in four lines what ReqSeq checks before a baseline", async ({
+  page,
+  open,
+  ui,
+}) => {
   const prep = await ui.run("baseline.prepare", {});
   await open("/r");
-  await expect(page.getByRole("heading", { level: 1, name: "Check before a baseline" })).toBeVisible();
-  const errors = prep.problems.filter((p) => p.severity === "error").length;
-  const counts = page.locator(".ccounts.big dt");
-  await expect(counts.nth(0)).toHaveText(String(errors));
-  await expect(counts.nth(2)).toHaveText(
-    `${String(prep.degree.counts.verified + prep.degree.counts.indirect)} of ${String(prep.degree.total)}`,
-  );
-  await expect(counts.nth(3)).toHaveText(String(prep.withoutPassedTest));
-  // Every problem by its message, as text.
-  for (const p of prep.problems.slice(0, 10)) {
-    await expect(page.locator(".problems li").filter({ hasText: p.message }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Ready for a baseline?" })).toBeVisible();
+  const lines = page.locator(".rlines > ul > li");
+  await expect(lines).toHaveCount(4);
+  for (const [at, severity] of [
+    [0, "error"],
+    [1, "warning"],
+  ] as const) {
+    const own = prep.problems.filter((p) => p.severity === severity);
+    const elements = new Set(own.flatMap((p) => p.elementId ?? [])).size;
+    await expect(lines.nth(at)).toContainText(
+      own.length === 0
+        ? `No ${severity}s`
+        : elements === 0
+          ? `${String(own.length)} ${severity}`
+          : `${String(elements)} ${elements === 1 ? "element has" : "elements have"} ${severity}s`,
+    );
+    if (own.length > 0) {
+      await lines
+        .nth(at)
+        .getByRole("button", { name: `Show ${severity}s` })
+        .click();
+      await expect(
+        page.locator(".pgroup:focus").locator(`.msgs[data-severity="${severity}"]`).first(),
+      ).toBeVisible();
+    }
   }
+  const { total, counts } = prep.degree;
+  const left = total - counts.verified - counts.indirect;
+  await expect(lines.nth(2)).toContainText(
+    total === 0
+      ? /^•No .* to verify/
+      : left === 0
+        ? `All ${String(total)} `
+        : `${String(left)} of ${String(total)} `,
+  );
+  await expect(lines.nth(2)).toContainText(
+    prep.withoutPassedTest === 0
+      ? ""
+      : new RegExp(`; ${String(prep.withoutPassedTest)} (has|have) no passed test`),
+  );
+  await expect(lines.nth(3)).toContainText(prep.baseline?.name ?? "The workspace has no baseline yet");
   await expect(page.getByRole("heading", { level: 2, name: "Create a baseline" })).toBeVisible();
+  // The list it leads to holds the elements the line counts.
+  if (left > 0) {
+    await lines.nth(2).getByRole("link", { name: "Show them" }).click();
+    await expect(page).toHaveURL(/#\/l\//);
+    await expect(page.locator("#main a.it")).toHaveCount(left);
+  }
+});
+
+/** `text` with the identifier of each element in place of its short ID, as a person reads a message. */
+async function withIdentifiers(run: Run): Promise<(text: string) => string> {
+  const parts: { readonly shortId: string; readonly identifier?: string | undefined }[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { partial = [] } = await run("element.list", { fields: ["identifier"], limit: 500, offset });
+    parts.push(...partial);
+    if (partial.length < 500) {
+      break;
+    }
+  }
+  const named = parts.flatMap(({ shortId, identifier }) =>
+    identifier === undefined || parts.filter((x) => x.identifier === identifier).length > 1
+      ? []
+      : [{ shortId, identifier }],
+  );
+  return (text) =>
+    named.reduce(
+      (out, { shortId, identifier }) =>
+        out.replaceAll(`${shortId} (${identifier})`, identifier).replaceAll(shortId, identifier),
+      text,
+    );
+}
+
+test("the check before a baseline shows each element once, with its messages and the way to it", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const prep = await ui.run("baseline.prepare", {});
+  const loud = prep.problems.filter((p) => p.severity !== "info");
+  const ids = new Set(loud.flatMap((p) => p.elementId ?? []));
+  const read = await withIdentifiers(ui.run);
+  await open("/r");
+  const list = page.locator(".rmsgs").first();
+  for (const id of [...ids].slice(0, 10)) {
+    const own = loud.filter((p) => p.elementId === id);
+    const group = list.locator(`:scope > .pgroups > .pgroup[data-id="${id}"]`);
+    await expect(group).toHaveCount(1);
+    await expect(group.locator(".msgs > li")).toHaveCount(own.length);
+    for (const p of own) {
+      const word = p.severity === "error" ? "Error" : "Warning";
+      await expect(
+        group.locator(".msgs > li").filter({ hasText: `${word} ${read(p.message)}` }),
+        p.message,
+      ).not.toHaveCount(0);
+    }
+    const { element } = await ui.run("element.get", { ref: id });
+    if (element.identifier !== undefined) {
+      await expect(group).toContainText(element.identifier);
+      await expect(group).not.toContainText(element.shortId);
+    }
+    await expect(group.getByRole("link", { name: /^Open/ })).toHaveAttribute("href", /\?from=%2Fr$/);
+  }
+  // A message about no element is there too, with its text.
+  for (const p of loud.filter((x) => x.elementId === undefined).slice(0, 10)) {
+    await expect(list.locator(".msgs > li").filter({ hasText: read(p.message) })).not.toHaveCount(0);
+  }
+  // An info that asks for nothing is there, folded.
+  const infos = prep.problems.filter(
+    (p) =>
+      p.severity === "info" && ["metamodel.optional-status", "evidence.open-requirements"].includes(p.code),
+  );
+  if (infos.length > 0) {
+    const notes = list.locator(".pnotes");
+    await expect(notes.locator(".msgs > li")).toHaveCount(infos.length);
+    await expect(notes.locator(".msgs > li").first()).toBeHidden();
+    await notes.locator("summary").click();
+    await expect(notes.locator(".msgs > li").first()).toBeVisible();
+  }
+});
+
+test("a baseline file that cannot be read shows in the four lines, apart from the errors of the check", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const file = path.join(ui.root, "baselines", "broken.yaml");
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, "name: [\n");
+  try {
+    const prep = await ui.run("baseline.prepare", {});
+    const errors = (prep.baselineFiles?.problems ?? []).filter((p) => p.severity === "error");
+    expect(errors).toHaveLength(1);
+    await open("/r");
+    const lines = page.locator(".rlines > ul > li");
+    if (!prep.problems.some((p) => p.severity === "error")) {
+      await expect(lines.nth(0)).toContainText("No errors");
+    }
+    await expect(lines.nth(3)).toHaveAttribute("data-mark", "bad");
+    const note = lines.nth(3).locator("small.error");
+    await expect(note).toContainText("1 error about the baselines.");
+    await note.getByRole("button", { name: "Show the error" }).click();
+    await expect(page.locator('[data-part="baselines"] .pgroup:focus')).toContainText("broken.yaml");
+  } finally {
+    await fs.rm(file);
+  }
+});
+
+test("the form to create a baseline stands beside the four lines, on a narrow window below them", async ({
+  page,
+  open,
+}) => {
+  await open("/r");
+  const lines = page.locator(".rlines");
+  const form = page.getByRole("region", { name: "Create a baseline" });
+  const boxes = async () => {
+    const [a, b] = [await lines.boundingBox(), await form.boundingBox()];
+    if (a === null || b === null) {
+      throw new Error("Not drawn");
+    }
+    return { a, b };
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const wide = await boxes();
+  expect(wide.b.x).toBeGreaterThanOrEqual(wide.a.x + wide.a.width);
+  expect(wide.b.y + wide.b.height).toBeLessThanOrEqual(900);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const narrow = await boxes();
+  expect(narrow.b.y).toBeGreaterThanOrEqual(narrow.a.y + narrow.a.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test("the check before a baseline has one main part, no skipped heading, and ties a missing name to its field", async ({

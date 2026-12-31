@@ -1,0 +1,105 @@
+/* The messages of ReqSeq by element (areas/problems.ts), on the check before a baseline and on the page Problems. */
+.pgroups {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: fit-content(150px) minmax(0, 1fr) auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--pane);
+}
+.pgroup {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: 2px 0;
+  align-items: baseline;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 14px;
+}
+.pgroup:last-child {
+  border-bottom: 0;
+}
+.pgroup .gid:not(:empty) {
+  padding-right: 14px;
+  font-size: 12.5px;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+.pgroup .gtitle {
+  grid-column: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pgroup .btn {
+  grid-column: 3;
+  justify-self: end;
+  margin-left: 12px;
+}
+.pgroup .gmsgs {
+  grid-column: 2;
+  display: grid;
+  gap: 6px;
+  margin-top: 3px;
+}
+.msgs {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.msgs li {
+  font-size: 13px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.msgs .sev {
+  margin-right: 4px;
+  font-weight: 600;
+}
+.msgs[data-severity="error"] .sev {
+  color: var(--bad);
+}
+.msgs[data-severity="warning"] .sev {
+  color: var(--warn);
+}
+.msgs .step {
+  display: block;
+}
+.msgs .step a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--link-underline);
+  text-underline-offset: 2px;
+}
+.msgs .place {
+  display: block;
+  font: 400 12px/1.5 var(--mono);
+}
+.pmore {
+  padding: 10px 2px 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+.pnotes summary {
+  width: fit-content;
+  padding: 4px 2px;
+  font-size: 13px;
+  color: var(--dim);
+  cursor: pointer;
+}
+.pnotes summary:hover {
+  color: var(--ink);
+}
+.pgroups + .pnotes {
+  margin-top: 12px;
+}
+.pnotes .pgroups {
+  margin-top: 8px;
+}
+@media (max-width: 720px) {
+  .pgroup .gmsgs {
+    grid-column: 1 / -1;
+  }
+}

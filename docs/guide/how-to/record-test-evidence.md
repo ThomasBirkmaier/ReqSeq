@@ -26,7 +26,7 @@ Reading a JUnit file is not possible in the web UI. A file a pipeline writes sho
 
 A requirement's page shows its verification status, and a list row too. Its **Evidence** tab shows, per acceptance criterion, the test cases and records with their result and view. **Record a check** there writes a record of a check that is no automated test, such as an inspection or a review.
 
-![The evidence of a requirement whose test failed: "Failed, 0 of 1 criteria verified", criterion 1 failed with its record, and the button to record a check.](../images/ui-evidence.png)
+![The evidence of a requirement whose test failed: "Failed, 0 of 1 criteria verified", criterion 1 failed with its record, and the two buttons to record a check.](../images/ui-evidence.png)
 
 ## CLI
 

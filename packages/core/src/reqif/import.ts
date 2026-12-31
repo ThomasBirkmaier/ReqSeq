@@ -53,9 +53,10 @@
 //   `reqseq-values` the written criteria do not hold (`criterionValidityLosses`). A target of a relation or relation-valued
 //   property, or an entry of a criterion's validity (SR-052 AK4), that is imported in this call
 //   becomes that element with its planned version (so the version of a relation-valued property or
-//   criterion naming it is new, spec question #565); any other target
-//   stays as stored, a missing target with its stored version (N-041, D-045, D-058). Not yet: a
-//   target of an earlier delivery or of the workspace (ADR-0013 steps 2 and 3); the links of
+//   criterion naming it is new, spec question #565), else the element an earlier delivery of the source
+//   made, with its current version; any other target stays as stored, a missing target with its stored
+//   version (N-041, D-045, D-058). The inline references of the text and the Markdown properties
+//   follow the same rule on both ways (SR-053 AK5, import-references.ts). Not yet: the links of
 //   reference-style images.
 // - A repeated delivery (SR-056, `repeat.ts`): an object whose element an earlier delivery made
 //   (same source and source IDENTIFIER) keeps that element, its UUID and its file. Its planned
@@ -71,20 +72,36 @@ import path from "node:path";
 import { CommandError } from "../catalog.js";
 import type { WorkspaceLocation } from "../generated/types.js";
 import type { Metamodel } from "../metamodel/index.js";
+import { findType } from "../metamodel/index.js";
 import type { NewElementBase, VersionForms } from "../model/index.js";
 import { NORMAL_FORM, fileNameFor, newElementBase, plannedVersions, portableName } from "../model/index.js";
+import { buildShortIds, UNKNOWN_TYPE_PREFIX } from "../model/short-id.js";
 import type { RepositoryLocation, WorkspaceLayout } from "../workspace/index.js";
 import { locate } from "../workspace/index.js";
 import type { AnyMapping } from "./mapping.js";
 import type { ExistingElement } from "./repeat.js";
-import { NO_EXISTING } from "./repeat.js";
 import type { ReqifFile, ReqifSpecObject, ReqifSpecType } from "./model.js";
 import { originKeys } from "./origin.js";
 import { STATEMENT_TYPE } from "./statements.js";
 import type { ImageReader } from "./images.js";
 import { ImageNames } from "./images.js";
-import { fileOf, indexOf, invalidFile, nameOf, targetVersion, updatedFile } from "./import-context.js";
-import type { Context, Draft, ImportOrigin, ImportPlan, RepeatOptions } from "./import-context.js";
+import {
+  fileOf,
+  indexOf,
+  invalidFile,
+  nameOf,
+  pairCriteria,
+  targetVersion,
+  updatedFile,
+} from "./import-context.js";
+import type {
+  Context,
+  Draft,
+  ImportedTarget,
+  ImportOrigin,
+  ImportPlan,
+  RepeatOptions,
+} from "./import-context.js";
 import { checkCoverage } from "./import-coverage.js";
 import { planValues } from "./import-values.js";
 import {
@@ -95,6 +112,7 @@ import {
   planOwnValues,
   relationsBySource,
 } from "./import-own.js";
+import { pointReferences, settleReferences } from "./import-references.js";
 import { planRelation, relationGroupLosses, specificationLosses, unreadLosses } from "./import-relations.js";
 import { classify, matchedElement, planUpdates } from "./import-updates.js";
 
@@ -170,7 +188,7 @@ const versionOf = async (
     context.layout,
     existing?.repository ?? repository,
     existing === undefined
-      ? fileOf(context.metamodel, draft, folder, false)
+      ? fileOf(draft, folder, false)
       : { file: existing.record.file, bytes: updatedFile(context.metamodel, draft, existing, []).bytes },
     draft.textImages,
   );
@@ -206,7 +224,7 @@ const planObject = async (
   }
   const ownType = context.coverage.types.get(t.identifier);
   // Every object of a mapped type that is no stub has its UUID.
-  const id = context.ids.get(object.identifier);
+  const id = context.delivered.get(object.identifier)?.id;
   if (ownType === undefined || id === undefined) {
     context.losses.push({
       identifier: object.identifier,
@@ -227,9 +245,13 @@ const planObject = async (
     context.own && context.oneToOne.has(t.identifier) ? ownChannels(context, object, t, ownType) : undefined;
   if (channels === undefined) {
     await planValues(context, object, t, draft);
-    criterionValidityLosses(context, object, draft);
   } else {
     await planOwnValues(context, channels, object, t, draft);
+  }
+  pointReferences(context, draft);
+  pairCriteria(context.metamodel, draft);
+  if (channels === undefined) {
+    criterionValidityLosses(context, object, draft);
   }
   draft.properties.set(keys.source, context.source);
   draft.properties.set(keys["source-identifier"], object.identifier);
@@ -242,7 +264,7 @@ const planObject = async (
 /**
  * The versions once every relation is planned: again for a draft whose relation-valued properties
  * changed (`replanVersions`), then, once the existing elements are sorted (`classify`), in every
- * relation item that names a draft of this call (`pending`, `settleVersions`).
+ * relation item and reference that names an imported element (`settleVersions`).
  */
 const replanVersions = async (
   context: Context,
@@ -261,13 +283,52 @@ const replanVersions = async (
   }
 };
 
-/** Sets the version of each relation item that names a draft of this call (`targetVersion`). */
-const settleVersions = (context: Context, drafts: ReadonlyMap<string, Draft>): void => {
+/**
+ * Sets the version of each relation item (`pending`) and each reference that names an imported element:
+ * of a draft `targetVersion`, of an element of an earlier delivery its current one. Gives the versions
+ * in every normal form by UUID.
+ */
+const settleVersions = async (
+  context: Context,
+  drafts: ReadonlyMap<string, Draft>,
+): Promise<ReadonlyMap<string, VersionForms | undefined>> => {
+  const forms = new Map<string, VersionForms | undefined>(
+    await context.existing.versionsOf([...context.earlier.values()]),
+  );
+  const versions = new Map([...forms].map(([id, found]) => [id, String(found?.[NORMAL_FORM])]));
   for (const draft of drafts.values()) {
-    for (const item of context.pending.get(draft.id) ?? []) {
-      item["version"] = targetVersion(draft);
+    forms.set(draft.id, draft.deliveryWins ? draft.planned : draft.existing?.forms);
+    versions.set(draft.id, targetVersion(draft));
+  }
+  for (const [id, items] of context.pending) {
+    for (const item of items) {
+      item["version"] = String(versions.get(id));
     }
   }
+  for (const draft of drafts.values()) {
+    settleReferences(context, draft, versions);
+  }
+  return forms;
+};
+
+/**
+ * The short ID an element of `delivered` or of the workspace has once the delivery is imported; the
+ * short IDs are built when the first one is asked for, as only a target in another repository is
+ * named by it.
+ */
+const shortIdOf = (
+  metamodel: Metamodel,
+  byId: RepeatOptions["existing"]["byId"],
+  delivered: ReadonlyMap<string, ImportedTarget>,
+): Context["shortIdOf"] => {
+  let shortIds: ReturnType<typeof buildShortIds> | undefined;
+  return ({ id, type }) => {
+    shortIds ??= buildShortIds(
+      new Map([...[...delivered.values()].map((d) => [d.id, []] as const), ...byId]),
+      metamodel,
+    );
+    return `${findType(metamodel, type)?.prefix ?? UNKNOWN_TYPE_PREFIX}-${shortIds.tail(id)}`;
+  };
 };
 
 /**
@@ -281,8 +342,8 @@ export const planImport = async (
   metamodel: Metamodel,
   origin: ImportOrigin,
   images: ImageReader,
-  own = false,
-  repeat: RepeatOptions = { existing: NO_EXISTING },
+  own: boolean,
+  repeat: RepeatOptions,
 ): Promise<ImportPlan> => {
   const keys = originKeys(metamodel);
   const index = indexOf(file);
@@ -300,12 +361,18 @@ export const planImport = async (
     );
   }
   const relative = path.relative(repository.folder, folder).split(path.sep).join("/");
-  const ids = new Map(
+  const delivered = new Map(
     file.specObjects.flatMap((o) => {
-      const mapped = coverage.types.get(o.type) !== undefined;
+      const type = coverage.types.get(o.type);
       // An element of an earlier delivery keeps its UUID (SR-056).
-      const id = repeat.existing.matched.get(o.identifier)?.record.id ?? randomUUID();
-      return mapped && !(own && o.values.length === 0) ? [[o.identifier, id] as const] : [];
+      const record = repeat.existing.matched.get(o.identifier)?.record;
+      const target = {
+        id: record?.id ?? randomUUID(),
+        repository: record?.repository ?? repository.name,
+      };
+      return type === undefined || (own && o.values.length === 0)
+        ? []
+        : [[o.identifier, { ...target, type }] as const];
     }),
   );
   const context: Context = {
@@ -316,7 +383,10 @@ export const planImport = async (
     keys,
     source: mapping.source.name,
     origin,
-    ids,
+    delivered,
+    earlier: new Map(),
+    sourceIds: new Map(),
+    shortIdOf: shortIdOf(metamodel, repeat.existing.byId, delivered),
     own,
     problems: [],
     pending: new Map(),
@@ -341,16 +411,16 @@ export const planImport = async (
   }
   await replanVersions(context, drafts, repository, relative);
   const { changed, conflicts, choices } = classify(context, drafts, repeat);
-  settleVersions(context, drafts);
+  const targets = await settleVersions(context, drafts);
   specificationLosses(context, file);
   relationGroupLosses(context, file, drafts);
   unreadLosses(file, drafts, context.losses);
   const all = [...drafts.values()].filter((d) => d.existing === undefined);
-  const updates = planUpdates(context, drafts, choices);
+  const updates = planUpdates(context, drafts, choices, targets);
   return {
     repository,
     folder: relative,
-    files: all.map((d) => fileOf(context.metamodel, d, relative, true)),
+    files: all.map((d) => fileOf(d, relative, true)),
     images: all.flatMap((d) => d.images.files.map(({ name, file }) => ({ stem: d.stem, name, file }))),
     created: all.map((d) => ({ identifier: d.identifier, id: d.id })),
     losses: context.losses,

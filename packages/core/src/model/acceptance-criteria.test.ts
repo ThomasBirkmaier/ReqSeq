@@ -103,6 +103,31 @@ describe("criterion keys (SR-204)", () => {
     ]);
   });
 
+  it("[SR-204/AK-ftt1] leaves the version in a reference out of the comparison, but an exact text comes first, and stores the new version", () => {
+    const text = (version: string): string =>
+      `see [T](reqseq:52052052-0000-4000-8000-0000000052a1?version=${version})`;
+    const [one, two, three] = ["n2:01", "n2:02", "n2:03"].map(text) as [string, string, string];
+    const previous = [
+      { key: "kone", text: one, "only-in": [{ id: "a" }] },
+      { key: "ktwo", text: two, "not-in": [{ id: "b" }] },
+      { text: three, "only-in": [{ id: "c" }] },
+    ];
+    // The second entry holds the exact text of the first criterion, so the first entry takes the other.
+    expect(reconcileCriteria("ac", previous, [text("n2:04"), one])).toEqual([
+      { key: "ktwo", text: text("n2:04"), "not-in": [{ id: "b" }] },
+      { key: "kone", text: one, "only-in": [{ id: "a" }] },
+    ]);
+    // The criterion without key gets one and keeps its validity.
+    expect(reconcileCriteria("ac", previous, [one, two, text("n2:04")])[2]).toEqual({
+      key: expect.stringMatching(/^[a-z]/) as unknown,
+      text: text("n2:04"),
+      "only-in": [{ id: "c" }],
+    });
+    // Another target is another text.
+    const [other] = reconcileCriteria("ac", previous, [one.replace("52a1", "52a2")]) as { key: string }[];
+    expect(["kone", "ktwo"]).not.toContain(other?.key);
+  });
+
   it("[SR-204/AK-b2q6] refuses a given key in a wrong form or given twice, with its position", () => {
     const refused = (next: unknown[]): unknown => {
       try {

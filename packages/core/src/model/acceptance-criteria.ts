@@ -18,6 +18,7 @@ import {
   isCriterionKey,
   isCriterionMapping,
 } from "./criterion-items.js";
+import { pairByText } from "./criterion-pairs.js";
 import type { RandomInt } from "./criterion-lines.js";
 import { drawCriterionKey } from "./criterion-lines.js";
 
@@ -146,15 +147,16 @@ export const passedKeys = (property: string, next: readonly unknown[]): Set<stri
  * - a passed key is kept; one not in its form, `true`, `null`, or one two entries pass, is
  *   `input.invalid` (`reason: criterion-key-invalid`, `criterion-key-duplicate`), so nothing is
  *   written (AK5);
- * - an entry without key takes the key of the first previous criterion with the same text whose key
- *   no entry passes and no earlier entry took, never by position (AK4); of two previous criteria with
- *   one key only the first counts, so the earlier one keeps it (AK1);
+ * - an entry without key takes the key of the first previous criterion with the same text (the version
+ *   in a reference does not count, `pairByText`) whose key no entry passes and no other entry took,
+ *   never by position (AK4); of two previous criteria with one key only the first counts, so the
+ *   earlier one keeps it (AK1);
  * - every other entry gets a new key (AK1).
  *
  * The validity of a criterion (SR-261 AK3): an entry that names `only-in` or `not-in` keeps them as
  * given (`setCriterionValidity` stores a given one); any other entry carries the validity of the
  * previous criterion whose key it takes, or, with a new key, of the first previous criterion without
- * a usable key (`carriedCriteria`) with the same text that no earlier entry took.
+ * a usable key (`carriedCriteria`) with the same text that no other entry took.
  *
  * When no key and no validity is passed and the texts are those of `previous` in their order,
  * `previous` is kept as it is, so a repeated import or a set of unchanged texts changes nothing. An
@@ -176,43 +178,44 @@ export const reconcileCriteria = (
   ) {
     return before;
   }
-  // The keys of the previous criteria by text, each key at its first item only (AK1); the validity
-  // of each previous criterion by its key, and of those without a usable key by their text.
-  const byText = new Map<string, string[]>();
-  const validityByKey = new Map<string, Readonly<Record<string, unknown>>>();
-  const unkeyedByText = new Map<string, Readonly<Record<string, unknown>>[]>();
-  const all = new Set<string>(passed);
-  for (const item of carriedCriteria(before)) {
-    if (!isCriterionMapping(item)) {
-      continue;
-    }
+  // The previous criteria with a usable key, each key at its first item only (AK1), and those without.
+  const keyed = new Map<string, unknown>();
+  const unkeyed: { readonly text: string }[] = [];
+  for (const item of carriedCriteria(before).filter(isCriterionMapping)) {
     const key = criterionKey(item);
-    const validity = criterionValidityFields(item);
     if (key === undefined) {
-      unkeyedByText.set(item.text, [...(unkeyedByText.get(item.text) ?? []), validity]);
-      continue;
-    }
-    all.add(key);
-    validityByKey.set(key, validity);
-    if (!passed.has(key)) {
-      byText.set(item.text, [...(byText.get(item.text) ?? []), key]);
+      unkeyed.push(item);
+    } else {
+      keyed.set(key, item);
     }
   }
-  return next.map((entry) => {
+  const all = new Set<string>([...passed, ...keyed.keys()]);
+  const free = [...keyed].filter(([key]) => !passed.has(key));
+  const entries = next.map((entry) => {
     const text = criterionText(entry);
-    if (typeof text !== "string") {
+    const given = isCriterionMapping(entry) ? entry.key : undefined;
+    return { entry, text: typeof text === "string" ? text : undefined, given };
+  });
+  const byKey = pairByText(
+    free.map(([, item]) => criterionText(item) as string),
+    entries.map(({ text, given }) => (typeof given === "string" ? undefined : text)),
+  );
+  // Only an entry that takes no key and names no validity carries the one of a criterion without key.
+  const byText = pairByText(
+    unkeyed.map(({ text }) => text),
+    entries.map(({ entry, text, given }, at) =>
+      typeof given === "string" || byKey[at] !== undefined || hasCriterionValidity(entry) ? undefined : text,
+    ),
+  );
+  return entries.map(({ entry, text, given }, at) => {
+    if (text === undefined) {
       return entry;
     }
-    const given = isCriterionMapping(entry) ? entry.key : undefined;
-    const matched = typeof given === "string" ? undefined : byText.get(text)?.shift();
+    const matched = free[byKey[at] ?? -1]?.[0];
     const key = typeof given === "string" ? given : (matched ?? newCriterionKey(all, random));
     all.add(key);
-    const validity = hasCriterionValidity(entry)
-      ? criterionValidityFields(entry)
-      : typeof given === "string" || matched !== undefined
-        ? validityByKey.get(key)
-        : unkeyedByText.get(text)?.shift();
-    return { key, text, ...validity };
+    const from = hasCriterionValidity(entry) ? entry : (keyed.get(key) ?? unkeyed[byText[at] ?? -1]);
+    return { key, text, ...criterionValidityFields(from) };
   });
 };
 

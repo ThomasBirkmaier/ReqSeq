@@ -1,10 +1,10 @@
-// Review since a baseline (`#/c`, `#/c/<identifier or short ID>`, `#/r`): what changed since a baseline, word by
+// Review since a baseline (`#/c`, `#/c/<identifier or short ID>`): what changed since a baseline, word by
 // word, and the decisions a person takes on it. The list names each element that changed, was added, superseded or
 // removed since the chosen baseline (`baseline.get`); the panel shows the difference of one of them
 // (`baseline.compare`, old and new wording as ReqSeq gives them, marked word by word by the HTML export's rule).
 // People set the status of one or many elements, supersede one with its successor and change a property of many
 // with ReqSeq's preview; every status is written only after a confirmation that names the elements and the status
-// (D-030). The check before a baseline (`#/r`) shows what `baseline.prepare` reports and creates a baseline.
+// (D-030).
 import "../css/changes.css";
 import type { ElementBulkUpdateInput, Problem } from "@reqseq/core";
 import { wordDiff } from "@reqseq/core/markdown";
@@ -20,24 +20,21 @@ import {
   cap,
   isInitial,
   isInvalid,
-  packageWord,
   propDef,
   propsOf,
   relKind,
-  reqWords,
   sentence,
   statusName,
   typeDef,
   typeName,
-  typesWith,
 } from "../meaning.js";
 import { swap } from "../motion.js";
 import { PAGE, allPages } from "../pages.js";
 import { dateText } from "../dates.js";
 import type { Route } from "../router.js";
-import { addRoute, hashOf, isCurrent, parseHash, withFrom } from "../router.js";
+import { addRoute, hashOf, isCurrent, parseHash } from "../router.js";
 import type { ElementPart } from "../store.js";
-import { el, loadAfterWrite, refOf, shownId, store, variantName, viewSelection } from "../store.js";
+import { el, loadAfterWrite, refOf, shownId, store, variantName } from "../store.js";
 
 type Entry = OutputOf<"baseline.get">["elements"][number];
 type Changes = OutputOf<"baseline.changes">;
@@ -45,7 +42,7 @@ type Difference = OutputOf<"baseline.compare">["difference"];
 type Validity = NonNullable<Difference["criteria"][number]["validityAfter"]>;
 
 const CHANGES = "changes";
-const RELEASE = "release";
+export const RELEASE = "release";
 
 /** The states a review lists, in this order, with the words of their group. */
 const STATES = [
@@ -188,12 +185,13 @@ const quoted = (e: ElementPart | undefined, id: string): string => {
   return `${shown === "" ? "" : `${shown} `}“${e.title ?? e.shortId}”`;
 };
 
-const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many: string): string =>
+  `${String(n)} ${n === 1 ? one : many}`;
 
 /** `href` with the way back to `route`, its baseline included. */
 const via = (href: string, route: Route): string => `${href}?from=${encodeURIComponent(route.hash)}`;
 
-const changesHref = (baseline: string | undefined, ref?: string): string => {
+export const changesHref = (baseline: string | undefined, ref?: string): string => {
   const base = ref === undefined ? hashOf("c") : hashOf("c", ref);
   return baseline === undefined ? base : `${base}?b=${encodeURIComponent(baseline)}`;
 };
@@ -254,7 +252,7 @@ export const setFlash = (route: string, text: string, problems: readonly Problem
 export type Written = (text: string, problems?: readonly Problem[]) => void;
 
 /** After a write: the message, the data read again, and the page drawn again. */
-function written(text: string, problems: readonly Problem[] = []): void {
+export function written(text: string, problems: readonly Problem[] = []): void {
   writes += 1;
   setFlash(parseHash(location.hash).hash, text, problems);
   announce(text);
@@ -284,7 +282,10 @@ interface DialogParts {
 }
 
 /** A modal dialog; the returned functions show an error in it and close it. */
-function dialog(parts: DialogParts): { readonly fail: (error: unknown) => void; readonly close: () => void } {
+export function dialog(parts: DialogParts): {
+  readonly fail: (error: unknown) => void;
+  readonly close: () => void;
+} {
   const backToOpener = rememberOpener();
   const error = h("div", { class: "dlg-error" });
   const cancel = h("button", { class: "btn", type: "button" }, "Cancel");
@@ -315,7 +316,7 @@ function dialog(parts: DialogParts): { readonly fail: (error: unknown) => void; 
 }
 
 /** A button of a dialog that runs `act` once per click, disabled while it runs. */
-function actButton(words: string, act: () => Promise<void>): HTMLButtonElement {
+export function actButton(words: string, act: () => Promise<void>): HTMLButtonElement {
   const button = h("button", { class: "btn primary", type: "button" }, words);
   button.addEventListener("click", () => {
     if (button.disabled) {
@@ -1541,212 +1542,7 @@ async function renderChanges(root: HTMLElement, route: Route): Promise<void> {
   document.title = `${entry === undefined ? `Changes since ${baseline}` : label(el(entry.id), entry.id)} · ReqSeq`;
 }
 
-// ---------- Check before a baseline ----------
-
-const SEVERITY = [
-  ["error", "Errors"],
-  ["warning", "Warnings"],
-  ["info", "Info"],
-] as const;
-
-function problemList(problems: readonly Problem[]): HTMLElement[] {
-  return SEVERITY.map(([severity, words]) => ({
-    words,
-    severity,
-    items: problems.filter((p) => p.severity === severity),
-  }))
-    .filter((g) => g.items.length > 0)
-    .map((g) =>
-      h(
-        "section",
-        { class: "dsec" },
-        h("h2", { class: "sevh" }, `${g.words} `, h("b", null, g.items.length)),
-        h(
-          "ul",
-          { class: "problems" },
-          g.items.map((p) => {
-            const e = p.elementId === undefined ? undefined : el(p.elementId);
-            return h(
-              "li",
-              { class: p.severity },
-              e === undefined
-                ? null
-                : h("a", { class: "link", href: withFrom(hashOf("e", refOf(e)), "r") }, label(e, e.id)),
-              e === undefined ? null : " ",
-              h("span", null, p.message),
-            );
-          }),
-        ),
-      ),
-    );
-}
-
-function createForm(): HTMLElement {
-  const name = h("input", {
-    id: "bl-name",
-    type: "text",
-    autocomplete: "off",
-    required: true,
-    "aria-describedby": "bl-name-hint",
-  });
-  const packageTypes = typesWith(store.mm, "package");
-  const packages = [...store.byId.values()].filter(
-    (e) => packageTypes.includes(e.type ?? "") && !isInvalid(store.mm, e.status),
-  );
-  const scope = h(
-    "select",
-    { id: "bl-scope" },
-    h("option", { value: "" }, "The whole workspace"),
-    packages.map((p) => h("option", { value: p.id }, p.title ?? p.shortId)),
-  );
-  const view = viewSelection().view;
-  const variant = view === undefined || view === "core" ? undefined : view;
-  const scopeWords = (): string => {
-    const p = scope.value === "" ? undefined : el(scope.value);
-    const what =
-      p === undefined
-        ? "the whole workspace"
-        : `${packageWord(store.mm).toLowerCase()} ${p.title ?? p.shortId}`;
-    return variant === undefined ? what : `${what}, for ${variantName(variant)}`;
-  };
-  const start = h("button", { class: "btn primary", type: "button" }, "Create baseline");
-  const hint = h("p", { class: "note", id: "bl-name-hint", "data-name-hint": true });
-  /** Says what is wrong with the name at its field, or nothing. */
-  const complain = (words: string): void => {
-    hint.textContent = words;
-    name.setAttribute("aria-invalid", String(words !== ""));
-  };
-  name.addEventListener("input", () => {
-    complain("");
-  });
-  start.addEventListener("click", () => {
-    const typed = name.value.trim();
-    if (typed === "") {
-      complain("Give the baseline a name.");
-      name.focus();
-      return;
-    }
-    const words = `Create baseline ${typed} of ${scopeWords()}`;
-    const d = dialog({
-      title: "Create baseline",
-      body: [
-        h("p", null, `${words}.`),
-        h(
-          "p",
-          { class: "note" },
-          "A baseline records the version and commit of each element. It is never changed after it is written.",
-        ),
-      ],
-      confirm: actButton(words, async () => {
-        try {
-          const out = await call("baseline.create", {
-            name: typed,
-            selection: {
-              ...(scope.value === "" ? {} : { package: scope.value }),
-              ...(variant === undefined ? {} : { view: variant }),
-            },
-          });
-          d.close();
-          written(
-            `Baseline ${out.baseline.name} written to ${out.baseline.file}, with ${plural(out.baseline.elements, "element", "elements")}.`,
-            out.problems ?? [],
-          );
-        } catch (error) {
-          d.fail(error);
-        }
-      }),
-    });
-  });
-  return h(
-    "section",
-    { class: "dsec create", "aria-labelledby": "bl-h" },
-    h("h2", { id: "bl-h" }, "Create a baseline"),
-    h(
-      "p",
-      { class: "note" },
-      "It records what the elements say now, so later changes can be reviewed against it.",
-    ),
-    h("label", { class: "field" }, h("span", null, "Name"), name),
-    packages.length === 0 ? null : h("label", { class: "field" }, h("span", null, "Elements"), scope),
-    variant === undefined
-      ? null
-      : h("p", { class: "note" }, `For ${variantName(variant)}, the view chosen in the menu.`),
-    hint,
-    h("p", null, start),
-  );
-}
-
-async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
-  const selection = viewSelection();
-  const [prep] = await Promise.all([
-    call("baseline.prepare", selection.view === undefined ? {} : { selection }),
-    prepareRail(),
-  ]);
-  if (!isCurrent(route)) {
-    return;
-  }
-  const d = prep.degree;
-  const b = prep.baseline;
-  const problems = [...prep.problems, ...(b?.problems ?? []), ...(prep.baselineFiles?.problems ?? [])];
-  const errors = problems.filter((p) => p.severity === "error").length;
-  const warnings = problems.filter((p) => p.severity === "warning").length;
-  const page = h(
-    "div",
-    { class: "release" },
-    h("h1", null, "Check before a baseline"),
-    h(
-      "p",
-      { class: "sub" },
-      "What ReqSeq checks before a baseline: the problems of the workspace, how much is verified, and what changed since the newest baseline.",
-    ),
-    flashBox(route),
-    h(
-      "dl",
-      { class: "ccounts big" },
-      h(
-        "div",
-        { class: errors > 0 ? "bad" : "" },
-        h("dt", null, String(errors)),
-        h("dd", null, errors === 1 ? "error" : "errors"),
-      ),
-      h("div", null, h("dt", null, String(warnings)), h("dd", null, warnings === 1 ? "warning" : "warnings")),
-      h(
-        "div",
-        null,
-        h("dt", null, `${String(d.counts.verified + d.counts.indirect)} of ${String(d.total)}`),
-        h(
-          "dd",
-          null,
-          `${reqWords(store.mm)} verified${prep.view === "core" ? "" : ` for ${variantName(prep.view)}`}`,
-        ),
-      ),
-      h(
-        "div",
-        null,
-        h("dt", null, String(prep.withoutPassedTest)),
-        h("dd", null, `${reqWords(store.mm)} without a passed test`),
-      ),
-    ),
-    prep.wholeWorkspace === true && selection.view !== undefined
-      ? h("p", { class: "note" }, "The problems are those of the whole workspace.")
-      : null,
-    b === undefined
-      ? h("p", { class: "note" }, "The workspace has no baseline yet.")
-      : h(
-          "p",
-          { class: "csent" },
-          `Since baseline ${b.name} of ${dateText(b.date)}: ${String(b.counts.changed)} changed, ${String(b.counts.added ?? 0)} added, ${String(b.counts.superseded)} superseded. `,
-          h("a", { class: "link", href: changesHref(b.name) }, "Review the changes"),
-        ),
-    problemList(problems),
-    createForm(),
-  );
-  await swap(root, frame(RELEASE, h("div", { class: "release-wrap" }, page), { wide: true }));
-  document.title = "Check before a baseline · ReqSeq";
-}
-
 addRoute("c", renderChanges);
-addRoute("r", renderRelease);
 
 addRailSection({
   order: 50,

@@ -33,7 +33,7 @@ Workspaces open on the overview: queues, how much is verified, where something i
 
 Ctrl+K (⌘K on macOS) finds a list or an element by name, short ID or title words; Enter opens the marked hit, or searches for the words.
 
-![The search over the overview, with "wind" typed: the need "See the wind speed" and the search for the word.](../images/ui-search.png)
+![The search over the overview, with "wind" typed: a need, a system requirement and the search for the word.](../images/ui-search.png)
 
 Buttons narrow and group a list; its column heads sort it. **Save as filter** and **Save as perspective** keep it for the rail ([Find and filter elements](/how-to/find-and-filter-elements/)).
 

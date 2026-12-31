@@ -5,7 +5,7 @@ import { propertyTargetsDiffer, relationEdits, sameUpToForm, targetsDiffer } fro
 
 const OWN = "6f1c2a3b-4d5e-4f60-9a7b-c0ffe0000001";
 const OTHER = "6f1c2a3b-4d5e-4f60-9a7b-c0ffe0000002";
-const ids = new Set([OWN]);
+const ids = { has: (id: string) => id === OWN, missing: () => false };
 
 describe("relationEdits (SR-056)", () => {
   it("leaves equal items of the source alone, also with their repository", () => {

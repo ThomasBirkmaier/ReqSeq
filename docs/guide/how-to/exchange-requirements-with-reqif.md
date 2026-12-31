@@ -3,14 +3,14 @@ title: Exchange requirements with ReqIF
 description: Analyse a ReqIF file, save its mapping, import it and its next delivery, and export a package, a selection or your statements back to the source.
 ---
 
-ReqIF 1.2 is the exchange format of tools like DOORS Next or Polarion. ReqSeq reads a `.reqif` file, not a packed `.reqifz`, in this order:
+ReqIF 1.2 is the exchange format of tools like DOORS Next or Polarion. ReqSeq reads a `.reqif` file, not `.reqifz`, in this order:
 
 1. The analysis lists the types, attributes, relation types and enumeration values of the file that no mapping covers yet, each attribute with its datatype, whether it is multi-valued, and any enumeration values (SR-168). It writes nothing.
 2. The mapping says what each becomes in your metamodel, or leaves it out. It is a YAML file in the mapping folder (`reqif/` by default), one per source; your metamodel stays unchanged. `omit-others: true` leaves out every type and attribute it does not name (SR-169). Of several attributes for one target, the first in the mapping with a value counts (SR-053). Imports of other tools' files store the source's types there (`source-model`).
 3. The import creates one element per object, all or nothing, turns XHTML text into Markdown, and lists as losses what it leaves out. Each element keeps its origin: source, source identifier, import date and delivery.
 4. The next delivery of the same source updates these elements in place. Its analysis shows new, changed and dropped requirements, dropped ones only listed. An element changed both locally and in the delivery is a conflict: the import refuses with `reqif.conflict` until you take the delivery or keep yours.
 
-The export writes a package or any selection and can leave out properties; a relation or acceptance criterion's validity entry naming an element outside it keeps only ID and version, which `workspace check` reports after import; the others name the imported ones. With the mapping, it writes your statements back under the source's identifiers, also in the source's model, or the requirements in that model, where a STRING attribute gets the text without formatting. A file that ReqSeq exported imports without a mapping. Missing folders above the file are created only in a repository (SR-207 AK4, AK6).
+The export writes a package or any selection and can leave out properties; a relation or criterion validity naming an element outside it keeps only ID and version. After import, these and text references name the imported elements, also of earlier deliveries; `workspace check` reports others. With the mapping, it writes your statements back under the source's identifiers, also in the source's model, or the requirements in that model, where a STRING attribute gets the text without formatting. A file that ReqSeq exported imports without a mapping. Missing parent folders are created only in a repository (SR-207 AK4, AK6).
 
 ## Web UI
 
