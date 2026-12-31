@@ -390,7 +390,7 @@ describe("markdownToXhtml", () => {
     "[SR-005/AK-spnq] writes a line break in the text %s of a reference as a space outside the marks",
     (label, written) => {
       const url = "reqseq:0b7f0b0e-0000-4000-8000-000000000001?version=n2:0123456789abcdef&repository=lib";
-      const text = markdown(`<p>a<a href="${url.replace("&", "&amp;")}">${label}</a>b</p>`);
+      const text = markdown(`<p>a<a href="${url.replaceAll("&", "&amp;")}">${label}</a>b</p>`);
       expect(text).toBe(`a[${written}](${url})b`);
     },
   );

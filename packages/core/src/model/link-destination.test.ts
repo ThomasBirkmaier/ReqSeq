@@ -78,7 +78,7 @@ describe("linkHandlers", () => {
     referencesOnOneLine(lines);
     const markdown = write(lines);
     expect(markdown).toBe(
-      `see\\![one two **three![x y](i&j.png)**\`f g\`](${url} "a b")[${url.replace("&", "\\&")}](${url})<https://a.b>`,
+      `see\\![one two **three![x y](i&j.png)**\`f g\`](${url} "a b")[${url.replaceAll("&", "\\&")}](${url})<https://a.b>`,
     );
     expect(inlineReferences(markdown).map((r) => [r.version, r.repository])).toEqual([
       ["n2:0123456789abcdef", "lib"],
