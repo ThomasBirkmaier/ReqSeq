@@ -17,7 +17,8 @@ import { animateValues, swap } from "../motion.js";
 import type { Queue, QueueRow } from "../queues.js";
 import { rowsOf } from "../queues.js";
 import type { Route } from "../router.js";
-import { fromOf, hashOf, isCurrent, parseHash } from "../router.js";
+import { fromOf, hashOf, isCurrent, parseHash, redirect } from "../router.js";
+import { leadingBack } from "../way-back.js";
 import type { ElementPart } from "../store.js";
 import { el, loadAfterWrite, refOf, shownId, store } from "../store.js";
 import type { StatusTarget, Written } from "./changes.js";
@@ -49,7 +50,7 @@ const nameOf = (row: QueueRow): string => {
 const hrefOf = (queue: Queue, row: QueueRow): string => hashOf("q", queue.key, refOfRow(row));
 
 /** `href` with the way back to `route`. */
-const via = (href: string, route: Route): string => `${href}?from=${encodeURIComponent(route.hash)}`;
+const via = (href: string, route: Route): string => leadingBack(href, route.hash);
 
 /**
  * Reads what the queues and the rail show, for the store as it is when this returns: a store that was loaded again
@@ -621,19 +622,6 @@ function notHere(queue: Queue, rows: readonly QueueRow[], ref: string, route: Ro
 }
 
 // ---------- The page ----------
-
-/** Goes to `hash` in place of the address shown, and waits until its page is on the way. */
-const redirect = (hash: string): Promise<void> =>
-  new Promise((resolve) => {
-    window.addEventListener(
-      "hashchange",
-      () => {
-        resolve();
-      },
-      { once: true },
-    );
-    location.replace(hash);
-  });
 
 /** The list alone: a narrow window, or a queue with nothing in it. */
 async function listPage(root: HTMLElement, route: Route, queue: Queue, list: List): Promise<void> {

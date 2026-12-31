@@ -255,7 +255,7 @@
   color: var(--dim);
   margin-top: 4px;
 }
-@media (max-width: 860px) {
+@container epage (max-width: 860px) {
   .erow > summary {
     grid-template-columns: 10px minmax(0, 1fr) auto;
   }

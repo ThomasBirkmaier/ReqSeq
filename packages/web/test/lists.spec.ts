@@ -16,12 +16,21 @@ const settle = async (page: Page): Promise<void> => {
   });
 };
 
+/** `route` with the list as a table on a page of its own, where a wide window would show it beside an element. */
+const table = (route: string): string => `${route}${route.includes("?") ? "&" : "?"}table=1`;
+
 const rows = (page: Page) => page.locator(".lscroll .it");
 /** The button of the filter row that opens the values of a facet, the sorts, the groups or the ways to save. */
 const control = (page: Page, key: string) => page.locator(`.fbar [data-ctl="${key}"]`);
-/** Opens the values of the facet `key`, which can stand behind More. */
+/** Opens the values of the facet `key`, which can stand behind More, and in one button beside an element. */
 async function openFacet(page: Page, key: string): Promise<void> {
-  if ((await control(page, `f-${key}`).count()) === 0) {
+  if ((await control(page, "filter").count()) > 0) {
+    await control(page, "filter").click();
+    const facet = page.locator(`.pop details[data-open-key="${key}"]`);
+    if ((await facet.getAttribute("open")) === null) {
+      await facet.locator("summary").click();
+    }
+  } else if ((await control(page, `f-${key}`).count()) === 0) {
     await control(page, "more").click();
     await page.locator(`.pop details[data-open-key="${key}"] summary`).click();
   } else if ((await control(page, `f-${key}`).getAttribute("aria-expanded")) === "false") {
@@ -89,6 +98,7 @@ test("every list opens without errors", async ({ page, open, ui }) => {
     "/l/search?q=the",
     "/l/all?sort=hierarchy",
     "/l/all?group=status&sort=verification&order=desc",
+    table("/l/all?sort=hierarchy"),
     ...facets.types.map((t) => `/l/type/${encodeURIComponent(t.key)}`),
     ...packageValues.slice(0, 3).map((v) => `/l/package/${encodeURIComponent(String(v.value))}`),
   ];
@@ -112,7 +122,7 @@ test("every list opens without errors", async ({ page, open, ui }) => {
 
 test("a type lists its elements, and a facet narrows them by ReqSeq's counts", async ({ page, open, ui }) => {
   const { type, status, count } = await typeAndStatus(ui.run);
-  await open(`/l/type/${encodeURIComponent(type)}`);
+  await open(table(`/l/type/${encodeURIComponent(type)}`));
   await expect(page.locator(".count")).toHaveAttribute("data-count", String(count));
   await unfold(page);
   await expect(rows(page)).toHaveCount(count);
@@ -176,7 +186,7 @@ test("a pick of No value lists the elements of a type that has the property, and
   const property = all.properties.find((x) => x.key === key);
   // Elements of a type without the property count in neither number.
   expect((property?.count ?? 0) + (property?.missing ?? 0)).toBeLessThan(all.total);
-  await open(`/l/all?${new URLSearchParams({ [`p.${key}`]: "null" }).toString()}`);
+  await open(table(`/l/all?${new URLSearchParams({ [`p.${key}`]: "null" }).toString()}`));
   const button = control(page, `f-p.${key}`);
   await expect(button).toContainText("No value");
   await expect(button).not.toContainText(`p.${key}`);
@@ -195,7 +205,7 @@ test("a pick of No value lists the elements of a type that has the property, and
   await expect(page.locator(".count")).toHaveAttribute("data-count", String(all.total));
 
   // A type without the property picked as well: no element, and no count lists the property at all.
-  await open(`/l/all?${new URLSearchParams({ type, [`p.${key}`]: "null" }).toString()}`);
+  await open(table(`/l/all?${new URLSearchParams({ type, [`p.${key}`]: "null" }).toString()}`));
   await expect(button).toContainText("No value");
   await expect(page.locator(".fbar")).not.toContainText(`p.${key}`);
   await openFacet(page, `p.${key}`);
@@ -210,7 +220,7 @@ test("a list sorts by its columns and groups as element.list does", async ({ pag
     const { partial } = await ui.run("element.list", { selection, limit: 1, fields: ["title"], sort });
     return partial?.[0]?.title ?? "";
   };
-  await open("/l/all");
+  await open(table("/l/all"));
   const head = page.getByRole("group", { name: "Sort by column" }).locator('[data-ctl="sort-title"]');
   // Without identifiers a list stands in the order of the titles already.
   if (!((await head.getAttribute("class")) ?? "").includes("on")) {
@@ -248,7 +258,7 @@ test("a sort no column stands for is chosen in the row, which names it", async (
     fields: ["title"],
     sort: [{ by: "hierarchy", order: "asc" }],
   });
-  await open("/l/all");
+  await open(table("/l/all"));
   await choose(page, "sort", "hierarchy");
   await expect(control(page, "sort")).toHaveText("Sorted by derivation tree");
   await expect(page.locator(".cols .on")).toHaveCount(0);
@@ -316,7 +326,7 @@ test("elements with a status marked invalid stand folded at the end, also in gro
   await expect(page.locator("#fold-rows .it").first()).toBeFocused();
   await fold.click();
   // A list that asks for such a status shows its elements as any others, with the status in words.
-  await open(`/l/all?status=${encodeURIComponent(some.key)}`);
+  await open(table(`/l/all?status=${encodeURIComponent(some.key)}`));
   await expect(fold).toHaveCount(0);
   await expect(rows(page)).toHaveCount(some.count);
   await expect(rows(page).first().locator(".pill")).toHaveText(
@@ -332,7 +342,7 @@ test("a row has words only for what differs, and the names of the rest for assis
   open,
   ui,
 }) => {
-  await open("/l/all");
+  await open(table("/l/all"));
   const { statuses, types } = await ui.run("metamodel.get", {});
   const settled = statuses.filter((s) => s.initial !== true && s.invalid !== true);
   const { partial = [] } = await ui.run("element.list", {
@@ -368,7 +378,7 @@ test("the values of a filter close on Escape and on a click outside, and give th
   page,
   open,
 }) => {
-  await open("/l/all");
+  await open(table("/l/all"));
   const type = control(page, "f-type");
   const values = page.getByRole("group", { name: "Type", exact: true });
   await type.click();
@@ -410,7 +420,7 @@ test("a fold whose read failed reads again when it opens again, and once while i
   open,
   ui,
 }) => {
-  await open("/l/all");
+  await open(table("/l/all"));
   const fold = page.locator('[data-ctl="fold"]');
   test.skip((await fold.count()) === 0, "Every element of this workspace holds");
   let reads = 0;
@@ -452,7 +462,7 @@ test("a sort saved with several keys stays whole until another one is chosen", a
     { by: "title", order: "asc" as const },
   ];
   await ui.run("filter.save", { name: "Two keys", where: { all: [] }, sort });
-  await open("/l/filter/Two%20keys");
+  await open(table("/l/filter/Two%20keys"));
   await control(page, "sort").click();
   const order = page.getByRole("group", { name: "Order", exact: true });
   await expect(page.locator('.pop [data-choice=""]')).toHaveAttribute("aria-pressed", "true");
@@ -471,7 +481,7 @@ test("a sort saved with several keys stays whole until another one is chosen", a
 });
 
 test("the verification filter counts its values as ReqSeq lists them", async ({ page, open, ui }) => {
-  await open("/l/all");
+  await open(table("/l/all"));
   await openFacet(page, "verification");
   for (const status of ["open", "verified"] as const) {
     const { total } = await ui.run("element.list", {
@@ -509,7 +519,7 @@ test("[SR-149/AK-yrzz] grouped by a property, the elements whose type does not h
   }
   expect(key).toBeDefined();
   const last = listed?.groups?.at(-1);
-  await open(`/l/all?group=${encodeURIComponent(key ?? "")}`);
+  await open(table(`/l/all?group=${encodeURIComponent(key ?? "")}`));
   const heads = page.locator(".lscroll h2.group");
   await expect(heads).toHaveCount(listed?.groups?.length ?? 0);
   await expect(heads.last()).toContainText("Not a property of the type");
@@ -518,7 +528,7 @@ test("[SR-149/AK-yrzz] grouped by a property, the elements whose type does not h
 
 test("a list is saved as a filter, renamed and deleted", async ({ page, open, ui }) => {
   const { type, status } = await typeAndStatus(ui.run);
-  await open(`/l/type/${encodeURIComponent(type)}?status=${encodeURIComponent(status)}`);
+  await open(table(`/l/type/${encodeURIComponent(type)}?status=${encodeURIComponent(status)}`));
   await unfold(page);
   const shown = await rows(page).count();
   await save(page, "Save as filter");
@@ -558,13 +568,13 @@ test("a list is saved as a filter, renamed and deleted", async ({ page, open, ui
   await expect(remove).toContainText("filters/");
   await remove.getByRole("button", { name: "Delete" }).click();
   await settle(page);
-  await expect(page.getByRole("heading", { level: 1, name: "All elements" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All elements", exact: true })).toBeVisible();
   await expect(rail.getByRole("link", { name: "Renamed list" })).toHaveCount(0);
   expect((await ui.run("filter.list", {})).filters.map((f) => f.name)).not.toContain("Renamed list");
 });
 
 test("a perspective keeps the grouping, and its changes are saved into it", async ({ page, open, ui }) => {
-  await open("/l/all?group=status");
+  await open(table("/l/all?group=status"));
   await save(page, "Save as perspective");
   const dialog = page.getByRole("dialog", { name: "Save as perspective" });
   await dialog.getByLabel("Name").fill("By status");
@@ -599,7 +609,7 @@ test("a perspective keeps the grouping, and its changes are saved into it", asyn
     .getByRole("dialog", { name: "Delete the perspective?" })
     .getByRole("button", { name: "Delete" })
     .click();
-  await settle(page);
+  await expect(page.getByRole("heading", { name: "All elements", exact: true })).toBeVisible();
   expect((await ui.run("perspective.list", {})).perspectives.map((p) => p.name)).not.toContain("By status");
 });
 
@@ -615,7 +625,7 @@ test("a perspective without a sort lists in the sort of its filter", async ({ pa
     limit: 1,
     fields: ["title"],
   });
-  await open(`/l/perspective/${encodeURIComponent("Its filter's sort")}`);
+  await open(table(`/l/perspective/${encodeURIComponent("Its filter's sort")}`));
   await expect(rows(page).first().locator(".t")).toHaveText(expected.partial?.[0]?.title ?? "");
   await expect(page.getByRole("button", { name: "Title sorted descending" })).toBeVisible();
   await control(page, "sort").click();
@@ -642,7 +652,7 @@ test("a perspective lists in its own sort, over the sort of its filter", async (
     limit: 1,
     fields: ["title"],
   });
-  await open("/l/perspective/Own%20sort");
+  await open(table("/l/perspective/Own%20sort"));
   await expect(rows(page).first().locator(".t")).toHaveText(expected.partial?.[0]?.title ?? "");
   await expect(
     page.getByRole("navigation", { name: "Workspace" }).locator('[aria-current="page"]'),
@@ -656,7 +666,7 @@ test("an unknown list goes to all elements", async ({ page, open }) => {
   await page.evaluate(() => {
     location.hash = "#/l/nothing";
   });
-  await expect(page.getByRole("heading", { level: 1, name: "All elements" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All elements", exact: true })).toBeVisible();
 });
 
 test("the search finds elements by their words, and a row leads back to the search", async ({
@@ -674,7 +684,7 @@ test("the search finds elements by their words, and a row leads back to the sear
   const view = await viewOf(ui.run);
   const all = await ui.run("element.search", { query, limit: 1, selection: view });
   const hits = await ui.run("element.search", { query, limit: 1, selection: { ...view, where: VALID } });
-  await open("/l/search");
+  await open(table("/l/search"));
   await page.getByRole("searchbox", { name: "Search for" }).fill(query);
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await settle(page);
@@ -684,8 +694,7 @@ test("the search finds elements by their words, and a row leads back to the sear
   await expect(first.locator("mark").first()).toBeVisible();
   await first.click();
   await expect(page.getByRole("heading", { level: 1, name: hits.hits[0]?.title ?? "" })).toBeVisible();
-  await page.getByRole("link", { name: `Back to Search for “${query}”` }).click();
-  await settle(page);
+  // The search stays beside the element.
   await expect(page.getByRole("searchbox", { name: "Search for" })).toHaveValue(query);
 });
 
@@ -707,7 +716,7 @@ test("the finder opens a list or an element from any page", async ({ page, open,
   await expect(options(page).first()).toContainText("All elements");
   await page.keyboard.press("Enter");
   await settle(page);
-  await expect(page.getByRole("heading", { level: 1, name: "All elements" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All elements", exact: true })).toBeVisible();
 
   // A field that takes the key keeps it, as the Markdown editor does for a link.
   await page.evaluate(() => {
@@ -768,13 +777,13 @@ for (const scheme of ["light", "dark"] as const) {
         );
       }
     };
-    await open("/l/all?group=status");
+    await open(table("/l/all?group=status"));
     await check("list");
     await unfold(page);
     await check("fold");
     await control(page, "f-type").click();
     await check("filter");
-    await open("/l/search?q=the");
+    await open(table("/l/search?q=the"));
     await check("search");
     await save(page, "Save as filter");
     await check("dialog");
@@ -789,7 +798,7 @@ for (const scheme of ["light", "dark"] as const) {
 test("a phone shows the filters above the list without a side scroll", async ({ page, open }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await open("/l/all");
-  await expect(page.getByRole("heading", { level: 1, name: "All elements" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All elements", exact: true })).toBeVisible();
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(390);
 });
@@ -799,7 +808,7 @@ test("every facet can be picked, also those behind More, and its values stay ope
   open,
   ui,
 }) => {
-  await open("/l/all");
+  await open(table("/l/all"));
   const facets = await ui.run("element.facets", { selection: await viewOf(ui.run) });
   const more = control(page, "more");
   test.skip((await more.count()) === 0, "The row has room for every facet");
@@ -829,12 +838,12 @@ test("every facet can be picked, also those behind More, and its values stay ope
   await expect(again).toBeChecked();
   await expect(again).toBeFocused();
   // Another list starts with every popover closed.
-  await open("/l/search?q=the");
+  await open(table("/l/search?q=the"));
   await expect(page.locator(".pop:visible")).toHaveCount(0);
 });
 
 test("the finder closes when the browser goes back to another page", async ({ page, open }) => {
-  await open("/l/all");
+  await open(table("/l/all"));
   await open("/q/overview");
   await page.keyboard.press("ControlOrMeta+k");
   const finder = page.getByRole("dialog", { name: "Find" });
@@ -872,7 +881,7 @@ test("a list stands in the order of the identifiers, and its rows carry one line
   ui,
 }) => {
   const { type: key } = await typeAndStatus(ui.run);
-  await open(`/l/type/${key}`);
+  await open(table(`/l/type/${key}`));
   const mm = await ui.run("metamodel.get", {});
   const by = mm.properties.some((p) => p.meaning === "identifier") ? "identifier" : "title";
   const sorted = await ui.run("element.list", {

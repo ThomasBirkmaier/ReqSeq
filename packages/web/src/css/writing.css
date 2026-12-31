@@ -176,10 +176,10 @@
 }
 
 /* ---------- What a button opens ---------- */
-.is-writing main .fb {
+.is-writing .epage .fb {
   position: relative;
 }
-.is-writing main .pop {
+.is-writing .epage .pop {
   position: absolute;
   z-index: 7;
   top: calc(100% + 6px);
@@ -196,15 +196,15 @@
   font-weight: 400;
   color: var(--ink);
 }
-.is-writing main .fb.end > .pop {
+.is-writing .epage .fb.end > .pop {
   left: auto;
   right: 0;
 }
-.is-writing main .pop.up {
+.is-writing .epage .pop.up {
   top: auto;
   bottom: calc(100% + 6px);
 }
-.is-writing main .pop:has(.wr-find) {
+.is-writing .epage .pop:has(.wr-find) {
   width: min(440px, calc(100vw - 24px));
 }
 .pop .opt {
@@ -537,7 +537,7 @@
   margin-top: 18px;
 }
 /* An element without relations is one column: where they are added stands beside it, and the text does not move. */
-@media (min-width: 1181px) {
+@container epage (min-width: 1181px) {
   .is-writing .trace.noleft.noright {
     grid-template-columns: minmax(0, 760px) minmax(220px, 290px);
   }
@@ -629,7 +629,7 @@ html:has(.wr-bar) {
   }
 }
 /* The relations stand below the text there; the bar stays in reach on them too. */
-@media (max-width: 1180px) {
+@container epage (max-width: 1180px) {
   .is-writing .trace > .sheet {
     display: contents;
   }
@@ -642,7 +642,7 @@ html:has(.wr-bar) {
     margin-top: 0;
   }
 }
-@media (max-width: 720px) {
+@container epage (max-width: 720px) {
   .is-writing .crit {
     grid-template-columns: 30px minmax(0, 1fr);
   }

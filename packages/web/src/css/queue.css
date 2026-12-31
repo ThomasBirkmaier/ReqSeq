@@ -30,6 +30,7 @@
   font-weight: 500;
 }
 .qpanel {
+  container: epage / inline-size;
   display: flex;
   flex-direction: column;
   min-width: 0;

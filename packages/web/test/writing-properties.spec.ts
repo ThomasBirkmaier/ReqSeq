@@ -268,6 +268,8 @@ test("the empty properties are one line, and a text or a target added there is s
   }
   const before = await line.getByRole("button").count();
   await control(page, `add-${packages}`).click();
+  // The choices lie over the page and move nothing.
+  await expect(panel(page)).toHaveCSS("position", "absolute");
   await panel(page).getByRole("option").first().click();
   await expect(panel(page).locator('.opt[aria-pressed="true"]')).toHaveCount(1);
   // The next click counts, also while a panel is open.

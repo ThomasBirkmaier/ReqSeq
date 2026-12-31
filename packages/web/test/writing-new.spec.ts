@@ -211,8 +211,8 @@ test("an element is created with what is written, its values, its relation and t
     ]);
   }
   expect(properties).toMatchObject(values);
-  // The page of the element took the place of the empty one: Back leads to the list.
-  await expect(page.getByRole("link", { name: "Back to All elements" })).toBeVisible();
+  // The page of the element took the place of the empty one, beside the list, which has it now.
+  await expect(page.locator(`.lv .it[data-id="${made?.id ?? ""}"]`)).toHaveAttribute("aria-current", "true");
   await expect(heading(page)).toBeFocused();
   await page.goBack();
   await drawn(page, "/l/all");

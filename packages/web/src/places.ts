@@ -1,9 +1,10 @@
-// Where each page was left: how far it was scrolled and which row was opened from it, by the hash of its route and
-// only while the tab lives. Going back (the browser's history, or a link or button that leads back) puts a page there
+// Where each page was left: how far it was scrolled and which row was opened from it, by its route
+// without its way back, and only while the tab lives. Going back (the browser's history, or a link or button that leads back) puts a page there
 // again, with the focus on the row; every other way opens a page at its top.
 import { focusHeading, unfold } from "./focus.js";
 import type { Route } from "./router.js";
 import { parseHash } from "./router.js";
+import { ownParams, wayBack } from "./way-back.js";
 
 interface Place {
   readonly window: number;
@@ -43,11 +44,17 @@ function shownBefore(): boolean {
   return false;
 }
 
+/** The page of `hash` besides its way back, which is shorter in the address of a link back to it. */
+function keyOf(hash: string): string {
+  const route = parseHash(hash);
+  return JSON.stringify([route.parts, ownParams(route)]);
+}
+
 const pathOf = (hash: string): string => hash.replace(/\?.*$/, "");
 
 /** Whether the way from the page of `from` to `hash` leads back: over a "Back" link, or to the route it came from. */
 const leadsBack = (from: string | undefined, hash: string): boolean =>
-  backLink === `#${hash}` || (from !== undefined && parseHash(from).params.get("from") === hash);
+  backLink === `#${hash}` || (from !== undefined && wayBack(parseHash(from)) === hash);
 
 const rowOf = (root: HTMLElement, href: string | null | undefined): HTMLElement | undefined =>
   [...root.querySelectorAll<HTMLElement>("a.it")].find((a) => a.getAttribute("href") === href);
@@ -87,7 +94,7 @@ export function leavePage(root: HTMLElement, to: Route): void {
   // While another page is on its way, the one still shown was left already. A redraw of the page shown does not count.
   if (from !== undefined && coming === undefined) {
     const row = again ? (document.activeElement?.getAttribute("href") ?? null) : `#${to.hash}`;
-    places.set(from, {
+    places.set(keyOf(from), {
       window: window.scrollY,
       list: root.querySelector(".lscroll")?.scrollTop ?? 0,
       row,
@@ -101,7 +108,7 @@ export function leavePage(root: HTMLElement, to: Route): void {
   }
   coming = {
     hash: to.hash,
-    place: again || before || leadsBack(from, to.hash) ? places.get(to.hash) : undefined,
+    place: again || before || leadsBack(from, to.hash) ? places.get(keyOf(to.hash)) : undefined,
     // Other parameters of the same page, such as a pick in a list, leave the window where it is.
     stay: from !== undefined && pathOf(from) === pathOf(to.hash),
   };

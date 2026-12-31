@@ -417,7 +417,7 @@ svg.links path.warn {
   stroke: var(--warn-line);
   stroke-dasharray: 4 4;
 }
-@media (max-width: 1180px) {
+@container epage (max-width: 1180px) {
   .trace,
   .trace.noright,
   .trace.noleft.noright {
@@ -431,7 +431,7 @@ svg.links path.warn {
     display: none;
   }
 }
-@media (max-width: 720px) {
+@container epage (max-width: 720px) {
   .topbar {
     padding: 8px 16px;
     gap: 8px;
@@ -440,7 +440,7 @@ svg.links path.warn {
     margin-left: 0;
   }
   .topbar .back span {
-    max-width: 70vw;
+    max-width: 70cqi;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

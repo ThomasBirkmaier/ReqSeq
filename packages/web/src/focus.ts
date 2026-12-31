@@ -116,6 +116,13 @@ export function keepFocusOn(hash: string, ...selectors: readonly string[]): void
   wanted = { hash, selectors };
 }
 
+/** The page of the route `from` leads on to the one of `to`, which takes over what `keepFocusOn` named. */
+export function passFocusOn(from: string, to: string): void {
+  if (wanted?.hash === from) {
+    wanted = { hash: to, selectors: wanted.selectors };
+  }
+}
+
 /** Focuses the control `keepFocusOn` named for the page of the route `hash`, once; whether there was one. */
 export function focusKept(root: ParentNode, hash: string): boolean {
   const kept = wanted?.hash === hash ? wanted.selectors : [];
@@ -140,11 +147,21 @@ export function rememberOpener(): () => void {
   };
 }
 
+/** Focuses `next`, drawn in place of `control`, with the caret where it was; else the heading of the page `root`. */
+function focusAgain(root: ParentNode, next: HTMLElement | undefined, control: HTMLElement): void {
+  if (!focusOn(next, { preventScroll: true })) {
+    focusHeading(root);
+  } else if (isTextField(next) && isTextField(control) && control.selectionStart !== null) {
+    next.setSelectionRange(control.selectionStart, control.selectionEnd);
+  }
+}
+
 /**
  * Remembers the focused control and the typed text of the page before it is drawn again for a change of the
- * workspace, and keeps following both until then. The returned function puts them back.
+ * workspace, and keeps following both until then. The returned function puts them back, on `now` where that stands in
+ * place of `root`.
  */
-export function rememberPage(root: HTMLElement): () => void {
+export function rememberPage(root: HTMLElement): (now?: HTMLElement) => void {
   let control: HTMLElement | undefined;
   let place: Place | undefined;
   const follow = (): void => {
@@ -163,14 +180,14 @@ export function rememberPage(root: HTMLElement): () => void {
   const fields = [...root.querySelectorAll("input, textarea")]
     .filter(isTextField)
     .map((field) => ({ field, place: placeOf(root, field) }));
-  return () => {
+  return (now = root) => {
     root.removeEventListener("focusin", follow);
     // The person moved on to another page meanwhile.
     if (location.hash !== hash) {
       return;
     }
     for (const { field, place: at } of fields) {
-      const next = field.isConnected ? undefined : find(root, at);
+      const next = field.isConnected ? undefined : find(now, at);
       if (typed.has(field) && isTextField(next)) {
         next.value = field.value;
         typed.add(next);
@@ -178,14 +195,8 @@ export function rememberPage(root: HTMLElement): () => void {
     }
     // A page that keeps the focus itself, or a dialog over the page, has it already.
     const lost = document.activeElement === null || document.activeElement === document.body;
-    if (!lost || control === undefined || place === undefined || control.isConnected) {
-      return;
-    }
-    const next = find(root, place);
-    if (!focusOn(next, { preventScroll: true })) {
-      focusHeading(root);
-    } else if (isTextField(next) && isTextField(control) && control.selectionStart !== null) {
-      next.setSelectionRange(control.selectionStart, control.selectionEnd);
+    if (lost && control !== undefined && place !== undefined && !control.isConnected) {
+      focusAgain(now, find(now, place), control);
     }
   };
 }
