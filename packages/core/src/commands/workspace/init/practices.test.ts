@@ -17,14 +17,7 @@ import { SHIPPED_FILES, SHIPPED_PACKAGES } from "./practices.js";
 type Output = InvokedOutput<"workspace.init">;
 
 /** The packages SR-270 AK1 names. */
-const PACKAGES = [
-  "moments",
-  "requirement-writing",
-  "requirements-traceability",
-  "requirement-changes",
-  "reqseq-requirement-writing",
-  "reqseq-requirements-traceability",
-];
+const PACKAGES = ["moments", "requirement-writing", "reqseq-requirement-writing"];
 
 /** The files of the folder, in the order the output lists them (AK1). */
 const FOLDER_FILES = [WORKSPACE_FILE, ".gitignore", ...Object.keys(SHIPPED_FILES), "evidence/.gitkeep"];
@@ -95,7 +88,7 @@ describe("workspace.init with practices", () => {
       "metamodel/practices.yaml",
       "metamodel/standard-model.yaml",
     ]);
-    expect(Object.keys(SHIPPED_FILES)).toHaveLength(27);
+    expect(Object.keys(SHIPPED_FILES)).toHaveLength(19);
   });
 
   it("[SR-270/AK-vv1p] [SR-014/AK-yh7s] writes the folder at the Git root above the workspace, every file listed, with the sentence on taking them over", async () => {
@@ -105,7 +98,7 @@ describe("workspace.init with practices", () => {
     expect(out.files).toEqual([...OWN, ...FOLDER_FILES.map((file) => `../reqseq-practices/${file}`)]);
     expect(out.practices).toEqual({ path: "../reqseq-practices" });
     expect(out.answer).toBe(
-      `Created workspace Spec; 34 files written. Taking the practices in ../reqseq-practices into the Git repository is a change of its own.`,
+      `Created workspace Spec; 26 files written. Taking the practices in ../reqseq-practices into the Git repository is a change of its own.`,
     );
     // Each shipped file byte for byte, and nothing else in the folder.
     const folder = ws.path("reqseq-practices");

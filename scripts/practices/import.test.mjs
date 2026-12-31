@@ -30,9 +30,9 @@ describe("scripts/practices/import.mjs", () => {
       "metamodel/crlf.yaml": "a\r\n",
       "packages/moments/README.md": "# Moments\n",
     });
-    blobs.delete(packageFile("requirement-changes"));
+    blobs.delete(packageFile("requirement-writing"));
     expect(() => shippedData(blobs, "v1", "c")).toThrow(
-      "not taken: metamodel/bad.yaml is no UTF-8 text; metamodel/crlf.yaml holds a carriage return; packages/moments/README.md is neither a metamodel file nor an element file; packages/requirement-changes/ holds no file at v1",
+      "not taken: metamodel/bad.yaml is no UTF-8 text; metamodel/crlf.yaml holds a carriage return; packages/moments/README.md is neither a metamodel file nor an element file; packages/requirement-writing/ holds no file at v1",
     );
   });
 });

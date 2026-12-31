@@ -28,7 +28,7 @@ describe("workspace.init with practices and a ReqSeq version of another form", (
       { workspace },
     )) as InvokedOutput<"workspace.init">;
     expect(out.answer).toBe(
-      "Created workspace W; wrote no pinned ReqSeq version into either workspace file, as the ReqSeq version 0.19.0-rc.1 does not have the form x.y.z; 34 files written. Taking the practices in ../reqseq-practices into the Git repository is a change of its own.",
+      "Created workspace W; wrote no pinned ReqSeq version into either workspace file, as the ReqSeq version 0.19.0-rc.1 does not have the form x.y.z; 26 files written. Taking the practices in ../reqseq-practices into the Git repository is a change of its own.",
     );
     expect(out.problems).toEqual([]);
     for (const file of [`spec/${WORKSPACE_FILE}`, `reqseq-practices/${WORKSPACE_FILE}`]) {
