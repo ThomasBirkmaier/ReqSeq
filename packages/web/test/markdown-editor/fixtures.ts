@@ -11,6 +11,12 @@ import { isLoopback } from "../contract.js";
 import { runner } from "../start-ui.js";
 import type { Pages, Shown } from "./page.js";
 
+/**
+ * Chromium 156 names each event handler in the HTML it parses, also in a document that is never shown, where none can
+ * run (`DOMParser`, `template`); later versions do not. That none runs is a check of its own in the test that pastes.
+ */
+const NEVER_RUN = "Executing inline event handler violates the following Content Security Policy directive";
+
 export type PagesWindow = Window & { readonly pages: Pages };
 
 export const test = base.extend<
@@ -38,7 +44,11 @@ export const test = base.extend<
   // another machine.
   page: async ({ page, pages }, use) => {
     const messages: string[] = [];
-    page.on("console", (message) => messages.push(message.text()));
+    page.on("console", (message) => {
+      if (!message.text().startsWith(NEVER_RUN)) {
+        messages.push(message.text());
+      }
+    });
     page.on("pageerror", (error) => messages.push(String(error)));
     page.on("request", (request) => {
       if (/^https?:/u.test(request.url()) && !isLoopback(new URL(request.url()))) {
