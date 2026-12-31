@@ -131,9 +131,12 @@ test("the bar says what saving does before it is saved, and nothing is written",
   const asked = dryRuns(page);
   await write(page, open, made);
   await expect(bar(page)).toHaveText(effectOf(made));
+  // A stall while typing splits the word into two questions, and the bar says the same after the first.
+  await expect
+    .poll(() => asked.at(-1))
+    .toMatchObject({ setItems: { [made.criteria]: { 2: "The two is so. Always." } } });
   // A word typed in one go is one question.
   expect(asked.length).toBeLessThanOrEqual(2);
-  expect(asked.at(-1)).toMatchObject({ setItems: { [made.criteria]: { 2: "The two is so. Always." } } });
   // A title does not count to the version.
   await button(page, "Discard").click();
   await expect(bar(page)).toHaveText("Discarded. Undo brings it back.");
