@@ -1,5 +1,6 @@
-// The frame of every workspace page: the rail with the workspace, the view and the sections the areas add, the
-// phone bar with its menu, and the main area. An area adds a rail section with `addRailSection`.
+// The frame of every workspace page: the rail with the search, the view, the sections the areas add and the menu of
+// the workspace at its foot (`setRailFoot`), the phone bar with its menu, and the main area. An area adds a rail
+// section with `addRailSection`.
 import { explain } from "./api.js";
 import type { Child } from "./dom.js";
 import { announce, h, icon } from "./dom.js";
@@ -30,8 +31,6 @@ export interface RailSection {
   readonly caption?: string;
   /** Folded until the person opens it; its heading then shows how many links it has. */
   readonly folded?: boolean;
-  /** The links stand at the foot of the rail, which never scrolls away. */
-  readonly foot?: boolean;
   /** Reads what `links` needs; every page with the rail awaits it first (`prepareRail`). */
   readonly prepare?: () => Promise<void>;
   readonly links: () => readonly RailLink[];
@@ -42,6 +41,12 @@ const sections: RailSection[] = [];
 export function addRailSection(section: RailSection): void {
   sections.push(section);
   sections.sort((a, b) => a.order - b.order);
+}
+
+/** Draws the foot of the rail for the key of the page shown; it never scrolls away. */
+let drawFoot: (current: string) => Child = () => null;
+export function setRailFoot(draw: (current: string) => Child): void {
+  drawFoot = draw;
 }
 
 /** The load of the store and the view the rail shows. */
@@ -184,8 +189,8 @@ interface DrawnSection {
 /** The sections that have links, each with what all areas add under its key. */
 const drawnSections = (): DrawnSection[] => {
   const byKey = new Map<string, DrawnSection>();
-  for (const { key, title, caption, folded = false, foot = false, links: read } of sections) {
-    const links = foot ? [] : read();
+  for (const { key, title, caption, folded = false, links: read } of sections) {
+    const links = read();
     if (links.length > 0) {
       const section = byKey.get(key) ?? { key, title, startsFolded: folded, parts: [] };
       section.parts.push({ caption, links });
@@ -197,7 +202,7 @@ const drawnSections = (): DrawnSection[] => {
 
 /**
  * One rail section: its heading folds and unfolds its links. Folded, it keeps the link of the page shown, so the
- * rail still says where the person is.
+ * rail still says where the person is. The line of the first one has the toggle for all of them.
  */
 const railSection = (section: DrawnSection, at: number, current: string): Child => {
   const id = `rs-${String(at)}`;
@@ -206,22 +211,29 @@ const railSection = (section: DrawnSection, at: number, current: string): Child 
     "div",
     { class: "rsec" },
     h(
-      "h2",
-      { class: "rs", id },
+      "div",
+      { class: "rs" },
       h(
-        "button",
-        {
-          type: "button",
-          "aria-expanded": String(!folded),
-          "aria-controls": `${id}-g`,
-          "data-fold": section.key,
-        },
-        section.title,
-        // Shown while the section is folded.
-        section.startsFolded
-          ? h("b", null, " ", String(section.parts.reduce((sum, part) => sum + part.links.length, 0)))
-          : null,
+        "h2",
+        { id },
+        h(
+          "button",
+          {
+            type: "button",
+            "aria-expanded": String(!folded),
+            "aria-controls": `${id}-g`,
+            "data-fold": section.key,
+          },
+          section.title,
+          // Shown while the section is folded.
+          section.startsFolded
+            ? h("b", null, " ", String(section.parts.reduce((sum, part) => sum + part.links.length, 0)))
+            : null,
+        ),
       ),
+      at === 0
+        ? h("button", { type: "button", class: "rail-all", "data-fold-all": true }, icon.fold())
+        : null,
     ),
     h(
       "div",
@@ -266,15 +278,8 @@ export function rail(current: string): HTMLElement {
     "nav",
     { class: "rail", "aria-label": "Workspace" },
     h("button", { class: "btn sm menu-close", type: "button", "data-menu-close": true }, "Close menu"),
-    h(
-      "div",
-      { class: "ws" },
-      icon.logo(),
-      h("span", { class: "wsn" }, store.workspaceName),
-      h("button", { type: "button", class: "rail-all", "data-fold-all": true }, icon.fold()),
-    ),
-    viewPicker(),
     railFind(current),
+    viewPicker(),
     h(
       "div",
       { class: "rail-scroll" },
@@ -283,13 +288,7 @@ export function rail(current: string): HTMLElement {
         ? null
         : h("p", { class: "viewnote" }, `Verification shown for ${variantName(store.view)}.`),
     ),
-    h(
-      "div",
-      { class: "rail-foot" },
-      sections
-        .filter((section) => section.foot === true)
-        .flatMap((section) => section.links().map((link) => railLink(link, current))),
-    ),
+    h("div", { class: "rail-foot" }, drawFoot(current)),
   );
   nav.addEventListener("click", (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>(

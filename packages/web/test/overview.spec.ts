@@ -1,6 +1,6 @@
 // The overview and its queues: what needs a look or a decision, as ReqSeq counts it.
 import type { InputOf } from "../src/api.js";
-import { expect, open as openAt, test } from "./fixtures.js";
+import { drawn, expect, open as openAt, test } from "./fixtures.js";
 import { createWorkspace, startUi } from "./start-ui.js";
 
 type DegreeInput = InputOf<"evidence.degree">;
@@ -370,22 +370,17 @@ test("the search field, the new element and the foot of the rail stay in view, w
   const rail = page.getByRole("navigation", { name: "Workspace" });
   await rail.getByRole("button", { name: "Expand all" }).click();
   const foot = rail.locator(".rail-foot");
-  await expect(foot.getByRole("link")).toHaveText(["Workspaces", "Settings", "Export", "Import"]);
   await rail.locator(".rail-scroll").evaluate((x) => {
     x.scrollTop = x.scrollHeight;
   });
-  for (const link of [
-    ...(await foot.getByRole("link").all()),
-    rail.getByRole("link", { name: "New element" }),
-  ]) {
-    await expect(link).toBeInViewport({ ratio: 1 });
-  }
+  await expect(foot.getByRole("button")).toBeInViewport({ ratio: 1 });
+  await expect(rail.getByRole("link", { name: "New element" })).toBeInViewport({ ratio: 1 });
   const search = rail.getByRole("button", { name: /^Search (⌘K|Ctrl\+K)$/ });
   await expect(search).toBeInViewport({ ratio: 1 });
 
   // The field opens the finder; closed again, the field has the focus.
   await search.click();
-  await expect(page.getByRole("combobox", { name: "Find a list or an element" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Find a list, a page or an element" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(search).toBeFocused();
 
@@ -393,7 +388,7 @@ test("the search field, the new element and the foot of the rail stay in view, w
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Menu" }).click();
   await search.click();
-  await expect(page.getByRole("combobox", { name: "Find a list or an element" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Find a list, a page or an element" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Find" })).toHaveCount(0);
   await expect(search).toBeFocused();
@@ -404,12 +399,86 @@ test("the search field, the new element and the foot of the rail stay in view, w
   await open("/l/search");
   await expect(page.locator('.rail [aria-current="page"]')).toHaveText(/^Search/);
 
-  // In a low window every link is still reached by scrolling the rail.
+  // In a low window every link is still reached by scrolling the rail or the menu at its foot.
   await page.setViewportSize({ width: 390, height: 300 });
   await page.getByRole("button", { name: "Menu" }).click();
-  await foot.getByRole("link", { name: "Import" }).scrollIntoViewIfNeeded();
-  await expect(foot.getByRole("link", { name: "Import" })).toBeInViewport({ ratio: 1 });
+  await foot.getByRole("button").click();
+  for (const name of [/^About ReqSeq/, "Open or create workspace…"]) {
+    await foot.getByRole("link", { name }).scrollIntoViewIfNeeded();
+    await expect(foot.getByRole("link", { name })).toBeInViewport({ ratio: 1 });
+  }
+  await page.keyboard.press("Escape");
   await rail.getByRole("link", { name: "Problems" }).scrollIntoViewIfNeeded();
   await rail.getByRole("link", { name: "Problems" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Problems" })).toBeVisible();
+});
+
+test("the menu at the foot of the rail leads to the pages of the workspace, by mouse, keys and the finder", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const info = await ui.run("tool.info", {});
+  await open();
+  const rail = page.getByRole("navigation", { name: "Workspace" });
+  const foot = rail.locator(".rail-foot");
+  const opener = foot.locator('[data-ctl="workspace-menu"]');
+  const menu = foot.getByRole("group", { name: "Workspace and ReqSeq" });
+  await expect(opener).toHaveText(info.workspace.name);
+  await expect(menu).toBeHidden();
+
+  await opener.click();
+  await expect(menu).toContainText(info.workspace.path);
+  await expect(menu.getByRole("link")).toHaveText([
+    "Open or create workspace…",
+    "Settings",
+    "Export",
+    "Import",
+    "Documentation",
+    `About ReqSeq${info.versions.cli}`,
+  ]);
+  await expect(menu.getByRole("link", { name: "Documentation" })).toHaveAttribute(
+    "href",
+    info.documentation.online,
+  );
+  await menu.getByRole("link", { name: "Export" }).click();
+  await drawn(page, "/w/export");
+  await expect(menu).toBeHidden();
+  // The closed menu holds the page shown, so its button marks it; opened, its entry does.
+  await expect(opener).toHaveAttribute("aria-current", "page");
+  await opener.click();
+  const current = menu.getByRole("link", { name: "Export" });
+  await expect(current).toHaveAttribute("aria-current", "page");
+  // The entry of the page shown closes the menu too, although the address stays.
+  await current.click();
+  await expect(menu).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  // Up on the button leads into the menu from below, Down goes on, and Escape gives the focus back.
+  await opener.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(menu.getByRole("link", { name: /^About ReqSeq/ })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(menu.getByRole("link", { name: "Documentation" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  // The finder knows the same pages.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Find a list, a page or an element" }).fill("settings");
+  await page.keyboard.press("Enter");
+  await drawn(page, "/w/settings");
+
+  // On a phone, Escape closes the menu of the workspace before the menu of the rail.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await opener.click();
+  await expect(menu.getByRole("link", { name: /^About ReqSeq/ })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(rail).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(rail).toBeHidden();
 });

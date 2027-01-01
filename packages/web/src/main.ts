@@ -30,6 +30,7 @@ import "./areas/variants.js";
 import "./areas/changes.js";
 import "./areas/release.js";
 import { WORKSPACES, WORKSPACE_OPENED, isWorkspaceOpen, setWorkspaceOpen } from "./areas/workspace.js";
+import "./areas/workspace-menu.js";
 import "./areas/lists.js";
 import "./areas/palette.js";
 
@@ -308,6 +309,8 @@ document.addEventListener("keydown", (event) => {
   // A dialog over the menu takes its Escape itself.
   if (
     event.key === "Escape" &&
+    // A popover in the menu closes first.
+    !event.defaultPrevented &&
     document.querySelector("dialog[open]") === null &&
     root.querySelector(".app.menu-open") !== null
   ) {
