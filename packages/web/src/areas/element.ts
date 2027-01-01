@@ -256,8 +256,8 @@ const incomingLabel = (kind: string | undefined, property = false): string => {
 
 /** Whether a relation kind says the same from both sides, such as “distinct from”. */
 const isMutual = (kind: string): boolean => {
-  const { name, "inverse-name": inverse = name } = relKind(store.mm, kind) ?? {};
-  return inverse === name;
+  const known = relKind(store.mm, kind);
+  return known !== undefined && known["inverse-name"] === known.name;
 };
 
 /** `incoming` without the relations of a mutual kind that the element has itself: one side is enough. */
