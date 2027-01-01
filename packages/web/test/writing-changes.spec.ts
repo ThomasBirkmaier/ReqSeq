@@ -183,6 +183,51 @@ test("typing does not wait, an answer to an older text is dropped, and an error 
   await expect(bar(page)).toHaveText(effectOf(made));
 });
 
+for (const pointer of ["mouse", "finger"]) {
+  test(`the bar stays as it is while a ${pointer} presses one of its buttons, so the click is not lost`, async ({
+    page,
+    open,
+    pool,
+  }) => {
+    const made = take(pool);
+    let release = (): void => undefined;
+    const isHeld = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/element\.update$/, async (route) => {
+      await isHeld;
+      await route.continue();
+    });
+    // So narrow that the words need lines of their own and move the button.
+    await page.setViewportSize({ width: 520, height: 700 });
+    await write(page, open, made);
+    const show = button(page, "Show 1 change");
+    await show.hover();
+    const box = await show.boundingBox();
+    // Near its lower edge, which the smallest move takes away from under the pointer.
+    const at = { x: (box?.x ?? 0) + 20, y: (box?.y ?? 0) + (box?.height ?? 0) - 2 };
+    const client = await page.context().newCDPSession(page);
+    await client.send("Emulation.setTouchEmulationEnabled", { enabled: pointer === "finger" });
+    const press = async (): Promise<void> => {
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+    };
+    await (pointer === "mouse"
+      ? press()
+      : client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] }));
+    const answer = page.waitForResponse(/element\.update$/);
+    release();
+    await (await answer).finished();
+    await page.waitForTimeout(200);
+    await expect(bar(page)).toHaveText("");
+    await (pointer === "mouse"
+      ? page.mouse.up()
+      : client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }));
+    await expect(page.getByRole("heading", { name: "After saving" })).toBeVisible();
+    await expect(bar(page)).toHaveText(effectOf(made));
+  });
+}
+
 test("Show changes marks the difference word by word in place, and Escape goes back to the text", async ({
   page,
   open,

@@ -51,6 +51,10 @@ export class Bar {
   private readonly warning = h("strong");
   private readonly text = h("span");
   private readonly buttons: Readonly<Record<keyof BarActs, HTMLButtonElement>>;
+  /** The press of a pointer on the bar, up to its click, and what waits for the end of it. */
+  private press: AbortController | undefined;
+  private ending: ReturnType<typeof setTimeout> | undefined;
+  private waiting: (() => void) | undefined;
 
   /** `lead` stands before the words, `tail` after them. */
   constructor(acts: BarActs, saveKey: string, lead: HTMLElement, tail: HTMLElement, words: BarWords) {
@@ -76,6 +80,48 @@ export class Bar {
       h("div", { class: "wr-say" }, lead, h("p", { role: "status" }, this.warning, this.text), tail),
       h("div", { class: "wr-acts" }, Object.values(this.buttons)),
     );
+    this.element.addEventListener("pointerdown", ({ target }) => {
+      // One that cannot be pressed yet must not wait: what was typed last makes it ready.
+      if (!(target instanceof Element && target.closest("button:disabled") !== null)) {
+        this.startPress();
+      }
+    });
+  }
+
+  private startPress(): void {
+    this.press?.abort();
+    clearTimeout(this.ending);
+    const press = new AbortController();
+    this.press = press;
+    const endIn = (wait: number) => (): void => {
+      clearTimeout(this.ending);
+      this.ending = setTimeout(() => {
+        press.abort();
+        this.press = undefined;
+        const act = this.waiting;
+        this.waiting = undefined;
+        act?.();
+      }, wait);
+    };
+    for (const [event, wait] of [
+      // After a touch the click comes a little later; a press that ends beside its button has none.
+      ["pointerup", 100],
+      ["click", 0],
+      ["pointercancel", 0],
+      ["contextmenu", 0],
+      ["blur", 0],
+    ] as const) {
+      window.addEventListener(event, endIn(wait), { signal: press.signal });
+    }
+  }
+
+  /** Runs `act` at once, or after the press: new words can move a button, and the click on it would be lost. */
+  whenReleased(act: () => void): void {
+    if (this.press === undefined) {
+      act();
+    } else {
+      this.waiting = act;
+    }
   }
 
   show(state: BarState): void {
