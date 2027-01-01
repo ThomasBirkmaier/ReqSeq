@@ -12,7 +12,7 @@ Two commands gather the outputs of other commands in one output and name the nex
 
 ## Web UI
 
-1. Open **Check before a baseline** in the rail. Four lines say whether the workspace has errors and warnings, how many requirements are not verified and without a passed test, and what changed since the newest baseline. Below them are the messages, grouped by element, each with a button that opens the element or its evidence. **Create a baseline** takes the name, and a package if you choose one under **Elements**.
+1. Open **Check before a baseline** in the rail. Its lines say whether the workspace has errors and warnings, how many requirements are not verified and without a passed test, what is still to decide or to cover, and what changed since the newest baseline. Below them are up to 20 requirements that are not verified, each with the criteria or derived requirements that lack evidence, a link to all of them, and the messages, grouped by element, each with a button that opens the element or its evidence. **Create a baseline** takes the name, and a package if you choose one under **Elements**.
 2. Later, **Changes since** in the rail, named after the baseline, lists what changed, was added or was superseded since a baseline; **Compare with baseline** chooses another one, and a click on an element shows its difference word by word.
 
 ## CLI

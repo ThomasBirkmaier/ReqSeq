@@ -3,6 +3,10 @@ import { h } from "./dom.js";
 import { statusName, statusRole } from "./meaning.js";
 import { store } from "./store.js";
 
+/** `text` with each reference to an element as its words, where a line of a list has no place for the link. */
+export const referencesAsWords = (text: string): string =>
+  text.replace(/\[([^\]]*)\]\(reqseq:[^)]*\)/g, "$1");
+
 /** The verification statuses of ReqSeq in words for people. */
 export const VERIFICATION: Readonly<Record<string, string>> = {
   verified: "Verified",

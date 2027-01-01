@@ -1,8 +1,9 @@
 // The messages of ReqSeq about the workspace, grouped by element: the check before a baseline (release.ts) and the
 // page Problems (workspace.ts) show them this way. A message keeps ReqSeq's words; only a short ID becomes the
-// identifier people know. A group links to where a person settles it, and an info that asks for nothing is folded.
+// identifier people know and a time stamp a date. A group links to where a person settles it, and an info that asks for nothing is folded.
 import "../css/problems.css";
 import type { Problem } from "@reqseq/core";
+import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
 import { fromOf, hashOf } from "../router.js";
@@ -23,6 +24,9 @@ const SHOWN = 500;
 
 /** A short ID (`shortId` of common.schema.json) that stands alone, not as a part of a file name. */
 const SHORT_ID = /(?<![\w/.-])[A-Z][A-Z0-9]*-[0-9a-f]{6,32}(?![\w-]|\.\w)/g;
+
+/** A time stamp of ReqSeq. */
+const TIME = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)/g;
 
 /**
  * The message with the IDs people use: ReqSeq names elements by short ID, and each one that has an identifier shows
@@ -45,7 +49,9 @@ export function readable(p: Problem): string {
     return shown;
   });
   // Where the message names the identifier after the short ID anyway, once is enough.
-  return [...used].reduce((out, id) => out.replaceAll(`${id} (${id})`, id), text);
+  return [...used]
+    .reduce((out, id) => out.replaceAll(`${id} (${id})`, id), text)
+    .replace(TIME, (at) => dateTimeText(at));
 }
 
 /** The place of a problem: repository, file and line, where it names them. */

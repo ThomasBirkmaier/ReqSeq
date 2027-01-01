@@ -1,0 +1,75 @@
+/* The requirements that are not verified, with what each lacks (areas/not-verified.ts), on the check before a baseline. */
+.nv {
+  margin-top: 30px;
+}
+.nv-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.nv-head h2 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.nv-head h2::first-letter {
+  text-transform: uppercase;
+}
+.nv-head .link {
+  font-size: 13px;
+}
+.nv-rows {
+  list-style: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--pane);
+}
+.nv-rows > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: baseline;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 14px;
+}
+.nv-rows > li:last-child {
+  border-bottom: 0;
+}
+.nv-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nv-what .id {
+  margin-right: 10px;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+.nv-marks {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.nv-why {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.nv-why .num {
+  margin-right: 4px;
+  color: var(--ink);
+}
+@media (max-width: 720px) {
+  .nv-rows > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

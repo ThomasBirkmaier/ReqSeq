@@ -1029,7 +1029,7 @@ export class Sheet {
       const what = copied.length === 1 ? "The image is" : "The images are";
       this.note = `${what} copied into the workspace: ${copied.join(", ")}.`;
     }
-    this.update();
+    this.updateWhenReleased();
   }
 
   // ---------- Changes and saving ----------
@@ -1066,7 +1066,7 @@ export class Sheet {
   private later(): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      this.update();
+      this.updateWhenReleased();
     }, 120);
   }
 
@@ -1104,8 +1104,17 @@ export class Sheet {
   /** Shows an answer; while a person types it waits for the pause, since reading the texts asks about them again. */
   private answered(): void {
     if (this.timer === undefined) {
-      this.update();
+      this.updateWhenReleased();
     }
+  }
+
+  /** For what comes by itself: it does not move a button of the bar while a person presses it. */
+  private updateWhenReleased(): void {
+    this.bar.whenReleased(() => {
+      if (!this.isClosed) {
+        this.update();
+      }
+    });
   }
 
   protected update(): void {

@@ -9,9 +9,9 @@ The web UI shows a workspace in your browser. It runs the same commands as the C
 
 ## Start it
 
-In a workspace folder, or with `--workspace <folder>`, run `reqseq ui`. It prints its address and opens it in your browser; `--no-open` only prints it, and `--port` chooses the port ([Servers](/reference/commands/servers/)). It runs until Ctrl-C. Only your computer reaches it, and only with the token in the address, which is new on every start. Without a workspace found or named, it starts on the workspaces page. The [desktop shell](/concepts/the-desktop-shell/) shows the same pages in a window of its own.
+In a workspace folder, or with `--workspace <folder>`, run `reqseq ui`. It prints its address and opens it in your browser; `--no-open` only prints it, and `--port` chooses the port ([Servers](/reference/commands/servers/)). It runs until Ctrl-C. Only your computer reaches it, and only with the token in the address, new on every start. Without a workspace found or named, it starts on the workspaces page. The [desktop shell](/concepts/the-desktop-shell/) shows the same pages in its own window.
 
-A change to the files reaches every open page without a reload.
+Changed files reach every open page without a reload.
 
 ## The rail
 
@@ -19,7 +19,7 @@ At the top, **View**, in a workspace with variants, chooses whether lists and co
 
 - **Inbox:** the overview and its queues, such as the drafts to decide or the links to review.
 - **Lists:** all elements, each type, saved filters and perspectives.
-- **Packages:** the elements of each; folded at first.
+- **By package:** each package with its elements; folded at first.
 - **Variants:** each compared with the core, in a workspace with variants; folded at first.
 - **Review:** the changes since a baseline, the check before a baseline, the trace matrix and the problems.
 
