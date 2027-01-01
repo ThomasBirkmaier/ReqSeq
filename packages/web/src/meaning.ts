@@ -153,6 +153,16 @@ export const propLabel = (mm: Metamodel, key: string): string => {
   return d?.meaning === "validity" ? "Applies to" : sentence(d?.name ?? key);
 };
 
+/**
+ * The properties few requirements need: a mark for what does not follow from the children, and the supplier's statement
+ * on an imported requirement. Where an element can get a value they stand apart, each with what it is for.
+ */
+const RARE: ReadonlySet<PropertyMeaning> = new Set(["emergent", "statement"]);
+export const isRare = (mm: Metamodel, key: string): boolean => {
+  const meaning = propDef(mm, key)?.meaning;
+  return meaning !== undefined && RARE.has(meaning);
+};
+
 /** What the metamodel says a property is for; empty where it says nothing. */
 export const propAbout = (mm: Metamodel, key: string): string => propDef(mm, key)?.description?.trim() ?? "";
 

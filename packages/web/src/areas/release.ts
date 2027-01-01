@@ -18,6 +18,7 @@ import { el, store, variantName, viewSelection } from "../store.js";
 import { RELEASE, actButton, changesHref, dialog, flashBox, plural, written } from "./changes.js";
 import { fillUntested, notVerified, notVerifiedSection } from "./not-verified.js";
 import { countSentence, isNote, problemList } from "./problems.js";
+import { isUsual } from "../problem-words.js";
 import { PIN_FINDINGS } from "./workspace-parts.js";
 
 type Prepared = OutputOf<"baseline.prepare">;
@@ -280,7 +281,9 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
   }
   const view = { from: ["r"], pinned: PIN_FINDINGS };
   // ReqSeq keeps what it says about the baselines apart from what the check of the workspace found (SR-242 AK3).
-  const onBaselines = [...(prep.baseline?.problems ?? []), ...(prep.baselineFiles?.problems ?? [])];
+  const onBaselines = [...(prep.baseline?.problems ?? []), ...(prep.baselineFiles?.problems ?? [])].filter(
+    (p) => !isUsual(p),
+  );
   const page = h(
     "div",
     { class: "release" },

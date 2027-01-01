@@ -451,6 +451,21 @@
 .wr-props .add > button[aria-expanded="true"] {
   color: var(--accent);
 }
+.wr-props .others > button::before {
+  content: none;
+}
+.wr-props .rare {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: 4px 14px;
+}
+.wr-props .rare[hidden] {
+  display: none;
+}
+.wr-props .rare > div {
+  display: contents;
+}
 
 /* ---------- A new element ---------- */
 /* Everything is new there, and the line above the title is as high as with the status it gets. */

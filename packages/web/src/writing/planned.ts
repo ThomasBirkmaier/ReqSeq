@@ -11,14 +11,12 @@ import { Asking } from "./asking.js";
 import type { IdentifierChoice, Refusal } from "./draft.js";
 import { createInput, refusalOf } from "./draft.js";
 import type { Previewed, Written } from "./preview.js";
+import { MISSING, NO_PARENT, plainWords } from "../problem-words.js";
 import { TOO_FEW } from "./relation-view.js";
 import { and } from "./words.js";
 
 /** How long a person pauses before the page asks what creating does. */
 const PAUSE = 300;
-
-const MISSING = "element.missing-required";
-const NO_PARENT = "trace.no-parent";
 
 type Created = OutputOf<"element.create">;
 
@@ -45,14 +43,18 @@ const missingOf = (problems: readonly Problem[]): string[] => [
   ),
 ];
 
-/** What else ReqSeq would report on the element, by the title of each kind. */
+/** What else ReqSeq would report on the element: in plain words, else by the title of each kind. */
 function othersOf(problems: readonly Problem[]): string {
   const isRelationMissing = problems.some(({ code }) => code === TOO_FEW);
   const rest = problems.filter(
     ({ code }) => code !== MISSING && code !== TOO_FEW && !(code === NO_PARENT && isRelationMissing),
   );
-  const titles = elementProblemGroups(rest).map(({ title }) => title);
-  return titles.length === 0 ? "" : `ReqSeq then reports: ${titles.join(", ")}.`;
+  const groups = elementProblemGroups(rest).map((g) => ({ ...g, plain: plainWords(g.code, g.problems) }));
+  const titles = groups.flatMap(({ plain, title }) => (plain === undefined ? [title] : []));
+  return [
+    ...groups.flatMap(({ plain }) => plain ?? []),
+    ...(titles.length === 0 ? [] : [`ReqSeq then reports: ${titles.join(", ")}.`]),
+  ].join(" ");
 }
 
 export class Planned implements Previewed {
@@ -165,7 +167,7 @@ export class Planned implements Previewed {
       missing.length === 0
         ? starts
         : isReady
-          ? `Not filled in yet: ${and(missing)}. You can also do that after creating.`
+          ? `Not filled in yet: ${and(missing)} (required). A warning stays until you add ${missing.length === 1 ? "it" : "them"}.`
           : `Still missing: ${and(missing)}.`,
       othersOf(problems),
     ]

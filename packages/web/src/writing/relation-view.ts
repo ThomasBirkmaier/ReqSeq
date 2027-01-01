@@ -39,6 +39,15 @@ export interface RelationViewOptions {
   readonly isNeeded: (kind: string) => boolean;
 }
 
+/** The derivation made for this type goes first: it is the relation a new element most often needs. */
+const usualFirst = (kinds: readonly Kind[]): Kind[] => {
+  const rank = ({ kind }: Kind): number => {
+    const found = relKind(store.mm, kind);
+    return found?.meaning === "derivation" && found["source-types"] !== undefined ? 0 : 1;
+  };
+  return [...kinds].sort((a, b) => rank(a) - rank(b));
+};
+
 /** What the metamodel says a kind is for, in one sentence. */
 const aboutKind = (kind: string): string => firstSentence(relKind(store.mm, kind)?.description);
 
@@ -274,7 +283,7 @@ export class RelationView {
       content: () => {
         const panel = h("div");
         panel.append(
-          ...rest.map((kind) => {
+          ...usualFirst(rest).map((kind) => {
             const line = option(kind.name, () => {
               panel.replaceChildren(this.search(kind));
               const pop = panel.closest<HTMLElement>(".pop");

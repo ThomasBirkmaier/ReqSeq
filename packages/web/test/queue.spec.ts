@@ -174,6 +174,30 @@ test("the question before a status gives way to writing, and the list stays wher
   expect(Math.abs((await scroller.evaluate((x) => x.scrollTop)) - top)).toBeLessThan(50);
 });
 
+test("the drafts to decide are the elements still in the first status, without the packages", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const mm = await ui.run("metamodel.get", {});
+  const initial = mm.statuses.find((s) => s.initial === true)?.key ?? "";
+  const packages = mm.types.filter((t) => t.meaning === "package").map((t) => t.key);
+  const made = await ui.run("element.create", { type: packages[0] ?? "", title: "A package to sort into" });
+  const { partial = [] } = await ui.run("element.list", {
+    limit: 5000,
+    fields: ["type"],
+    selection: { where: { status: [initial] } },
+  });
+  expect(partial.map(({ id }) => id)).toContain(made.element.id);
+  const drafts = partial.filter(({ type = "" }) => !packages.includes(type)).map(({ id }) => id);
+  await open(DRAFTS);
+  const rows = page.locator(".list .it");
+  await expect(rows).toHaveCount(drafts.length);
+  const shown = await rows.evaluateAll((all) => all.map((row) => row.getAttribute("data-id") ?? ""));
+  expect(shown.toSorted()).toEqual(drafts.toSorted());
+  await expect(page.locator(".list")).toContainText(`${String(drafts.length)} still `);
+});
+
 // Before the tests that decide drafts: it needs two of them.
 test("the tabs of an element keep its queue, and the next row keeps the tab", async ({ page, open }) => {
   await open("/q/missing-relation");
@@ -438,8 +462,9 @@ test("a queue that no status settles shows ReqSeq's message above the element an
     const id = await idOf(page, 0);
     await shows(page, id);
     const messages = hints.filter((x) => x.code === c.code && x.elementId === id).map((x) => read(x.message));
-    // Several of one kind are one line that opens.
-    const lines = panel(page).locator(messages.length === 1 ? ".qwhy .pm" : ".qwhy details li");
+    // Several of one kind, and what more there is to an evidence, are one line that opens.
+    const isOne = messages.length === 1 && c.code !== "evidence.outdated";
+    const lines = panel(page).locator(isOne ? ".qwhy .pm" : ".qwhy details li");
     await expect(lines).toHaveText(messages);
     // The message is told once, and only the action that fits stands out.
     await expect(panel(page).locator(`.card .probs li[data-code="${c.code}"]`)).toHaveCount(0);

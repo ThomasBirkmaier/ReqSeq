@@ -254,7 +254,9 @@ test("Approve again records the current version of an element changed since its 
   const [hint] = (await ui.run("hint.list", { ref: entry.id, kind: [code], limit: 1, offset: 0 })).hints;
   // The title says what is up; the message opens, with the ID and the dates people know.
   const problem = page.locator(`.probs li[data-code="${code}"]`);
-  await expect(problem.locator(".pm")).toHaveText("Changed since the status was set");
+  await expect(problem.locator(".pm")).toHaveText(
+    `Changed since it was set to ${name}. Read it, then set the status again if the change is right.`,
+  );
   const message = problem.locator("details li");
   await expect(message).toBeHidden();
   await problem.locator("summary").click();

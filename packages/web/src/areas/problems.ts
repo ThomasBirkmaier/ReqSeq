@@ -1,15 +1,16 @@
 // The messages of ReqSeq about the workspace, grouped by element: the check before a baseline (release.ts) and the
-// page Problems (workspace.ts) show them this way. A message keeps ReqSeq's words; only a short ID becomes the
-// identifier people know and a time stamp a date. A group links to where a person settles it, and an info that asks for nothing is folded.
+// page Problems (workspace.ts) show them this way, the usual ones in plain words (`problem-words.ts`). Any other
+// keeps ReqSeq's message; only a short ID becomes the identifier people know and a time stamp a date. A group links
+// to where a person settles it, and an info that asks for nothing is folded.
 import "../css/problems.css";
 import type { Problem } from "@reqseq/core";
 import { elementProblemGroups } from "@reqseq/core/displays";
 import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
-import { CHANGED_SINCE_STATUS } from "../queues.js";
+import { LINK_OUTDATED, MISSING, OPENS, isWrittenIn, plainWords } from "../problem-words.js";
 import { fromOf, hashOf } from "../router.js";
-import { el, refOf, shownId } from "../store.js";
+import { el, refOf, shownId, store } from "../store.js";
 import { leadingBack } from "../way-back.js";
 
 type Severity = Problem["severity"];
@@ -55,9 +56,6 @@ export function readable(p: Problem): string {
     .reduce((out, id) => out.replaceAll(`${id} (${id})`, id), text)
     .replace(TIME, (at) => dateTimeText(at));
 }
-
-/** Hints whose title says it all: their dates and versions open on click. */
-export const SAID_BY_TITLE: ReadonlySet<string> = new Set([CHANGED_SINCE_STATUS, "evidence.outdated"]);
 
 /** The place of a problem: repository, file and line, where it names them. */
 export const where = (p: Problem): string =>
@@ -132,7 +130,7 @@ export const isNote = (p: Problem): boolean => p.severity === "info" && NOTES.in
 export interface ProblemView {
   /** The route of the page, for the way back from an element. */
   readonly from: readonly string[];
-  /** Whether a message about an element names its file too; one about none always does. */
+  /** Whether a message about an element names its file too; one about none always does, one in plain words never. */
   readonly places?: boolean;
   /** The codes of the findings on the pinned ReqSeq version, which a person settles in the settings. */
   readonly pinned: readonly string[];
@@ -141,13 +139,14 @@ export interface ProblemView {
 }
 
 function message(p: Problem, word: string, { places, pinned, pinStep }: ProblemView): HTMLElement {
-  const place = places === true || p.elementId === undefined ? where(p) : "";
+  const plain = plainWords(p.code, [p]);
+  const place = plain === undefined && (places === true || p.elementId === undefined) ? where(p) : "";
   return h(
     "li",
     null,
     h("span", { class: "sev" }, word),
     " ",
-    readable(p),
+    plain ?? readable(p),
     p.code === "evidence.not-enriched"
       ? h("span", { class: "step" }, h("a", { href: hashOf("w", "results") }, "Read the results in"))
       : null,
@@ -167,12 +166,21 @@ function message(p: Problem, word: string, { places, pinned, pinStep }: ProblemV
   );
 }
 
-/** The messages of one severity, those of a kind its title says it all of as one line that opens on click. */
+/**
+ * The messages of one severity: the values missing in one sentence, those that say more on click (`OPENS`) as one line
+ * per kind that opens.
+ */
 function messages(own: readonly Problem[], word: string, view: ProblemView): readonly HTMLElement[] {
-  const folded = elementProblemGroups(own.filter((p) => SAID_BY_TITLE.has(p.code)));
+  const folded = elementProblemGroups(own.filter((p) => OPENS.has(p.code)));
+  const missing = own.filter((p) => p.code === MISSING);
+  const sentence = plainWords(MISSING, missing);
+  const isTold = (p: Problem): boolean => OPENS.has(p.code) || (sentence !== undefined && p.code === MISSING);
   return [
-    ...own.filter((p) => !SAID_BY_TITLE.has(p.code)).map((p) => message(p, word, view)),
-    ...folded.map((g) =>
+    missing.length === 0 || sentence === undefined
+      ? []
+      : h("li", null, h("span", { class: "sev" }, word), " ", sentence),
+    own.filter((p) => !isTold(p)).map((p) => message(p, word, view)),
+    folded.map((g) =>
       h(
         "li",
         null,
@@ -183,7 +191,7 @@ function messages(own: readonly Problem[], word: string, view: ProblemView): rea
             "summary",
             null,
             h("span", { class: "sev" }, word),
-            ` ${g.title}`,
+            ` ${plainWords(g.code, g.problems, el(g.problems[0]?.elementId)?.status) ?? g.title}`,
             g.problems.length === 1 ? null : ` (${String(g.problems.length)})`,
           ),
           g.problems.map((p) =>
@@ -192,22 +200,34 @@ function messages(own: readonly Problem[], word: string, view: ProblemView): rea
         ),
       ),
     ),
-  ];
+  ].flat();
 }
 
-/** Where the problems of an element are settled: its evidence when they are all about that, else its page. */
+/**
+ * Where the problems of an element are settled: its page to write on where something is to be written in, its evidence
+ * or its links where they are all about those, else its page.
+ */
 function groupLink(g: ProblemGroup, from: readonly string[]): HTMLElement | null {
   const e = el(g.id);
   if (e === undefined) {
     return null;
   }
-  const evidence = g.problems.every((p) => p.code.startsWith("evidence."));
+  const isAll = (test: (p: Problem) => boolean): boolean => g.problems.every(test);
+  const [label, href] =
+    !store.readOnly && g.problems.some(isWrittenIn)
+      ? ["Edit", hashOf("edit", refOf(e))]
+      : isAll((p) => p.code.startsWith("evidence."))
+        ? ["Open evidence", hashOf("evidence", refOf(e))]
+        : isAll((p) => p.code === LINK_OUTDATED)
+          ? ["Review links", hashOf("e", refOf(e))]
+          : ["Open", hashOf("e", refOf(e))];
+  const back = label === "Review links" ? fromOf("q", "links") : fromOf(...from);
   const name = [shownId(e), e.title ?? ""].filter((x) => x !== "").join(" ");
   return h(
     "a",
-    { class: "btn sm", href: leadingBack(hashOf(evidence ? "evidence" : "e", refOf(e)), fromOf(...from)) },
-    evidence ? "Open evidence" : "Open",
-    h("span", { class: "sr" }, `${evidence ? " of" : ""} ${name === "" ? e.shortId : name}`),
+    { class: "btn sm", href: leadingBack(href, back) },
+    label,
+    h("span", { class: "sr" }, `${label.includes(" ") ? " of" : ""} ${name === "" ? e.shortId : name}`),
   );
 }
 

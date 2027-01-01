@@ -16,6 +16,7 @@ import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
 import { statusPill } from "../marks.js";
 import { markedWords } from "../marked-words.js";
 import type { Metamodel } from "../meaning.js";
+import { isUsual, plainWords } from "../problem-words.js";
 import {
   cap,
   isInitial,
@@ -36,6 +37,7 @@ import { addRoute, hashOf, isCurrent, parseHash } from "../router.js";
 import type { ElementPart } from "../store.js";
 import { el, loadAfterWrite, refOf, shownId, store, variantName } from "../store.js";
 import { leadingBack } from "../way-back.js";
+import { readable } from "./problems.js";
 
 type Entry = OutputOf<"baseline.get">["elements"][number];
 type Changes = OutputOf<"baseline.changes">;
@@ -246,7 +248,7 @@ export const flashBox = (route: Route): HTMLElement | null => {
 
 /** Keeps the message of a write for the page of the route `route`, which shows it with `flashBox`. */
 export const setFlash = (route: string, text: string, problems: readonly Problem[]): void => {
-  flash = { route, text, notes: problems.map((p) => p.message) };
+  flash = { route, text, notes: problems.map((p) => plainWords(p.code, [p]) ?? p.message) };
 };
 
 /** What a page does after a decision was written: `text` says what, `problems` are ReqSeq's notes on it. */
@@ -941,7 +943,7 @@ function previewOf(
       : h(
           "ul",
           { class: "problems" },
-          out.problems.map((p) => h("li", { class: p.severity }, p.message)),
+          out.problems.map((p) => h("li", { class: p.severity }, plainWords(p.code, [p]) ?? p.message)),
         ),
   );
 }
@@ -1120,6 +1122,7 @@ function baselinePicker(data: Since, chosen: string): HTMLElement {
 }
 
 function summary(data: Since, route: Route): HTMLElement {
+  const notes = (data.changes.problems ?? []).filter((p) => !isUsual(p));
   const b = data.changes.baseline;
   if (b === undefined) {
     return h("div");
@@ -1158,12 +1161,12 @@ function summary(data: Since, route: Route): HTMLElement {
           { class: "note" },
           "The baseline does not store which elements it selected, so ReqSeq cannot tell which were added or are no longer in it.",
         ),
-    (data.changes.problems ?? []).length === 0
+    notes.length === 0
       ? null
       : h(
           "ul",
           { class: "problems" },
-          (data.changes.problems ?? []).map((p) => h("li", { class: p.severity }, p.message)),
+          notes.map((p) => h("li", { class: p.severity }, p.message)),
         ),
     h(
       "p",
@@ -1299,6 +1302,10 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
   return parts;
 }
 
+/** What `hint` links to, and how. */
+const linkWords = ({ place, key, targetId, targetTitle, targetIdentifier, targetShortId }: Problem): string =>
+  `${place?.in === "text" || key === undefined ? "Mentions" : kindName(key)}: ${label(el(targetId), [targetIdentifier, targetTitle].filter((x) => x !== undefined).join(" ") || (targetShortId ?? ""))}`;
+
 /** The open links to review among the hints of one element, and the button that marks them reviewed. */
 export function linksToReview(all: readonly Problem[], done: Written = written): HTMLElement | null {
   const hints = all.filter((x) => x.hintId !== undefined);
@@ -1324,7 +1331,9 @@ export function linksToReview(all: readonly Problem[], done: Written = written):
     h(
       "ul",
       { class: "problems" },
-      hints.map((x) => h("li", { class: x.severity }, x.message)),
+      hints.map((x) =>
+        h("li", { class: x.severity }, h("details", null, h("summary", null, linkWords(x)), readable(x))),
+      ),
     ),
     h("p", null, button),
     failed,
