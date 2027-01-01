@@ -16,7 +16,7 @@ import { queueData, queueOf, rowsOf } from "../queues.js";
 import { addRoute, hashOf, isCurrent } from "../router.js";
 import { el, store, variantName, viewSelection } from "../store.js";
 import { RELEASE, actButton, changesHref, dialog, flashBox, plural, written } from "./changes.js";
-import { notVerified, notVerifiedSection } from "./not-verified.js";
+import { fillUntested, notVerified, notVerifiedSection } from "./not-verified.js";
 import { countSentence, isNote, problemList } from "./problems.js";
 import { PIN_FINDINGS } from "./workspace-parts.js";
 
@@ -328,6 +328,9 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
   );
   await swap(root, frame(RELEASE, h("div", { class: "release-wrap" }, page), { wide: true }));
   document.title = "Check before a baseline · ReqSeq";
+  if (prep.withoutPassedTest > 0) {
+    void fillUntested(page, route);
+  }
 }
 
 addRoute("r", renderRelease);

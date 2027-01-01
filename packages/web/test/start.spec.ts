@@ -68,12 +68,16 @@ test("an empty workspace leads to its first need, and from there to a requiremen
       .getByRole("link", { name: /Rent a bike/ })
       .first()
       .click();
+    await expect(page.locator("#card")).toContainText("No text yet.");
     await page.getByRole("link", { name: "Add system requirement" }).click();
     await expect(title(page)).toBeFocused();
     await expect(page.locator(".col-left [data-link]")).toContainText("Rent a bike");
     await page.keyboard.type("Rent by phone");
     await create(page).click();
     await expect(page.locator(".ehead h1")).toHaveText("Rent by phone");
+    await expect(page.locator(".probs")).toContainText(
+      "Not filled in yet: Requirement type and Acceptance criteria. Add them with Edit.",
+    );
     const { partial = [] } = await run("element.list", { fields: ["title", "type", "relations"] });
     const need = partial.find((e) => e.title === "Rent a bike");
     expect(partial.find((e) => e.title === "Rent by phone")?.relations).toMatchObject([
@@ -291,7 +295,11 @@ test("what derives from an element, or is created from the list of a package, st
     await page.keyboard.press("Control+k");
     await page.getByRole("combobox", { name: "Find a list or an element" }).fill("Renting");
     await expect(page.locator(".finder [role=status], .finder .fhint")).toHaveText("1 element found.");
-    await expect(page.locator("#finder-list [role=option] .fk")).toHaveText(["List", "Package", "Search"]);
+    await expect(page.locator("#finder-list [role=option] .fk")).toHaveText([
+      "Elements in it",
+      "Package",
+      "Search",
+    ]);
     await page.keyboard.press("Escape");
 
     // Drafts of several types stand together on the overview, so each says which it is.

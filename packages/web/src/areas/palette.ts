@@ -37,7 +37,7 @@ async function listEntries(): Promise<Entry[]> {
     ...(packageFacet?.values ?? []).map((v) => ({
       label: v.title ?? String(v.value),
       // Not the name of the type: the package itself can be among the elements found.
-      hint: "List",
+      hint: "Elements in it",
       href: hashOf("l", "package", String(v.value)),
     })),
     ...data.filters.map((f) => ({

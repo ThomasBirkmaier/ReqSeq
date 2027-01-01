@@ -359,10 +359,10 @@ function rowBlock(
 const sharedText = (shared: Display["shared"]): string => {
   const parts = [
     shared.date === undefined ? null : `Checked ${dateTimeText(shared.date)}`,
-    shared.item === undefined ? null : `item ${shortCommits(shared.item)}`,
+    shared.item === undefined ? null : `item under test ${shortCommits(shared.item)}`,
     shared.baselines === undefined || shared.baselines.length === 0
       ? null
-      : `in ${shared.baselines.join(", ")}`,
+      : `version in ${shared.baselines.length === 1 ? "baseline" : "baselines"} ${shared.baselines.join(", ")}`,
   ].filter((p): p is string => p !== null);
   return parts.length === 0 ? "" : `${parts.join(" · ")}.`;
 };
@@ -409,13 +409,22 @@ function summaryLine(list: EvidenceListOutput): HTMLElement | null {
   const open = cases.filter((c) => c.result !== PASSED).length;
   const ended = open > 0 ? `${String(open)} not passed` : cases.length === 1 ? "passed" : "all passed";
   const last = cases
-    .flatMap((c) => [...c.records].map((at) => list.records[at]?.date ?? ""))
-    .reduce((a, b) => (a === "" || Date.parse(b) > Date.parse(a) ? b : a), "");
+    .flatMap((c) => [...c.records].map((at) => list.records[at]))
+    .reduce(
+      (a, b) => (a === undefined || (b !== undefined && Date.parse(b.date) > Date.parse(a.date)) ? b : a),
+      undefined,
+    );
+  const lastItem =
+    shared.item !== undefined || last?.item === undefined
+      ? ""
+      : ` · item under test ${shortCommits(last.item)}`;
   return h(
     "p",
-    { class: "shared", ...fullOnHover(shared.item ?? "") },
+    { class: "shared", ...fullOnHover(shared.item ?? last?.item ?? "") },
     `${counted.join(" and ")}, ${ended}. `,
-    shared.date !== undefined || last === "" ? null : `Last run ${dateTimeText(last)}. `,
+    shared.date !== undefined || last === undefined
+      ? null
+      : `Last run ${dateTimeText(last.date)}${lastItem}. `,
     sharedText(shared),
   );
 }

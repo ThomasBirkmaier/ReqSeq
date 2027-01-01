@@ -203,6 +203,36 @@ test("a requirement without evidence lists its criteria, each with its reference
   }
 });
 
+test("where the records name several items, the line above the criteria names the one of the last run", async ({
+  page,
+}) => {
+  const { run, server, done } = await withoutEvidence();
+  try {
+    const ref = "SR-0000d1";
+    const keys =
+      (await run("element.get", { ref })).criterionReferences?.criteria.map(({ key }) => key ?? "") ?? [];
+    for (const [at, day] of ["07", "11"].entries()) {
+      await run("evidence.record", {
+        ref,
+        kind: "verification",
+        method: "test",
+        result: "passed",
+        item: `build ${String(at + 1)}`,
+        // Criterion 2 holds only in Coast.
+        criteria: [keys[at * 2] ?? ""],
+        testCase: `case ${String(at + 1)}`,
+        date: `2026-12-${day}T10:00:00Z`,
+      });
+    }
+    await openPage(page, server.url, `/evidence/${ref}`);
+    await expect(page.locator(".shared")).toContainText(
+      /^2 test cases, all passed\. Last run 11 Dec 2026, .* · item under test build 2\./,
+    );
+  } finally {
+    await done();
+  }
+});
+
 const resultFile = (name: string, timestamp?: string, isFailed = false): string =>
   `<testsuites><testsuite name="s"${timestamp === undefined ? "" : ` timestamp="${timestamp}"`}><testcase classname="s" name="${name}">${isFailed ? "<failure/>" : ""}</testcase></testsuite></testsuites>`;
 
