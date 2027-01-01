@@ -97,13 +97,17 @@ export interface PathFieldOptions {
   readonly absolute?: boolean;
   /** A line under the field. */
   readonly help?: string;
+  /** Leave out the button for the dialog in the desktop shell, where the page offers the dialog itself. */
+  readonly typedOnly?: boolean;
+  /** The button that takes the path, in one row with the field. */
+  readonly action?: HTMLButtonElement;
   readonly name: string;
 }
 
 let fields = 0;
 
 /** The part of `typed` up to its last separator, and the separator it uses. */
-const prefixOf = (typed: string): { readonly prefix: string; readonly sep: string } => {
+export const prefixOf = (typed: string): { readonly prefix: string; readonly sep: string } => {
   const at = Math.max(typed.lastIndexOf("/"), typed.lastIndexOf("\\"));
   const sep = typed.includes("\\") && !typed.includes("/") ? "\\" : "/";
   return { prefix: at === -1 ? "" : typed.slice(0, at + 1), sep };
@@ -131,6 +135,8 @@ export function pathField(options: PathFieldOptions): {
     spellcheck: "false",
     "aria-describedby": options.help === undefined ? null : `${id}-help`,
   });
+  const choose = inShell() && options.typedOnly !== true ? chooseButton(options, input) : null;
+  const action = options.action ?? null;
   let asked = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const complete = async (): Promise<void> => {
@@ -169,7 +175,7 @@ export function pathField(options: PathFieldOptions): {
       "div",
       { class: "fld" },
       h("label", { for: id }, options.label),
-      inShell() ? h("div", { class: "pathrow" }, input, chooseButton(options, input)) : input,
+      choose === null && action === null ? input : h("div", { class: "pathrow" }, input, choose, action),
       list,
       options.help === undefined ? null : h("p", { class: "fhelp", id: `${id}-help` }, options.help),
     ),

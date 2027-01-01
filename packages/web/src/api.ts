@@ -153,6 +153,7 @@ const PLAIN: Readonly<Record<string, readonly [string, string]>> = {
     "There is no workspace in this folder.",
     "Name the folder that holds reqseq-workspace.yaml, or create a workspace there.",
   ],
+  "ui.dialog-failed": ["The folder dialog did not open.", "Type the path instead."],
   "ui.delivery-missing": ["The delivery has no name.", "Name it, such as the date or version of the file."],
   "ui.path-not-absolute": [
     "This needs the full path of the folder.",

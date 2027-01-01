@@ -1152,15 +1152,8 @@ describe("SR-253: the desktop shell offers the operating system's dialogs", () =
 
     // The folder of a workspace to open is the exception of SR-248 AK4: chosen in the dialog, it opens.
     await showRoute(shell, "#/w/open");
-    // The field is folded while there are other recent workspaces to choose.
-    await shell.eval(`(() => { document.querySelector("details.wother").open = true; return true; })()`);
     shell.send({ dialog: ws.root });
-    await click(shell, 'button[aria-label="Choose… Folder of the workspace"]');
-    await shell.evalUntil(
-      "the chosen folder in the field",
-      `document.querySelector('input[name="open-path"]').value === ${jsLiteral(ws.root)}`,
-    );
-    await click(shell, '.frow:has(input[name="open-path"]) > .btn');
+    await click(shell, '.way[aria-controls="w-step-open"]');
     // The page goes to the overview once the workspace is open.
     await shell.evalUntil("the opened workspace", `location.hash === "#/q/overview"`);
     await showRoute(shell, "#/w/export");
@@ -1183,11 +1176,11 @@ describe("SR-253: the desktop shell offers the operating system's dialogs", () =
         `the ${how} target in the field`,
         `document.querySelector('input[name="reqif-out"]').value === ${jsLiteral(target)}`,
       );
-      const out = `.frow:has(input[name="reqif-out"]) + div`;
+      const out = `.fld:has(input[name="reqif-out"]) + div`;
       await shell.eval(
         `(() => { document.querySelector(${jsLiteral(out)}).replaceChildren(); return true; })()`,
       );
-      await click(shell, `.frow:has(input[name="reqif-out"]) > .btn.primary`);
+      await click(shell, `.pathrow:has(input[name="reqif-out"]) > .btn.primary`);
       return String(
         await shell.evalUntil(
           `the answer for the ${how} target`,
