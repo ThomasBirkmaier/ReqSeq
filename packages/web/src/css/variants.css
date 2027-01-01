@@ -4,9 +4,6 @@
   background: none;
   border-right: 0;
 }
-.vpage .group {
-  background: none;
-}
 .vpage .lscroll {
   display: grid;
   gap: 18px;
@@ -15,6 +12,9 @@
 }
 .vpage .notice {
   margin: 16px 22px 0;
+}
+.vgroup .sect-bar {
+  margin-inline: 22px;
 }
 .vgroup .gsub {
   padding: 0 22px 6px;
