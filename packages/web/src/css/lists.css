@@ -247,9 +247,13 @@
 .lerr {
   padding: 16px 22px;
 }
-.lscroll .it {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 60px;
+/* A long list lays out only what is in sight. Not in WebKit, the engine that knows this font: there a row that is in
+   sight can stay empty until its text changes. */
+@supports not (font: -apple-system-body) {
+  .lscroll .it {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 60px;
+  }
 }
 .it.tree {
   padding-left: calc(22px + var(--depth, 0) * 18px);
