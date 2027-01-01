@@ -333,7 +333,12 @@ export class ValueView {
       this.show();
       // The buttons of the line are new ones, and this one can be a value now.
       if (next !== undefined && active?.isConnected === false) {
-        this.focus(next.replace(/^add-/, ""));
+        const same = this.add.querySelector<HTMLElement>(`[data-ctl="${CSS.escape(next)}"]`);
+        if (same === null) {
+          this.focus(next.replace(/^add-/, ""));
+        } else {
+          same.focus();
+        }
       }
     };
     const host = this.button(key, h("span", null, propLabel(store.mm, key)), "add", () => {

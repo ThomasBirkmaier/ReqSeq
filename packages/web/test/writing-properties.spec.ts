@@ -307,6 +307,12 @@ test("properties that are rarely needed wait behind More, each with what it is f
   for (const { key } of rare) {
     await expect(control(page, `add-${key}`)).toBeHidden();
   }
+  // The line is drawn again when a panel in it closes, and the button keeps the focus that moved to it.
+  await value(page, "owner").click();
+  await expect(panel(page)).toHaveCount(1);
+  await more.focus();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(more).toBeFocused();
   await more.click();
   await expect(more).toHaveAttribute("aria-expanded", "true");
   for (const { key, description = "" } of rare) {

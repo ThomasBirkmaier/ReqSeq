@@ -19,8 +19,8 @@ const WRITTEN_IN: ReadonlySet<string> = new Set([MISSING, NO_PARENT, "relation.t
 export const isWrittenIn = ({ code }: Pick<Problem, "code">): boolean => WRITTEN_IN.has(code);
 
 /**
- * Whether a page leaves `p` out: that a repository has new commits since a baseline is usual and asks for nothing,
- * and the pages that compare with the baseline count what changed.
+ * Whether `p` is the usual state and no warning: a repository is at another commit than the baseline as soon as work
+ * goes on. The check before a baseline leaves it out, and the changes since one say in a note what is compared.
  */
 export const isUsual = ({ code }: Pick<Problem, "code">): boolean =>
   code === "baseline.repository-commit-differs";
@@ -46,8 +46,6 @@ export function plainWords(code: string, problems: readonly Problem[], status?: 
       return "Changed since it was last checked. Run its tests again or record a new check.";
     case LINK_OUTDATED:
       return "It links to an element that changed afterwards. Check that it still fits.";
-    case "evidence.open-requirements":
-      return "Some requirements are not verified yet.";
     default:
       return undefined;
   }

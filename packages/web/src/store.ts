@@ -17,6 +17,8 @@ export interface Store {
   workspaceName: string;
   /** The metamodel is missing or faulty: nothing in the workspace can be written. */
   readOnly: boolean;
+  /** The names of the repositories whose elements cannot be written. */
+  readOnlyRepositories: ReadonlySet<string>;
   /** The repository that holds the workspace file, into which a new element is written. */
   mainRepository: string | undefined;
   /** The absolute path of each repository on this machine, by its name. */
@@ -47,6 +49,7 @@ export const store: Store = {
   mm: { types: [], properties: [], relations: [], statuses: [] },
   workspaceName: "",
   readOnly: false,
+  readOnlyRepositories: new Set(),
   mainRepository: undefined,
   repositoryPaths: new Map(),
   evidenceFolders: [],
@@ -74,6 +77,9 @@ export async function load(): Promise<Store> {
   store.mm = mm;
   store.workspaceName = status.name;
   store.readOnly = status.readOnly;
+  store.readOnlyRepositories = new Set(
+    status.repositories.filter((r) => r.readOnly === true).map(({ name }) => name),
+  );
   store.mainRepository = status.repositories.find((r) => r.path === ".")?.name;
   store.repositoryPaths = new Map(
     status.repositories.flatMap((r) => (r.absolutePath === undefined ? [] : [[r.name, r.absolutePath]])),

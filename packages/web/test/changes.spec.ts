@@ -44,6 +44,13 @@ test("the list names every element that changed since the newest baseline", asyn
   // The rail counts the same elements.
   const rail = page.getByRole("navigation", { name: "Workspace" });
   await expect(rail.locator('[data-num="q:changes"]')).toHaveText(String(since.listed.length));
+  // A repository at another commit than the baseline is a note and no warning.
+  const { problems = [] } = await ui.run("baseline.changes", {});
+  const isElsewhere = problems.some(({ code }) => code === "baseline.repository-commit-differs");
+  await expect(page.getByText("The repository is at another commit than the baseline.")).toHaveCount(
+    isElsewhere ? 1 : 0,
+  );
+  await expect(page.getByText(/^Repository .+ is at /)).toHaveCount(0);
 });
 
 test("another baseline can be chosen", async ({ page, open, ui }) => {

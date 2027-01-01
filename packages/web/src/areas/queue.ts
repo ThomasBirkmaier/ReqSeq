@@ -352,7 +352,7 @@ function wayOn({ queue, rows, row, route }: At, isAlone: boolean): HTMLElement |
       : null;
 }
 
-/** Why the element is in the queue, in ReqSeq's words, with what settles it: its evidence, or its links marked as reviewed. */
+/** Why the element is in the queue, in plain words or ReqSeq's, with what settles it: its evidence, or its links marked as reviewed. */
 function whyOf(at: At, isAlone: boolean): Child {
   const { queue, rows, row, route } = at;
   const problems = isAlone ? (row.problems ?? []) : reported(queue, row);

@@ -246,9 +246,28 @@ export const flashBox = (route: Route): HTMLElement | null => {
   );
 };
 
+/** What ReqSeq reports on a write, each kind once per element and with the element it is about. */
+function notesOn(problems: readonly Problem[]): { readonly severity: string; readonly text: string }[] {
+  const about = new Map<string, Problem[]>();
+  for (const p of problems) {
+    const key = JSON.stringify([p.elementId, p.code]);
+    about.set(key, [...(about.get(key) ?? []), p]);
+  }
+  return [...about.values()].flatMap((own) => {
+    const [{ code, elementId } = { code: "", elementId: undefined }] = own;
+    const plain = plainWords(code, own);
+    const shown = plain === undefined ? own : own.slice(0, 1);
+    const name = label(el(elementId), "");
+    return shown.map((p) => ({
+      severity: p.severity,
+      text: [name, plain ?? p.message].filter((x) => x !== "").join(" · "),
+    }));
+  });
+}
+
 /** Keeps the message of a write for the page of the route `route`, which shows it with `flashBox`. */
 export const setFlash = (route: string, text: string, problems: readonly Problem[]): void => {
-  flash = { route, text, notes: problems.map((p) => plainWords(p.code, [p]) ?? p.message) };
+  flash = { route, text, notes: notesOn(problems).map((n) => n.text) };
 };
 
 /** What a page does after a decision was written: `text` says what, `problems` are ReqSeq's notes on it. */
@@ -943,7 +962,7 @@ function previewOf(
       : h(
           "ul",
           { class: "problems" },
-          out.problems.map((p) => h("li", { class: p.severity }, plainWords(p.code, [p]) ?? p.message)),
+          notesOn(out.problems).map((n) => h("li", { class: n.severity }, n.text)),
         ),
   );
 }
@@ -1122,7 +1141,8 @@ function baselinePicker(data: Since, chosen: string): HTMLElement {
 }
 
 function summary(data: Since, route: Route): HTMLElement {
-  const notes = (data.changes.problems ?? []).filter((p) => !isUsual(p));
+  const problems = data.changes.problems ?? [];
+  const notes = problems.filter((p) => !isUsual(p));
   const b = data.changes.baseline;
   if (b === undefined) {
     return h("div");
@@ -1161,6 +1181,13 @@ function summary(data: Since, route: Route): HTMLElement {
           { class: "note" },
           "The baseline does not store which elements it selected, so ReqSeq cannot tell which were added or are no longer in it.",
         ),
+    problems.some(isUsual)
+      ? h(
+          "p",
+          { class: "note" },
+          "The repository is at another commit than the baseline. The comparison reads the files as they are now.",
+        )
+      : null,
     notes.length === 0
       ? null
       : h(

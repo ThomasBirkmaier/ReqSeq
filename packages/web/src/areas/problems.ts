@@ -213,8 +213,11 @@ function groupLink(g: ProblemGroup, from: readonly string[]): HTMLElement | null
     return null;
   }
   const isAll = (test: (p: Problem) => boolean): boolean => g.problems.every(test);
+  const isWritable =
+    !store.readOnly &&
+    isAll((p) => p.repository === undefined || !store.readOnlyRepositories.has(p.repository));
   const [label, href] =
-    !store.readOnly && g.problems.some(isWrittenIn)
+    isWritable && g.problems.some(isWrittenIn)
       ? ["Edit", hashOf("edit", refOf(e))]
       : isAll((p) => p.code.startsWith("evidence."))
         ? ["Open evidence", hashOf("evidence", refOf(e))]

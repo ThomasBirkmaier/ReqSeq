@@ -94,7 +94,7 @@ const NEXT_STEPS: Readonly<
 > = {
   "metamodel.get": {
     title: "Show metamodel",
-    about: "the types, properties and relations an element can have",
+    about: "the types, properties, relations and statuses elements can have",
     href: hashOf("w", "settings", "metamodel"),
   },
   "workspace.connectAgent": { title: "Connect AI agent", href: hashOf("w", "settings", "agents") },

@@ -263,6 +263,23 @@ test("Approve asks in place, sets the status once and shows the next element of 
   await expect(panel(page).locator(".qwhy")).toContainText("is not listed under");
 });
 
+test("what ReqSeq reports on a status names the element, since the next one is shown", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const mm = await ui.run("metamodel.get", {});
+  const type = mm.types.find((t) => t.meaning === "requirement" && !t.abstract && t.required.length > 0);
+  const { element } = await ui.run("element.create", { type: type?.key ?? "", title: "Say what is missing" });
+  await open(`/e/${element.id}?from=${encodeURIComponent(DRAFTS)}`);
+  await shows(page, element.id);
+  await panel(page).getByRole("button", { name: "Approve", exact: true }).click();
+  await panel(page).getByRole("button", { name: "Approve and go on" }).click();
+  await expect(page.locator("[data-flash] li").first()).toContainText(
+    /Say what is missing · Not filled in yet: /u,
+  );
+});
+
 test("a refused status is explained in the panel and leaves the question open", async ({
   page,
   open,
