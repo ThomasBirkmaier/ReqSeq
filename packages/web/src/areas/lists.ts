@@ -21,13 +21,12 @@ import { tellOtherTabs } from "../events.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
 import type { Condition, ListState, SortKey } from "../list-state.js";
 import { allOf, changesList, namesInvalid, parseState, pickConditions, queryOf } from "../list-state.js";
-import { statusPill, verificationMark, verificationWord } from "../marks.js";
+import { rowBar, statusWord, verificationMark } from "../marks.js";
 import {
   cap,
   firstSentence,
   inText,
   isInvalid,
-  isOnlySettled,
   packageWord,
   propDef,
   propKey,
@@ -494,30 +493,23 @@ interface Columns {
 /** A text for assistive technology only. */
 const spoken = (text: string): HTMLElement => h("span", { class: "sr" }, text);
 
-/** The verification of a row: a verified element has only the mark, any other status its words as well. */
-function rowVerification(status: string | undefined): HTMLElement | null {
-  const word = verificationWord("verified");
-  return status === "verified"
-    ? h("span", { class: "st verified", title: word }, spoken(word))
-    : verificationMark(status);
-}
-
-/** Whether the status needs no words: the one its type settles in, or the one the head of the fold names. */
-const isPlain = (row: Pick<Row, "type" | "status">, columns: Columns): boolean =>
-  columns.folded === "one" || isOnlySettled(store.mm, row.type, row.status);
-
-/** What stands beside the title of a row, in the columns of the list. */
-function rowMarks(row: Row, verification: string | undefined, plain: boolean, columns: Columns): HTMLElement {
+/**
+ * What stands with the title of a row, in the columns of the list. The status of the element and its verification are
+ * two things, each with its own place: the one ends the line, the other is the bar at its edge, or a column of its own.
+ */
+function rowMarks(row: Row, verification: string | undefined, columns: Columns): HTMLElement {
+  // The head of the fold names the status when they all have the same one.
+  const isNamed = columns.folded === "one" && row.status !== undefined;
   return h(
     "span",
-    { class: "m" },
+    { class: "m marks" },
     columns.type ? h("span", { class: "ty" }, typeName(store.mm, row.type)) : null,
-    columns.verification ? h("span", { class: "ve" }, rowVerification(verification)) : null,
+    columns.verification ? h("span", { class: "ve" }, verificationMark(verification)) : null,
     h(
       "span",
       // The column can cut a long name.
-      { class: "sta", title: plain ? undefined : statusName(store.mm, row.status) },
-      plain && row.status !== undefined ? spoken(statusName(store.mm, row.status)) : statusPill(row.status),
+      { class: "sta", title: isNamed ? undefined : statusName(store.mm, row.status) },
+      isNamed ? spoken(statusName(store.mm, row.status)) : statusWord(row.status),
     ),
   );
 }
@@ -526,22 +518,20 @@ function rowItem(row: Row, from: string, columns: Columns): HTMLElement {
   const shown = el(row.id) ?? row;
   // What is no longer valid needs no evidence.
   const verification = columns.folded === undefined ? verificationOf(row.id)?.status : undefined;
-  const plain = row.status === undefined || isPlain(row, columns);
-  // Without words beside it, the mark stands on the line of the title also where there is little room.
-  const quiet = plain && !columns.type && (verification ?? "verified") === "verified";
   const a = h(
     "a",
     {
       href: `${hashOf("e", refOf(shown))}?from=${encodeURIComponent(from)}`,
-      class: ["it", ...(row.depth === undefined ? [] : ["tree"]), ...(quiet ? ["quiet"] : [])].join(" "),
+      class: `it row${row.depth === undefined ? "" : " tree"}`,
       "data-id": row.id,
     },
     h("span", { class: "id" }, shownId(shown)),
     h("span", { class: "t", "data-vt": refOf(shown) }, marked(row.title, row.titleMarks)),
-    rowMarks(row, verification, plain, columns),
+    rowMarks(row, verification, columns),
     row.snippet === undefined || row.snippet.text === ""
       ? null
       : h("span", { class: "snip" }, marked(row.snippet.text, row.snippet.marks)),
+    rowBar(verification),
   );
   if (row.depth !== undefined && row.depth > 0) {
     a.style.setProperty("--depth", String(Math.min(row.depth, 12)));

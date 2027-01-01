@@ -329,7 +329,7 @@ test("elements with a status marked invalid stand folded at the end, also in gro
   await open(table(`/l/all?status=${encodeURIComponent(some.key)}`));
   await expect(fold).toHaveCount(0);
   await expect(rows(page)).toHaveCount(some.count);
-  await expect(rows(page).first().locator(".pill")).toHaveText(
+  await expect(rows(page).first().locator(".ns")).toHaveText(
     statuses.find((s) => s.key === some.key)?.name ?? "",
   );
   if (made !== undefined) {
@@ -337,41 +337,27 @@ test("elements with a status marked invalid stand folded at the end, also in gro
   }
 });
 
-test("a row has words only for what differs, and the names of the rest for assistive technology", async ({
+test("a row names its status at the end, and its verification by the bar at its edge or in a column", async ({
   page,
   open,
   ui,
 }) => {
-  await open(table("/l/all"));
-  const { statuses, types } = await ui.run("metamodel.get", {});
-  const settled = statuses.filter((s) => s.initial !== true && s.invalid !== true);
-  const { partial = [] } = await ui.run("element.list", {
-    selection: { ...(await viewOf(ui.run)), where: VALID },
-    fields: ["type", "status"],
-    limit: 5000,
-  });
-  const only = (type: string | undefined): string | undefined => {
-    const own = types.find((t) => t.key === type)?.statuses ?? [];
-    const names = settled.filter((s) => own.length === 0 || own.includes(s.key));
-    return names.length === 1 ? names[0]?.key : undefined;
-  };
-  const withStatus = partial.filter((e) => e.status !== undefined);
-  const plain = withStatus.find((e) => e.status === only(e.type));
-  const other = withStatus.find((e) => e.status !== only(e.type));
-  const cell = (id: string) => page.locator(`.it[data-id="${id}"] .sta`);
+  const { statuses } = await ui.run("metamodel.get", {});
   const nameOf = (key: string | undefined): string => statuses.find((s) => s.key === key)?.name ?? "";
-  if (plain !== undefined) {
-    await expect(cell(plain.id).locator(".pill")).toHaveCount(0);
-    await expect(cell(plain.id).locator(".sr")).toHaveText(nameOf(plain.status));
-  }
-  expect(other).toBeDefined();
-  await expect(cell(other?.id ?? "").locator(".pill")).toHaveText(nameOf(other?.status));
-  const verified = page.locator(".it .st.verified");
-  if ((await verified.count()) > 0) {
-    await expect(verified.first()).toHaveAttribute("title", "Verified");
-    await expect(verified.first().locator(".sr")).toHaveText("Verified");
-  }
-  await expect(page.locator(".it .st:not(.verified):not(:has(.sr))").first()).toHaveText(/\S/);
+  await open(table("/l/all"));
+  const row = page.locator(".it:has(.ve .st)").first();
+  const id = (await row.getAttribute("data-id")) ?? "";
+  const { element } = await ui.run("element.get", { ref: id });
+  await expect(row.locator(".sta")).toHaveText(nameOf(element.status));
+  await expect(row.locator(".ve")).toHaveText(/\S/);
+  await expect(row.locator(".vbar")).toBeHidden();
+  const words = (await row.locator(".ve").textContent()) ?? "";
+  await open("/l/all");
+  const beside = page.locator(`.it[data-id="${id}"]`);
+  await expect(beside.locator(".sta")).toHaveText(nameOf(element.status));
+  await expect(beside.locator(".ve")).toBeHidden();
+  await expect(beside.locator(".vbar")).toHaveAttribute("title", words);
+  await expect(beside).toHaveAccessibleName(new RegExp(`${words}$`));
 });
 
 test("the values of a filter close on Escape and on a click outside, and give the focus back", async ({

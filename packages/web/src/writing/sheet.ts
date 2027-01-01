@@ -346,6 +346,7 @@ export class Sheet {
     page.querySelector(".topbar")?.append(...this.head);
     page.querySelector(".sheet")?.append(this.bar.element);
     page.classList.add("is-writing");
+    page.querySelector(".etabs")?.toggleAttribute("inert", true);
     this.update();
   }
 
@@ -504,6 +505,7 @@ export class Sheet {
       each.remove();
     }
     this.page?.classList.remove("is-writing");
+    this.page?.querySelector(".etabs")?.removeAttribute("inert");
     this.cells.forEach(({ editor }) => {
       editor.destroy();
     });

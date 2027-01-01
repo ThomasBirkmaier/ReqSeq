@@ -13,7 +13,7 @@ import type { Child } from "../dom.js";
 import { announce, h } from "../dom.js";
 import { keepFocusOn, rememberOpener } from "../focus.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
-import { statusPill } from "../marks.js";
+import { statusPill, statusWord } from "../marks.js";
 import { markedWords } from "../marked-words.js";
 import type { Metamodel } from "../meaning.js";
 import { isUsual, plainWords } from "../problem-words.js";
@@ -1065,7 +1065,7 @@ function row(entry: Entry, baseline: string, current: string | undefined): HTMLE
       },
       h("span", { class: "id" }, shownId(e)),
       h("span", { class: "t" }, e?.title ?? entry.id),
-      h("span", null, statusPill(e?.status)),
+      h("span", null, statusWord(e?.status)),
     ),
   );
 }
@@ -1486,25 +1486,29 @@ async function detail(data: Since, baseline: string, entry: Entry, route: Route)
   return h(
     "article",
     { class: "cpanel cdetail", "aria-labelledby": "cd-title", "data-id": entry.id },
+    h(
+      "header",
+      { class: "chead" },
+      h(
+        "p",
+        { class: "kick" },
+        [shownId(e), typeName(store.mm, e?.type), `${state} since ${baseline}`]
+          .filter((x) => x !== "")
+          .join(" · "),
+      ),
+      h("a", { class: "cback link", href: changesHref(route.params.get("b") ?? undefined) }, "All changes"),
+      h("h1", { id: "cd-title" }, e?.title ?? entry.id),
+      h(
+        "div",
+        { class: "cacts" },
+        statusPill(e?.status),
+        actions,
+        e === undefined
+          ? null
+          : h("a", { class: "btn sm", href: via(hashOf("e", refOf(e)), route) }, "Open element"),
+      ),
+    ),
     flashBox(route),
-    h(
-      "p",
-      { class: "kick" },
-      [shownId(e), typeName(store.mm, e?.type), `${state} since ${baseline}`]
-        .filter((x) => x !== "")
-        .join(" · "),
-    ),
-    h("a", { class: "cback link", href: changesHref(route.params.get("b") ?? undefined) }, "All changes"),
-    h("h1", { id: "cd-title" }, e?.title ?? entry.id),
-    h(
-      "div",
-      { class: "cacts" },
-      statusPill(e?.status),
-      actions,
-      e === undefined
-        ? null
-        : h("a", { class: "btn sm", href: via(hashOf("e", refOf(e)), route) }, "Open element"),
-    ),
     body,
     linksToReview(data.hints.filter((x) => x.elementId === entry.id)),
   );

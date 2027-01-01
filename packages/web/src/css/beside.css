@@ -75,13 +75,6 @@
 .app.beside .it[aria-current="true"] {
   background: var(--sel);
 }
-.app.beside .it[aria-current="true"]::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--accent);
-}
 .app.beside .back.to-list {
   display: none;
 }

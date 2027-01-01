@@ -19,12 +19,14 @@
   --accent-soft: #d9ebe7;
   --ok: #0b6b61;
   --ok-soft: #6aa79d;
-  --warn: #8f540c;
-  --warn-line: #d49a4e;
+  --warn: #a64b00;
+  --warn-mark: #d66a00;
   --warn-soft: #fcf3e5;
   --warn-border: #f1dfc2;
   --open: #5b636b;
-  --bad: #a3322a;
+  --open-mark: #aeb6bd;
+  --bad: #b3261e;
+  --bad-mark: #c8322a;
   --bad-soft: #fbecea;
   --bad-border: #f0cdc9;
   --hover: #f7f9f9;
@@ -46,9 +48,9 @@
 }
 /* Dark: soft contrast, never pure black or white. */
 :root[data-theme="dark"] {
-  --bg: #1a1d21;
+  --bg: #15181b;
   --pane: #212429;
-  --list: #1d2024;
+  --list: #1c1f23;
   --sunk: #272b30;
   --ink: #cdd1d5;
   --dim: #a3aab1;
@@ -63,12 +65,14 @@
   --accent-soft: #263f3a;
   --ok: #6bb8aa;
   --ok-soft: #4c8a80;
-  --warn: #d6a462;
-  --warn-line: #b48a52;
+  --warn: #e39a4a;
+  --warn-mark: #e39a4a;
   --warn-soft: #2d2720;
   --warn-border: #4a3d2a;
   --open: #979ea5;
-  --bad: #de8c82;
+  --open-mark: #626a72;
+  --bad: #f0786c;
+  --bad-mark: #e5675c;
   --bad-soft: #33231f;
   --bad-border: #4d302c;
   --hover: #25292e;
@@ -85,9 +89,9 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #1a1d21;
+    --bg: #15181b;
     --pane: #212429;
-    --list: #1d2024;
+    --list: #1c1f23;
     --sunk: #272b30;
     --ink: #cdd1d5;
     --dim: #a3aab1;
@@ -102,12 +106,14 @@
     --accent-soft: #263f3a;
     --ok: #6bb8aa;
     --ok-soft: #4c8a80;
-    --warn: #d6a462;
-    --warn-line: #b48a52;
+    --warn: #e39a4a;
+    --warn-mark: #e39a4a;
     --warn-soft: #2d2720;
     --warn-border: #4a3d2a;
     --open: #979ea5;
-    --bad: #de8c82;
+    --open-mark: #626a72;
+    --bad: #f0786c;
+    --bad-mark: #e5675c;
     --bad-soft: #33231f;
     --bad-border: #4d302c;
     --hover: #25292e;
@@ -697,6 +703,42 @@ main:focus {
   align-items: center;
   overflow-wrap: anywhere;
 }
+/* A row of a list: its verification as a bar at the edge, what counts next at the end of the first line, and below the
+   title what else there is to say. */
+.it.row {
+  column-gap: 0;
+  grid-template-columns: 68px minmax(0, 1fr) auto;
+}
+.list.noid .it.row {
+  grid-template-columns: 0 minmax(0, 1fr) auto;
+}
+.it.row .vbar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--open-mark);
+}
+/* Wider than it shows, so that a pointer finds its words. */
+.it.row .vbar::after {
+  content: "";
+  position: absolute;
+  inset: 0 -12px 0 0;
+}
+.it.row .vbar:is(.verified, .indirect) {
+  background: var(--ok);
+}
+.it.row .vbar.outdated {
+  background: var(--warn-mark);
+}
+.it.row .vbar.failed {
+  background: var(--bad-mark);
+}
+.it.row .id {
+  grid-area: 1 / 1;
+}
+.it.row .t {
+  grid-area: 1 / 2;
+}
 .list.noid .it {
   grid-template-columns: 0 minmax(0, 1fr) auto;
   column-gap: 0;
@@ -735,16 +777,21 @@ main:focus {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--c, var(--open));
+  background: var(--mark, var(--c, var(--open)));
   flex: none;
 }
 .st.verified,
 .st.indirect {
   --c: var(--ok);
 }
-.st.outdated,
-.st.failed {
+/* Failed is red, outdated orange; the words say it too. */
+.st.outdated {
   --c: var(--warn);
+  --mark: var(--warn-mark);
+}
+.st.failed {
+  --c: var(--bad);
+  --mark: var(--bad-mark);
 }
 .st.open::before {
   background: transparent;
@@ -753,6 +800,16 @@ main:focus {
 .st.indirect::before {
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--ok);
+}
+/* The status of an element in a row is a quiet word; a pill names it where the element itself stands, in its head. */
+.ns {
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.ns.st-invalid {
+  color: var(--faint);
+  text-decoration: line-through;
 }
 .pill {
   display: inline-flex;

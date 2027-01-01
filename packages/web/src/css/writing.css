@@ -5,9 +5,9 @@
 .is-writing .topbar > .qask {
   display: none;
 }
-/* The tabs keep their place, so that no text moves; from the title the keyboard goes on to the texts. */
+/* The tabs keep their place, so that no text moves, but lead nowhere until the writing ends (`sheet.ts`). */
 .is-writing .etabs {
-  visibility: hidden;
+  opacity: 0.45;
 }
 .topbar .wr-more {
   display: flex;

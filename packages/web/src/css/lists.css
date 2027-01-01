@@ -297,20 +297,27 @@
 .lv .it .st:is(.verified, .indirect, .open) {
   color: var(--dim);
 }
-.lv .it .pill:is(.st-settled, .st-none, .st-invalid) {
-  border: 0;
-  padding: 0;
-  height: auto;
-  background: none;
-  font-weight: 400;
-  font-size: 12.5px;
-  color: var(--dim);
+/* Two things with a place of their own: the status of the element ends the line of the title, its verification is the
+   bar at the edge. The type stands below the title. All words but the title are small, so that it leads. */
+.lv .it.row .marks {
+  display: contents;
 }
-.lv .it .pill.st-invalid {
-  color: var(--faint);
+.lv .it.row .marks > * > *,
+.lv .it.row .ty {
+  font-size: 12px;
 }
-.lv .it.quiet .m {
-  grid-column: 3;
+.lv .it.row .ty {
+  grid-area: 2 / 2 / auto / 4;
+}
+.lv .it.row .sta {
+  grid-area: 1 / 3;
+  justify-self: end;
+  margin-left: 10px;
+}
+@container list (width < 720px) {
+  .lv .it .ve {
+    display: none;
+  }
 }
 .lv .invalid > h2 {
   font-size: 13px;
@@ -367,13 +374,20 @@
     grid-template-columns: 0 minmax(0, 1fr) auto;
     column-gap: 0;
   }
-  .lv .it .m {
-    grid-column: 3;
+  .lv .it.row .marks {
+    grid-area: 1 / 3;
+    display: flex;
     flex-wrap: nowrap;
     gap: 18px;
   }
   .lv .list.noid .it .m {
     margin-left: 18px;
+  }
+  .lv .it.row :is(.ty, .ve, .sta) {
+    margin: 0;
+  }
+  .lv .it.row .vbar {
+    display: none;
   }
   .lv .ty {
     width: 130px;
@@ -384,7 +398,7 @@
   .lv .sta {
     width: 90px;
   }
-  .lv .it .sta .pill {
+  .lv .it .sta .ns {
     display: inline-block;
     max-width: 100%;
     line-height: 20px;
@@ -398,8 +412,8 @@
   .lv .mixed .cols {
     display: flex;
   }
-  .lv .mixed .lscroll .it .m {
-    grid-column: 2 / 4;
+  .lv .mixed .lscroll .it.row .marks {
+    grid-area: 2 / 2 / auto / 4;
   }
 }
 .it .snip {

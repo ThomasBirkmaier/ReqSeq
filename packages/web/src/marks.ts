@@ -22,7 +22,23 @@ export const verificationWord = (status: string): string => VERIFICATION[status]
 export const verificationMark = (status: string | undefined, text?: string): HTMLElement | null =>
   status === undefined ? null : h("span", { class: `st ${status}` }, text ?? verificationWord(status));
 
-/** The status pill, coloured by the role of the status in the metamodel. */
+/** The verification of a row of a list as a bar at its edge; its words show on hover and are read out with the row. */
+export const rowBar = (status: string | undefined): HTMLElement | null =>
+  status === undefined
+    ? null
+    : h(
+        "span",
+        { class: `vbar ${status}`, title: verificationWord(status) },
+        h("span", { class: "sr" }, ` ${verificationWord(status)}`),
+      );
+
+/** The status of an element in a row of a list or table: a word of one kind for every status. */
+export const statusWord = (status: string | undefined): HTMLElement | null =>
+  status === undefined
+    ? null
+    : h("span", { class: `ns st-${statusRole(store.mm, status) || "none"}` }, statusName(store.mm, status));
+
+/** The status pill in the head of an element, coloured by the role of the status in the metamodel. */
 export const statusPill = (status: string | undefined): HTMLElement | null =>
   status === undefined
     ? null

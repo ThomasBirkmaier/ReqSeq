@@ -106,7 +106,7 @@
 .col-right .nodes .nt {
   grid-column: 2;
 }
-.col-right .nodes :is(.ny, .st, .sv, .ns, .pill) {
+.col-right .nodes :is(.ny, .st, .sv, .ns) {
   margin: 0 0 0 20px;
   font-size: 12.5px;
 }
@@ -117,16 +117,9 @@
 .col-right .nodes :is(.st, .sv) {
   grid-column: 4;
 }
-.col-right .nodes :is(.ns, .pill) {
+.col-right .nodes .ns {
   grid-column: 5;
   justify-self: start;
-}
-.col-right .nodes .ns {
-  color: var(--dim);
-}
-.col-right .nodes .pill {
-  margin-block: -2px;
-  font-size: 11.5px;
 }
 /* The elements in a package are what its page is for: a table, whose heading names the columns too. */
 .col-right .nodes.is-table {
@@ -395,7 +388,7 @@ a.node:hover {
   border-left-color: var(--bad);
 }
 .probs > ul > li[data-severity="warning"] {
-  border-left-color: var(--warn-line);
+  border-left-color: var(--warn-mark);
 }
 .probs .sev {
   font-size: 11.5px;
@@ -541,7 +534,7 @@ a.node:hover {
     grid-template-columns: 84px minmax(0, 1fr);
   }
   /* The type and the state stand under the title. */
-  .col-right .nodes .node :is(.ny, .st, .ns, .pill) {
+  .col-right .nodes .node :is(.ny, .st, .ns) {
     grid-column: 2;
     justify-self: start;
     margin-left: 0;

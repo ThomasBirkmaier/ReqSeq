@@ -2,8 +2,8 @@
 // `areas/package-members.ts`). Title, type and state stand in columns, so that the eye runs down them.
 import type { Child } from "./dom.js";
 import { h } from "./dom.js";
-import { idAndType, statusPill, verificationMark } from "./marks.js";
-import { statusName, statusRole, typeName } from "./meaning.js";
+import { idAndType, statusWord, verificationMark } from "./marks.js";
+import { statusRole, typeName } from "./meaning.js";
 import { hashOf } from "./router.js";
 import type { ElementPart } from "./store.js";
 import { el, refOf, shownId, store, verificationOf } from "./store.js";
@@ -44,11 +44,7 @@ export function elementRows(
       h("span", { class: "nt" }, e.title),
       isMixed ? h("span", { class: "ny" }, type) : null,
       role === "invalid" ? null : verificationMark(verificationOf(e.id)?.status),
-      role === "initial" || role === "invalid"
-        ? statusPill(status)
-        : heading !== undefined && status !== undefined
-          ? h("span", { class: "ns" }, statusName(store.mm, status))
-          : null,
+      role === "initial" || role === "invalid" || heading !== undefined ? statusWord(status) : null,
     );
   });
   if (heading === undefined) {
@@ -64,7 +60,7 @@ export function elementRows(
       heading,
       has(".ny") ? h("span", { class: "ny" }, "Type") : null,
       has(".st") ? h("span", { class: "sv" }, "Verification") : null,
-      has(".pill, .ns") ? h("span", { class: "ns" }, "Status") : null,
+      has(".ns") ? h("span", { class: "ns" }, "Status") : null,
     ),
     rows,
   );

@@ -62,16 +62,6 @@ export const isInitial = (mm: Metamodel, status: string | undefined): boolean =>
   statusDef(mm, status)?.initial === true;
 export const isInvalid = (mm: Metamodel, status: string | undefined): boolean =>
   statusDef(mm, status)?.invalid === true;
-/** Whether `status` is settled and the only settled one an element of `type` can have. */
-export const isOnlySettled = (
-  mm: Metamodel,
-  type: string | undefined,
-  status: string | undefined,
-): boolean => {
-  const own = typeDef(mm, type)?.statuses;
-  const settled = settledStatuses(mm).filter((key) => own === undefined || own.includes(key));
-  return settled.length === 1 && settled[0] === status;
-};
 /** The look of a status pill by its role in the metamodel, never by its key. */
 export const statusRole = (
   mm: Metamodel,

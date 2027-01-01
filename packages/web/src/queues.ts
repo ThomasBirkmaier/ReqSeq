@@ -19,7 +19,6 @@ import {
   typeName,
   typePlural,
 } from "./meaning.js";
-import { verificationMark } from "./marks.js";
 import type { ElementPart } from "./store.js";
 import { allPages, PAGE } from "./pages.js";
 import { dateText } from "./dates.js";
@@ -350,10 +349,7 @@ addQueue({
     const by = new Map<string, QueueRow[]>();
     for (const e of toDecide()) {
       const type = e.type ?? "";
-      by.set(type, [
-        ...(by.get(type) ?? []),
-        { id: e.id, meta: verificationMark(verificationOf(e.id)?.status) },
-      ]);
+      by.set(type, [...(by.get(type) ?? []), { id: e.id }]);
     }
     return [...by]
       .sort((a, b) => typeRank(a[0]) - typeRank(b[0]))

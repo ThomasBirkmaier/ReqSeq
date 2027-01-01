@@ -12,6 +12,7 @@ import { explain } from "../api.js";
 import { announce, h } from "../dom.js";
 import { hasTab, tabHref } from "../element-tabs.js";
 import { REDRAW, frame, prepareRail } from "../layout.js";
+import { rowBar } from "../marks.js";
 import { statusName } from "../meaning.js";
 import { animateValues, swap } from "../motion.js";
 import type { Queue, QueueRow } from "../queues.js";
@@ -19,7 +20,7 @@ import { queueOf, rowsOf } from "../queues.js";
 import type { Route } from "../router.js";
 import { fromOf, hashOf, isCurrent, parseHash, redirect } from "../router.js";
 import type { ElementPart } from "../store.js";
-import { el, loadAfterWrite, refOf, shownId, store } from "../store.js";
+import { el, loadAfterWrite, refOf, shownId, store, verificationOf } from "../store.js";
 import type { StatusTarget, Written } from "./changes.js";
 import { problemLines } from "./element.js";
 import { flashBox, label, linksToReview, problemBox, setFlash, setStatuses } from "./changes.js";
@@ -92,11 +93,11 @@ function rowLink(queue: Queue, row: QueueRow): HTMLElement {
   const e = elementOf(row);
   return h(
     "a",
-    { href: hrefOf(queue, row), "data-id": row.id, class: "it" },
+    { href: hrefOf(queue, row), "data-id": row.id, class: "it row" },
     h("span", { class: "id" }, shownId(e)),
     h("span", { class: "t" }, e?.title ?? row.id),
-    h("span", null),
     row.meta === undefined || row.meta === "" ? null : h("span", { class: "m" }, row.meta),
+    rowBar(verificationOf(row.id)?.status),
   );
 }
 

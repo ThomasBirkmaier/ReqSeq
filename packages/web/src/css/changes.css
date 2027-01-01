@@ -54,10 +54,26 @@
 
 /* ---------- The panel ---------- */
 .cpanel {
-  padding: 36px 40px 64px;
+  --pad: 40px;
+  padding: 36px var(--pad) 64px;
   max-width: 860px;
   overflow-y: auto;
   min-height: 0;
+}
+/* The head of the chosen element reaches over the whole panel, as on the page of the element. */
+.cpanel.cdetail {
+  --pad: 28px;
+  max-width: none;
+  padding-top: 0;
+}
+.cdetail > :not(.chead) {
+  max-width: 780px;
+}
+.chead {
+  margin: 0 calc(-1 * var(--pad)) 24px;
+  padding: 24px var(--pad) 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
 }
 .cpanel h1 {
   font-size: 24px;
@@ -88,7 +104,6 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin-bottom: 22px;
 }
 .csent {
   font-size: 14px;
@@ -229,7 +244,7 @@
   border-left-color: var(--bad);
 }
 .problems li.warning {
-  border-left-color: var(--warn-line);
+  border-left-color: var(--warn-mark);
 }
 
 /* ---------- Dialogs ---------- */
@@ -295,12 +310,17 @@
 
 @media (max-width: 1180px) {
   .cpanel {
-    padding: 28px 24px 56px;
+    --pad: 24px;
+    padding-block: 28px 56px;
   }
 }
 @media (max-width: 720px) {
-  .cpanel {
-    padding: 22px 16px 48px;
+  .cpanel,
+  .cpanel.cdetail {
+    --pad: 16px;
+  }
+  .cpanel:not(.cdetail) {
+    padding-block: 22px 48px;
   }
 }
 

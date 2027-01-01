@@ -288,7 +288,6 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
   const page = h(
     "div",
     { class: "release" },
-    h("h1", null, "Ready for a baseline?"),
     h(
       "div",
       { class: "rlines" },
@@ -330,7 +329,19 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
         : section(BASELINES, "About the baselines", problemList(onBaselines, view)),
     ),
   );
-  await swap(root, frame(RELEASE, h("div", { class: "release-wrap" }, page), { wide: true }));
+  await swap(
+    root,
+    frame(
+      RELEASE,
+      h(
+        "div",
+        { class: "release-wrap" },
+        h("header", { class: "rhead" }, h("h1", null, "Ready for a baseline?")),
+        page,
+      ),
+      { wide: true },
+    ),
+  );
   document.title = "Check before a baseline · ReqSeq";
   if (prep.withoutPassedTest > 0) {
     void fillUntested(page, route);
