@@ -1,8 +1,4 @@
 /* The element page while it is written (src/writing/): the texts stand where they stood, the bar lies under them. */
-.sheet {
-  min-width: 0;
-  align-self: stretch;
-}
 .is-writing .topbar > a.back,
 .is-writing .topbar > .walk,
 .is-writing .topbar > .el-acts,
@@ -62,7 +58,12 @@
   position: relative;
   grid-template-columns: 38px minmax(0, 1fr) auto;
 }
+/* A button without words has no baseline of its own; it makes no row higher than its text. */
 .is-writing .crit-end {
+  align-self: start;
+  margin-bottom: -4px;
+  align-items: flex-start;
+  padding-top: 2px;
   min-width: var(--end, 0);
   justify-content: flex-end;
 }
