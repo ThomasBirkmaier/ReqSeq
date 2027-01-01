@@ -5,7 +5,8 @@
 }
 .is-writing .topbar > a.back,
 .is-writing .topbar > .walk,
-.is-writing .topbar > .el-acts {
+.is-writing .topbar > .el-acts,
+.is-writing .topbar > .qask {
   display: none;
 }
 /* The tabs keep their place, so that no text moves; from the title the keyboard goes on to the texts. */

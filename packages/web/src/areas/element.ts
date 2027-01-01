@@ -60,7 +60,7 @@ import {
   verificationOf,
   viewSelection,
 } from "../store.js";
-import { readBeside, showBeside } from "../beside.js";
+import { addedTo, isWanted, openedId, readBeside, showBeside } from "../beside.js";
 import { leadingBack, wayBack } from "../way-back.js";
 import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
@@ -75,7 +75,7 @@ type Incoming = NonNullable<TraceNeighbourhoodOutput["incoming"]>;
  * the packages (a package page has its own list) and the inline references, grouped and ordered by the server
  * (SR-107 AK5, AK6).
  */
-export const incomingOf = async (id: string): Promise<Incoming> => {
+const incomingOf = async (id: string): Promise<Incoming> => {
   const packages = propKey(store.mm, "packages");
   const kinds = [
     ...store.mm.relations.map((k) => k.key),
@@ -184,7 +184,7 @@ function propEntries(
 }
 
 /** Where a relation leads, and how its target is named. */
-export const targetOf = (relation: DataExportRelation): { href: string; shown: string; title: string } => {
+const targetOf = (relation: DataExportRelation): { href: string; shown: string; title: string } => {
   const target = el(relation.id);
   const ref = target === undefined ? (relation.identifier ?? relation.shortId ?? relation.id) : refOf(target);
   return {
@@ -665,6 +665,20 @@ const withStatusHintEnds = (got: ElementGetOutput): ElementGetOutput =>
       }
     : got;
 
+/** `got` without the problems that the list it was opened from already says on its page. */
+function withoutTold(got: ElementGetOutput, route: Route): ElementGetOutput {
+  const isTold = addedTo(route, got.element)?.isTold;
+  return isTold === undefined
+    ? got
+    : {
+        ...got,
+        element: {
+          ...got.element,
+          problems: (got.element.problems ?? []).filter((p) => !isTold(p)),
+        },
+      };
+}
+
 /**
  * Puts the dates into the hint of an element changed since its status was set, as `hint.list` gives them for the
  * element alone (`element.get` dates it only with the dates of every hint). It runs after the card is drawn, so
@@ -701,49 +715,51 @@ const severityMark = (severity: ProblemGroupDisplay["severity"]): HTMLElement =>
   h("span", { class: "sev" }, SEVERITY_WORDS[severity]);
 
 /**
- * The problems of the element, errors first (`elementProblemGroups`): a kind with one problem as that problem, a
- * kind with several as one row headed by the kind and their count that opens on click or with the keyboard.
+ * `problems` as lines, errors first (`elementProblemGroups`): a kind with one problem as that problem, a kind with
+ * several as one row headed by the kind and their count that opens on click or with the keyboard.
  */
-function problemsOf(e: DataExportElement): HTMLElement | null {
-  const groups = elementProblemGroups(e.problems);
-  if (groups.length === 0) {
-    return null;
-  }
-  const count = groups.reduce((n, g) => n + g.problems.length, 0);
-  return h(
-    "section",
-    { class: "probs", "aria-labelledby": "el-probs" },
-    h("h2", { class: "sect", id: "el-probs" }, "Problems ", h("b", null, count)),
-    h(
-      "ul",
-      null,
-      groups.map((g) =>
-        h(
-          "li",
-          { "data-severity": g.severity, "data-code": g.code },
-          g.problems.length === 1
-            ? [severityMark(g.severity), h("span", { class: "pm" }, g.problems[0]?.message)]
-            : h(
-                "details",
-                // Kept open across a redraw (`refresh` in main.ts), also when the count in its summary changed.
-                { "data-open-key": `problems:${g.code}` },
-                h(
-                  "summary",
-                  null,
-                  severityMark(g.severity),
-                  h("span", { class: "pm" }, g.title),
-                  h("b", null, g.problems.length),
-                ),
-                h(
-                  "ul",
-                  null,
-                  g.problems.map((p) => h("li", null, p.message)),
-                ),
+export const problemLines = (problems: readonly Problem[]): HTMLElement =>
+  h(
+    "ul",
+    null,
+    elementProblemGroups(problems).map((g) =>
+      h(
+        "li",
+        { "data-severity": g.severity, "data-code": g.code },
+        g.problems.length === 1
+          ? [severityMark(g.severity), h("span", { class: "pm" }, g.problems[0]?.message)]
+          : h(
+              "details",
+              // Kept open across a redraw (`refresh` in main.ts), also when the count in its summary changed.
+              { "data-open-key": `problems:${g.code}` },
+              h(
+                "summary",
+                null,
+                severityMark(g.severity),
+                h("span", { class: "pm" }, g.title),
+                h("b", null, g.problems.length),
               ),
-        ),
+              h(
+                "ul",
+                null,
+                g.problems.map((p) => h("li", null, p.message)),
+              ),
+            ),
       ),
     ),
   );
+
+/** The problems of the element (`problemLines`) under their heading, with their number. */
+function problemsOf({ problems = [] }: DataExportElement): HTMLElement | null {
+  const count = elementProblemGroups(problems).reduce((n, g) => n + g.problems.length, 0);
+  return count === 0
+    ? null
+    : h(
+        "section",
+        { class: "probs", "aria-labelledby": "el-probs" },
+        h("h2", { class: "sect", id: "el-probs" }, "Problems ", h("b", null, count)),
+        problemLines(problems),
+      );
 }
 
 /**
@@ -779,41 +795,6 @@ async function card(got: ElementGetOutput, from: string): Promise<HTMLElement> {
         ),
     meta(e),
   );
-}
-
-/** An element as its card shows it, for a page that shows it beside a list (`queue.ts`). */
-export interface ElementCard {
-  readonly element: DataExportElement;
-  readonly card: HTMLElement;
-  /** Whether ReqSeq reports the element as changed since its status was set, so its status can be set again. */
-  readonly again: boolean;
-  /** Fills in what the card reads after it is drawn. */
-  readonly fill: (route: Route) => void;
-}
-
-/**
- * Reads the element `ref` and draws its card for the page of `from` (an encoded route), without the problems
- * that page tells itself (`told`).
- */
-export async function elementCard(
-  ref: string,
-  from: string,
-  told: (problem: Problem) => boolean,
-): Promise<ElementCard> {
-  const read = await call("element.get", { ref });
-  const got = withStatusHintEnds(read);
-  const { element } = read;
-  const problems = (got.element.problems ?? []).filter((p) => !told(p));
-  const cardEl = await card({ ...got, element: { ...got.element, problems } }, from);
-  return {
-    element,
-    card: cardEl,
-    again: hasStatusHint(element),
-    fill: (route) => {
-      void fillCriterionStatuses(cardEl, element, route, from);
-      void fillStatusHintDates(cardEl, element, route);
-    },
-  };
 }
 
 /** Connectors: one trunk in each gutter, short stubs to each node, joined to the card. Outdated links are dashed. */
@@ -883,17 +864,19 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   } catch (error) {
     const pane = await reading;
     // What a person writes on the page stays there.
-    if (isCurrent(route) && !failedOn(route, error)) {
+    if (isWanted(route) && !failedOn(route, error)) {
       const page = elementErrorPage("e", route, "Element", errorBox(error));
-      await showBeside(root, route, pane, page, el(ref)?.id);
+      await showBeside(root, route, pane, page, openedId(route));
     }
     return;
   }
   const from = wayOf(got.element, route);
-  const [cardEl, pane] = await Promise.all([card(got, from), reading]);
+  // The list says first why the element is in it.
+  const pane = await reading;
+  const cardEl = await card(withoutTold(got, route), from);
   // A page that finishes after the person moved on must not draw over the new one, and one that is written is drawn
   // again only for a new state of its element.
-  if (!isCurrent(route) || isWrittenAs(route, got)) {
+  if (!isWanted(route) || isWrittenAs(route, got)) {
     return;
   }
   const e = got.element;

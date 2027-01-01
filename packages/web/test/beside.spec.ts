@@ -79,8 +79,7 @@ test("narrowing the list keeps the element it still has, and else leads on to it
   await open(route);
   const all = Number(await page.locator(".count").getAttribute("data-count"));
   await control(page, "filter").click();
-  await page.locator('.pop details[data-open-key="status"] summary').click();
-  // An element whose status is marked invalid stands folded in the whole list.
+  // The status, the first facet, stands open; an element whose status is marked invalid stands folded in the list.
   const { statuses } = await ui.run("metamodel.get", {});
   const valid = statuses
     .filter((s) => s.invalid !== true)

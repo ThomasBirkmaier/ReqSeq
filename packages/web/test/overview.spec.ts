@@ -42,7 +42,7 @@ test("the overview shows the open work as ReqSeq counts it", async ({ page, open
   }
 });
 
-test("a queue lists its elements, a row shows one beside the list, and its page leads back", async ({
+test("a queue lists its elements, and a row of it or of the overview shows one beside it", async ({
   page,
   open,
   ui,
@@ -55,17 +55,16 @@ test("a queue lists its elements, a row shows one beside the list, and its page 
     selection: { where: { status: initial } },
   });
   await open("/q/drafts");
-  const title = (await page.locator("#list-h").textContent()) ?? "";
   await expect(page.locator(".it")).toHaveCount(partial.length);
   const row = page.locator(".it").first();
   const rowTitle = (await row.locator(".t").textContent()) ?? "";
   await row.click();
   await expect(page.getByRole("heading", { level: 1, name: rowTitle })).toBeVisible();
   await expect(row).toHaveAttribute("aria-current", "true");
-  await page.getByRole("link", { name: "Open page", exact: true }).click();
-  await page.getByRole("link", { name: `Back to ${title}` }).click();
-  await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
+  await open();
+  await page.locator(".list .it", { hasText: rowTitle }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: rowTitle })).toBeVisible();
+  await expect(page.locator(".lv .it[aria-current='true']")).toContainText(rowTitle);
 });
 
 test("the overview links each group to its whole queue", async ({ page, open }) => {

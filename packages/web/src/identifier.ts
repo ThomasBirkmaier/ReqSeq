@@ -34,13 +34,11 @@ export function renamedIn(
   saved: { readonly identifier?: string; readonly shortId: string },
 ): string {
   const { parts } = parseHash(route);
-  // The route of a queue names the queue before its element.
-  const at = parts[0] === "q" ? 2 : 1;
   const before = id === undefined ? undefined : el(id);
-  if (before === undefined || refOf(before) === refOf(saved) || el(parts[at])?.id !== id) {
+  if (before === undefined || refOf(before) === refOf(saved) || el(parts[1])?.id !== id) {
     return route;
   }
   const query = route.indexOf("?");
-  const path = hashOf(...parts.slice(0, at), refOf(saved), ...parts.slice(at + 1));
+  const path = hashOf(...parts.slice(0, 1), refOf(saved), ...parts.slice(2));
   return `${route.startsWith("#") ? path : path.slice(1)}${query === -1 ? "" : route.slice(query)}`;
 }

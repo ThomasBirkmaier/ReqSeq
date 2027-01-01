@@ -9,7 +9,8 @@ import type { Child } from "./dom.js";
 import { announce, h, icon } from "./dom.js";
 import { backOf, elementTabs, hasTab, tabHref } from "./element-tabs.js";
 import { keepFocusOn } from "./focus.js";
-import { listBeside } from "./beside.js";
+import type { Added } from "./beside.js";
+import { addedTo, listBeside, openedId } from "./beside.js";
 import { statusPill, verificationMark } from "./marks.js";
 import { choiceName, kindProps, propKey, typeDef, typeName } from "./meaning.js";
 import { CHANGED_SINCE_STATUS } from "./queues.js";
@@ -38,7 +39,7 @@ const kindLabel = (e: DataExportElement): HTMLElement =>
   );
 
 /** The line above the title: ID, kind, status and verification in the chosen view, then `more`. */
-export function kickLine(e: DataExportElement, ...more: Child[]): HTMLElement {
+function kickLine(e: DataExportElement, ...more: Child[]): HTMLElement {
   const entry = e.verification?.find((v) => v.view === store.view);
   return h(
     "div",
@@ -139,7 +140,7 @@ function walk(id: string, current: string, route: Route): Child {
 }
 
 /** `link` to the page of `e`, which can be written on as soon as it shows; in another tab it is only opened. */
-export function writes(e: { readonly id: string }, link: HTMLElement): HTMLElement {
+function writes(e: { readonly id: string }, link: HTMLElement): HTMLElement {
   link.addEventListener("click", (event) => {
     if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
       wantWriting(e.id);
@@ -152,7 +153,7 @@ export function writes(e: { readonly id: string }, link: HTMLElement): HTMLEleme
  * "Edit": on the element page it begins there (`writing/`), on the other pages it leads there. None for an element that
  * can only be read (`whyReadOnly`).
  */
-function editControl(got: DataExportElement, route: Route, isWritable: boolean): Child {
+function editControl(got: DataExportElement, route: Route, isWritable: boolean): HTMLElement | null {
   if (got.readOnly === true) {
     return null;
   }
@@ -175,12 +176,43 @@ const readOnlyNote = (e: DataExportElement): Child =>
     ? h("p", { class: "notice" }, h("strong", null, "Read only."), ` ${whyReadOnly(e)}`)
     : null;
 
-/** The top bar of a page of one element; `got` is what ReqSeq gave. */
+/**
+ * The decisions on the status of `got`, each after its confirmation as on the changes since a baseline or in the way of
+ * the list it was opened from (`added`), and "Edit".
+ */
+function actsOf(
+  got: DataExportElement,
+  route: Route,
+  isWritable: boolean,
+  added: Added | undefined,
+): HTMLElement {
+  const settledBy = added?.settledBy ?? "status";
+  const buttons = decisions(el(got.id), {
+    again: hasStatusHint(got),
+    version: got.version,
+    inPlace: added?.inPlace,
+  });
+  if (settledBy !== "status") {
+    for (const button of buttons) {
+      button.classList.remove("primary");
+    }
+  }
+  const edit = editControl(got, route, isWritable);
+  if (settledBy === "edit") {
+    edit?.classList.add("primary");
+  }
+  const acts = h("span", { class: "el-acts" }, buttons, edit);
+  return added?.putActs?.(acts) ?? acts;
+}
+
+/** The top bar of a page of the element `id`; `got` is what ReqSeq gave. */
 function topbar(
   got: DataExportElement | undefined,
   current: string,
   route: Route,
   isWritable = false,
+  added?: Added,
+  id = got?.id,
 ): HTMLElement {
   const from = wayBack(route);
   const back = backOf(from);
@@ -195,21 +227,13 @@ function topbar(
       icon.back(),
       h("span", null, `Back to ${back.title}`),
     ),
-    got === undefined ? null : walk(got.id, current, route),
-    got === undefined
-      ? null
-      : // The decisions on its status, each after its confirmation as on the changes since a baseline.
-        h(
-          "span",
-          { class: "el-acts" },
-          decisions(el(got.id), { again: hasStatusHint(got), version: got.version }),
-          editControl(got, route, isWritable),
-        ),
+    id === undefined ? null : walk(id, current, route),
+    got === undefined ? null : actsOf(got, route, isWritable, added),
   );
 }
 
 /** A page of one element: top bar and head, then `body`. `name` is the page's own name, none on the element page. */
-export const elementPage = (
+export function elementPage(
   got: ElementGetOutput,
   {
     current,
@@ -224,22 +248,25 @@ export const elementPage = (
     readonly isWritable?: boolean;
   },
   ...body: Child[]
-): HTMLElement =>
-  h(
+): HTMLElement {
+  const added = addedTo(route, got.element);
+  return h(
     "div",
     { class: "page-bg" },
-    topbar(got.element, current, route, isWritable),
+    topbar(got.element, current, route, isWritable, added),
     h(
       "div",
       { class: "epage" },
       flashBox(route),
       readOnlyNote(got.element),
       head(got.element, name, current, wayBack(route)),
+      added?.note(),
       name === undefined ? body : h("div", { class: "sub" }, body),
     ),
   );
+}
 
-/** The page of an element that could not be read. */
+/** The page of an element that could not be read, with what the list it was opened from says of it. */
 export function elementErrorPage(
   current: string,
   route: Route,
@@ -247,15 +274,25 @@ export function elementErrorPage(
   error: HTMLElement,
 ): HTMLElement {
   const e = el(route.parts[1]);
+  const added = addedTo(route, { id: openedId(route) });
+  const shown = e?.title ?? added?.title;
   return h(
     "div",
     { class: "page-bg" },
-    topbar(undefined, current, route),
+    topbar(undefined, current, route, false, undefined, e?.id),
     h(
       "div",
       { class: "epage" },
-      h("h1", { class: "sr" }, title),
-      e === undefined ? null : elementTabs(e, current, wayBack(route)),
+      flashBox(route),
+      h(
+        "div",
+        { class: "ehead" },
+        shown === undefined
+          ? h("h1", { class: "sr" }, title)
+          : h("h1", null, h("span", { class: "sr" }, `${title}: `), shown),
+        e === undefined ? null : elementTabs(e, current, wayBack(route)),
+      ),
+      added?.note(true),
       h("div", { class: "sub" }, error),
     ),
   );

@@ -43,7 +43,7 @@ import { leadingBack } from "../way-back.js";
 
 const OVERVIEW = "overview";
 
-/** Where a row leads: the element page, with the way back to this list. */
+/** Where a row leads: the element page beside the queue `from`. */
 const rowHref = (row: QueueRow, from: string): string => {
   const e = el(row.id) ?? row.fallback;
   return leadingBack(hashOf("e", e === undefined ? row.id : refOf(e)), fromOf("q", from));
@@ -74,7 +74,6 @@ const empty = (text: string): HTMLElement => h("div", { class: "empty" }, h("str
 
 /** The list of the overview: the head of each queue with something in it. */
 function overviewList(degree: DataExportVerificationDegree, changes: Newest): HTMLElement {
-  const from = OVERVIEW;
   const groups = allQueues()
     .map((queue) => ({ queue, rows: rowsOf(queue) }))
     .filter(({ rows }) => rows.length > 0);
@@ -114,9 +113,8 @@ function overviewList(degree: DataExportVerificationDegree, changes: Newest): HT
         ),
         h(
           "div",
-          // Previous and next on the page of an element stay in its queue.
-          { role: "list", "data-walk": true },
-          rows.slice(0, queue.head ?? 3).map((r) => item(r, from)),
+          { role: "list" },
+          rows.slice(0, queue.head ?? 3).map((r) => item(r, queue.key)),
         ),
         rows.length > (queue.head ?? 3)
           ? h("a", { class: "more", href: hashOf("q", queue.key) }, `Show all ${String(rows.length)}`)

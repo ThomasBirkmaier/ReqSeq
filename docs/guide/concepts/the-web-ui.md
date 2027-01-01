@@ -27,19 +27,21 @@ At the foot: **Workspaces**, **Settings**, **Export** and **Import** (ReqIF).
 
 Workspaces open on the overview: queues, how much is verified, where something is open, changes since the newest baseline.
 
-![The overview: the rail, the drafts to decide, and how many system requirements are verified.](../images/ui-overview.png)
+![The overview with the drafts to decide.](../images/ui-overview.png)
 
 ## Find
 
 Ctrl+K (⌘K on macOS) finds a list or an element by name, short ID or title words; Enter opens the marked hit, or searches for the words.
 
-![The search over the overview, with "wind" typed: a need, a system requirement and the search for the word.](../images/ui-search.png)
+A list opens beside its first element; a click on a row shows it, on the same tab. **Table** shows the list alone, **Side by side** brings it back.
 
-Buttons narrow and group a list; its column heads sort it. **Save as filter** and **Save as perspective** keep it for the rail ([Find and filter elements](/how-to/find-and-filter-elements/)).
+![A list of system requirements beside one of them.](../images/ui-list.png)
+
+Buttons filter, sort and group a list. **Save as filter** and **Save as perspective** keep it for the rail ([Find and filter elements](/how-to/find-and-filter-elements/)).
 
 ## An element
 
-An element's page shows its text, properties and acceptance criteria (**Copy** and **Copy all** copy them with any test name reference), its verification status, and related elements in both directions. The arrows walk the list it was opened from. Its tabs show its **Evidence** per acceptance criterion, its **Trace graph** and its **Impact**: the elements a change can affect.
+An element's page shows its text, properties and acceptance criteria (**Copy** and **Copy all** copy them with any test name reference), its verification status, and related elements in both directions. The arrows walk its list. The tabs show its **Evidence** per acceptance criterion, its **Trace graph** and its **Impact**: the elements a change can affect.
 
 ## Write
 
@@ -47,7 +49,7 @@ An element's page shows its text, properties and acceptance criteria (**Copy** a
 
 ## Decide
 
-Only people set a status. An element's page has **Approve**, **Set status** and **Supersede**. A queue shows each element beside its list; after **Approve** the next one follows. **Changes since** (with the baseline's name) lists what changed since a baseline, word by word, with the same buttons; there you also decide on several and change a property of many. Each writes after a confirmation that names what is written ([Review and approve a requirement](/how-to/review-and-approve-a-requirement/)). **Check before a baseline** shows what ReqSeq reports, and creates one.
+Only people set a status. An element's page has **Approve**, **Set status** and **Supersede**. A queue says why each element is in it; after **Approve** the next one follows. **Changes since** (with the baseline's name) lists what changed since a baseline, word by word, with the same buttons; there you also decide on several and change a property of many. Each writes after a confirmation that names what is written ([Review and approve a requirement](/how-to/review-and-approve-a-requirement/)). **Check before a baseline** shows what ReqSeq reports, and creates one.
 
 ## Settings
 

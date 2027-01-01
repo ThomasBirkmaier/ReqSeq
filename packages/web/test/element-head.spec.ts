@@ -136,9 +136,8 @@ test("an element keeps its place in the list when its ID changes", async ({ page
 
 test("from the overview, previous and next stay in the queue of the element", async ({ page, open }) => {
   await open();
-  const list = page.locator("#main [data-walk]").first();
-  const total = await list.locator("a.it").count();
-  await list.locator("a.it").first().click();
+  const total = Number(await page.locator("#main h2.group b").first().textContent());
+  await page.locator("#main a.it").first().click();
   await expect(page.locator(".ehead h1")).toBeVisible();
   await expect(page.locator(".topbar .walk .pos")).toHaveText(total < 2 ? [] : [`1 of ${String(total)}`]);
 });

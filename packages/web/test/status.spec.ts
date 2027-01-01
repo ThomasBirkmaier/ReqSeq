@@ -31,7 +31,8 @@ test("a draft from its queue is approved on its page before the first baseline",
   const row = page.locator(".it").first();
   const id = (await row.getAttribute("data-id")) ?? "";
   await row.click();
-  await page.locator(`.qpanel:has([data-id="${id}"])`).getByRole("link", { name: "Open page" }).click();
+  // On a page of its own, without the queue.
+  await open(`/e/${id}`);
   const { element } = await ui.run("element.get", { ref: id });
   const settled = (mm.types.find((t) => t.key === element.type)?.statuses ?? []).filter((s) => {
     const d = mm.statuses.find((x) => x.key === s);
@@ -69,7 +70,8 @@ test("Set status on the element page sets the status chosen in the confirmation"
   const row = page.locator(".it").first();
   const id = (await row.getAttribute("data-id")) ?? "";
   await row.click();
-  await page.locator(`.qpanel:has([data-id="${id}"])`).getByRole("link", { name: "Open page" }).click();
+  // On a page of its own, without the queue.
+  await open(`/e/${id}`);
   await page.locator(".topbar").getByRole("button", { name: "Set status" }).click();
   const dialog = page.getByRole("dialog", { name: "Set status" });
   const choice = await dialog

@@ -30,7 +30,7 @@ The **Evidence** tab of a requirement lists its acceptance criteria with their s
 
 **Record a check** records a check that is no automated test.
 
-![The evidence of a requirement whose test failed: "Failed, 0 of 1 criteria verified", criterion 1 failed, and the steps for an automated test.](../images/ui-evidence.png)
+![The evidence of a requirement whose test failed, beside the list: criterion 1 failed, and the steps for an automated test.](../images/ui-evidence.png)
 
 ## CLI
 

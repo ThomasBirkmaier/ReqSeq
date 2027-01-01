@@ -3,6 +3,9 @@
 // person goes from row to row. An area gives its lists with `addListPane`. A narrow window hides the list and shows
 // the way back to it (`beside.css`).
 import "./css/beside.css";
+import type { Problem } from "@reqseq/core";
+import type { StatusInPlace } from "./areas/changes.js";
+import type { Child } from "./dom.js";
 import { h } from "./dom.js";
 import { hasTab, tabHref } from "./element-tabs.js";
 import { drawRail, frame, leadNewBack } from "./layout.js";
@@ -23,16 +26,52 @@ export interface ListPane {
   readonly rowsOf: (id: string) => readonly HTMLElement[];
   /** The elements of its rows by their UUID, in their order. */
   readonly order: () => readonly string[];
+  /** Called each time an element is put beside it. */
+  readonly shown?: () => void;
 }
 
 /** Reads the list of `route`; undefined when it has nothing to show beside an element. */
 export type ReadPane = (route: Route, shown: ElementPart | undefined) => Promise<ListPane | undefined>;
 
-const areas = new Map<string, ReadPane>();
+/** An element as a list knows it: by its UUID, or by the name in the address where ReqSeq could not read it. */
+export interface Opened {
+  readonly id: string;
+  readonly version?: string | undefined;
+}
 
-/** The lists whose route starts with `first` stand beside the elements opened from them. */
-export function addListPane(first: string, read: ReadPane): void {
-  areas.set(first, read);
+/** What a list adds to the pages of the elements opened from it. */
+export interface Added {
+  /** Below the head: why the element is in the list; `isAlone` on a page without the problems of the element. */
+  readonly note: (isAlone?: boolean) => Child;
+  /** The title the list shows for it. */
+  readonly title?: string | undefined;
+  /** Whether the note says `problem`, so that the element page does not repeat it. */
+  readonly isTold?: (problem: Problem) => boolean;
+  /** What takes the element out of the list; the actions of a page stand out only where they do. */
+  readonly settledBy?: "status" | "evidence" | "edit" | "links";
+  /** What stands in the top bar in place of `acts`, its buttons. */
+  readonly putActs?: (acts: HTMLElement) => HTMLElement;
+  /** How a status is set there. */
+  readonly inPlace?: StatusInPlace;
+}
+
+/**
+ * What the list of `list` adds to the page `route` of the element `e`, as the list was read last (`ReadPane`); nothing
+ * when it could not be read.
+ */
+export type AddToPage = (list: Route, route: Route, e: Opened) => Added | undefined;
+
+const areas = new Map<string, { readonly read: ReadPane; readonly add: AddToPage | undefined }>();
+
+/** The lists whose route starts with `first` stand beside the elements opened from them, and may `add` to their pages. */
+export function addListPane(first: string, read: ReadPane, add?: AddToPage): void {
+  areas.set(first, { read, add });
+}
+
+/** What the list the element `e` was opened from adds to its page `route`; nothing behind another element. */
+export function addedTo(route: Route, e: Opened): Added | undefined {
+  const list = parseHash(wayBack(route) ?? "");
+  return areas.get(list.parts[0] ?? "")?.add?.(list, route, e);
 }
 
 /** Where a list and an element no longer fit beside each other; `beside.css` has the same width. */
@@ -45,23 +84,63 @@ export function listBeside(route: Route): Route | undefined {
   return list !== undefined && areas.has(list.parts[0] ?? "") ? list : undefined;
 }
 
+/** The pages of elements in the order they began to be drawn, and the one that was put on the page last. */
+const begun = new WeakMap<Route, number>();
+let count = 0;
+let drawn = 0;
+
+/**
+ * Whether the page drawn for `route` is still wanted: the person is there, and none that began later, as after a change
+ * of the workspace, stands there already.
+ */
+export const isWanted = (route: Route): boolean => isCurrent(route) && (begun.get(route) ?? count) >= drawn;
+
+/** The list shown last and its route, which tells whether the next one is the same list drawn anew. */
+let placed: { readonly hash: string; readonly box: HTMLElement } | undefined;
+
+const scrollerOf = (box: HTMLElement): HTMLElement | null => box.querySelector<HTMLElement>(".lscroll");
+
 /**
  * Reads the list that stands beside the element of `route`, before its page is made: the way to the previous and the
  * next element comes from it. A list that cannot be read leaves the element alone; its own page says why.
  */
 export async function readBeside(route: Route): Promise<ListPane | undefined> {
+  count += 1;
+  begun.set(route, count);
   const list = listBeside(route);
   if (list === undefined) {
     return undefined;
   }
   const pane = await areas
-    .get(list.parts[0] ?? "")?.(list, el(route.parts[1]))
+    .get(list.parts[0] ?? "")
+    ?.read(list, el(route.parts[1]))
     .catch(() => undefined);
   if (pane !== undefined) {
     keepOrder(list.hash, pane.order());
   }
   return pane;
 }
+
+/** Where the person had scrolled the list `hash`, if it is the one on the page: drawn anew, as after a decision, it stays there. */
+const scrolledTo = (root: HTMLElement, hash: string | undefined): number | undefined =>
+  placed !== undefined && placed.hash === hash && root.contains(placed.box)
+    ? scrollerOf(placed.box)?.scrollTop
+    : undefined;
+
+/** Makes `pane` the list on the page, scrolled to `top`, with the rows of the element `id` marked. */
+function settle(pane: ListPane, hash: string, id: string | undefined, top: number | undefined): void {
+  placed = { hash, box: pane.box };
+  const scroller = scrollerOf(pane.box);
+  if (scroller !== null && top !== undefined) {
+    scroller.scrollTop = top;
+  }
+  keepTab(pane.box);
+  mark(pane, id);
+  pane.shown?.();
+}
+
+/** The element the address names: its UUID, or the name there where the store does not have it. */
+export const openedId = (route: Route): string => el(route.parts[1])?.id ?? route.parts[1] ?? "";
 
 /** The rows that are marked as the element shown. */
 let marked: readonly HTMLElement[] = [];
@@ -121,6 +200,8 @@ export async function showBeside(
   travels?: string,
 ): Promise<boolean> {
   const shown = root.querySelector<HTMLElement>(".epanel");
+  const hash = listBeside(route)?.hash;
+  const top = scrolledTo(root, hash);
   if (shown !== null && pane !== undefined && root.contains(pane.box)) {
     shown.replaceChildren(page);
     leadNewBack(root);
@@ -134,9 +215,11 @@ export async function showBeside(
       return false;
     }
   }
-  if (pane !== undefined) {
-    keepTab(pane.box);
-    mark(pane, id);
+  drawn = begun.get(route) ?? count;
+  if (pane === undefined || hash === undefined) {
+    placed = undefined;
+  } else {
+    settle(pane, hash, id, top);
   }
   return true;
 }

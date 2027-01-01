@@ -1,4 +1,4 @@
-// The page of a queue: its list with one element whole beside it, and deciding one after the other. A status is set
+// A queue beside the page of one of its elements, and deciding one after the other. A status is set
 // only after the confirmation in place (D-030). These tests write the workspace, so they run on one of their own.
 import type { Page } from "@playwright/test";
 import { recordCommandCalls } from "./contract.js";
@@ -20,7 +20,8 @@ const test = shared.extend<object, { ui: Ui }>({
 });
 
 const DRAFTS = "/q/drafts";
-const panel = (page: Page) => page.locator(".qpanel");
+const panel = (page: Page) => page.locator(".epanel");
+const position = (page: Page) => panel(page).locator(".walk .pos");
 const current = (page: Page) => page.locator('.list .it[aria-current="true"]');
 const idOf = async (page: Page, at: number): Promise<string> =>
   (await page.locator(".list .it").nth(at).getAttribute("data-id")) ?? "";
@@ -41,9 +42,11 @@ const changeOutside = async (ui: Ui, id: string): Promise<void> => {
 };
 /** Waits until the page was drawn again for a change outside of it, which `act` makes. */
 const drawnAgain = async (page: Page, act: () => Promise<void>): Promise<void> => {
-  await panel(page).evaluate((x: HTMLElement) => {
-    x.dataset["before"] = "";
-  });
+  await panel(page)
+    .locator(".page-bg")
+    .evaluate((x: HTMLElement) => {
+      x.dataset["before"] = "";
+    });
   await act();
   await expect(page.locator("[data-before]")).toHaveCount(0);
   await expect(page.locator("#app")).toHaveAttribute("aria-busy", "false");
@@ -75,16 +78,17 @@ test("a queue shows its first element beside the list, and previous and next wal
   await shows(page, first);
   const { element } = await ui.run("element.get", { ref: first });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(element.title);
-  await expect(panel(page).locator(".qpos")).toHaveText(`1 of ${String(total)}`);
-  await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
-  const next = page.getByRole("button", { name: "Next" });
+  await expect(position(page)).toHaveText(`1 of ${String(total)}`);
+  const previous = page.getByRole("link", { name: /^Previous: / });
+  await expect(previous).toHaveCount(0);
+  const next = page.getByRole("link", { name: /^Next: / });
   await next.press("Enter");
   await shows(page, second);
-  // The button keeps the focus, the row is marked, and the live region names the element and its place.
+  // The link keeps the focus, the row is marked, and the live region names the element.
   await expect(next).toBeFocused();
   await expect(current(page)).toHaveAttribute("data-id", second);
-  await expect(panel(page).locator(".qpos")).toHaveText(`2 of ${String(total)}`);
-  await expect(page.locator("#live")).toContainText(`, 2 of ${String(total)}`);
+  await expect(position(page)).toHaveText(`2 of ${String(total)}`);
+  await expect(page.locator("#live")).toContainText("Next: ");
 
   // The address names the element: a reload shows it again, and going back the one before.
   const row = (await current(page).getAttribute("href")) ?? "";
@@ -100,15 +104,91 @@ test("a queue shows its first element beside the list, and previous and next wal
     .nth(total - 1)
     .click();
   await shows(page, await idOf(page, total - 1));
-  await expect(next).toBeDisabled();
+  await expect(next).toHaveCount(0);
 
   // On a narrow window the list is hidden, so going back gives the heading the focus and not a row.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Previous" }).click();
+  await previous.click();
   await shows(page, await idOf(page, total - 2));
   await page.goBack();
   await shows(page, await idOf(page, total - 1));
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+});
+
+test("an element stands alone where its queue cannot be read, and its queue says what it knows where it cannot", async ({
+  page,
+  open,
+}) => {
+  await open("/q/missing-relation");
+  const id = await idOf(page, 0);
+  await shows(page, id);
+  const title = (await panel(page).getByRole("heading", { level: 1 }).textContent()) ?? "";
+  const why = (await panel(page).locator(".qwhy .pm").first().textContent()) ?? "";
+
+  await page.route("**/api/element.get", (route) => route.abort());
+  await page.reload();
+  await expect(panel(page).getByRole("alert")).toBeVisible();
+  await expect(panel(page).getByRole("heading", { level: 1 })).toContainText(title);
+  await expect(panel(page).locator(".qwhy")).toContainText(why);
+  await expect(current(page)).toHaveAttribute("data-id", id);
+  await page.unroute("**/api/element.get");
+
+  await page.route("**/api/hint.list", (route) => route.abort());
+  await page.reload();
+  await expect(panel(page).locator(".card")).toHaveAttribute("data-id", id);
+  await expect(page.locator(".list")).toHaveCount(0);
+});
+
+test("the question before a status gives way to writing, and the list stays where it was scrolled", async ({
+  page,
+  open,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await open(DRAFTS);
+  const scroller = page.locator(".list .lscroll");
+  test.skip(
+    (await page.locator(".list .it").count()) < 8,
+    "The workspace has too few drafts for a list that scrolls",
+  );
+  const [id, following] = [await idOf(page, 5), await idOf(page, 6)];
+  await page.locator(".list .it").nth(5).click();
+  await shows(page, id);
+  await page
+    .locator(".list .it")
+    .nth(5)
+    .evaluate((x) => {
+      x.scrollIntoView({ block: "start" });
+    });
+  const top = await scroller.evaluate((x) => x.scrollTop);
+  expect(top).toBeGreaterThan(150);
+  await panel(page).getByRole("button", { name: "Approve", exact: true }).click();
+  const question = panel(page).getByRole("group", { name: /^Set / });
+  await panel(page).getByRole("heading", { level: 1 }).dblclick();
+  await expect(panel(page).getByRole("textbox", { name: "Title", exact: true })).toBeFocused();
+  await expect(question).toBeHidden();
+  await page.keyboard.press("Escape");
+  await question.getByRole("button", { name: "Approve and go on" }).click();
+  await shows(page, following);
+  // At most the next row is brought into full sight.
+  expect(Math.abs((await scroller.evaluate((x) => x.scrollTop)) - top)).toBeLessThan(50);
+});
+
+// Before the tests that decide drafts: it needs two of them.
+test("the tabs of an element keep its queue, and the next row keeps the tab", async ({ page, open }) => {
+  await open("/q/missing-relation");
+  const id = await idOf(page, 0);
+  await shows(page, id);
+  const tab = page.locator(".etabs").getByRole("link", { name: "Impact" });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-current", "page");
+  await expect(current(page)).toHaveAttribute("data-id", id);
+  await expect(panel(page).locator(".qwhy")).toBeVisible();
+  await open(DRAFTS);
+  const second = await idOf(page, 1);
+  await tab.click();
+  await page.locator(".list .it").nth(1).click();
+  await expect(current(page)).toHaveAttribute("data-id", second);
+  await expect(tab).toHaveAttribute("aria-current", "page");
 });
 
 test("Approve asks in place, sets the status once and shows the next element of the queue", async ({
@@ -145,7 +225,7 @@ test("Approve asks in place, sets the status once and shows the next element of 
   const after = (await ui.run("element.get", { ref: id })).element.status;
   expect(after).not.toBe(element.status);
   expect(set()).toEqual([{ name: "element.setStatus", input: { refs: [id], status: after } }]);
-  await expect(page.locator(".list [data-flash]")).toContainText(
+  await expect(panel(page).locator("[data-flash]")).toContainText(
     `${element.identifier ?? `“${element.title}”`} is now ${statusName(after)}. Next: `,
   );
   await expect(page.locator("#live")).toContainText(`is now ${statusName(after)}. Next: `);
@@ -154,9 +234,8 @@ test("Approve asks in place, sets the status once and shows the next element of 
   await expect(page.locator(`.list .it[data-id="${id}"]`)).toHaveCount(0);
 
   // The address of the element that was decided says that it is no longer in the queue.
-  await open(`${DRAFTS}/${element.identifier ?? element.shortId}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Not in this queue" })).toBeVisible();
-  await expect(panel(page).getByRole("link", { name: "Open page" })).toBeVisible();
+  await open(`/e/${id}?from=${encodeURIComponent(DRAFTS)}`);
+  await expect(panel(page).locator(".qwhy")).toContainText("is not listed under");
 });
 
 test("a refused status is explained in the panel and leaves the question open", async ({
@@ -199,7 +278,7 @@ test("Set status offers the choice of the element page and goes on in the queue"
   await dialog.getByRole("button", { name: /^Set 1 element to / }).click();
   await shows(page, following);
   expect((await ui.run("element.get", { ref: id })).element.status).toBe(choice);
-  await expect(page.locator(".list [data-flash]")).toContainText("is now ");
+  await expect(panel(page).locator("[data-flash]")).toContainText("is now ");
 });
 
 test("a queue read while the workspace changes again shows the elements ReqSeq lists now", async ({
@@ -289,24 +368,20 @@ test("a decision written after the person moved on leaves the page they are on a
   await expect(search).toBeFocused();
 });
 
-test("an element that got another ID on its page is shown in the queue on the way back", async ({
-  page,
-  open,
-  ui,
-}) => {
+test("an element that got another ID on its page is still beside its queue", async ({ page, open, ui }) => {
   await open(DRAFTS);
   const id = await idOf(page, 0);
   await shows(page, id);
   const mm = await ui.run("metamodel.get", {});
   const key = mm.properties.find((p) => p.meaning === "identifier")?.key ?? "";
-  await panel(page).getByRole("link", { name: "Edit" }).click();
+  await panel(page).getByRole("button", { name: "Edit" }).click();
   await page.locator(`[data-ctl="val-${key}"]`).click();
   await page.keyboard.type("SR-9999");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/#\/e\/SR-9999\?/);
-  await page.locator(".topbar .back").click();
   await shows(page, id);
-  await expect(page).toHaveURL(/#\/q\/drafts\/SR-9999$/);
+  await expect(current(page)).toHaveAttribute("data-id", id);
+  await expect(current(page)).toHaveAttribute("href", /#\/e\/SR-9999\?/);
 });
 
 test("an element that left the queue offers the one that followed it", async ({ page, open, ui }) => {
@@ -320,6 +395,7 @@ test("an element that left the queue offers the one that followed it", async ({ 
   await drawnAgain(page, async () => {
     await ui.run("element.setStatus", { refs: [id], status: other ?? null });
   });
+  await expect(panel(page).locator(".qwhy")).toContainText("is not listed under");
   await panel(page).getByRole("link", { name: "Next in this queue" }).click();
   await shows(page, following);
 });
@@ -350,8 +426,8 @@ test("a queue that no status settles shows ReqSeq's message above the element an
 }) => {
   const { hints } = await ui.run("hint.list", { limit: 5000 });
   const cases = [
-    { queue: "missing-relation", code: "relation.too-few", action: "Edit", to: /^#\/e\// },
-    { queue: "evidence-outdated", code: "evidence.outdated", action: "Evidence", to: /^#\/evidence\// },
+    { queue: "missing-relation", code: "relation.too-few", action: "Edit" },
+    { queue: "evidence-outdated", code: "evidence.outdated", action: "Show its evidence" },
   ];
   const found = cases.filter((c) => hints.some((x) => x.code === c.code));
   expect(found.length).toBeGreaterThan(0);
@@ -360,11 +436,12 @@ test("a queue that no status settles shows ReqSeq's message above the element an
     const id = await idOf(page, 0);
     await shows(page, id);
     const messages = hints.filter((x) => x.code === c.code && x.elementId === id).map((x) => x.message);
-    await expect(panel(page).locator(".qbody > .problems li")).toHaveText(messages);
+    // Several of one kind are one line that opens.
+    const lines = panel(page).locator(messages.length === 1 ? ".qwhy .pm" : ".qwhy details li");
+    await expect(lines).toHaveText(messages);
     // The message is told once, and only the action that fits stands out.
-    await expect(panel(page).locator(`.probs li[data-code="${c.code}"]`)).toHaveCount(0);
+    await expect(panel(page).locator(`.card .probs li[data-code="${c.code}"]`)).toHaveCount(0);
     await expect(panel(page).locator(".btn.primary")).toHaveText(c.action);
-    await expect(panel(page).locator(".btn.primary")).toHaveAttribute("href", c.to);
   }
 });
 
@@ -378,7 +455,7 @@ test("marking the links of an element as reviewed goes on in the queue", async (
   const id = await idOf(page, 0);
   await shows(page, id);
   const total = await page.locator(".list .it").count();
-  const review = panel(page).locator(".qbody > .dsec");
+  const review = panel(page).locator(".qwhy > .dsec");
   await expect(review.getByRole("heading", { name: "Links to review" })).toBeVisible();
   // Each link is told here, and not again among the problems of the element.
   await expect(panel(page).locator('.probs li[data-code="relation.outdated"]')).toHaveCount(0);
@@ -402,7 +479,9 @@ test("on a narrow window the list comes first and the element has a way back to 
   await expect(panel(page).locator(".card")).toBeVisible();
   await expect(page.locator(".list")).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await panel(page).getByRole("link", { name: title, exact: true }).click();
+  await panel(page)
+    .getByRole("link", { name: `Back to ${title}` })
+    .click();
   await expect(page.locator(".list")).toBeVisible();
   await expect(row).toBeFocused();
   // A window that becomes wide gets the element beside the list.

@@ -97,13 +97,13 @@ test("a phone shows the menu instead of the rail", async ({ page, open }) => {
 });
 
 test("the frame pages fit the window, so the window itself does not scroll", async ({ page, open }) => {
-  // Element pages and the create form scroll as a whole by design, so they are not listed.
+  // Element pages, with the list or queue they stand beside, and the create form scroll as a whole by design, so they
+  // are not listed.
   // Low enough that the overview's verification by package runs past the bottom of its pane.
   await page.setViewportSize({ width: 1280, height: 640 });
   const problems: string[] = [];
   for (const route of [
     "/q/overview",
-    ...QUEUES.map((q) => `/q/${q}`),
     "/l/all?table=1",
     "/matrix",
     "/w/settings/agents",
