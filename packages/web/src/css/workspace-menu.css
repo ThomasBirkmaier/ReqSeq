@@ -12,7 +12,8 @@
   text-align: left;
   transition: background var(--fast);
 }
-.rail-foot .fb > button:is(:hover, [aria-expanded="true"]) {
+.rail-foot .fb > button:hover,
+.rail-foot .fb > button[aria-expanded="true"] {
   background: var(--rail-hover);
 }
 .rail-foot .fb > button[aria-current="page"] {
@@ -121,7 +122,8 @@
   gap: 0 10px;
   min-height: 30px;
 }
-.wm-i:is(:hover, :focus-visible) {
+.wm-i:hover,
+.wm-i:focus-visible {
   background: var(--sel);
 }
 .wm-i:focus-visible {
@@ -145,6 +147,11 @@
   font-size: 12px;
   color: var(--dim);
   font-variant-numeric: tabular-nums;
+}
+/* Two long names may differ only at their end. */
+.wm-others .wm-i > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .wm-others small {
   flex-basis: 100%;

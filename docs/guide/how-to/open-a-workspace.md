@@ -3,7 +3,7 @@ title: Open or create a workspace
 description: Open a workspace in the web UI, from the command line, the API and MCP, switch to one you opened before, or create a new one.
 ---
 
-A workspace is a folder with a `reqseq-workspace.yaml`, often `spec/` in a Git repository. The web UI shows one workspace at a time; the command line, API and MCP server work in the one they find or are given.
+A workspace is a folder with a `reqseq-workspace.yaml`, often `spec/` in a Git repository. The web UI shows one workspace at a time; the command line, API and MCP server work in the one found or given.
 
 ## Web UI
 

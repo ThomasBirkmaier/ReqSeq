@@ -710,7 +710,7 @@ test("the finder opens a list or an element from any page", async ({ page, open,
   }
   await open("/q/overview");
   await page.keyboard.press("Control+k");
-  const finder = page.getByRole("combobox", { name: "Find a list or an element" });
+  const finder = page.getByRole("combobox", { name: "Find a list, a page or an element" });
   await expect(finder).toBeFocused();
   await finder.fill("All elem");
   await expect(options(page).first()).toContainText("All elements");
@@ -789,7 +789,7 @@ for (const scheme of ["light", "dark"] as const) {
     await check("dialog");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+k");
-    await page.getByRole("combobox", { name: "Find a list or an element" }).fill("a");
+    await page.getByRole("combobox", { name: "Find a list, a page or an element" }).fill("a");
     await check("finder");
     expect(problems, problems.join("\n")).toEqual([]);
   });

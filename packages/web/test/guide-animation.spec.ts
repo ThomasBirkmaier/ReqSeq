@@ -182,7 +182,7 @@ test("the README animation: the web UI on spec/, a list narrowed, sorted and gro
   /** Finds `element` with ⌘K by its spec-id and opens it. */
   const find = async (element: Entry): Promise<void> => {
     await page.keyboard.press("ControlOrMeta+K");
-    const finder = page.getByRole("combobox", { name: "Find a list or an element" });
+    const finder = page.getByRole("combobox", { name: "Find a list, a page or an element" });
     await expect(finder).toBeFocused();
     await type(finder, element.identifier ?? "");
     const hit = page

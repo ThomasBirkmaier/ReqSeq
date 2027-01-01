@@ -91,22 +91,27 @@ export const STAYED = "reqseq:stayed";
 
 let isAsking = false;
 
-/** Asks once whether to leave `page`, and runs `go` on yes, else `stay`. */
-function leaveWith(page: Guarded, go: () => void, stay?: () => void): void {
+/** Asks once whether to leave `page`; resolves true to leave. */
+async function ask(page: Guarded): Promise<boolean> {
   if (isAsking) {
-    stay?.();
-    return;
+    return false;
   }
   isAsking = true;
   const saving = page.saving?.();
-  void (saving === undefined ? askLeave(page.alsoSay?.()) : askWhileSaving(saving)).then((leave) => {
-    isAsking = false;
+  const leave = await (saving === undefined ? askLeave(page.alsoSay?.()) : askWhileSaving(saving));
+  isAsking = false;
+  if (!leave) {
+    window.dispatchEvent(new Event(STAYED));
+  }
+  return leave;
+}
+
+/** Asks once whether to leave `page`, and runs `go` on yes. */
+function leaveWith(page: Guarded, go: () => void): void {
+  void ask(page).then((leave) => {
     if (leave) {
       page.drop();
       go();
-    } else {
-      window.dispatchEvent(new Event(STAYED));
-      stay?.();
     }
   });
 }
@@ -186,24 +191,17 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 
-/** Whether the page shown may be left: at once without a change, else by the person's answer, which gives it up. */
-export const mayLeave = (): Promise<boolean> => {
+/**
+ * Whether the page shown may be left, which it asks where it holds a change: undefined to stay, else what gives the
+ * change up, to be called once the page is really left.
+ */
+export async function mayLeave(): Promise<(() => void) | undefined> {
   const page = shown();
   if (page?.isDirty() !== true) {
-    return Promise.resolve(true);
+    return () => undefined;
   }
-  return new Promise((resolve) => {
-    leaveWith(
-      page,
-      () => {
-        resolve(true);
-      },
-      () => {
-        resolve(false);
-      },
-    );
-  });
-};
+  return (await ask(page)) ? page.drop : undefined;
+}
 
 /** Adds a page that can hold text nobody saved. */
 export const guardLeaving = (page: Guarded): void => {

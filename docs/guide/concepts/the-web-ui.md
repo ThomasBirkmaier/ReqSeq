@@ -9,7 +9,7 @@ The web UI shows a workspace in your browser. It runs the commands of the CLI, t
 
 ## Start it
 
-In a workspace folder, or with `--workspace <folder>`, run `reqseq ui`. It prints its address and opens it in your browser; `--no-open` only prints it, and `--port` chooses the port ([Servers](/reference/commands/servers/)). It runs until Ctrl-C. Only your computer reaches it, with the token in the address, new on every start. Without a workspace found or named, it starts on the workspaces page. The [desktop shell](/concepts/the-desktop-shell/) shows the same pages in its own window.
+In a workspace folder, or with `--workspace <folder>`, run `reqseq ui`. It prints its address and opens it in your browser; `--no-open` only prints it, and `--port` chooses the port ([Servers](/reference/commands/servers/)). It runs until Ctrl-C. Only your computer reaches it, and only with the token in the address, new on every start. Without a workspace found or named, it starts on the workspaces page. The [desktop shell](/concepts/the-desktop-shell/) shows the same pages in its own window.
 
 Changed files reach every open page without a reload.
 
@@ -31,7 +31,7 @@ Workspaces open on the overview: queues, how much is verified, where something i
 
 ## Find
 
-Ctrl+K (⌘K on macOS) finds a list, an element or a page of the workspace menu by name, short ID or title words; Enter opens the marked hit, or searches for the words.
+Ctrl+K (⌘K on macOS) finds a list, an element or a page such as **Settings** by name, short ID or title words; Enter opens the marked hit, or searches for the words.
 
 A list opens beside its first element; a click on a row shows it, on the same tab. **Table** shows the list alone, **Side by side** brings it back.
 

@@ -22,7 +22,7 @@ In a repository of the workspace, ReqSeq creates the folders that are missing ab
 
 ## Web UI
 
-Open **Export** in the rail. Under **HTML pages**, type the folder, relative to the workspace folder, and click **Export HTML**.
+Open **Export** in the menu at the foot of the rail. Under **HTML pages**, type the folder, relative to the workspace folder, and click **Export HTML**.
 
 ## CLI
 

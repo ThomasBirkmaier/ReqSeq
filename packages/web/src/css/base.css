@@ -956,7 +956,8 @@ main:focus {
   .rail-foot {
     position: sticky;
     bottom: 0;
-    z-index: 3;
+    /* Above the heads of the page beside the rail, over which its menu reaches. */
+    z-index: 8;
   }
 }
 

@@ -7,14 +7,14 @@ import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { h, icon, s } from "../dom.js";
 import { rememberPage } from "../focus.js";
-import { setRailFoot } from "../layout.js";
-import { mayLeave } from "../leaving.js";
-import { closePopover, popover } from "../popover.js";
+import { errorBox, setRailFoot } from "../layout.js";
+import { STAYED, mayLeave } from "../leaving.js";
+import { closePopover, isOpen, popover } from "../popover.js";
 import { hashOf } from "../router.js";
 import { opensOutside } from "../shell.js";
 import { store } from "../store.js";
 import { onPress } from "./workspace-parts.js";
-import { WORKSPACE_OPENED, folderOf, openAt } from "./workspace.js";
+import { WORKSPACE_OPENED, folderOf, openAt, recentList } from "./workspace.js";
 
 type Info = OutputOf<"tool.info">;
 type Recent = OutputOf<"workspace.recent">["workspaces"][number];
@@ -47,7 +47,7 @@ interface MenuPage {
 
 const WORKSPACES: MenuPage = {
   key: "w-open",
-  name: "Workspaces",
+  name: "Workspaces: open or create",
   entry: "Open or create workspace…",
   href: hashOf("w", "open"),
 };
@@ -62,35 +62,87 @@ export const MENU_PAGES: readonly MenuPage[] = [...PAGES, WORKSPACES];
 /** How many other workspaces the menu offers at most; the page of all workspaces has the rest. */
 const MOST = 5;
 
-/** What the menu showed last, so that it opens complete and only then reads again. */
+/** What the menu was read as last, so that it opens complete and only then reads again. */
 let known: { readonly info: Info; readonly others: readonly Recent[] } | undefined;
 /** The load of the store it was read ahead for last. */
 let readFor = -1;
+/** While another workspace is being opened. */
+let isSwitching = false;
+/** Why the last switch failed, while the menu that says so is open. */
+let trouble: unknown;
+
+/** What is known of the workspace shown; another tab may have opened another one meanwhile. */
+const knownNow = (): typeof known => (known?.info.workspace.name === store.workspaceName ? known : undefined);
+
+const KEY = "workspace-menu";
+const PLACE = "rail";
+
 // The page shows another workspace: the menu closes, and what it showed is no longer so.
 window.addEventListener(WORKSPACE_OPENED, () => {
   closePopover();
   known = undefined;
 });
+// The person stays on the page, where an entry of the menu would have led away.
+window.addEventListener(STAYED, () => {
+  if (isOpen(PLACE, KEY)) {
+    closePopover(true);
+  }
+});
 
-const readMenu = async (): Promise<NonNullable<typeof known>> => {
-  const [info, { workspaces }] = await Promise.all([
-    call("tool.info"),
-    // The list is a file of its own, which may not be readable; the menu then offers no workspace to switch to.
-    call("workspace.recent").catch(() => ({ workspaces: [] })),
-  ]);
-  const others = workspaces.filter((w) => w.exists && w.root !== info.workspace.path);
+/**
+ * Reads what the menu shows. Once it is open, a list that holds the open workspace under another path is put right,
+ * as the page of all workspaces does; reading ahead writes nothing.
+ */
+async function readMenu(isOpened: boolean): Promise<NonNullable<typeof known>> {
+  const info = await call("tool.info");
+  // The list is a file of its own, which may not be readable; the menu then offers no workspace to switch to.
+  const recent = await (isOpened
+    ? recentList(info.workspace)
+    : call("workspace.recent").catch(() => undefined));
+  const others = (recent?.workspaces ?? []).filter((w) => w.exists && w.root !== info.workspace.path);
   return { info, others: others.slice(0, MOST) };
-};
+}
 
 const nameOf = (w: Recent): string => w.name ?? folderOf(w.root);
 
+/**
+ * Opens the workspace at `root` instead of the one shown. Where that fails, the page stays as it is, with what was
+ * typed on it, and the menu says why: in `out`, or opened again when the person closed it meanwhile.
+ */
+async function switchTo(root: string, out: HTMLElement): Promise<void> {
+  if (isSwitching) {
+    return;
+  }
+  isSwitching = true;
+  trouble = undefined;
+  try {
+    const leave = await mayLeave();
+    if (leave !== undefined) {
+      await openAt(root, leave);
+    }
+  } catch (error) {
+    trouble = error;
+    if (out.isConnected) {
+      out.replaceChildren(errorBox(error));
+    } else {
+      document.querySelector<HTMLElement>(`[data-ctl="${KEY}"][aria-expanded="false"]`)?.click();
+    }
+  } finally {
+    isSwitching = false;
+  }
+}
+
 /** The other workspaces, each opened by a click; where two have one name, both show their folder. */
-function switchTo(others: readonly Recent[], openName: string): Child {
+function othersOf(others: readonly Recent[], openName: string): Child {
   if (others.length === 0) {
     return null;
   }
   const names = [openName, ...others.map(nameOf)];
-  const out = h("div", { class: "wm-out", "aria-live": "polite" });
+  const out = h(
+    "div",
+    { class: "wm-out", "aria-live": "polite" },
+    trouble === undefined ? null : errorBox(trouble),
+  );
   return [
     h("p", { class: "wm-cap", id: "wm-switch" }, "Switch to"),
     h(
@@ -105,9 +157,7 @@ function switchTo(others: readonly Recent[], openName: string): Child {
           names.filter((x) => x === name).length > 1 ? h("small", null, w.root) : null,
         );
         onPress(entry, out, async () => {
-          if (await mayLeave()) {
-            await openAt(w.root);
-          }
+          await switchTo(w.root, out);
           return null;
         });
         return entry;
@@ -126,7 +176,7 @@ const pageLink = ({ key, name, entry, href }: MenuPage, current: string): HTMLEl
   );
 
 function menuOf(current: string): Child {
-  const shown = known;
+  const shown = knownNow();
   const info = shown?.info;
   const online = h(
     "a",
@@ -138,7 +188,7 @@ function menuOf(current: string): Child {
   opensOutside(online);
   return [
     info === undefined ? null : h("p", { class: "wm-path", title: info.workspace.path }, info.workspace.path),
-    switchTo(shown?.others ?? [], store.workspaceName),
+    othersOf(shown?.others ?? [], store.workspaceName),
     pageLink(WORKSPACES, current),
     h("hr"),
     PAGES.map((page) => pageLink(page, current)),
@@ -154,38 +204,48 @@ function menuOf(current: string): Child {
   ];
 }
 
-/** Reads the menu again and draws it in `body` where it changed; a failed read leaves what it shows. */
-async function renew(body: HTMLElement, current: string): Promise<void> {
+/** Reads the menu again; a failed read leaves what is known, and so does one that another load overtook. */
+async function renew(isOpened: boolean): Promise<void> {
   const epoch = store.epoch;
-  const read = await readMenu().catch(() => undefined);
-  if (read === undefined || epoch !== store.epoch) {
-    return;
+  const read = await readMenu(isOpened).catch(() => undefined);
+  if (read !== undefined && epoch === store.epoch) {
+    known = read;
   }
-  const isSame = JSON.stringify(read) === JSON.stringify(known);
-  known = read;
-  if (!isSame && body.isConnected) {
-    const putBack = rememberPage(body);
-    body.replaceChildren(...h("div", null, menuOf(current)).childNodes);
-    putBack();
-  }
+}
+
+/** The menu, which is drawn again once it was read, where that shows something else. */
+function drawMenu(current: string): HTMLElement {
+  const body = h("div", { class: "wm" }, menuOf(current));
+  const drawn = JSON.stringify(knownNow());
+  void renew(true).then(() => {
+    if (body.isConnected && !isSwitching && JSON.stringify(knownNow()) !== drawn) {
+      const putBack = rememberPage(body);
+      body.replaceChildren(...h("div", null, menuOf(current)).childNodes);
+      putBack();
+    }
+  });
+  return body;
 }
 
 setRailFoot((current) => {
   // Read ahead once per load, so that the first click already shows everything.
   if (readFor !== store.epoch) {
     readFor = store.epoch;
-    void renew(h("div"), current);
+    void renew(false);
   }
   const host = popover({
-    key: "workspace-menu",
-    place: "rail",
+    key: KEY,
+    place: PLACE,
     name: "Workspace and ReqSeq",
     rises: true,
-    label: [icon.logo(), h("span", { class: "wsn" }, store.workspaceName), sign("up", "wm-up")],
-    content: () => {
-      const body = h("div", { class: "wm" }, menuOf(current));
-      void renew(body, current);
-      return body;
+    label: [
+      icon.logo(),
+      h("span", { class: "wsn", title: store.workspaceName }, store.workspaceName),
+      sign("up", "wm-up"),
+    ],
+    content: () => drawMenu(current),
+    onClose: () => {
+      trouble = undefined;
     },
   });
   // The page shown stands in the menu, which is closed.
@@ -193,10 +253,16 @@ setRailFoot((current) => {
     host.querySelector("button")?.setAttribute("aria-current", "page");
   }
   // A page of ReqSeq takes the place of the menu, also the one shown, whose link changes no address. The link stays
-  // in the document until the browser has followed it.
+  // in the document until the browser has followed it. While the page asks whether to leave it, the menu waits.
   host.addEventListener("click", (event) => {
-    if (event.target instanceof Element && event.target.closest('a[href^="#"]') !== null) {
-      setTimeout(closePopover);
+    if (
+      !event.defaultPrevented &&
+      event.target instanceof Element &&
+      event.target.closest('a[href^="#"]') !== null
+    ) {
+      setTimeout(() => {
+        closePopover(host.contains(document.activeElement));
+      });
     }
   });
   return host;

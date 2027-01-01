@@ -294,7 +294,7 @@ test("what derives from an element, or is created from the list of a package, st
 
     // The finder tells the list of the package from the package, and counts what it found.
     await page.keyboard.press("Control+k");
-    await page.getByRole("combobox", { name: "Find a list or an element" }).fill("Renting");
+    await page.getByRole("combobox", { name: "Find a list, a page or an element" }).fill("Renting");
     await expect(page.locator(".finder [role=status], .finder .fhint")).toHaveText("1 element found.");
     await expect(page.locator("#finder-list [role=option] .fk")).toHaveText([
       "Elements in it",

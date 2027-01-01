@@ -65,12 +65,12 @@ function openFinder(): void {
   const input = h("input", {
     type: "search",
     role: "combobox",
-    "aria-label": "Find a list or an element",
+    "aria-label": "Find a list, a page or an element",
     "aria-controls": "finder-list",
     "aria-expanded": "true",
     "aria-autocomplete": "list",
     autocomplete: "off",
-    placeholder: "Find a list or an element",
+    placeholder: "Find a list, a page or an element",
   });
   const listbox = h("ul", { id: "finder-list", role: "listbox", "aria-label": "Found" });
   const status = h("p", { class: "fhint", "aria-live": "polite" });

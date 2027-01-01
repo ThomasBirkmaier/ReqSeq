@@ -376,7 +376,7 @@ test("the search field, the new element and the foot of the rail stay in view, w
 
   // The field opens the finder; closed again, the field has the focus.
   await search.click();
-  await expect(page.getByRole("combobox", { name: "Find a list or an element" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Find a list, a page or an element" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(search).toBeFocused();
 
@@ -384,7 +384,7 @@ test("the search field, the new element and the foot of the rail stay in view, w
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Menu" }).click();
   await search.click();
-  await expect(page.getByRole("combobox", { name: "Find a list or an element" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Find a list, a page or an element" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Find" })).toHaveCount(0);
   await expect(search).toBeFocused();
@@ -448,6 +448,7 @@ test("the menu at the foot of the rail leads to the pages of the workspace, by m
   // The entry of the page shown closes the menu too, although the address stays.
   await current.click();
   await expect(menu).toBeHidden();
+  await expect(opener).toBeFocused();
 
   // Up on the button leads into the menu from below, Down goes on, and Escape gives the focus back.
   await opener.focus();
@@ -462,7 +463,7 @@ test("the menu at the foot of the rail leads to the pages of the workspace, by m
 
   // The finder knows the same pages.
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox", { name: "Find a list or an element" }).fill("settings");
+  await page.getByRole("combobox", { name: "Find a list, a page or an element" }).fill("settings");
   await page.keyboard.press("Enter");
   await drawn(page, "/w/settings");
 

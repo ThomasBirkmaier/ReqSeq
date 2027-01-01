@@ -214,8 +214,11 @@ interface NotFound {
   readonly next?: readonly unknown[];
 }
 
-/** Opens the workspace at `root`, reads it and lets the page draw its overview. */
-export async function openAt(root: string): Promise<void> {
+/**
+ * Opens the workspace at `root`, reads it and lets the page draw its overview; `leave` gives up what the page holds
+ * once the workspace is open.
+ */
+export async function openAt(root: string, leave?: () => void): Promise<void> {
   let opened;
   try {
     opened = await openWorkspace(root);
@@ -233,6 +236,7 @@ export async function openAt(root: string): Promise<void> {
     }
     throw error;
   }
+  leave?.();
   showNotMarked(opened.notMarked, opened.generation);
   await load();
   window.dispatchEvent(new CustomEvent(WORKSPACE_OPENED));
@@ -297,7 +301,9 @@ interface OpenNow {
  * was marked by last: where that is not the path of the open workspace `now` (a symbolic link, another case on
  * Windows), ReqSeq marks it again, so that the page finds its entry.
  */
-async function recentList(now: OpenNow | undefined): Promise<OutputOf<"workspace.recent"> | undefined> {
+export async function recentList(
+  now: OpenNow | undefined,
+): Promise<OutputOf<"workspace.recent"> | undefined> {
   const read = (): Promise<OutputOf<"workspace.recent"> | undefined> =>
     call("workspace.recent").catch(() => undefined);
   const recent = await read();

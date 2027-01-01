@@ -76,7 +76,9 @@ document.addEventListener("click", (event) => {
   if (
     parts === undefined ||
     !(event.target instanceof Element) ||
-    event.composedPath().includes(parts.host)
+    event.composedPath().includes(parts.host) ||
+    // A question over the page is answered, which leaves what is under it.
+    event.target.closest("dialog") !== parts.host.closest("dialog")
   ) {
     return;
   }

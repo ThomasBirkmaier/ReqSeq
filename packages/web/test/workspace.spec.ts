@@ -212,6 +212,31 @@ test("the menu of the rail switches to a recent workspace, and asks first where 
         await page.getByRole("button", { name: "Keep editing" }).click();
         await expect(title).toHaveText("Not saved yet");
         await expect(workspaceName(page)).toHaveText(here);
+        await expect(opener).toBeFocused();
+
+        // One that does not open leaves the page with its text, and the menu says why, also after it was closed.
+        const file = path.join(second.root, "reqseq-workspace.yaml");
+        const right = await fs.readFile(file, "utf8");
+        await opener.click();
+        await expect(others).toHaveText([there]);
+        await fs.writeFile(file, "name: [");
+        for (const isClosed of [false, true]) {
+          await others.click();
+          const route = "**/ui/workspace";
+          if (isClosed) {
+            await page.route(route, async (request) => {
+              await page.keyboard.press("Escape");
+              await request.continue();
+            });
+          }
+          await page.getByRole("button", { name: "Leave without saving" }).click();
+          await expect(page.locator(".rail-foot .wm-out")).toContainText("reqseq-workspace.yaml");
+          await expect(title).toHaveText("Not saved yet");
+          await page.unroute(route);
+        }
+        await fs.writeFile(file, right);
+        await opener.click();
+        await expect(others).toBeHidden();
 
         await opener.click();
         await others.click();
@@ -248,6 +273,10 @@ test("the open workspace stands once in the list, also when it was marked by ano
       try {
         await openUrl(page, server.url);
         await rememberWorkspace(link);
+        // The menu of the rail does not offer it as another one.
+        await page.locator('[data-ctl="workspace-menu"]').click();
+        await expect(page.locator(".wm-path")).toHaveText(workspace.root);
+        await expect(page.getByRole("group", { name: "Switch to" })).toHaveCount(0);
         await openUrl(page, server.url, "/w/open");
         const list = page.getByRole("region", { name: "Recently opened" });
         await expect(list.getByRole("listitem")).toHaveCount(1);
