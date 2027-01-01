@@ -68,8 +68,8 @@ test("no two areas style the same selector", () => {
 test("no style skips content out of sight in WebKit", () => {
   for (const sheet of fs.readdirSync(STYLES).filter((name) => name.endsWith(".css"))) {
     const css = fs.readFileSync(path.join(STYLES, sheet), "utf8");
-    expect(css.replace(/@supports not \(font: -apple-system-body\) \{[\s\S]*?\n\}/g, ""), sheet).not.toMatch(
-      /content-visibility:\s*auto/,
-    );
+    const elsewhere =
+      /@supports not \(\(-webkit-hyphens: none\) or \(font: -apple-system-body\)\) \{[\s\S]*?\n\}/g;
+    expect(css.replace(elsewhere, ""), sheet).not.toMatch(/content-visibility:\s*auto/);
   }
 });

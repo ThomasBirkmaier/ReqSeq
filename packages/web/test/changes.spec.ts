@@ -33,6 +33,10 @@ test("the list names every element that changed since the newest baseline", asyn
   if (since === undefined) {
     await expect(page.getByRole("heading", { level: 1, name: "No baseline yet" })).toBeVisible();
     await expect(page.locator("#main").getByRole("link", { name: "Check before a baseline" })).toBeVisible();
+    // The page has no list, so the panel takes the room beside the rail, also in a narrower window.
+    await page.setViewportSize({ width: 1100, height: 800 });
+    const width = await page.locator(".cpanel").evaluate((panel) => panel.getBoundingClientRect().width);
+    expect(width).toBeGreaterThan(800);
     return;
   }
   await expect(page.getByRole("heading", { level: 1, name: `Changes since ${since.name}` })).toBeVisible();

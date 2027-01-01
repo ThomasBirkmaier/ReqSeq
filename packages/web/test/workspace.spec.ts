@@ -260,6 +260,61 @@ test("the menu of the rail switches to a recent workspace, and asks first where 
   }
 });
 
+test("a switch that fails says why, also where the menu was drawn again or its entry is gone", async ({
+  page,
+}) => {
+  const first = await createWorkspace("no-identifier");
+  const second = await createWorkspace("orbit");
+  try {
+    await withOsCache(async () => {
+      await rememberWorkspace(first.root);
+      await rememberWorkspace(second.root);
+      const server = await startUi(first.root);
+      const run = runOn(first.root);
+      const file = path.join(second.root, "reqseq-workspace.yaml");
+      const route = "**/ui/workspace";
+      const reason = page.locator(".rail-foot .wm-out");
+      const other = page.getByRole("group", { name: "Switch to" }).getByRole("button");
+      try {
+        const { partial = [] } = await run("element.list", { fields: ["title"], limit: 1 });
+        const id = partial[0]?.id ?? "";
+        await openUrl(page, server.url, `/e/${id}`);
+        for (const isClosed of [false, true]) {
+          await page.locator('[data-ctl="workspace-menu"]').click();
+          await expect(other).toHaveCount(1);
+          const before = await reason.elementHandle();
+          await fs.rename(file, `${file}.away`);
+          await page.route(route, async (request) => {
+            if (isClosed) {
+              await page.keyboard.press("Escape");
+            } else {
+              const { fileSha256 } = await run("element.get", { ref: id });
+              await run("element.update", {
+                ref: id,
+                text: "Changed meanwhile.",
+                expectedFileSha256: fileSha256,
+              });
+              await expect.poll(() => before.evaluate((box) => box.isConnected)).toBe(false);
+            }
+            await request.continue();
+          });
+          await other.click();
+          await expect(reason).toContainText("reqseq-workspace.yaml");
+          await page.unroute(route);
+          await fs.rename(`${file}.away`, file);
+          await page.keyboard.press("Escape");
+          await expect(reason).toBeHidden();
+        }
+      } finally {
+        await server.close();
+      }
+    });
+  } finally {
+    await first.cleanup();
+    await second.cleanup();
+  }
+});
+
 test("the open workspace stands once in the list, also when it was marked by another path", async ({
   page,
 }) => {

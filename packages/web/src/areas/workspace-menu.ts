@@ -101,7 +101,8 @@ const nameOf = (w: Recent): string => w.name ?? folderOf(w.root);
 
 /**
  * Opens the workspace at `root` instead of the one shown. Where that fails, the page stays as it is, with what was
- * typed on it, and the menu says why: in `out`, or opened again when the person closed it meanwhile.
+ * typed on it, and the menu says why: in `out`, in the menu that was drawn instead of it meanwhile, or opened again
+ * when the person closed it.
  */
 async function switchTo(root: string, out: HTMLElement): Promise<void> {
   if (isSwitching) {
@@ -116,27 +117,23 @@ async function switchTo(root: string, out: HTMLElement): Promise<void> {
     }
   } catch (error) {
     trouble = error;
-    if (out.isConnected) {
-      out.replaceChildren(errorBox(error));
-    } else {
+    const shown = out.isConnected ? out : document.querySelector(".rail-foot .wm-out");
+    if (shown === null) {
       document.querySelector<HTMLElement>(`[data-ctl="${KEY}"][aria-expanded="false"]`)?.click();
+    } else {
+      shown.replaceChildren(errorBox(error));
     }
   } finally {
     isSwitching = false;
   }
 }
 
-/** The other workspaces, each opened by a click; where two have one name, both show their folder. */
-function othersOf(others: readonly Recent[], openName: string): Child {
+/** The other workspaces, each opened by a click, whose failure goes to `out`; two of one name show their folder. */
+function othersOf(others: readonly Recent[], openName: string, out: HTMLElement): Child {
   if (others.length === 0) {
     return null;
   }
   const names = [openName, ...others.map(nameOf)];
-  const out = h(
-    "div",
-    { class: "wm-out", "aria-live": "polite" },
-    trouble === undefined ? null : errorBox(trouble),
-  );
   return [
     h("p", { class: "wm-cap", id: "wm-switch" }, "Switch to"),
     h(
@@ -157,7 +154,6 @@ function othersOf(others: readonly Recent[], openName: string): Child {
         return entry;
       }),
     ),
-    out,
   ];
 }
 
@@ -180,9 +176,16 @@ function menuOf(current: string): Child {
     sign("outside", "wm-end"),
   );
   opensOutside(online);
+  // Also without another workspace: the one that failed to open may be gone from the list.
+  const out = h(
+    "div",
+    { class: "wm-out", "aria-live": "polite" },
+    trouble === undefined ? null : errorBox(trouble),
+  );
   return [
     info === undefined ? null : h("p", { class: "wm-path", title: info.workspace.path }, info.workspace.path),
-    othersOf(shown?.others ?? [], store.workspaceName),
+    othersOf(shown?.others ?? [], store.workspaceName, out),
+    out,
     pageLink(WORKSPACES, current),
     h("hr"),
     PAGES.map((page) => pageLink(page, current)),
