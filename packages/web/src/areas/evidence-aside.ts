@@ -25,7 +25,15 @@ interface Part {
 }
 
 /** What stands open on the page of one element, kept across a redraw of the page until the person leaves it. */
-let opened: { readonly id: string; readonly key: string; readonly part: Part } | undefined;
+let opened:
+  | {
+      readonly id: string;
+      readonly key: string;
+      readonly part: Part;
+      /** How far the page was scrolled before. */
+      readonly scrolled: number;
+    }
+  | undefined;
 window.addEventListener("hashchange", () => {
   if (parseHash(location.hash).parts[0] !== "evidence") {
     opened = undefined;
@@ -206,17 +214,22 @@ export function evidenceAside(
     sizes.observe(each);
   }
 
-  /** Puts `to` in place; the line of the evidence stays where it was on the screen. */
-  const put = (to: HTMLElement | undefined, line: HTMLElement | undefined): void => {
+  /**
+   * Puts `to` in place; the line of the evidence stays where it was on the screen. Put back on a page drawn anew
+   * (`isBack`), it leaves the window where the person had scrolled it.
+   */
+  const put = (to: HTMLElement | undefined, line: HTMLElement | undefined, isBack = false): void => {
     const top = line?.getBoundingClientRect().top ?? 0;
-    const wasOpen = side !== undefined;
-    if (!wasOpen) {
-      scrolled = window.scrollY;
+    const at = window.scrollY;
+    if (side === undefined && !isBack) {
+      scrolled = at;
     }
     side = to;
     putAside(root, to);
     align();
-    if (narrow.matches) {
+    if (isBack) {
+      window.scrollTo({ top: at, behavior: "instant" });
+    } else if (narrow.matches) {
       window.scrollTo({ top: to === undefined ? scrolled : 0, behavior: "instant" });
     } else if (line !== undefined) {
       window.scrollBy({ top: line.getBoundingClientRect().top - top, behavior: "instant" });
@@ -236,15 +249,15 @@ export function evidenceAside(
     line?.focus({ preventScroll: !narrow.matches });
   };
 
-  const show = (x: Entry, part: Part = {}): void => {
+  const show = (x: Entry, part: Part = {}, isBack = false): void => {
     if (shown !== undefined) {
       view.lineOf(shown)?.setAttribute("aria-expanded", "false");
     }
     shown = x;
-    opened = { id: e.id, key: x.key, part };
     const line = view.lineOf(x);
     line?.setAttribute("aria-expanded", "true");
-    put(draw(x, part), line);
+    put(draw(x, part), line, isBack);
+    opened = { id: e.id, key: x.key, part, scrolled };
   };
 
   const step = (to: Entry | undefined, name: string, drawn: SVGElement): HTMLElement => {
@@ -377,7 +390,8 @@ export function evidenceAside(
   opened = undefined;
   const before = again === undefined ? undefined : view.lists.flat().find((x) => x.key === again.key);
   if (before !== undefined && again !== undefined) {
-    show(before, again.part);
+    scrolled = again.scrolled;
+    show(before, again.part, true);
   }
 
   return (x) => {

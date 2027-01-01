@@ -22,35 +22,13 @@ export function gapOf(row: Pick<EvidenceRow, "status" | "cases">): Gap | undefin
 /** A gap of one thing and of several, after the thing and, in a list, on its own. */
 const GAPS: readonly (readonly [Gap, one: string, several: string])[] = [
   ["failed", "fails", "fail"],
-  ["outdated", "is outdated", "are outdated"],
+  ["outdated", "has outdated evidence", "have outdated evidence"],
   ["none", "has no evidence", "have no evidence"],
   ["partly", "lacks evidence in some views", "lack evidence in some views"],
 ];
 
-const verifiedSentence = (criteria: number): string =>
-  criteria === 0
-    ? "The requirement is verified."
-    : criteria === 1
-      ? "Its criterion is verified."
-      : `${criteria === 2 ? "Both" : `All ${inWords(criteria)}`} criteria are verified.`;
-
-/**
- * One sentence on a requirement with the verification rows `rows`, which count in every view: whether it is verified,
- * and if not, what is missing. `verifiedIn` names the chosen view where the requirement is verified there.
- */
-export function verificationSentence(rows: readonly EvidenceRow[], verifiedIn?: string): string {
-  const counted = rows.filter((row) => row.status !== undefined);
-  const criteria = counted.filter((row) => row.criterion !== undefined);
-  const gaps = counted.map(gapOf).filter((gap) => gap !== undefined);
-  if (counted.length === 0) {
-    return "Nothing to verify: no criterion applies in any view.";
-  }
-  if (gaps.length === 0) {
-    return verifiedSentence(criteria.length);
-  }
-  if (criteria.length > 1 && gaps.length === counted.length && gaps.every((gap) => gap === "none")) {
-    return "Not verified yet: there is no evidence for any criterion.";
-  }
+/** What is missing for the counted rows `counted`, part by part. */
+function gapParts(counted: readonly EvidenceRow[], criteria: readonly EvidenceRow[]): readonly string[] {
   const parts: string[] = [];
   for (const [gap, one, several] of GAPS) {
     const n = criteria.filter((row) => gapOf(row) === gap).length;
@@ -65,6 +43,42 @@ export function verificationSentence(rows: readonly EvidenceRow[], verifiedIn?: 
       parts.push(`${criteria.length === 0 ? "the requirement" : "the requirement as a whole"} ${gap[1]}`);
     }
   }
+  return parts;
+}
+
+const verifiedSentence = (criteria: number): string =>
+  criteria === 0
+    ? "The requirement is verified."
+    : criteria === 1
+      ? "Its criterion is verified."
+      : `${criteria === 2 ? "Both" : `All ${inWords(criteria)}`} criteria are verified.`;
+
+/**
+ * One sentence on a requirement with the verification rows `rows`, which count in every view: whether it is verified,
+ * and if not, what is missing. `verifiedIn` names the chosen view where the requirement is verified there;
+ * `isIndirect`: there its children verify it, which they do only where it has no evidence of its own (SR-034).
+ */
+export function verificationSentence(
+  rows: readonly EvidenceRow[],
+  verifiedIn?: string,
+  isIndirect = false,
+): string {
+  if (isIndirect) {
+    return "Verified through its children, without evidence of its own.";
+  }
+  const counted = rows.filter((row) => row.status !== undefined);
+  const criteria = counted.filter((row) => row.criterion !== undefined);
+  const gaps = counted.map(gapOf).filter((gap) => gap !== undefined);
+  if (counted.length === 0) {
+    return "Nothing to verify: no criterion applies in any view.";
+  }
+  if (gaps.length === 0) {
+    return verifiedSentence(criteria.length);
+  }
+  if (criteria.length > 1 && gaps.length === counted.length && gaps.every((gap) => gap === "none")) {
+    return "Not verified yet: there is no evidence for any criterion.";
+  }
+  const parts = gapParts(counted, criteria);
   return verifiedIn === undefined
     ? `Not verified yet: ${and(parts)}.`
     : `Verified in ${verifiedIn}, but not in every view: ${and(parts).replaceAll(" in some views", "")}.`;

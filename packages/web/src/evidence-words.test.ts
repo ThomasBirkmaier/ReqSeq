@@ -30,7 +30,7 @@ describe("the sentence on the verification", () => {
     ["Not verified yet: one criterion has no evidence.", [row("open", 1, [])]],
     ["Not verified yet: there is no evidence for any criterion.", [row("open", 1, []), row("open", 2, [])]],
     [
-      "Not verified yet: one criterion fails, two are outdated and one has no evidence.",
+      "Not verified yet: one criterion fails, two have outdated evidence and one has no evidence.",
       [row("failed", 1), row("outdated", 2), row("open", 3, []), row("outdated", 4), row("verified", 5)],
     ],
     ["Not verified yet: two criteria lack evidence in some views.", [row("open", 1), row("open", 2)]],
@@ -45,6 +45,12 @@ describe("the sentence on the verification", () => {
   it("says that a requirement is verified in the chosen view where only others lack evidence", () => {
     expect(verificationSentence([row("open", 1), row("open", 2), row("verified", 3)], "Core")).toBe(
       "Verified in Core, but not in every view: two criteria lack evidence.",
+    );
+  });
+
+  it("says that the children verify a requirement without evidence of its own", () => {
+    expect(verificationSentence([row("open", 1, []), row("open", 2, [])], undefined, true)).toBe(
+      "Verified through its children, without evidence of its own.",
     );
   });
 

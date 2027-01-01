@@ -733,6 +733,12 @@ main:focus {
 .it.row .vbar.failed {
   background: var(--bad-mark);
 }
+/* The bar is its background, which a forced palette would take. */
+@media (forced-colors: active) {
+  .it.row .vbar {
+    forced-color-adjust: none;
+  }
+}
 .it.row .id {
   grid-area: 1 / 1;
 }

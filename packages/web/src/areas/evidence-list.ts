@@ -302,17 +302,14 @@ function testGuide(): HTMLElement {
   );
 }
 
-/** The sections of the page in their order, each with the rows it holds; `isVerified`: in the chosen view. */
+/** The sections of the page in their order, each with the rows it holds; `missing` heads those not verified. */
 function sectionsOf(
   rows: readonly EvidenceRow[],
-  isVerified: boolean,
+  missing: string,
 ): readonly (readonly [string, readonly EvidenceRow[]])[] {
   const verification = rows.filter((row) => row.kind === "verification");
   return [
-    [
-      isVerified ? "Not verified in every view" : "Not verified",
-      verification.filter((row) => gapOf(row) !== undefined),
-    ],
+    [missing, verification.filter((row) => gapOf(row) !== undefined)],
     ["Verified", verification.filter((row) => row.status === "verified")],
     // Such a criterion has no status (SR-031 AK16).
     ["Applies in no view", verification.filter((row) => row.status === undefined)],
@@ -320,12 +317,9 @@ function sectionsOf(
   ];
 }
 
-/** The chosen view, where the workspace has several and the element `got` is verified in this one. */
-const verifiedIn = ({ element }: ElementGetOutput): string | undefined =>
-  store.variants.length > 0 &&
-  element.verification?.find(({ view }) => view === store.view)?.status === "verified"
-    ? variantName(store.view)
-    : undefined;
+/** The verification of the element `got` in the chosen view. */
+const statusHere = ({ element }: ElementGetOutput): string | undefined =>
+  element.verification?.find(({ view }) => view === store.view)?.status;
 
 /** The evidence of the element `got` as `list` gives it, with `rows` for its criteria. */
 export function evidenceView(
@@ -423,7 +417,15 @@ export function evidenceView(
     return bar;
   };
   const shownOf: (readonly Entry[])[] = [];
-  const sections = sectionsOf(rows, verifiedIn(got) !== undefined)
+  const isIndirect = statusHere(got) === "indirect";
+  const verifiedIn =
+    store.variants.length > 0 && statusHere(got) === "verified" ? variantName(store.view) : undefined;
+  const missing = isIndirect
+    ? "Without evidence of its own"
+    : verifiedIn === undefined
+      ? "Not verified"
+      : "Not verified in every view";
+  const sections = sectionsOf(rows, missing)
     .filter(([, each]) => each.length > 0)
     .map(([name, each]) => {
       shownOf.push(each.flatMap((row) => of.get(row) ?? []));
@@ -459,7 +461,7 @@ export function evidenceView(
         "p",
         { class: "prose" },
         verification.length > 0
-          ? verificationSentence(verification, verifiedIn(got))
+          ? verificationSentence(verification, verifiedIn, isIndirect)
           : validationSentence(rows[0]?.status, noun),
       ),
       last === undefined ? null : h("p", { class: "shared", ...fullOnHover(last.item) }, last.text),

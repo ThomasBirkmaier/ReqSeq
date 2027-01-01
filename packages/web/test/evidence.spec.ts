@@ -232,6 +232,22 @@ test("a requirement without evidence lists its criteria, each with its reference
   }
 });
 
+test("a requirement that its children verify is not called unverified", async ({ page }) => {
+  const workspace = await createFixtureWorkspace({ fixture: "SR-034/indirect" });
+  const server = await startUi(workspace.root);
+  try {
+    await openPage(page, server.url, "/evidence/SR-00b100");
+    await expect(page.locator(".ehead")).toContainText("Verified through children");
+    await expect(page.locator(".evi > div > .prose")).toHaveText(
+      "Verified through its children, without evidence of its own.",
+    );
+    await expect(page.locator("#main")).not.toContainText("Not verified");
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
 test("where the records name several items, the line above the criteria names the one checked last", async ({
   page,
 }) => {
@@ -866,10 +882,25 @@ test("the evidence beside the page walks through all of it, keeps to the page an
     await next.click();
     await expect(aside(page).getByRole("button", { name: "Previous evidence" })).toBeFocused();
 
-    // A change of the workspace leaves it open.
+    // A change of the workspace leaves it open, and the page where the person had scrolled it, also where the evidence
+    // covers the page.
+    const scrolled = () => page.evaluate(() => Math.round(window.scrollY));
+    await page.setViewportSize({ width: 1440, height: 400 });
+    await page.evaluate(() => {
+      window.scrollTo(0, 10);
+    });
     await record("case 6", "kone", "build 2 (linux)", "11", "passed");
     await expect(position).toHaveText("5 of 6");
     await expect(aside(page).locator(".prose")).toHaveText("case 5");
+    expect(await scrolled()).toBe(10);
+    await page.setViewportSize({ width: 390, height: 400 });
+    await page.evaluate(() => {
+      window.scrollTo(0, 30);
+    });
+    await record("case 7", "kone", "build 2 (linux)", "11", "passed");
+    await expect(position).toHaveText("5 of 7");
+    expect(await scrolled()).toBe(30);
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     // It goes with the page it stands beside, and with Escape.
     await page.keyboard.press("Escape");

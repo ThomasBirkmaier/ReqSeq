@@ -482,5 +482,8 @@ test("a link to review shows what changed, the old wording against the new one, 
     }
     await expect(fold.locator("ins")).toContainText("A sentence that is new.", { timeout: 1000 });
   }).toPass();
-  await expect(fold).toContainText(`Compared with baseline ${BASELINE}.`);
+  // The newest baseline that holds the old wording; a test before this one may have created another.
+  const { baselines } = await ui.run("baseline.list", {});
+  const newest = [...baselines].sort((a, b) => b.date.localeCompare(a.date))[0]?.name ?? "";
+  await expect(fold).toContainText(`Compared with baseline ${newest}.`);
 });
