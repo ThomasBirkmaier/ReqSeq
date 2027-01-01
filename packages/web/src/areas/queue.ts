@@ -18,7 +18,7 @@ import { cap, statusName } from "../meaning.js";
 import { animateValues, swap } from "../motion.js";
 import { plainWords } from "../problem-words.js";
 import type { Queue, QueueRow } from "../queues.js";
-import { queueOf, rowsOf } from "../queues.js";
+import { CHANGED_SINCE_STATUS, queueOf, rowsOf } from "../queues.js";
 import type { Route } from "../router.js";
 import { fromOf, hashOf, isCurrent, parseHash, redirect } from "../router.js";
 import type { ElementPart } from "../store.js";
@@ -365,10 +365,11 @@ function whyOf(at: At, isAlone: boolean, done: Written): Child {
   const { queue, row, route } = at;
   const { problems = [] } = row;
   if (!isAlone && problems.length > 0) {
-    if (route.parts[0] === "e" || (queue.settledBy ?? "status") === "status") {
+    if (route.parts[0] === "e") {
       return null;
     }
-    if (queue.settledBy === "links") {
+    // What is settled where it stands, by marking the link or by setting the status again.
+    if (queue.settledBy === "links" || problems.some((p) => p.code === CHANGED_SINCE_STATUS)) {
       return todoOf(el(row.id) ?? { id: row.id, shortId: refOfRow(row) }, problems, { done });
     }
   }

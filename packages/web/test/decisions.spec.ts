@@ -248,6 +248,12 @@ test("Approve again records the current version of an element changed since its 
   await open("/q/changed-since-status");
   await expect(page.locator(`.it[data-id="${entry.id}"]`)).toContainText(name);
 
+  // On each tab of an element in the queue it can be settled.
+  await page.locator(`.it[data-id="${entry.id}"]`).click();
+  await page.locator(".etabs").getByRole("link", { name: "Impact" }).click();
+  await expect(page.locator(".qwhy .do")).toHaveAttribute("data-code", code);
+  await expect(page.locator(".qwhy .do").getByRole("button", { name: / again$/u })).toBeVisible();
+
   // The element page says it below the text, in words that say what to do, with the button beside them.
   await open(`/e/${entry.id}`);
   const line = page.locator(`.todo .do[data-code="${code}"]`);
@@ -436,4 +442,45 @@ test("a confirm button that does not apply is not shown and writes nothing", asy
     "one",
     "two",
   ]);
+});
+
+test("a link to review shows what changed, the old wording against the new one, where a baseline has it", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const { elements } = await ui.run("baseline.get", { baseline: BASELINE, limit: 5000 });
+  // An element that is as in the baseline and that another one links to; then it changes.
+  let found: { readonly source: string; readonly title: string } | undefined;
+  for (const { id, state, version } of elements) {
+    if (state !== "unchanged") {
+      continue;
+    }
+    const { element, fileSha256 } = await ui.run("element.get", { ref: id });
+    if (!element.relations.some((r) => r.direction === "in")) {
+      continue;
+    }
+    const text = `${element.text ?? ""}\n\nA sentence that is new.`;
+    await ui.run("element.update", { ref: id, text, expectedFileSha256: fileSha256 });
+    const { hints } = await ui.run("hint.list", { kind: ["relation.outdated"], limit: 5000 });
+    const hint = hints.find((x) => x.targetId === id && x.storedVersion === version);
+    if (hint?.elementId !== undefined) {
+      found = { source: hint.elementId, title: element.title };
+      break;
+    }
+  }
+  if (found === undefined) {
+    throw new Error("No element of the baseline has a link to it");
+  }
+  await open(`/e/${found.source}`);
+  const line = page.locator('.todo .do[data-code="relation.outdated"]').filter({ hasText: found.title });
+  const fold = line.locator("details.see");
+  // The change of the first line opens by itself, if it is read fast enough.
+  await expect(async () => {
+    if (!(await fold.evaluate((x: HTMLDetailsElement) => x.open))) {
+      await fold.locator("summary").click();
+    }
+    await expect(fold.locator("ins")).toContainText("A sentence that is new.", { timeout: 1000 });
+  }).toPass();
+  await expect(fold).toContainText(`Compared with baseline ${BASELINE}.`);
 });

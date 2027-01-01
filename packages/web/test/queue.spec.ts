@@ -482,6 +482,11 @@ test("a queue that no status settles says once what to do, with the action that 
     const line = panel(page).locator(`.todo .do[data-code="${c.code}"]`);
     await expect(line).toHaveCount(1);
     await expect(line.locator(".acts")).toContainText(c.action);
+    if (c.code === "evidence.outdated") {
+      // Which criteria and which view it is about is in the message of ReqSeq.
+      await line.locator("summary").click();
+      await expect(line.locator("details li").first()).toContainText("is outdated");
+    }
     await expect(panel(page).locator(".qwhy")).toHaveCount(0);
     await expect(panel(page).locator(".btn.primary")).toHaveCount(1);
     await expect(panel(page).locator(".todo .do").first().locator(".btn.primary")).toBeVisible();

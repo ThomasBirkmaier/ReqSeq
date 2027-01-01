@@ -99,6 +99,9 @@ const linkWords = (mm: Metamodel, { code, key, place }: Problem): string =>
 /** Whether the status called `name` is given by approving, as in the standard metamodel. */
 export const isApproval = (name: string): boolean => name.toLowerCase() === "approved";
 
+/** Whether the message of ReqSeq holds more than the words for it: which criteria, or the ID of what is missing. */
+export const hasMore = ({ code }: Item): boolean => code === EVIDENCE_OUTDATED || code === MISSING_TARGET;
+
 /** What is up, and below it why that matters or what to do; `what` is missing for an entry that says both itself. */
 export interface Words {
   readonly title: string;
@@ -114,7 +117,7 @@ function missingTarget(mm: Metamodel, p: Problem): Words {
     ? "It mentions"
     : relKind(mm, p.key)?.meaning === "derivation"
       ? "It derives from"
-      : "It links to";
+      : `“${kindName(mm, p.key)}” leads to`;
   const target = quotedTarget(p);
   return {
     title:

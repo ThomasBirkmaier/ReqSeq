@@ -51,17 +51,14 @@ import type { Added } from "../beside.js";
 import { addedTo, isWanted, openedId, readBeside, showBeside } from "../beside.js";
 import { testReference } from "../test-reference.js";
 import { leadingBack, wayBack } from "../way-back.js";
-import { prepareChanges } from "../older-wording.js";
-import { isLinkItem, itemsOf } from "../todo-items.js";
 import { approvalOf } from "./changes.js";
-import { todoOf } from "./todo.js";
+import { fillChanges, todoOf } from "./todo.js";
 import { deriveHref } from "./start.js";
 import { elementErrorPage, elementPage } from "../element-head.js";
 import { elementRows, sectBar } from "../element-rows.js";
 import { isPackage, packageMembers } from "./package-members.js";
 import { unreadCount } from "./unread-results.js";
 import { checkWorkspace } from "../workspace-check.js";
-import { CHANGED_SINCE_STATUS } from "../queues.js";
 import { oddTexts } from "../writing/properties.js";
 import { TEXT, entriesOf, noteId } from "../writing/values.js";
 import { failedOn, isStill, isWrittenAs, swapWritten } from "../writing/writing.js";
@@ -829,19 +826,11 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   const from = wayOf(got.element, route);
   const e = got.element;
   const { problems = [] } = e;
-  const [first, ...later] = itemsOf(problems).map((x) =>
-    isLinkItem(x) || x.code === CHANGED_SINCE_STATUS ? x.problems[0] : undefined,
-  );
-  const preparing = prepareChanges(
-    first,
-    later.filter((p) => p !== undefined),
-  );
   // The list says first why the element is in it.
   const pane = await reading;
   const members = await packageMembers(got.element, from).catch(() => null);
   const left = leftColumn(got, from);
   const following = followingOf(got.element, from, incoming, members);
-  await preparing;
   const added = addedTo(route, e);
   const todo = todoOf(e, problems, {
     done: added?.done,
@@ -870,6 +859,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   }
   document.title = `${shownId(e) === "" ? "" : `${shownId(e)} `}${e.title} · ReqSeq`;
   void fillCriterionStatuses(cardEl, e, route, wayBack(route));
+  void fillChanges(e, problems);
 }
 
 addRoute("e", render);

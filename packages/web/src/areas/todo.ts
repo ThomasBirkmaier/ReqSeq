@@ -12,13 +12,14 @@ import { tabHref } from "../element-tabs.js";
 import { REDRAW } from "../layout.js";
 import { statusName } from "../meaning.js";
 import type { Change } from "../older-wording.js";
-import { knownChange, readChange } from "../older-wording.js";
+import { isToRead, knownChange, readChange } from "../older-wording.js";
+import { PAGE } from "../pages.js";
 import { isWrittenIn } from "../problem-words.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
 import { hashOf, parseHash } from "../router.js";
 import { el, loadAfterWrite, refOf, shownId, store } from "../store.js";
 import type { Item } from "../todo-items.js";
-import { EVIDENCE_OUTDATED, isApproval, isLinkItem, itemsOf, wordsOf } from "../todo-items.js";
+import { EVIDENCE_OUTDATED, hasMore, isApproval, isLinkItem, itemsOf, wordsOf } from "../todo-items.js";
 import { leadingBack, wayBack } from "../way-back.js";
 import { wantWriting } from "../writing/writing.js";
 import type { Written } from "./changes.js";
@@ -76,15 +77,16 @@ const writtenOn =
 
 const nameOf = (e: Doer): string => (shownId(e) === "" ? `“${e.title ?? e.shortId}”` : shownId(e));
 
-/** The section of `e` that is drawn: the one that stands on the page, with what draws it again. */
-let drawn: { readonly box: HTMLElement; readonly again: () => HTMLElement } | undefined;
+/** What draws a section again. A page can be made and thrown away while another one shows, so each has its own. */
+const redraws = new WeakMap<Element, () => HTMLElement>();
 
 /** Draws the lines again where they stand, with the focus on the control `focus`, or where it was. */
 function redrawLines(focus?: string): void {
-  if (drawn?.box.isConnected !== true) {
+  const box = document.querySelector(".todo");
+  const again = box === null ? undefined : redraws.get(box);
+  if (box === null || again === undefined) {
     return;
   }
-  const { box, again } = drawn;
   const { activeElement } = document;
   const had = activeElement instanceof HTMLElement && box.contains(activeElement) ? activeElement : undefined;
   const control = focus ?? had?.dataset["ctl"];
@@ -260,6 +262,9 @@ const dateLine = ({ date, older }: Change): string =>
     .filter((x) => x !== "")
     .join(" ");
 
+const noneLine = ({ hasFailed }: Change): string =>
+  hasFailed ? "The text from before could not be read." : "No baseline has the text from before.";
+
 /** What changed, old against new; the date alone where no baseline has the old wording. */
 function changeOf(e: Doer, item: Item, isFirst: boolean): Child {
   const [problem] = item.problems;
@@ -286,14 +291,15 @@ function changeOf(e: Doer, item: Item, isFirst: boolean): Child {
       h(
         "p",
         { class: "since" },
-        change === undefined ? "Reading…" : isNone ? `${dated} No baseline has the text from before.` : dated,
+        change === undefined ? "Reading…" : isNone ? `${dated} ${noneLine(change)}`.trim() : dated,
       ),
     ),
   );
   fold.addEventListener("toggle", () => {
     folds.set(key, fold.open);
-    if (fold.open && knownChange(problem) === undefined) {
-      void readChange(problem).then(() => {
+    // Read after the line was drawn, or to be read now.
+    if (fold.open && change === undefined) {
+      void (knownChange(problem) === undefined ? readChange(problem) : Promise.resolve()).then(() => {
         redrawLines();
       });
     }
@@ -331,7 +337,9 @@ function lineOf(e: Doer, item: Item, n: number, options: Lines): HTMLElement {
   const { title, what } = wordsOf(item, e.type, e.status);
   const heading = h("h3", null, titleOf(item, title));
   const isAsked = state !== undefined && item.code === CHANGED_SINCE_STATUS;
-  const isSeveral = item.problems.length > 1 && item.title === title;
+  // Several of one kind, and what the sentence leaves out, such as the criteria whose evidence is outdated.
+  const isSeveral = item.problems.length > 1;
+  const isMore = item.title === title ? isSeveral : hasMore(item);
   const question = `Set ${nameOf(e)} to ${statusName(store.mm, e.status)} again? It then holds for the text as it is now.`;
   const fits = options.isOnPage === true ? "Does the text above still fit?" : "Does it still fit?";
   return h(
@@ -347,11 +355,15 @@ function lineOf(e: Doer, item: Item, n: number, options: Lines): HTMLElement {
         : what === undefined
           ? null
           : h("p", null, isLinkItem(item) ? `${what} ${fits}` : what),
-      isSeveral
+      isMore
         ? h(
             "details",
             { class: "see", "data-open-key": `todo:${item.key}` },
-            h("summary", null, "Show all ", h("b", null, item.problems.length)),
+            h(
+              "summary",
+              { "data-ctl": `todo-more ${item.key}` },
+              isSeveral ? ["Show all ", h("b", null, item.problems.length)] : "Show details",
+            ),
             h(
               "ul",
               { class: "diff" },
@@ -415,8 +427,50 @@ export function todoOf(
           ),
       notes.map((p) => h("p", { class: "none note" }, readable(p))),
     );
-    drawn = { box, again };
+    redraws.set(box, again);
     return box;
   };
   return again();
+}
+
+/** When the pointer was pressed last, by the clock of `performance.now()`. */
+let pressedAt = 0;
+document.addEventListener(
+  "pointerdown",
+  () => {
+    pressedAt = performance.now();
+  },
+  { capture: true },
+);
+
+/** How long after the page was drawn the change of its first line still opens by itself. */
+const OPENS_MS = 700;
+
+/**
+ * Reads the changes behind the lines of `e` once its page is drawn, so that opening it waits for no Git. The one of
+ * the first line opens, unless it comes so late that a person can be about to press what it moves.
+ */
+export async function fillChanges(e: Doer, problems: readonly Problem[]): Promise<void> {
+  if (store.byId.size > PAGE) {
+    return;
+  }
+  const since = performance.now();
+  const items = itemsOf(problems);
+  for (const item of items.filter((x) => isLinkItem(x) || x.code === CHANGED_SINCE_STATUS)) {
+    const [problem] = item.problems;
+    if (!isToRead(problem)) {
+      continue;
+    }
+    const isNew = knownChange(problem) === undefined;
+    await readChange(problem);
+    const key = stateKey(e, item);
+    if (item !== items[0] || !isNew || folds.has(key)) {
+      continue;
+    }
+    if (performance.now() - since < OPENS_MS && pressedAt < since) {
+      redrawLines();
+    } else {
+      folds.set(key, false);
+    }
+  }
 }

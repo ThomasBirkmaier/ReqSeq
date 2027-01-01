@@ -2,7 +2,7 @@ import type { MetamodelGetOutput, Problem } from "@reqseq/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { store } from "./store.js";
 import type { Item } from "./todo-items.js";
-import { itemsOf, wordsOf } from "./todo-items.js";
+import { hasMore, itemsOf, wordsOf } from "./todo-items.js";
 
 const problem = (code: Problem["code"], more: Partial<Problem> = {}): Problem => ({
   code,
@@ -109,6 +109,15 @@ describe("wordsOf", () => {
       what: "Read it. If it is right as it is now, approve it again.",
     });
     expect(wordsOf(item, sr, "reviewed").title).toBe("It has changed since it was set to Reviewed");
+  });
+
+  it("names the relation that leads to a missing element, and shows the message for its ID", () => {
+    const item = only(problem("relation.missing-target", { key: "see", severity: "error" }));
+    expect(wordsOf(item, sr, "approved").title).toBe(
+      "“see also” leads to an element that is not there any more",
+    );
+    expect(hasMore(item)).toBe(true);
+    expect(hasMore(only(problem("element.changed-since-status")))).toBe(false);
   });
 
   it("keeps the message of ReqSeq where it has no words of its own", () => {

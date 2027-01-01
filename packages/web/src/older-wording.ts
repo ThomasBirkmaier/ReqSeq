@@ -5,7 +5,6 @@ import type { Problem } from "@reqseq/core";
 import type { OutputOf } from "./api.js";
 import { call } from "./api.js";
 import { PAGE, allPages } from "./pages.js";
-import { store } from "./store.js";
 
 type Baseline = OutputOf<"baseline.list">["baselines"][number];
 export type Difference = OutputOf<"baseline.compare">["difference"];
@@ -16,6 +15,8 @@ export interface Change {
   readonly date?: string;
   /** What is different, and the baseline that has the wording from before. */
   readonly older?: { readonly baseline: string; readonly difference: Difference };
+  /** Whether something could not be read, so that older wording can be there all the same. */
+  readonly hasFailed: boolean;
 }
 
 /** The versions of the elements in each baseline, which never change. */
@@ -59,21 +60,29 @@ function versionsIn({ repository, file, name, date }: Baseline): Promise<Readonl
   return versions;
 }
 
-/** The newest baseline with the wording from before, and how it differs from the one of now. */
-async function olderOf(p: Problem): Promise<Change["older"]> {
+/**
+ * The newest baseline with the wording from before, and how it differs from the one of now. A baseline that ReqSeq
+ * refuses, such as one of two with the same name, hides none of the others.
+ */
+async function olderOf(p: Problem): Promise<Pick<Change, "older" | "hasFailed">> {
+  let hasFailed = false;
   if (p.storedVersion === undefined) {
-    return undefined;
+    return { hasFailed };
   }
   const { id, repository } = changed(p);
   const wanted = entryKey(id, repository, p.storedVersion);
   const { baselines } = await call("baseline.list");
   for (const baseline of [...baselines].sort((a, b) => b.date.localeCompare(a.date))) {
-    if ((await versionsIn(baseline)).has(wanted)) {
-      const { difference } = await call("baseline.compare", { baseline: baseline.name, ref: id });
-      return { baseline: baseline.name, difference };
+    try {
+      if ((await versionsIn(baseline)).has(wanted)) {
+        const { difference } = await call("baseline.compare", { baseline: baseline.name, ref: id });
+        return { older: { baseline: baseline.name, difference }, hasFailed };
+      }
+    } catch {
+      hasFailed = true;
     }
   }
-  return undefined;
+  return { hasFailed };
 }
 
 /** When the element changed, as `hint.list` gives it for the element `p` is about; `element.get` leaves the date out. */
@@ -88,43 +97,27 @@ async function dateOf(p: Problem): Promise<string | undefined> {
 /** The change that `p` reports, if it was read already. */
 export const knownChange = (p: Problem): Change | undefined => known.get(changeKey(p));
 
+/** Whether reading the change of `p` can tell more: it was not read, or not all of it, or it was not committed then. */
+export const isToRead = (p: Problem): boolean => {
+  const change = knownChange(p);
+  return change === undefined || change.hasFailed || change.date === undefined;
+};
+
 /** Reads the change that `p` reports; what ReqSeq refuses, such as a commit that is not here, is left out. */
 export function readChange(p: Problem): Promise<Change> {
   const key = changeKey(p);
   const read =
     running.get(key) ??
-    Promise.all([olderOf(p).catch(() => undefined), dateOf(p).catch(() => undefined)])
+    Promise.all([
+      olderOf(p).catch((): Awaited<ReturnType<typeof olderOf>> => ({ hasFailed: true })),
+      dateOf(p).catch(() => undefined),
+    ])
       .then(([older, date]): Change => {
-        const change = {
-          ...(older === undefined ? {} : { older }),
-          ...(date === undefined ? {} : { date }),
-        };
+        const change = { ...older, ...(date === undefined ? {} : { date }) };
         known.set(key, change);
         return change;
       })
       .finally(() => running.delete(key));
   running.set(key, read);
   return read;
-}
-
-/** How long a page waits for the change that it shows open; what takes longer is read when a person asks for it. */
-const WAIT_MS = 400;
-
-/**
- * Reads the changes that the lines of a page report: `first`, which stands open, before the page is drawn where that
- * takes no time worth noticing, and the others in `later` after it, so that they are there when a person opens them.
- */
-export async function prepareChanges(first: Problem | undefined, later: readonly Problem[]): Promise<void> {
-  if (store.byId.size > PAGE) {
-    return;
-  }
-  const reading =
-    first === undefined || knownChange(first) !== undefined ? Promise.resolve() : readChange(first);
-  void reading.then(() => Promise.all(later.filter((p) => knownChange(p) === undefined).map(readChange)));
-  await Promise.race([
-    reading,
-    new Promise((resolve) => {
-      setTimeout(resolve, WAIT_MS);
-    }),
-  ]);
 }
