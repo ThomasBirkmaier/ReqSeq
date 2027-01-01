@@ -90,6 +90,9 @@ export const statusRole = (
 /** "Glossary Term" becomes "Glossary term": type and property names in sentence case. */
 export const sentence = (name: string): string =>
   name.replace(/(?<=\s)([A-Z])(?=[a-z])/g, (c) => c.toLowerCase());
+/** What a page calls the relation kind, or the property with targets, of `key`. */
+export const kindName = (mm: Metamodel, key: string): string =>
+  relKind(mm, key)?.name ?? sentence(propDef(mm, key)?.name ?? key);
 /** A name inside a sentence: "System requirement" becomes "system requirement", "ECU" stays. */
 export const inText = (name: string): string => name.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase());
 export const typeName = (mm: Metamodel, key: string | undefined): string =>

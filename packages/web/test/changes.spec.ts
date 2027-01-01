@@ -335,7 +335,10 @@ test("the check before a baseline shows each element once, with its messages and
         group
           .locator(".msgs > li")
           .filter({ hasText: word })
-          .filter({ hasText: PLAIN[p.code] ?? read(p.message) }),
+          .filter({
+            hasText:
+              p.code === "relation.outdated" ? (p.targetTitle ?? "") : (PLAIN[p.code] ?? read(p.message)),
+          }),
         p.message,
       ).not.toHaveCount(0);
     }

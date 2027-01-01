@@ -503,6 +503,18 @@ test("marking the links of an element as reviewed goes on in the queue", async (
   await expect(review.getByRole("heading", { name: "Links to review" })).toBeVisible();
   // Each link is told here, and not again among the problems of the element.
   await expect(panel(page).locator('.probs li[data-code="relation.outdated"]')).toHaveCount(0);
+  const links = (await ui.run("hint.list", { ref: id, limit: 100, kind: ["relation.outdated"] })).hints;
+  const rows = review.getByRole("listitem");
+  await expect(rows).toHaveCount(links.length);
+  for (const [at, { targetTitle = "" }] of links.entries()) {
+    await expect(rows.nth(at).getByRole("link")).toContainText(targetTitle);
+    await expect(rows.nth(at)).toContainText(
+      /It (?:changed on .+, after|has changed since) it was linked\./u,
+    );
+    await expect(rows.nth(at)).not.toContainText(/derives-from|Git cannot tell/u);
+  }
+  // What is up, the links and the button stand apart.
+  await expect(review).toHaveCSS("row-gap", "12px");
   await review.getByRole("button", { name: /^Mark \d+ links? as reviewed$/ }).click();
   await expect(page.locator("[data-flash]")).toContainText("as reviewed.");
   await expect(page.locator(".list .it")).toHaveCount(total - 1);

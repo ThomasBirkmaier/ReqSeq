@@ -21,9 +21,9 @@ import {
   cap,
   isInitial,
   isInvalid,
+  kindName,
   propDef,
   propsOf,
-  relKind,
   sentence,
   statusName,
   typeDef,
@@ -37,7 +37,7 @@ import { addRoute, hashOf, isCurrent, parseHash } from "../router.js";
 import type { ElementPart } from "../store.js";
 import { el, loadAfterWrite, refOf, shownId, store, variantName } from "../store.js";
 import { leadingBack } from "../way-back.js";
-import { readable } from "./problems.js";
+import { linkKind, linkSince, targetName } from "./problems.js";
 
 type Entry = OutputOf<"baseline.get">["elements"][number];
 type Changes = OutputOf<"baseline.changes">;
@@ -1211,9 +1211,6 @@ function summary(data: Since, route: Route): HTMLElement {
 const wording = (before: string | undefined, after: string | undefined): HTMLElement =>
   h("div", { class: "wd" }, markedWords(before ?? "", after ?? ""));
 
-const kindName = (key: string): string =>
-  relKind(store.mm, key)?.name ?? sentence(propDef(store.mm, key)?.name ?? key);
-
 /** A criterion's own validity as words: "only in Coast, Desert" or "not in Coast" (SR-261, D-020). */
 const validityWords = (validity: Validity): string =>
   `${validity.kind === "only-in" ? "only in" : "not in"} ${validity.variants
@@ -1309,7 +1306,7 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
             return h(
               "li",
               { class: added ? "add" : "rem" },
-              h("span", { class: "dk" }, `${added ? "Added" : "Removed"} · ${kindName(r.kind)}`),
+              h("span", { class: "dk" }, `${added ? "Added" : "Removed"} · ${kindName(store.mm, r.kind)}`),
               target === undefined
                 ? h("span", null, words)
                 : h(
@@ -1329,9 +1326,24 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
   return parts;
 }
 
-/** What `hint` links to, and how. */
-const linkWords = ({ place, key, targetId, targetTitle, targetIdentifier, targetShortId }: Problem): string =>
-  `${place?.in === "text" || key === undefined ? "Mentions" : kindName(key)}: ${label(el(targetId), [targetIdentifier, targetTitle].filter((x) => x !== undefined).join(" ") || (targetShortId ?? ""))}`;
+/** The link of `hint` by its kind, with the way to the element it names and since when that says something else. */
+function linkRow(hint: Problem): HTMLElement {
+  const target = el(hint.targetId);
+  const name = targetName(hint);
+  return h(
+    "li",
+    { class: hint.severity },
+    `${linkKind(hint)}: `,
+    target === undefined
+      ? name
+      : h(
+          "a",
+          { class: "link", href: leadingBack(hashOf("e", refOf(target)), parseHash(location.hash).hash) },
+          name,
+        ),
+    h("div", { class: "since" }, linkSince(hint)),
+  );
+}
 
 /** The open links to review among the hints of one element, and the button that marks them reviewed. */
 export function linksToReview(all: readonly Problem[], done: Written = written): HTMLElement | null {
@@ -1352,17 +1364,17 @@ export function linksToReview(all: readonly Problem[], done: Written = written):
   const failed = h("div");
   return h(
     "section",
-    { class: "dsec" },
+    { class: "dsec review" },
     h("h3", null, "Links to review"),
-    h("p", { class: "note" }, "These links point to an element that changed after the link was made."),
     h(
-      "ul",
-      { class: "problems" },
-      hints.map((x) =>
-        h("li", { class: x.severity }, h("details", null, h("summary", null, linkWords(x)), readable(x))),
-      ),
+      "p",
+      { class: "note" },
+      ids.length === 1
+        ? "The linked element says something else now. Read it: does this element still fit? If so, mark the link as reviewed. If not, edit this element first."
+        : "The linked elements say something else now. Read them: does this element still fit? If so, mark the links as reviewed. If not, edit this element first.",
     ),
-    h("p", null, button),
+    h("ul", { class: "problems" }, hints.map(linkRow)),
+    button,
     failed,
   );
 }

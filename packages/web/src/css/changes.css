@@ -153,6 +153,27 @@
 .dsec h3 b {
   font-weight: 500;
 }
+/* The links to review: what is up, the links, and the button, each apart from the next. */
+.dsec.review {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.dsec.review > * {
+  margin: 0;
+}
+.dsec.review > h3 {
+  margin-bottom: -4px;
+}
+.dsec.review > div:empty {
+  display: none;
+}
+.dsec.review > .problems {
+  justify-self: stretch;
+}
+.dsec.review .since {
+  color: var(--dim);
+}
 .dcrit {
   margin: 10px 0 14px;
 }

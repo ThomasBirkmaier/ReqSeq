@@ -5,7 +5,8 @@
 import "../css/problems.css";
 import type { Problem } from "@reqseq/core";
 import { elementProblemGroups } from "@reqseq/core/displays";
-import { dateTimeText } from "../dates.js";
+import { dateText, dateTimeText } from "../dates.js";
+import { kindName } from "../meaning.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
 import { LINK_OUTDATED, MISSING, OPENS, isWrittenIn, plainWords } from "../problem-words.js";
@@ -31,11 +32,34 @@ const SHORT_ID = /(?<![\w/.-])[A-Z][A-Z0-9]*-[0-9a-f]{6,32}(?![\w-]|\.\w)/g;
 /** A time stamp of ReqSeq. */
 const TIME = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)/g;
 
+/** How the element of an outdated link names its target: by a relation, by where it applies, or in its text. */
+export const linkKind = ({ place, key }: Problem): string =>
+  place?.in === "text" || key === undefined ? "Mentions" : kindName(store.mm, key);
+
+/** The target of a link, as the page names it. */
+export function targetName({ targetId, targetTitle, targetIdentifier, targetShortId }: Problem): string {
+  const target = el(targetId);
+  const names = target === undefined ? [targetIdentifier, targetTitle] : [shownId(target), target.title];
+  return names.filter((x) => x !== undefined && x !== "").join(" ") || (targetShortId ?? "");
+}
+
 /**
- * The message with the IDs people use: ReqSeq names elements by short ID, and each one that has an identifier shows
+ * Since when the target of an outdated link says something else. Without a date the change can be one that is not
+ * committed or that Git cannot tell, so the sentence leaves it open.
+ */
+export const linkSince = ({ currentDate }: Problem): string =>
+  typeof currentDate === "string"
+    ? `It changed on ${dateText(currentDate)}, after it was linked.`
+    : "It has changed since it was linked.";
+
+/**
+ * The message with the IDs people use, or of an outdated link what it links to and since when that differs: ReqSeq names elements by short ID, and each one that has an identifier shows
  * it here instead. An identifier that names several elements does not, since it would not say which one is meant.
  */
 export function readable(p: Problem): string {
+  if (p.code === LINK_OUTDATED && p.targetId !== undefined) {
+    return `${linkKind(p)}: ${targetName(p)}. ${linkSince(p)}`;
+  }
   const own = new Map([
     [p.elementShortId, p.elementIdentifier],
     [p.targetShortId, p.targetIdentifier],
