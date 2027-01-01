@@ -235,6 +235,9 @@ test("where the panel is hidden, the list header still counts the verified requi
   await page.setViewportSize({ width: 1000, height: 800 });
   await open();
   await expect(page.locator(".ov")).toBeHidden();
+  // The list takes the room of the panel.
+  const list = await page.locator(".mainarea .list").boundingBox();
+  expect((list?.x ?? 0) + (list?.width ?? 0)).toBe(1000);
   const mini = page.locator(".ov-mini");
   await expect(mini).toContainText(
     `${String(degree.counts.verified + degree.counts.indirect)} of ${String(degree.total)}`,

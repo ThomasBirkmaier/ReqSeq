@@ -255,6 +255,10 @@
     contain-intrinsic-size: auto 60px;
   }
 }
+/* The list cuts off what leaves it, so the mark of the focus stands inside the row. */
+.lscroll .it:focus-visible {
+  outline-offset: -2px;
+}
 .it.tree {
   padding-left: calc(22px + var(--depth, 0) * 18px);
 }
