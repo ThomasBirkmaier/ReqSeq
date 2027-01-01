@@ -9,7 +9,7 @@ import { loadMarkdownEditor } from "../markdown-editor.js";
 import { creatable, isNeed, isReq, typesWith } from "../meaning.js";
 import type { Route } from "../router.js";
 import { addRoute, hashOf, isCurrent, parseHash } from "../router.js";
-import { el, refOf, store } from "../store.js";
+import { el, load, refOf, store } from "../store.js";
 import { NewSheet } from "../writing/new-sheet.js";
 import { TEXT, TITLE } from "../writing/values.js";
 import { begin, end, wantWriting, writtenOn } from "../writing/writing.js";
@@ -103,7 +103,13 @@ async function renderNew(root: HTMLElement, route: Route): Promise<void> {
     await showBeside(root, route, undefined, refused, undefined);
     return;
   }
-  const [make, pane] = await Promise.all([loadMarkdownEditor(), readBeside(route)]);
+  const target = route.params.get("target");
+  const [make, pane] = await Promise.all([
+    loadMarkdownEditor(),
+    readBeside(route),
+    // The page of the element reads it by itself, so the link can be used before the list of all elements has it.
+    target === null || el(target) !== undefined ? undefined : load(),
+  ]);
   if (!isCurrent(route) || writtenOn(route) !== undefined) {
     return;
   }
