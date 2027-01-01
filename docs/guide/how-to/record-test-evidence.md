@@ -74,7 +74,7 @@ A run of the test tool then writes, for example with `vitest run --reporter=juni
 </testsuites>
 ```
 
-After the test run:
+After the run:
 
 ```sh
 reqseq evidence enrich-junit evidence/ci/results-build-1.xml build-1
