@@ -9,9 +9,9 @@ A workspace is a folder with a `reqseq-workspace.yaml`, often the folder `spec/`
 
 `reqseq ui --workspace <folder>` starts the web UI with that workspace. Without one, it starts on the workspaces page, which **Workspaces** in the rail opens later:
 
-- **Recently opened** names the workspaces, the open one first; a click opens one. **Remove** takes one off the list, **Remove not found** all whose `reqseq-workspace.yaml` is missing; their folders stay as they are.
+- **Recently opened** names the workspaces you opened, the open one first; a click opens one. **Remove** takes one off the list, except the open one, **Remove not found** all whose `reqseq-workspace.yaml` is missing; their folders stay as they are.
 - **Open a workspace** (or **another**) takes the full path of the folder that holds `reqseq-workspace.yaml`; `~` stands for your home folder. For a workspace one level below, such as in `spec/`, the page offers to open it; for none, to create one.
-- **Create a workspace** takes the full path of a folder without a workspace, new or not, and a name, proposed from the folder. **More options** holds the rest, such as the metamodel folder. **Create and open** writes the workspace and opens it; the overview shows what it wrote. **Write .mcp.json for Claude Code** works as `--mcp-json` (below), but only inside the new workspace: in a subfolder of a Git repository the page shows why it wrote none, and the entry.
+- **Create a workspace** takes the full path of a folder without a workspace, new or not, and a name, proposed from the folder. **More options** holds the rest. **Create and open** writes the workspace and opens it; the overview shows what it wrote. **Write .mcp.json for Claude Code** works as `--mcp-json` (below), but only inside the new workspace: in a subfolder of a Git repository the page shows why it wrote none, and the entry.
 
 The chosen workspace replaces the open one in every tab.
 

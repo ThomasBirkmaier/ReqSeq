@@ -114,6 +114,19 @@ test("[SR-256/AK-mh43] [SR-256/AK-t34c] recent workspaces are removed one by one
         ).toHaveCount(0);
         await expect(card.getByRole("button", { name: /^Remove .* from the list$/ })).toHaveCount(3);
 
+        // A folder that is there again when the button is pressed stays in the list, and the page says so.
+        for (const back of [moved, deleted]) {
+          await fs.mkdir(back);
+          await fs.writeFile(path.join(back, "reqseq-workspace.yaml"), "reqseq-workspace: 1\nname: Back\n");
+        }
+        await card.getByRole("button", { name: "Remove not found (2)" }).click();
+        await expect(status).toHaveText("Nothing to remove: every workspace in the list was found.");
+        for (const gone of [moved, deleted]) {
+          await fs.rm(gone, { recursive: true });
+        }
+        await page.reload();
+        await drawn(page, "/w/open");
+
         await card.getByRole("button", { name: `Remove ${other} from the list` }).click();
         await expect(status).toHaveText("Removed Other from the list. The folder stays as it is.");
         await expect(rows).toHaveCount(3);
@@ -124,7 +137,7 @@ test("[SR-256/AK-mh43] [SR-256/AK-t34c] recent workspaces are removed one by one
         await expect(rows).toHaveCount(1);
         await expect(card.getByRole("button", { name: /Remove not found/ })).toHaveCount(0);
         // The bulk action asks for those the command finds missing, not for the paths the page showed.
-        expect(forgets).toEqual([{ roots: [other] }, { missing: true }]);
+        expect(forgets).toEqual([{ missing: true }, { roots: [other] }, { missing: true }]);
       } finally {
         await server.close();
       }
@@ -288,6 +301,33 @@ test("a folder that is not the one meant leads on: a workspace below, none yet, 
   }
 });
 
+test("a step being filled in stays when another tab opens a workspace", async ({ page, context }) => {
+  const workspace = await createWorkspace("no-identifier");
+  const server = await startUi();
+  try {
+    await page.goto(server.url);
+    await drawn(page, "/w/open");
+    const creating = await createCard(page);
+    await creating.getByLabel("Folder", { exact: true }).fill("/work/brake-pads");
+    const other = await context.newPage();
+    await other.goto(server.url);
+    await drawn(other, "/w/open");
+    await (await folderField(other)).fill(workspace.root);
+    await other
+      .getByRole("region", { name: "Open a workspace" })
+      .getByRole("button", { name: "Open", exact: true })
+      .click();
+    await drawn(other, "/q/overview");
+    await expect(workspaceName(page)).toBeVisible();
+    await expect(creating.getByLabel("Folder", { exact: true })).toHaveValue("/work/brake-pads");
+    await expect(creating.getByLabel("Name", { exact: true })).toHaveValue("Brake pads");
+    await expect(creating).toBeVisible();
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
 test("in the desktop shell the way to open a workspace starts with the folder dialog", async ({ page }) => {
   const workspace = await createWorkspace("no-identifier");
   const folder = await scratch();
@@ -314,11 +354,9 @@ test("in the desktop shell the way to open a workspace starts with the folder di
     await page.goto(server.url);
     await drawn(page, "/w/open");
     const step = page.getByRole("region", { name: "Open a workspace" });
-    // Cancelled: the step stays, with its button and the field for a path.
+    // Cancelled: the step stays and shows the field for a path as the other way.
     await page.getByRole("button", { name: /^Open a workspace/ }).click();
     await expect(step.getByRole("button", { name: "Choose folder…" })).toBeFocused();
-    await expect(page.getByLabel("Folder of the workspace")).toBeHidden();
-    await step.getByText("Type the path instead").click();
     await expect(page.getByLabel("Folder of the workspace")).toBeVisible();
     // A folder without a workspace.
     await step.getByRole("button", { name: "Choose folder…" }).click();

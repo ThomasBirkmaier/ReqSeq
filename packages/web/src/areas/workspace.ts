@@ -9,13 +9,14 @@ import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { announce, h, icon } from "../dom.js";
 import { addRailSection, errorBox, frame, prepareRail, railLink, showNotMarked } from "../layout.js";
+import { unfold } from "../focus.js";
 import { addQueue } from "../queues.js";
 import type { QueueRow } from "../queues.js";
 import type { Route } from "../router.js";
 import { addPlace } from "../element-tabs.js";
 import { addRoute, fromOf, hashOf, isCurrent } from "../router.js";
 import { el, load, loadAfterWrite, refOf, store } from "../store.js";
-import { absoluteFolder, choosePath, inShell, pathField } from "../shell.js";
+import { absoluteFolder, choosePath, inShell, pathField, prefixOf } from "../shell.js";
 import { mappingFields } from "../reqif-editor.js";
 import type { Mapping } from "../reqif-mapping.js";
 import { problemList as groupedProblems } from "./problems.js";
@@ -279,6 +280,9 @@ function forgotten(
         ),
     paths("Not in the list:", output.notInList),
     paths("Kept, because they could not be checked:", output.notChecked),
+    removed.length + output.notInList.length + output.notChecked.length > 0
+      ? null
+      : h("p", null, "Nothing to remove: every workspace in the list was found."),
   );
 }
 
@@ -488,9 +492,6 @@ function openOffer(text: string, root: string): HTMLButtonElement {
   return control;
 }
 
-/** At most this many workspaces one level below are offered, as `workspace.not-found` names them. */
-const BELOW_OFFERED = 3;
-
 /** The way on from a `folder` without a workspace, or undefined where the error says all there is to say. */
 function wayOn(error: unknown, folder: string, create: (folder: string) => void): HTMLElement | undefined {
   if (!(error instanceof ReqSeqError) || error.code !== "ui.no-workspace-here") {
@@ -499,14 +500,12 @@ function wayOn(error: unknown, folder: string, create: (folder: string) => void)
   const { below = [], next = [] } = error.details as NotFound;
   const name = h("b", null, folderOf(folder));
   if (below.length > 0) {
-    const sep = folder.includes("\\") ? "\\" : "/";
+    const { sep } = prefixOf(folder);
     return offer(
       below.length === 1
         ? ["The workspace of ", name, " is in its folder ", h("b", null, below[0]), "."]
         : [name, " holds more than one workspace, each in a folder of its own."],
-      ...below
-        .slice(0, BELOW_OFFERED)
-        .map((each) => openOffer(`Open ${each}`, `${folder.replace(/[\\/]+$/, "")}${sep}${each}`)),
+      ...below.map((each) => openOffer(`Open ${each}`, `${folder.replace(/[\\/]+$/, "")}${sep}${each}`)),
     );
   }
   if (next.length === 0) {
@@ -549,6 +548,8 @@ function createStep(
     if (nameField.input.value === proposed) {
       proposed = nameFor(newField.input.value);
       nameField.input.value = proposed;
+      // As if typed, so that a redraw of the page keeps it (focus.ts).
+      nameField.input.dispatchEvent(new Event("input", { bubbles: true }));
     }
   });
   const metamodelField = textField(
@@ -709,6 +710,8 @@ function openStep(create: (folder: string) => void): Step {
       throw new ReqSeqError(0, { code: "ui.dialog-failed", message: String(error) }, "open");
     });
     if (chosen === null) {
+      // Cancelled, or the dialog could not open, which the shell does not tell apart: the path is the other way.
+      unfold(field.input);
       return null;
     }
     field.input.value = chosen;
@@ -735,6 +738,12 @@ function openStep(create: (folder: string) => void): Step {
     },
   };
 }
+
+/** The way chosen on the page, which a redraw shows again; leaving the page forgets it. */
+let chosenWay: "open" | "create" | undefined;
+window.addEventListener("hashchange", () => {
+  chosenWay = undefined;
+});
 
 async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
   const info = isOpen() ? await call("tool.info") : undefined;
@@ -778,10 +787,15 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
     ),
   };
   function show(key: keyof typeof steps): void {
+    chosenWay = key;
     for (const each of ["open", "create"] as const) {
       steps[each].box.hidden = each !== key;
       ways[each].setAttribute("aria-expanded", String(each === key));
     }
+  }
+
+  if (chosenWay !== undefined) {
+    show(chosenWay);
   }
 
   const title = h("h1", { id: "list-h" });
