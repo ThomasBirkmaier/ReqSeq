@@ -271,13 +271,15 @@ const copyReference = (reference: string, n?: number): HTMLButtonElement =>
 
 /**
  * A line of the section: an acceptance criterion (or the requirement, or its validation) with its status and the
- * number of its test cases. Opened, it shows the whole text, the views and the test cases by file.
+ * number of its test cases. Opened, as from the start when a link `asked` for it, it shows the whole text, the views
+ * and the test cases by file.
  */
 function rowBlock(
   row: Row,
   rows: readonly Row[],
   records: readonly DataExportEvidenceRecord[],
   id: string,
+  asked: boolean,
   record: (row: Row) => void,
   reference: string | undefined,
 ): HTMLElement {
@@ -289,7 +291,7 @@ function rowBlock(
     {
       class: `erow ${row.status ?? ""}`,
       "data-criterion": row.criterion ?? "",
-      open: kept ?? opensItself(row, rows),
+      open: kept ?? (asked || opensItself(row, rows)),
     },
     h(
       "summary",
@@ -476,6 +478,7 @@ function evidenceSection(
   list: EvidenceListOutput,
   rows: readonly Row[],
   got: ElementGetOutput,
+  asked: string | undefined,
   record: (row: Row) => void,
 ): Child {
   const { display } = list;
@@ -493,7 +496,9 @@ function evidenceSection(
     h(
       "div",
       { class: "erows" },
-      rows.map((row) => rowBlock(row, rows, list.records, id, record, referenceOf(row, got))),
+      rows.map((row) =>
+        rowBlock(row, rows, list.records, id, asked === String(row.criterion), record, referenceOf(row, got)),
+      ),
     ),
     display.older.length === 0
       ? null
@@ -1143,7 +1148,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
       { current: ROUTE, route, name: "Evidence" },
       note === undefined ? null : h("div", { id: "recorded", class: "notice ok", role: "status" }, note),
       unreadResults(),
-      evidenceSection(list, rows, got, record),
+      evidenceSection(list, rows, got, route.params.get("criterion") ?? undefined, record),
       list.problems.map((p) => h("p", { class: "note" }, p.message)),
       list.incomplete
         ? h(
@@ -1169,4 +1174,12 @@ addElementTab({
   name: "Evidence",
   order: 10,
   applies: (type) => isReq(store.mm, type) || isNeed(store.mm, type),
+  count: ({ verification }) => {
+    const criteria = verification?.find((v) => v.view === store.view)?.criteria;
+    if (criteria === undefined) {
+      return undefined;
+    }
+    const [verified, total] = [String(criteria.verified), String(criteria.total)];
+    return { text: `${verified}/${total}`, words: `${verified} of ${total} criteria verified` };
+  },
 });

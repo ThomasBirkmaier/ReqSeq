@@ -1,7 +1,8 @@
 // The pages of one element: the element page (`#/e/<ref>`) and the pages other areas add for the same element,
-// such as its evidence or its trace graph. Each is a tab in the top bar (`element-head.ts` draws what they share),
+// such as its evidence or its trace graph. Each is a tab below the title (`element-head.ts` draws what they share),
 // and every tab keeps the way back the element page was opened with (`way-back.ts`). An area adds a tab with `addElementTab`.
 import "./css/sub.css";
+import type { DataExportElement } from "@reqseq/core";
 import { h } from "./dom.js";
 import type { ElementPart } from "./store.js";
 import { el, refOf } from "./store.js";
@@ -15,6 +16,7 @@ export interface ElementHead {
   readonly identifier?: string;
   readonly shortId: string;
   readonly type?: string;
+  readonly verification?: DataExportElement["verification"];
 }
 
 export interface ElementTab {
@@ -25,6 +27,8 @@ export interface ElementTab {
   readonly order: number;
   /** Whether the tab is there for an element of `type`; default every element. */
   readonly applies?: (type: string | undefined) => boolean;
+  /** A number beside its name, and what it says in words. */
+  readonly count?: (e: ElementHead) => { readonly text: string; readonly words: string } | undefined;
 }
 
 const tabs: ElementTab[] = [{ route: "e", name: "Element", order: 0 }];
@@ -61,13 +65,20 @@ export function elementTabs(e: ElementHead, current: string, from: string | null
   return h(
     "nav",
     { class: "etabs", "aria-label": "Pages of this element" },
-    shown.map((tab) =>
-      h(
+    shown.map((tab) => {
+      const count = tab.count?.(e);
+      return h(
         "a",
         { href: tabHref(tab.route, e, from), "aria-current": tab.route === current ? "page" : null },
         tab.name,
-      ),
-    ),
+        count === undefined
+          ? null
+          : [
+              h("span", { class: "tc num", "aria-hidden": "true" }, count.text),
+              h("span", { class: "sr" }, count.words),
+            ],
+      );
+    }),
   );
 }
 

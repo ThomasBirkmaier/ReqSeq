@@ -7,11 +7,10 @@ import type { DataExportElement, ElementGetOutput } from "@reqseq/core";
 import { decisions, flashBox } from "./areas/changes.js";
 import type { Child } from "./dom.js";
 import { announce, h, icon } from "./dom.js";
-import type { ElementHead } from "./element-tabs.js";
 import { backOf, elementTabs, hasTab, tabHref } from "./element-tabs.js";
 import { keepFocusOn } from "./focus.js";
 import { listBeside } from "./beside.js";
-import { statusPill, verificationMark, verificationWord } from "./marks.js";
+import { statusPill, verificationMark } from "./marks.js";
 import { choiceName, kindProps, propKey, typeDef, typeName } from "./meaning.js";
 import { CHANGED_SINCE_STATUS } from "./queues.js";
 import type { Route } from "./router.js";
@@ -41,17 +40,13 @@ const kindLabel = (e: DataExportElement): HTMLElement =>
 /** The line above the title: ID, kind, status and verification in the chosen view, then `more`. */
 export function kickLine(e: DataExportElement, ...more: Child[]): HTMLElement {
   const entry = e.verification?.find((v) => v.view === store.view);
-  const words =
-    entry?.criteria === undefined
-      ? undefined
-      : `${verificationWord(entry.status)}, ${String(entry.criteria.verified)} of ${String(entry.criteria.total)} criteria verified`;
   return h(
     "div",
     { class: "kick" },
     shownId(e) === "" ? null : h("b", { "data-value": propKey(store.mm, "identifier") }, shownId(e)),
     kindLabel(e),
     statusPill(e.status),
-    entry === undefined ? null : verificationMark(entry.status, words),
+    entry === undefined ? null : verificationMark(entry.status),
     more,
   );
 }
@@ -76,8 +71,16 @@ const packageLinks = (e: DataExportElement): HTMLElement | null => {
       );
 };
 
-/** The head of a page of `e`; `page` names the page for a screen reader, since the title is the same on all. */
-const head = (e: DataExportElement, page: string | undefined): HTMLElement =>
+/**
+ * The head of a page of `e`, with the tabs below its title; `page` names the page for a screen reader, since the title
+ * is the same on all.
+ */
+const head = (
+  e: DataExportElement,
+  page: string | undefined,
+  current: string,
+  from: string | null,
+): HTMLElement =>
   h(
     "div",
     { class: "ehead" },
@@ -94,6 +97,7 @@ const head = (e: DataExportElement, page: string | undefined): HTMLElement =>
       page === undefined ? null : h("span", { class: "sr" }, `${page}: `),
       h("span", { "data-field": TITLE }, e.title === "" ? e.shortId : e.title),
     ),
+    elementTabs(e, current, from),
   );
 
 /** Previous and next in the list the element was opened from, on the same page of the element. */
@@ -104,7 +108,9 @@ function walk(id: string, current: string, route: Route): Child {
     return null;
   }
   // What a page keeps in its address, such as the depth of a graph, goes along; a place in its own list does not.
-  const params = Object.fromEntries(Object.entries(ownParams(route)).filter(([key]) => key !== "offset"));
+  const params = Object.fromEntries(
+    Object.entries(ownParams(route)).filter(([key]) => key !== "offset" && key !== "criterion"),
+  );
   const step = (e: ElementPart | undefined, name: string, cls: string): HTMLElement => {
     const drawn = cls === "prev" ? icon.back() : icon.forward();
     if (e === undefined) {
@@ -169,9 +175,8 @@ const readOnlyNote = (e: DataExportElement): Child =>
     ? h("p", { class: "notice" }, h("strong", null, "Read only."), ` ${whyReadOnly(e)}`)
     : null;
 
-/** The top bar of a page of one element; `e` is what is known of it, `got` what ReqSeq gave. */
+/** The top bar of a page of one element; `got` is what ReqSeq gave. */
 function topbar(
-  e: ElementHead | undefined,
   got: DataExportElement | undefined,
   current: string,
   route: Route,
@@ -200,7 +205,6 @@ function topbar(
           decisions(el(got.id), { again: hasStatusHint(got), version: got.version }),
           editControl(got, route, isWritable),
         ),
-    e === undefined ? null : elementTabs(e, current, from),
   );
 }
 
@@ -224,27 +228,35 @@ export const elementPage = (
   h(
     "div",
     { class: "page-bg" },
-    topbar(got.element, got.element, current, route, isWritable),
+    topbar(got.element, current, route, isWritable),
     h(
       "div",
       { class: "epage" },
       flashBox(route),
       readOnlyNote(got.element),
-      head(got.element, name),
+      head(got.element, name, current, wayBack(route)),
       name === undefined ? body : h("div", { class: "sub" }, body),
     ),
   );
 
 /** The page of an element that could not be read. */
-export const elementErrorPage = (
+export function elementErrorPage(
   current: string,
   route: Route,
   title: string,
   error: HTMLElement,
-): HTMLElement =>
-  h(
+): HTMLElement {
+  const e = el(route.parts[1]);
+  return h(
     "div",
     { class: "page-bg" },
-    topbar(el(route.parts[1]), undefined, current, route),
-    h("div", { class: "epage" }, h("div", { class: "sub" }, h("h1", { class: "sr" }, title), error)),
+    topbar(undefined, current, route),
+    h(
+      "div",
+      { class: "epage" },
+      h("h1", { class: "sr" }, title),
+      e === undefined ? null : elementTabs(e, current, wayBack(route)),
+      h("div", { class: "sub" }, error),
+    ),
   );
+}
