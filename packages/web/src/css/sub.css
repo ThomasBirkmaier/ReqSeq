@@ -51,11 +51,6 @@
   color: var(--dim);
   max-width: 70ch;
 }
-.sub .sect {
-  font-size: 15px;
-  font-weight: 600;
-  margin-top: 10px;
-}
 .sub .none {
   font-size: 13px;
   color: var(--faint);

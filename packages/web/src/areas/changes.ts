@@ -1238,7 +1238,12 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
   const parts: HTMLElement[] = [];
   if (diff.text !== undefined) {
     parts.push(
-      h("section", { class: "dsec" }, h("h3", null, "Text"), wording(diff.text.before, diff.text.after)),
+      h(
+        "section",
+        { class: "dsec" },
+        h("h3", { class: "sect" }, "Text"),
+        wording(diff.text.before, diff.text.after),
+      ),
     );
   }
   if (diff.criteria.length > 0) {
@@ -1246,7 +1251,7 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
       h(
         "section",
         { class: "dsec" },
-        h("h3", null, "Acceptance criteria"),
+        h("h3", { class: "sect" }, "Acceptance criteria"),
         diff.criteria.map((c) => {
           const head =
             c.before === undefined
@@ -1272,7 +1277,7 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
       h(
         "section",
         { class: "dsec" },
-        h("h3", null, "Properties"),
+        h("h3", { class: "sect" }, "Properties"),
         diff.properties.map((p) =>
           h(
             "div",
@@ -1293,7 +1298,7 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
       h(
         "section",
         { class: "dsec" },
-        h("h3", null, "Relations"),
+        h("h3", { class: "sect" }, "Relations"),
         h(
           "ul",
           { class: "drel" },
@@ -1365,7 +1370,7 @@ export function linksToReview(all: readonly Problem[], done: Written = written):
   return h(
     "section",
     { class: "dsec review" },
-    h("h3", null, "Links to review"),
+    h("h3", { class: "sect" }, "Links to review"),
     h(
       "p",
       { class: "note" },

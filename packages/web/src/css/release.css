@@ -30,17 +30,14 @@
 .rlines > ul {
   list-style: none;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--pane);
 }
 .rlines > ul > li {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto;
   gap: 10px;
   align-items: baseline;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line-soft);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
   font-size: 14px;
 }
 .rlines > ul > li:last-child {
@@ -73,14 +70,6 @@
 [data-mark="bad"] > .rmark {
   color: var(--bad);
 }
-.rmsgs {
-  margin-top: 30px;
-}
-.rmsgs h2 {
-  margin-bottom: 10px;
-  font-size: 13px;
-  font-weight: 600;
-}
 .release .create {
   position: sticky;
   top: 36px;
@@ -89,10 +78,6 @@
   align-self: start;
   display: grid;
   gap: 12px;
-  padding: 18px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--pane);
 }
 .release .create h2 {
   font-size: 15px;

@@ -127,8 +127,12 @@ export function notVerifiedSection(
     { class: "nv", "aria-labelledby": id },
     h(
       "div",
-      { class: "nv-head" },
-      h("h2", { id, tabindex: -1 }, `${reqWords(store.mm)} not verified`),
+      { class: "sect-bar" },
+      h(
+        "h2",
+        { class: "sect", id, tabindex: -1 },
+        h("span", { class: "gname" }, `${reqWords(store.mm)} not verified`),
+      ),
       h(
         "a",
         { class: "link", href: verificationList(OPEN) },

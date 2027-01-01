@@ -8,6 +8,7 @@ import { call } from "../api.js";
 import { dateText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
+import { sectBar } from "../element-rows.js";
 import { frame, prepareRail } from "../layout.js";
 import { isInvalid, packageWord, reqWords, typesWith } from "../meaning.js";
 import { swap } from "../motion.js";
@@ -171,7 +172,7 @@ function changesLine(b: Prepared["baseline"], problems: Prepared["problems"]): H
 }
 
 const section = (part: string, title: string, ...body: Child[]): HTMLElement =>
-  h("section", { class: "rmsgs", "data-part": part }, h("h2", null, title), body);
+  h("section", { class: "rmsgs", "data-part": part }, sectBar(title), body);
 
 function createForm(): HTMLElement {
   const name = h("input", {

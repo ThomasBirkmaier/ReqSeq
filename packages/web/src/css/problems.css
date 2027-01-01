@@ -4,9 +4,6 @@
   padding: 0;
   display: grid;
   grid-template-columns: fit-content(150px) minmax(0, 1fr) auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--pane);
 }
 .pgroup {
   display: grid;
@@ -14,8 +11,8 @@
   grid-template-columns: subgrid;
   gap: 2px 0;
   align-items: baseline;
-  padding: 13px 16px;
-  border-bottom: 1px solid var(--line-soft);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
   font-size: 14px;
 }
 .pgroup:last-child {

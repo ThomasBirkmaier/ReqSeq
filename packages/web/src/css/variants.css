@@ -1,5 +1,12 @@
 /* A variant compared with the core: what it adds, replaces and excludes, and the form that excludes a core
    requirement. */
+.list.vpage {
+  background: none;
+  border-right: 0;
+}
+.vpage .group {
+  background: none;
+}
 .vpage .lscroll {
   display: grid;
   gap: 18px;
@@ -42,17 +49,9 @@
 }
 .exform {
   margin: 0 22px;
-  padding: 18px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--pane);
   display: grid;
   gap: 10px;
   max-width: 640px;
-}
-.exform .sect {
-  font-size: 15px;
-  font-weight: 600;
 }
 .exform .row {
   display: flex;

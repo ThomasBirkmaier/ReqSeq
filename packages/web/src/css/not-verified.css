@@ -1,39 +1,22 @@
 /* The requirements that are not verified, with what each lacks (areas/not-verified.ts), on the check before a baseline. */
-.nv {
-  margin-top: 30px;
-}
-.nv-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-.nv-head h2 {
-  font-size: 13px;
-  font-weight: 600;
-}
-.nv-head h2::first-letter {
+.nv .sect .gname::first-letter,
+.nv .sect::first-letter {
   text-transform: uppercase;
 }
-.nv-head .link {
+.nv .sect-bar .link {
   font-size: 13px;
 }
 .nv-rows {
   list-style: none;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--pane);
 }
 .nv-rows > li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 16px;
   align-items: baseline;
-  padding: 13px 16px;
-  border-bottom: 1px solid var(--line-soft);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
   font-size: 14px;
 }
 .nv-rows > li:last-child {
