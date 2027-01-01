@@ -905,12 +905,6 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
         undefined,
         "v-only",
       ),
-      field(
-        "Item under test",
-        h("input", { name: "item", type: "text", autocomplete: "off", required: true }),
-        "The build, sample or document that was checked.",
-        "v-only",
-      ),
       hasVariants() && store.variants.length > 0
         ? field(
             "Holds for",
@@ -922,6 +916,12 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
             "v-only",
           )
         : null,
+      field(
+        "Item under test",
+        h("input", { name: "item", type: "text", autocomplete: "off", required: true }),
+        "The build, sample or document that was checked.",
+        "wide v-only",
+      ),
       field(
         "Reason",
         h("textarea", { name: "reason", rows: 2, required: true }),

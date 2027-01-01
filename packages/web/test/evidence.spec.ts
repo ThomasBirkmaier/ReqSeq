@@ -133,7 +133,16 @@ test("a criterion offers the form with only its box ticked, and Cancel closes it
       .getByRole("checkbox")
       .nth((display.rows[row]?.criterion ?? 1) - 1),
   ).toBeChecked();
-  await form.getByRole("button", { name: "Cancel" }).click();
+  // The buttons stand apart, and the group of the criteria starts where the fields do.
+  const left = async (x: Locator): Promise<number> => (await x.boundingBox())?.x ?? NaN;
+  const submit = await form.getByRole("button", { name: "Record the check" }).boundingBox();
+  const cancel = form.getByRole("button", { name: "Cancel" });
+  expect((await left(cancel)) - (submit?.x ?? NaN) - (submit?.width ?? NaN)).toBeGreaterThanOrEqual(8);
+  expect(await left(form.getByText("Criteria it covers"))).toBeCloseTo(
+    await left(form.getByText("Result", { exact: true })),
+    0,
+  );
+  await cancel.click();
   await expect(form).toBeHidden();
   await expect(page.locator(".rec-open")).toBeFocused();
 });
