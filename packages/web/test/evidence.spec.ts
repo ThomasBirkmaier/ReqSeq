@@ -248,6 +248,55 @@ test("a requirement that its children verify is not called unverified", async ({
   }
 });
 
+test("a requirement that its children verify in one view says what the other views show", async ({
+  page,
+}) => {
+  const workspace = await createFixtureWorkspace({ fixture: "SR-261/views" });
+  const run = runOn(workspace.root);
+  const server = await startUi(workspace.root);
+  try {
+    const create = async (title: string, parent?: string): Promise<string> => {
+      const { element } = await run("element.create", {
+        type: "system-requirement",
+        title,
+        text: `${title}.`,
+        ...(parent === undefined ? {} : { relations: { "derives-from": parent } }),
+      });
+      return element.id;
+    };
+    const parent = await create("Show the weather");
+    const child = await create("Show the rain", parent);
+    const check = (ref: string, day: string, result: "passed" | "failed", variant?: string) =>
+      run("evidence.record", {
+        ref,
+        kind: "verification",
+        method: "inspection",
+        result,
+        item: "sample 1",
+        date: `2026-12-${day}T10:00:00Z`,
+        ...(variant === undefined ? {} : { variant }),
+      });
+    await check(child, "01", "passed");
+    const [coast, mountain] = ["a1", "b2"].map((end) => `26126126-0000-4000-8000-0000000000${end}`);
+    await check(parent, "01", "passed", coast);
+    await check(parent, "02", "failed", mountain);
+    await openPage(page, server.url, `/evidence/${parent}`);
+    const sentence = page.locator(".evi > div > .prose");
+    await expect(sentence).toHaveText(
+      "Verified through its children in Core, but not in every view: the requirement fails.",
+    );
+    await expect(page.locator(".ecrits .gname").first()).toHaveText("Not verified in every view");
+    await check(parent, "03", "passed", mountain);
+    await expect(sentence).toHaveText("Verified in every view, in Core through its children.");
+    await expect(page.locator(".ecrits .gname").first()).toHaveText(
+      "Without evidence of its own in some views",
+    );
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
 test("where the records name several items, the line above the criteria names the one checked last", async ({
   page,
 }) => {

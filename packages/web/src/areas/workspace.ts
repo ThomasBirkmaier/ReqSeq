@@ -559,7 +559,7 @@ function createStep(
     }
   });
   // What a person types takes the place of the proposed name. The click that gives the focus sets the cursor after it,
-  // so it selects the name too; the next click sets the cursor.
+  // in WebKit only after the event, so the name is selected again then; the next click sets the cursor.
   let isFirstClick = false;
   const selectProposed = (): void => {
     if (nameField.input.value === proposed) {
@@ -571,8 +571,12 @@ function createStep(
     selectProposed();
   });
   nameField.input.addEventListener("click", () => {
-    if (isFirstClick && nameField.input.selectionStart === nameField.input.selectionEnd) {
-      selectProposed();
+    if (isFirstClick) {
+      setTimeout(() => {
+        if (nameField.input.selectionStart === nameField.input.selectionEnd) {
+          selectProposed();
+        }
+      });
     }
     isFirstClick = false;
   });

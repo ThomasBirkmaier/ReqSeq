@@ -322,6 +322,33 @@ function sectionsOf(
 const statusHere = ({ element }: ElementGetOutput): string | undefined =>
   element.verification?.find(({ view }) => view === store.view)?.status;
 
+/** What the page says on the verification of `got` with the rows `rows`, and what heads the rows `missing` evidence. */
+function verificationWords(
+  rows: readonly EvidenceRow[],
+  got: ElementGetOutput,
+): { readonly sentence: string; readonly missing: string } {
+  const here = statusHere(got);
+  const isIndirect = here === "indirect";
+  const verifiedIn =
+    store.variants.length > 0 && (isIndirect || here === "verified") ? variantName(store.view) : undefined;
+  // The rows count what the requirement has of its own, so a view its children verify is a gap in them.
+  const all = got.element.verification ?? [];
+  const throughChildren = all.every(({ status }) => status === "verified" || status === "indirect")
+    ? all.filter(({ status }) => status === "indirect").map(({ view }) => variantName(view))
+    : [];
+  return {
+    sentence: verificationSentence(rows, verifiedIn, isIndirect, throughChildren),
+    missing:
+      isIndirect && isWithoutOwn(rows)
+        ? "Without evidence of its own"
+        : throughChildren.length > 0
+          ? "Without evidence of its own in some views"
+          : verifiedIn === undefined
+            ? "Not verified"
+            : "Not verified in every view",
+  };
+}
+
 /** The evidence of the element `got` as `list` gives it, with `rows` for its criteria. */
 export function evidenceView(
   list: EvidenceListOutput,
@@ -419,17 +446,8 @@ export function evidenceView(
   };
   const shownOf: (readonly Entry[])[] = [];
   const verification = rows.filter((row) => row.kind === "verification");
-  const here = statusHere(got);
-  const isIndirect = here === "indirect";
-  const verifiedIn =
-    store.variants.length > 0 && (isIndirect || here === "verified") ? variantName(store.view) : undefined;
-  const missing =
-    isIndirect && isWithoutOwn(verification)
-      ? "Without evidence of its own"
-      : verifiedIn === undefined
-        ? "Not verified"
-        : "Not verified in every view";
-  const sections = sectionsOf(rows, missing)
+  const said = verificationWords(verification, got);
+  const sections = sectionsOf(rows, said.missing)
     .filter(([, each]) => each.length > 0)
     .map(([name, each]) => {
       shownOf.push(each.flatMap((row) => of.get(row) ?? []));
@@ -463,9 +481,7 @@ export function evidenceView(
       h(
         "p",
         { class: "prose" },
-        verification.length > 0
-          ? verificationSentence(verification, verifiedIn, isIndirect)
-          : validationSentence(rows[0]?.status, noun),
+        verification.length > 0 ? said.sentence : validationSentence(rows[0]?.status, noun),
       ),
       last === undefined ? null : h("p", { class: "shared", ...fullOnHover(last.item) }, last.text),
     ),

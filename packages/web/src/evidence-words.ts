@@ -61,15 +61,19 @@ export const isWithoutOwn = (rows: readonly EvidenceRow[]): boolean =>
  * One sentence on a requirement with the verification rows `rows`, which count in every view: whether it is verified,
  * and if not, what is missing. `verifiedIn` names the chosen view where the requirement is verified there;
  * `isIndirect`: there its children verify it, which they do only where it has no evidence of its own (SR-034); another
- * view can have some.
+ * view can have some. `throughChildren` names the views its children verify, where it is verified in every view.
  */
 export function verificationSentence(
   rows: readonly EvidenceRow[],
   verifiedIn?: string,
   isIndirect = false,
+  throughChildren: readonly string[] = [],
 ): string {
   if (isIndirect && isWithoutOwn(rows)) {
     return "Verified through its children, without evidence of its own.";
+  }
+  if (throughChildren.length > 0) {
+    return `Verified in every view, in ${and(throughChildren)} through its children.`;
   }
   const counted = rows.filter((row) => row.status !== undefined);
   const criteria = counted.filter((row) => row.criterion !== undefined);

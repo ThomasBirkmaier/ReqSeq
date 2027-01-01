@@ -64,6 +64,14 @@ describe("the sentence on the verification", () => {
     );
   });
 
+  it("says that a requirement is verified in every view where its children verify it in some of them", () => {
+    for (const isIndirect of [true, false]) {
+      expect(verificationSentence([row("open", undefined)], "Core", isIndirect, ["Core"])).toBe(
+        "Verified in every view, in Core through its children.",
+      );
+    }
+  });
+
   it("says of a validation what the last check said", () => {
     expect(validationSentence("validated", "need")).toBe("The need is validated.");
     expect(validationSentence("outdated", "need")).toContain("has changed since the last check");
