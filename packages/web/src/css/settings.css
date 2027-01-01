@@ -6,7 +6,7 @@
 
 /* ---------- Menu ---------- */
 .smenu {
-  background: var(--pane);
+  background: var(--list);
   border-right: 1px solid var(--line);
   min-height: 0;
   overflow-y: auto;
@@ -95,6 +95,7 @@
   display: none;
 }
 .sarea .lh {
+  background: var(--bg);
   padding: 20px 28px 16px;
 }
 .sarea .sah {

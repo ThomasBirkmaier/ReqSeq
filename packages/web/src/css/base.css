@@ -4,6 +4,7 @@
 :root {
   --bg: #eef0f1;
   --pane: #fff;
+  --list: #f6f7f8;
   --sunk: #f6f7f8;
   --ink: #14181d;
   --dim: #4f5962;
@@ -47,6 +48,7 @@
 :root[data-theme="dark"] {
   --bg: #1a1d21;
   --pane: #212429;
+  --list: #1d2024;
   --sunk: #272b30;
   --ink: #cdd1d5;
   --dim: #a3aab1;
@@ -85,6 +87,7 @@
   :root:not([data-theme="light"]) {
     --bg: #1a1d21;
     --pane: #212429;
+    --list: #1d2024;
     --sunk: #272b30;
     --ink: #cdd1d5;
     --dim: #a3aab1;
@@ -257,6 +260,7 @@ main:focus {
 
 /* ---------- Frame: rail, list, main area ---------- */
 .app {
+  background: var(--pane);
   display: grid;
   grid-template-columns: 256px 400px minmax(0, 1fr);
   height: 100vh;
@@ -269,6 +273,7 @@ main:focus {
 }
 /* The rail carries the hairline to the main area, so every page has it, also the wide ones (trace, matrix). */
 .rail {
+  background: var(--bg);
   border-right: 1px solid var(--line);
   padding: 18px 12px 0;
   display: flex;
@@ -617,8 +622,12 @@ main:focus {
   margin: 0;
 }
 
+/* Three grounds: what steers is grey (the rail, the head of a page), what is read is light, and a list beside it stands
+   between the two. */
 .list {
-  background: var(--pane);
+  --ground: var(--list);
+  --hover: var(--bg);
+  background: var(--ground);
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -627,6 +636,13 @@ main:focus {
 .lh {
   padding: 20px 22px 14px;
   border-bottom: 1px solid var(--line);
+}
+/* A list with the page for itself is what is read. */
+.app.wide .list {
+  --ground: var(--pane);
+}
+.app.wide .lh {
+  background: var(--bg);
 }
 .lh h1 {
   font-size: 17px;
@@ -652,7 +668,7 @@ main:focus {
   gap: 8px;
   position: sticky;
   top: 0;
-  background: linear-gradient(var(--pane) 80%, transparent);
+  background: linear-gradient(var(--ground, var(--pane)) 80%, transparent);
   z-index: 1;
 }
 .group a:hover {

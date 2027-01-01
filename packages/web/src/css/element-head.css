@@ -14,9 +14,13 @@
 /* The line under the tabs reaches over the whole page. */
 .epage > .ehead {
   max-width: none;
-  margin: 0 -28px 24px;
-  padding: 0 28px;
+  margin: -24px -28px 24px;
+  padding: 24px 28px 0;
   border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.epage > .ehead:not(:first-child) {
+  margin-top: 0;
 }
 .epage > .ehead:not(:has(.etabs)) {
   padding-bottom: 18px;
@@ -25,6 +29,7 @@
   margin: 0;
   padding: 0;
   border: 0;
+  background: none;
 }
 .ehead h1 {
   font-size: 25px;
@@ -78,7 +83,10 @@
   }
   .epage > .ehead {
     margin-inline: -16px;
-    padding-inline: 16px;
+    padding: 18px 16px 0;
+  }
+  .epage > .ehead:first-child {
+    margin-top: -18px;
   }
   .ehead h1 {
     font-size: 22px;
