@@ -242,9 +242,15 @@ test("each acceptance criterion copies with its reference, and all of them at on
   await expect(page.locator("#live")).toHaveText(`Criterion ${String(texts.length)} copied.`);
   await expect(last).toHaveText("Copied");
   expect(await clipboard()).toBe(expected.at(-1));
-  await expect(page.locator(".copied-hint")).toContainText("A test with this reference in its name counts");
+  const hint = page.locator(".copied-hint");
+  await expect(hint).toContainText("A test with this reference in its name counts");
+  const height = (await hint.boundingBox())?.height;
+  // It goes by itself and nothing below it moves; copying again brings it back.
+  await expect(hint).toBeHidden({ timeout: 10_000 });
+  expect(await hint.evaluate((x) => x.getBoundingClientRect().height)).toBe(height);
   await page.getByRole("button", { name: "Copy all criteria" }).press("Enter");
   await expect(page.locator("#live")).toHaveText("All criteria copied.");
+  await expect(hint).toBeVisible();
   expect(await clipboard()).toBe(expected.join("\n"));
   expect(await clipboard()).toMatch(/^\[[^\]]+\/AK-[^\]]+\] /m);
 });

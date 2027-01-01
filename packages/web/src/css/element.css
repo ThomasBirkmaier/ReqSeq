@@ -455,6 +455,13 @@ a.node:hover {
   margin: 0 0 10px;
   font-size: 13px;
   color: var(--dim);
+  transition:
+    opacity var(--mid) var(--ease),
+    visibility var(--mid);
+}
+.copied-hint.past {
+  opacity: 0;
+  visibility: hidden;
 }
 .card .unread-hint {
   margin: 4px 0 12px;
