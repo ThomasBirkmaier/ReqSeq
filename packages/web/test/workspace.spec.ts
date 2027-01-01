@@ -415,6 +415,18 @@ test("a folder that is not the one meant leads on: a workspace below, none yet, 
       await expect(creating.getByLabel("Folder", { exact: true })).toHaveValue(empty);
       await expect(creating.getByLabel("Name", { exact: true })).toHaveValue("Weather station");
       await expect(creating.getByLabel("Name", { exact: true })).toBeFocused();
+      // Typing replaces the proposed name, also after a click into the field; a second click sets the cursor.
+      const name = creating.getByLabel("Name", { exact: true });
+      await creating.getByLabel("Folder", { exact: true }).focus();
+      await name.click();
+      await page.keyboard.type("Harbour");
+      await expect(name).toHaveValue("Harbour");
+      await name.fill("Weather station");
+      await creating.getByLabel("Folder", { exact: true }).focus();
+      await name.click();
+      await name.click({ position: { x: 300, y: 10 } });
+      await page.keyboard.type(" 2");
+      await expect(name).toHaveValue("Weather station 2");
       // One already.
       await creating.getByLabel("Folder", { exact: true }).fill(path.join(project, "spec"));
       await creating.getByRole("button", { name: "Create and open" }).click();

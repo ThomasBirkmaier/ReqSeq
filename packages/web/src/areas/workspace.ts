@@ -558,6 +558,24 @@ function createStep(
       nameField.input.dispatchEvent(new Event("input", { bubbles: true }));
     }
   });
+  // What a person types takes the place of the proposed name. The click that gives the focus sets the cursor after it,
+  // so it selects the name too; the next click sets the cursor.
+  let isFirstClick = false;
+  const selectProposed = (): void => {
+    if (nameField.input.value === proposed) {
+      nameField.input.select();
+    }
+  };
+  nameField.input.addEventListener("focus", () => {
+    isFirstClick = true;
+    selectProposed();
+  });
+  nameField.input.addEventListener("click", () => {
+    if (isFirstClick && nameField.input.selectionStart === nameField.input.selectionEnd) {
+      selectProposed();
+    }
+    isFirstClick = false;
+  });
   const metamodelField = textField(
     "Metamodel folder",
     "init-metamodel",

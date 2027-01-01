@@ -120,7 +120,7 @@ export async function queueData(): Promise<QueueData> {
               where: {
                 all: [
                   { status: settled },
-                  { verification: ["open"], ...(hasVariants() ? { variant: store.view } : {}) },
+                  { verification: ["failed", "open"], ...(hasVariants() ? { variant: store.view } : {}) },
                 ],
               },
             },
@@ -188,9 +188,16 @@ const hintRows = (code: string, meta: (hints: readonly Problem[]) => Child): Que
 
 const single = (rows: readonly QueueRow[]): readonly QueueGroup[] => [{ title: null, rows }];
 
+const isFailed = (id: string): boolean => verificationOf(id)?.status === "failed";
+
 const criteriaMeta = (id: string): string => {
   const v = verificationOf(id);
-  return v?.total === undefined ? "" : `${String(v.verified)} of ${String(v.total)} criteria verified`;
+  return [
+    isFailed(id) ? "Failed" : "",
+    v?.total === undefined ? "" : `${String(v.verified)} of ${String(v.total)} criteria verified`,
+  ]
+    .filter((part) => part !== "")
+    .join(", ");
 };
 
 const queues = new Map<string, Queue>();
@@ -251,10 +258,12 @@ addQueue({
   sub: () =>
     `${settledWords(store.mm)} elements with at least one criterion without passed evidence for the current version.`,
   settledBy: "evidence",
+  // What only has outdated evidence is in "Evidence outdated". A failed check is the worst, so it comes first.
   groups: () =>
     single(
       current()
         .settledOpen.filter((id) => store.verification.get(id)?.verification !== undefined)
+        .sort((a, b) => Number(isFailed(b)) - Number(isFailed(a)))
         .map((id) => {
           const meta = criteriaMeta(id);
           return meta === "" ? { id } : { id, meta, note: `${meta}.` };

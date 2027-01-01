@@ -10,6 +10,7 @@ import { sectBar } from "../element-rows.js";
 import type { EvidenceRow } from "../evidence-words.js";
 import {
   gapOf,
+  isWithoutOwn,
   lastChecked,
   systemsOf,
   validationSentence,
@@ -417,14 +418,17 @@ export function evidenceView(
     return bar;
   };
   const shownOf: (readonly Entry[])[] = [];
-  const isIndirect = statusHere(got) === "indirect";
+  const verification = rows.filter((row) => row.kind === "verification");
+  const here = statusHere(got);
+  const isIndirect = here === "indirect";
   const verifiedIn =
-    store.variants.length > 0 && statusHere(got) === "verified" ? variantName(store.view) : undefined;
-  const missing = isIndirect
-    ? "Without evidence of its own"
-    : verifiedIn === undefined
-      ? "Not verified"
-      : "Not verified in every view";
+    store.variants.length > 0 && (isIndirect || here === "verified") ? variantName(store.view) : undefined;
+  const missing =
+    isIndirect && isWithoutOwn(verification)
+      ? "Without evidence of its own"
+      : verifiedIn === undefined
+        ? "Not verified"
+        : "Not verified in every view";
   const sections = sectionsOf(rows, missing)
     .filter(([, each]) => each.length > 0)
     .map(([name, each]) => {
@@ -450,7 +454,6 @@ export function evidenceView(
           ),
         );
   const last = lastChecked(records);
-  const verification = rows.filter((row) => row.kind === "verification");
   const body = h(
     "div",
     { class: "evi" },

@@ -53,17 +53,22 @@ const verifiedSentence = (criteria: number): string =>
       ? "Its criterion is verified."
       : `${criteria === 2 ? "Both" : `All ${inWords(criteria)}`} criteria are verified.`;
 
+/** Whether none of `rows` has evidence, in any view. */
+export const isWithoutOwn = (rows: readonly EvidenceRow[]): boolean =>
+  rows.every((row) => row.status === undefined || gapOf(row) === "none");
+
 /**
  * One sentence on a requirement with the verification rows `rows`, which count in every view: whether it is verified,
  * and if not, what is missing. `verifiedIn` names the chosen view where the requirement is verified there;
- * `isIndirect`: there its children verify it, which they do only where it has no evidence of its own (SR-034).
+ * `isIndirect`: there its children verify it, which they do only where it has no evidence of its own (SR-034); another
+ * view can have some.
  */
 export function verificationSentence(
   rows: readonly EvidenceRow[],
   verifiedIn?: string,
   isIndirect = false,
 ): string {
-  if (isIndirect) {
+  if (isIndirect && isWithoutOwn(rows)) {
     return "Verified through its children, without evidence of its own.";
   }
   const counted = rows.filter((row) => row.status !== undefined);
@@ -81,7 +86,7 @@ export function verificationSentence(
   const parts = gapParts(counted, criteria);
   return verifiedIn === undefined
     ? `Not verified yet: ${and(parts)}.`
-    : `Verified in ${verifiedIn}, but not in every view: ${and(parts).replaceAll(" in some views", "")}.`;
+    : `Verified ${isIndirect ? "through its children " : ""}in ${verifiedIn}, but not in every view: ${and(parts).replaceAll(" in some views", "")}.`;
 }
 
 /** One sentence on an element that is validated only, such as a need; `noun` names it. */

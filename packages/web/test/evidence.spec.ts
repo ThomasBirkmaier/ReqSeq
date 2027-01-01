@@ -893,12 +893,22 @@ test("the evidence beside the page walks through all of it, keeps to the page an
     await expect(position).toHaveText("5 of 6");
     await expect(aside(page).locator(".prose")).toHaveText("case 5");
     expect(await scrolled()).toBe(10);
+    // At its end too, where the page is longer beside the evidence than alone.
+    await page.setViewportSize({ width: 1100, height: 400 });
+    await page.addStyleTag({ content: ".epanel:has(+ .side) .evi { padding-bottom: 600px }" });
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    });
+    const end = await scrolled();
+    await record("case 7", "kone", "build 2 (linux)", "11", "passed");
+    await expect(position).toHaveText("5 of 7");
+    expect(await scrolled()).toBe(end);
     await page.setViewportSize({ width: 390, height: 400 });
     await page.evaluate(() => {
       window.scrollTo(0, 30);
     });
-    await record("case 7", "kone", "build 2 (linux)", "11", "passed");
-    await expect(position).toHaveText("5 of 7");
+    await record("case 8", "kone", "build 2 (linux)", "11", "passed");
+    await expect(position).toHaveText("5 of 8");
     expect(await scrolled()).toBe(30);
     await page.setViewportSize({ width: 1440, height: 900 });
 

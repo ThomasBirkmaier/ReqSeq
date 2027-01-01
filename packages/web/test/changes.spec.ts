@@ -300,6 +300,7 @@ const FOLDED: readonly string[] = ["element.changed-since-status", "evidence.out
 const PLAIN: Readonly<Record<string, string>> = {
   "element.missing-required": "Not filled in yet: ",
   "trace.no-parent": "It derives from nothing yet.",
+  "element.criterion-key-missing": "no key yet",
 };
 /** What a person writes in on the page of the element. */
 const WRITTEN_IN: readonly string[] = [...Object.keys(PLAIN), "relation.too-few"];

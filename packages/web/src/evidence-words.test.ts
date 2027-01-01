@@ -54,6 +54,16 @@ describe("the sentence on the verification", () => {
     );
   });
 
+  it("names the view whose children verify a requirement where another view has evidence that fails", () => {
+    const rows = [row("failed", 1), row("open", 2, []), row(undefined, 3, [])];
+    expect(verificationSentence(rows, "Core", true)).toBe(
+      "Verified through its children in Core, but not in every view: one criterion fails and one has no evidence.",
+    );
+    expect(verificationSentence([row("open", 1, []), row(undefined, 2, [])], "Core", true)).toBe(
+      "Verified through its children, without evidence of its own.",
+    );
+  });
+
   it("says of a validation what the last check said", () => {
     expect(validationSentence("validated", "need")).toBe("The need is validated.");
     expect(validationSentence("outdated", "need")).toContain("has changed since the last check");

@@ -552,3 +552,29 @@ test("on a narrow window the list comes first and the element has a way back to 
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(panel(page).locator(".card")).toBeVisible();
 });
+
+test("an approved requirement whose check failed leads the ones not fully verified", async ({
+  page,
+  open,
+  ui,
+}) => {
+  // One that is verified, so that only the failed check brings it into the queue.
+  const { partial = [] } = await ui.run("element.list", {
+    fields: ["title"],
+    selection: { where: { all: [{ status: ["approved"] }, { verification: ["verified"] }] } },
+    limit: 1,
+  });
+  const ref = partial[0]?.id ?? "none";
+  await ui.run("evidence.record", {
+    ref,
+    kind: "verification",
+    method: "test",
+    result: "failed",
+    item: "build 1",
+    testCase: "fails",
+  });
+  await open("/q/approved-no-evidence");
+  await shows(page, ref);
+  expect(await idOf(page, 0)).toBe(ref);
+  await expect(page.locator(".list .it").first()).toContainText("Failed, ");
+});

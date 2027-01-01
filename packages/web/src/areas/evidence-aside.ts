@@ -187,13 +187,15 @@ function facts(
 
 /**
  * Lets the evidence of `view` open beside the page `panel` of `e` in `root`, and opens again what stood open before the
- * page was drawn anew. Gives what opens an entry, or closes it where it is the one shown.
+ * page was drawn anew, which the person had scrolled to `at`. Gives what opens an entry, or closes it where it is the
+ * one shown.
  */
 export function evidenceAside(
   root: HTMLElement,
   view: EvidenceView,
   e: DataExportElement,
   noun: string,
+  at: number,
 ): (entry: Entry) => void {
   let shown: Entry | undefined;
   let side: HTMLElement | undefined;
@@ -220,9 +222,8 @@ export function evidenceAside(
    */
   const put = (to: HTMLElement | undefined, line: HTMLElement | undefined, isBack = false): void => {
     const top = line?.getBoundingClientRect().top ?? 0;
-    const at = window.scrollY;
     if (side === undefined && !isBack) {
-      scrolled = at;
+      scrolled = window.scrollY;
     }
     side = to;
     putAside(root, to);

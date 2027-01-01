@@ -664,6 +664,8 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     rows.length === 0 && list.records.length === 0,
     rerender,
   );
+  // Without the evidence beside it the page can be shorter, and then the browser moves it.
+  const at = window.scrollY;
   const drawn = await showBeside(
     root,
     route,
@@ -689,7 +691,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     return;
   }
   focusCriterion(root, route);
-  open = evidenceAside(root, view, e, isNeed(store.mm, e.type) ? "Need" : "Requirement");
+  open = evidenceAside(root, view, e, isNeed(store.mm, e.type) ? "Need" : "Requirement", at);
   if (wanted === e.id) {
     // Once the page has arrived, which gives the focus to its heading.
     setTimeout(() => {
