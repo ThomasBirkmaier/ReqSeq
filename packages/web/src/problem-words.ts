@@ -9,13 +9,14 @@ import { and } from "./writing/words.js";
 
 export const MISSING = "element.missing-required";
 export const NO_PARENT = "trace.no-parent";
+export const KEYS_MISSING = "element.criterion-key-missing";
 export const LINK_OUTDATED = "relation.outdated";
 
 /** The problems that say more on click: which versions, from when. */
 export const OPENS: ReadonlySet<string> = new Set([CHANGED_SINCE_STATUS, "evidence.outdated", LINK_OUTDATED]);
 
 /** The problems a person settles by writing something in on the page of the element. */
-const WRITTEN_IN: ReadonlySet<string> = new Set([MISSING, NO_PARENT, "relation.too-few"]);
+const WRITTEN_IN: ReadonlySet<string> = new Set([MISSING, NO_PARENT, KEYS_MISSING, "relation.too-few"]);
 export const isWrittenIn = ({ code }: Pick<Problem, "code">): boolean => WRITTEN_IN.has(code);
 
 /**
@@ -24,6 +25,12 @@ export const isWrittenIn = ({ code }: Pick<Problem, "code">): boolean => WRITTEN
  */
 export const isUsual = ({ code }: Pick<Problem, "code">): boolean =>
   code === "baseline.repository-commit-differs";
+
+/** How many acceptance criteria have no key, as `problems` report it. */
+export function keysMissing(problems: readonly Problem[]): string {
+  const count = problems.reduce((n, p) => n + (p.count ?? 1), 0);
+  return count === 1 ? "1 criterion has no key yet" : `${String(count)} criteria have no key yet`;
+}
 
 const changedSince = (status: string | undefined): string =>
   `Changed since ${status === undefined ? "its status was set" : `it was set to ${statusName(store.mm, status)}`}. Read it, then set the status again if the change is right.`;
@@ -40,6 +47,8 @@ export function plainWords(code: string, problems: readonly Problem[], status?: 
     }
     case NO_PARENT:
       return "It derives from nothing yet.";
+    case KEYS_MISSING:
+      return `${keysMissing(problems)}. A test names a criterion by its key.`;
     case CHANGED_SINCE_STATUS:
       return changedSince(status);
     case "evidence.outdated":

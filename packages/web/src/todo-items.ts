@@ -8,7 +8,7 @@ import { elementProblemGroups } from "@reqseq/core/displays";
 import { isNote, readable } from "./areas/problems.js";
 import type { Metamodel } from "./meaning.js";
 import { isReq, kindName, propLabel, relKind, statusName, typeName } from "./meaning.js";
-import { LINK_OUTDATED, MISSING, NO_PARENT } from "./problem-words.js";
+import { KEYS_MISSING, LINK_OUTDATED, MISSING, NO_PARENT, keysMissing } from "./problem-words.js";
 import { CHANGED_SINCE_STATUS } from "./queues.js";
 import { el, store } from "./store.js";
 import { and } from "./writing/words.js";
@@ -154,6 +154,11 @@ export function wordsOf(item: Item, type: string | undefined, status: string | u
     }
     case NO_PARENT:
       return { title: "It derives from nothing yet", what: "Add a relation to what it comes from." };
+    case KEYS_MISSING:
+      return {
+        title: keysMissing(problems),
+        what: "A test names a criterion by its key. Edit, then choose Give keys.",
+      };
     case MISSING_TARGET:
       if (problems.length === 1) {
         return missingTarget(mm, first);

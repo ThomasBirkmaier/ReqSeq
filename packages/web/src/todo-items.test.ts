@@ -102,6 +102,14 @@ describe("wordsOf", () => {
     });
   });
 
+  it("says how many criteria have no key and where they get one", () => {
+    const item = only(problem("element.criterion-key-missing", { count: 2 }));
+    expect(wordsOf(item, sr, "draft")).toEqual({
+      title: "2 criteria have no key yet",
+      what: "A test names a criterion by its key. Edit, then choose Give keys.",
+    });
+  });
+
   it("speaks of approving only for a status of that name", () => {
     const item = only(problem("element.changed-since-status"));
     expect(wordsOf(item, sr, "approved")).toEqual({
