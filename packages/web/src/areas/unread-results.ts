@@ -1,15 +1,16 @@
 // Test results that lie in an evidence folder but count for nothing yet, because no test case has the version of the
-// requirement it names (`evidence.not-enriched` of `workspace.check`): the evidence of an element and the page Problems
-// name the files and read them in with `evidence.enrichJunit`.
+// requirement it names (`evidence.not-enriched` of `workspace.check`): the evidence of an element and a page of their
+// own name the files and read them in with `evidence.enrichJunit`; the inbox and an element that is not verified lead there.
 import "../css/unread-results.css";
 import type { EvidenceEnrichJunitOutput, Problem } from "@reqseq/core";
 import { call } from "../api.js";
 import { h } from "../dom.js";
 import { focusNotice } from "../focus.js";
+import type { RailLink } from "../layout.js";
 import { REDRAW, errorBox } from "../layout.js";
-import { parseHash } from "../router.js";
+import { hashOf, parseHash } from "../router.js";
 import { loadAfterWrite, store } from "../store.js";
-import { checkWorkspace } from "../workspace-check.js";
+import { checkWorkspace, checkedNow } from "../workspace-check.js";
 import { readable } from "./problems.js";
 
 /** A file whose results are not read in: as ReqSeq names it, and its path for the command. */
@@ -32,6 +33,17 @@ function filesOf(problems: readonly Problem[]): readonly ResultFile[] {
   }
   return [...files.values()];
 }
+
+/** How many files with results are not read in, as far as the check of the workspace answered. */
+export const unreadCount = (): number => filesOf(checkedNow()?.problems ?? []).length;
+
+/** The entry of the inbox while there are such files. */
+export const unreadLinks = (): readonly RailLink[] => {
+  const count = unreadCount();
+  return count === 0
+    ? []
+    : [{ href: hashOf("w", "results"), key: "w-results", name: "New test results", count, warn: true }];
+};
 
 const here = (): string => parseHash(location.hash).hash;
 

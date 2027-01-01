@@ -70,9 +70,15 @@ export function announce(text: string): void {
 
 /**
  * A button that puts `text` on the clipboard and says so: on the button for a moment, and to assistive technology
- * through the live region of the page.
+ * through the live region of the page. `then` runs once the text is there.
  */
-export const copyButton = (label: string, name: string, text: string, done: string): HTMLButtonElement => {
+export const copyButton = (
+  label: string,
+  name: string,
+  text: string,
+  done: string,
+  then?: () => void,
+): HTMLButtonElement => {
   const button = h("button", { type: "button", class: "btn sm copy", "aria-label": name }, label);
   let reset: ReturnType<typeof setTimeout> | undefined;
   button.addEventListener("click", () => {
@@ -87,6 +93,7 @@ export const copyButton = (label: string, name: string, text: string, done: stri
             button.textContent = label;
           }, 1500);
           announce(done);
+          then?.();
         },
         () => {
           announce("The browser did not allow copying. Select the text and copy it.");

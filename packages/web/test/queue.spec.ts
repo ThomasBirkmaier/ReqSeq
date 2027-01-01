@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { recordCommandCalls } from "./contract.js";
 import type { Ui } from "./fixtures.js";
 import { expect, test as shared } from "./fixtures.js";
+import { withIdentifiers } from "./read-messages.js";
 import { createWorkspace, runOn, startUi } from "./start-ui.js";
 
 const test = shared.extend<object, { ui: Ui }>({
@@ -425,6 +426,7 @@ test("a queue that no status settles shows ReqSeq's message above the element an
   ui,
 }) => {
   const { hints } = await ui.run("hint.list", { limit: 5000 });
+  const read = await withIdentifiers(ui.run);
   const cases = [
     { queue: "missing-relation", code: "relation.too-few", action: "Edit" },
     { queue: "evidence-outdated", code: "evidence.outdated", action: "Show its evidence" },
@@ -435,7 +437,7 @@ test("a queue that no status settles shows ReqSeq's message above the element an
     await open(`/q/${c.queue}`);
     const id = await idOf(page, 0);
     await shows(page, id);
-    const messages = hints.filter((x) => x.code === c.code && x.elementId === id).map((x) => x.message);
+    const messages = hints.filter((x) => x.code === c.code && x.elementId === id).map((x) => read(x.message));
     // Several of one kind are one line that opens.
     const lines = panel(page).locator(messages.length === 1 ? ".qwhy .pm" : ".qwhy details li");
     await expect(lines).toHaveText(messages);

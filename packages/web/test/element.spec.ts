@@ -225,10 +225,10 @@ test("each acceptance criterion copies with its reference, and all of them at on
   );
   // This requirement has criteria with references, so the copy is shown to carry them.
   expect(criterionReferences?.criteria.some((c) => c.reference !== undefined)).toBe(true);
-  // The reference as `element.get` gives it, before the text; a criterion without one as its text.
+  // The reference with the short ID, as on the page of the evidence, before the text; a criterion without one as its text.
   const expected = texts.map((text, at) => {
-    const reference = criterionReferences?.criteria.find((c) => c.criterion === at + 1)?.reference;
-    return reference === undefined ? text : `${reference} ${text}`;
+    const entry = criterionReferences?.criteria.find((c) => c.criterion === at + 1);
+    return entry?.reference === undefined ? text : `[${element.shortId}/AK-${entry.key ?? ""}] ${text}`;
   });
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await open(`/e/${ref}`);
@@ -242,6 +242,7 @@ test("each acceptance criterion copies with its reference, and all of them at on
   await expect(page.locator("#live")).toHaveText(`Criterion ${String(texts.length)} copied.`);
   await expect(last).toHaveText("Copied");
   expect(await clipboard()).toBe(expected.at(-1));
+  await expect(page.locator(".copied-hint")).toContainText("A test with this reference in its name counts");
   await page.getByRole("button", { name: "Copy all criteria" }).press("Enter");
   await expect(page.locator("#live")).toHaveText("All criteria copied.");
   expect(await clipboard()).toBe(expected.join("\n"));
@@ -275,13 +276,17 @@ test("the problems of an element stand on its page, several of one kind in one r
     expect(await rows.evaluateAll((li) => li.map((x) => x.getAttribute("data-severity")))).toEqual(
       groups.map((g) => g.severity),
     );
+    // A message names an element by the ID people know.
+    const { identifier = element.shortId, shortId } = element;
+    const shown = (p: { readonly message: string }): string =>
+      p.message.replace(`${shortId} (${identifier})`, identifier).replace(shortId, identifier);
     const row = page.locator(`.card .probs > ul > li[data-code="${several.code}"]`);
     await expect(row.locator("summary")).toContainText(several.title);
     await expect(row.locator("summary")).toContainText(String(several.problems.length));
     const messages = row.locator("details li");
     await expect(messages.first()).toBeHidden();
     await row.locator("summary").click();
-    await expect(messages).toHaveText(several.problems.map((p) => p.message));
+    await expect(messages).toHaveText(several.problems.map(shown));
     // With the keyboard: closed and opened again.
     await row.locator("summary").press("Enter");
     await expect(messages.first()).toBeHidden();
@@ -301,7 +306,7 @@ test("the problems of an element stand on its page, several of one kind in one r
       throw new Error("The third reference added no problem of the same kind");
     }
     await expect(row.locator("summary")).toContainText(String(more.problems.length));
-    await expect(messages).toHaveText(more.problems.map((p) => p.message));
+    await expect(messages).toHaveText(more.problems.map(shown));
     await expect(messages.last()).toBeVisible();
   } finally {
     const after = await ui.run("element.get", { ref });

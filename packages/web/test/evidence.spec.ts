@@ -203,6 +203,36 @@ test("a requirement without evidence lists its criteria, each with its reference
   }
 });
 
+test("where the records name several items, the line above the criteria names the one of the last run", async ({
+  page,
+}) => {
+  const { run, server, done } = await withoutEvidence();
+  try {
+    const ref = "SR-0000d1";
+    const keys =
+      (await run("element.get", { ref })).criterionReferences?.criteria.map(({ key }) => key ?? "") ?? [];
+    for (const [at, day] of ["07", "11"].entries()) {
+      await run("evidence.record", {
+        ref,
+        kind: "verification",
+        method: "test",
+        result: "passed",
+        item: `build ${String(at + 1)}`,
+        // Criterion 2 holds only in Coast.
+        criteria: [keys[at * 2] ?? ""],
+        testCase: `case ${String(at + 1)}`,
+        date: `2026-12-${day}T10:00:00Z`,
+      });
+    }
+    await openPage(page, server.url, `/evidence/${ref}`);
+    await expect(page.locator(".shared")).toContainText(
+      /^2 test cases, all passed\. Last run 11 Dec 2026, .* · item under test build 2\./,
+    );
+  } finally {
+    await done();
+  }
+});
+
 const resultFile = (name: string, timestamp?: string, isFailed = false): string =>
   `<testsuites><testsuite name="s"${timestamp === undefined ? "" : ` timestamp="${timestamp}"`}><testcase classname="s" name="${name}">${isFailed ? "<failure/>" : ""}</testcase></testsuite></testsuites>`;
 
@@ -351,13 +381,93 @@ test("the results of a test run are read in on the page and count for the criter
     await row.locator("> summary").click();
   }
   await expect(row.locator(".case .cn").filter({ hasText: "sounds" })).toHaveText("sounds");
-  // The page Problems has nothing to read in any more.
-  await open("/w/problems");
-  await expect(page.getByRole("heading", { name: "Problems" })).toBeVisible();
+  // The page of the results has nothing to read in any more, and the inbox does not name it.
+  await open("/w/results");
+  await expect(page.getByRole("heading", { level: 1, name: "New test results" })).toBeVisible();
   await expect(page.locator(".unread")).toBeHidden();
+  await expect(page.locator(".rail").getByRole("link", { name: "New test results" })).toHaveCount(0);
 });
 
-test("the page Problems reads results in too, and says which test names an element the workspace lacks", async ({
+test("results that arrive show in the inbox and on the requirement, which leads to reading them in", async ({
+  page,
+}) => {
+  const { run, server, folder, done } = await withoutEvidence();
+  try {
+    await openPage(page, server.url, "/e/SR-0000d1");
+    const hint = page.locator(".unread-hint");
+    await expect(page.locator(".crits")).toBeVisible();
+    await expect(hint).toHaveCount(0);
+    await fs.writeFile(path.join(folder, "a.xml"), resultFile("[SR-0000d1/AK-kone] a"));
+    await expect(hint).toBeVisible();
+    await expect(
+      page.locator(".rail").getByRole("link", { name: "New test results 1", exact: true }),
+    ).toHaveAttribute("href", "#/w/results");
+    await hint.getByRole("link", { name: "Read them in" }).click();
+    const unread = page.getByRole("form", { name: "New test results" });
+    await unread.getByLabel("Item under test").fill("build 1");
+    await unread.getByRole("button", { name: "Read in" }).click();
+    await expect(page.locator("#read-in")).toContainText("Read in 1 test case.");
+    await expect(page.locator(".rail").getByRole("link", { name: /^New test results/ })).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator(".crits")).toBeVisible();
+    await expect(hint).toHaveCount(0);
+
+    // Only what is not verified has the hint: criterion 2 does not hold in the core, so it does not count there.
+    await run("evidence.record", {
+      ref: "SR-0000d1",
+      kind: "verification",
+      method: "test",
+      item: "build 1",
+      result: "passed",
+      criteria: ["kthr"],
+    });
+    const { element } = await run("element.create", {
+      type: "system-requirement",
+      title: "Without criteria",
+    });
+    await fs.writeFile(path.join(folder, "b.xml"), resultFile("[SR-0000d3] b"));
+    await openPage(page, server.url, `/e/${element.shortId}`);
+    await expect(hint).toBeVisible();
+    await openPage(page, server.url, "/e/SR-0000d1");
+    await expect(page.locator(".rail").getByRole("link", { name: /^New test results/ })).toBeVisible();
+    await expect(page.locator(".crits .st.verified")).toHaveCount(2);
+    await expect(hint).toHaveCount(0);
+  } finally {
+    await done();
+  }
+});
+
+test("the page says what a copied reference is for, and not of a criterion without one", async ({ page }) => {
+  const workspace = await createFixtureWorkspace({ fixture: "SR-261/views" });
+  const file = path.join(workspace.root, "requirements", "SR-0000000000d1.md");
+  await fs.writeFile(
+    file,
+    (await fs.readFile(file, "utf8")).replace(
+      /- key: kone\r?\n +text: .*/,
+      "- text: Given [wind], then it shows.",
+    ),
+  );
+  const server = await startUi(workspace.root);
+  try {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openPage(page, server.url, "/e/SR-0000d1");
+    const hint = page.locator(".copied-hint");
+    const copied = async (name: string): Promise<string> => {
+      await page.getByRole("button", { name }).press("Enter");
+      await expect(page.locator("#live")).toContainText("copied.");
+      return page.evaluate(() => navigator.clipboard.readText());
+    };
+    expect(await copied("Copy criterion 1")).toBe("Given [wind], then it shows.");
+    await expect(hint).toBeHidden();
+    expect(await copied("Copy criterion 3")).toContain("[SR-0000d1/AK-kthr] ");
+    await expect(hint).toBeVisible();
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
+test("the results of the whole workspace are read in on one page, which the page Problems leads to, and says which test names an element the workspace lacks", async ({
   page,
 }) => {
   const workspace = await createFixtureWorkspace({ fixture: "SR-261/views" });
@@ -372,6 +482,7 @@ test("the page Problems reads results in too, and says which test names an eleme
     await fs.writeFile(path.join(folder, "a.xml"), file("[SR-0000d1] blows"));
     await fs.writeFile(path.join(folder, "b.xml"), file("[SR-0000ff] is a typo"));
     await openPage(page, server.url, "/w/problems");
+    await page.getByRole("link", { name: "Read the results in" }).first().click();
     const unread = page.getByRole("form", { name: "New test results in 2 files" });
     await unread.getByLabel("Item under test").fill("build 42");
     await unread.getByRole("button", { name: "Read in" }).click();

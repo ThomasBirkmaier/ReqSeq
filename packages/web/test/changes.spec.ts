@@ -4,11 +4,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { dateTimeText } from "../src/dates.js";
 import type { DataExportRowVerification } from "@reqseq/core";
 import type { Run } from "./start-ui.js";
 import { createWorkspace, runOn, startUi } from "./start-ui.js";
 import { expect, open as openAt, test } from "./fixtures.js";
+import { withIdentifiers } from "./read-messages.js";
 
 const STATES = ["changed", "added", "superseded", "removed"];
 
@@ -270,34 +270,21 @@ test("a requirement that waits for its children names them on the check before a
     await expect(page.locator(`.nv-rows [data-id="${parent.id}"] .nv-why`)).toHaveText(
       "Derived from it and not verified: Carry the rider.",
     );
+    // The line above counts those without a passed test, and the rows say which they are.
+    const untested = (await run("evidence.withoutPassedTest", {})).elements.map(({ id }) => id);
+    expect(untested).toContain(parent.id);
+    for (const row of await page.locator(".nv-rows > li").all()) {
+      const isUntested = untested.includes((await row.getAttribute("data-id")) ?? "");
+      await expect(row.getByText("No passed test")).toHaveCount(isUntested ? 1 : 0);
+    }
   } finally {
     await server.close();
     await workspace.cleanup();
   }
 });
 
-/** `text` with identifiers for short IDs and dates for time stamps, as a person reads a message. */
-async function withIdentifiers(run: Run): Promise<(text: string) => string> {
-  const parts: { readonly shortId: string; readonly identifier?: string | undefined }[] = [];
-  for (let offset = 0; ; offset += 500) {
-    const { partial = [] } = await run("element.list", { fields: ["identifier"], limit: 500, offset });
-    parts.push(...partial);
-    if (partial.length < 500) {
-      break;
-    }
-  }
-  const named = parts.flatMap(({ shortId, identifier }) =>
-    identifier === undefined || parts.filter((x) => x.identifier === identifier).length > 1
-      ? []
-      : [{ shortId, identifier }],
-  );
-  return (text) =>
-    named.reduce(
-      (out, { shortId, identifier }) =>
-        out.replaceAll(`${shortId} (${identifier})`, identifier).replaceAll(shortId, identifier),
-      text.replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (at) => dateTimeText(at)),
-    );
-}
+/** The hints whose dates and versions open on click. */
+const FOLDED: readonly string[] = ["element.changed-since-status", "evidence.outdated"];
 
 test("the check before a baseline shows each element once, with its messages and the way to it", async ({
   page,
@@ -314,11 +301,26 @@ test("the check before a baseline shows each element once, with its messages and
     const own = loud.filter((p) => p.elementId === id);
     const group = list.locator(`:scope > .pgroups > .pgroup[data-id="${id}"]`);
     await expect(group).toHaveCount(1);
-    await expect(group.locator(".msgs > li")).toHaveCount(own.length);
+    // Each message has a line; those of a hint its title says it all of stand in one, which opens on click.
+    const isFolded = ({ code }: { readonly code: string }) => FOLDED.includes(code);
+    const folded = new Set(own.filter(isFolded).map(({ code }) => code));
+    await expect(group.locator(".msgs > li")).toHaveCount(
+      own.filter((p) => !isFolded(p)).length + folded.size,
+    );
+    const details = group.locator(".msgs > li > details");
+    await expect(details).toHaveCount(folded.size);
+    if (folded.size > 0) {
+      await expect(details.first().locator("p").first()).toBeHidden();
+      await details.first().locator("summary").click();
+      await expect(details.first().locator("p").first()).toBeVisible();
+    }
     for (const p of own) {
       const word = p.severity === "error" ? "Error" : "Warning";
       await expect(
-        group.locator(".msgs > li").filter({ hasText: `${word} ${read(p.message)}` }),
+        group
+          .locator(".msgs > li")
+          .filter({ hasText: word })
+          .filter({ hasText: read(p.message) }),
         p.message,
       ).not.toHaveCount(0);
     }

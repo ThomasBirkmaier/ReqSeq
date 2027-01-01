@@ -1,6 +1,7 @@
 // The page of a new element (`#/new[?type=<type>&from=<route>]`): the page of an element, empty, to be written on
-// (`writing/new-sheet.ts`), and with `relation` and `target` one that points to the element `target` already. `#/edit/<identifier or short ID>` is an address people may have kept: it leads to the page
-// of the element, to be written on.
+// (`writing/new-sheet.ts`), with `relation` and `target` one that points to the element `target` already, and with
+// `package`, which can stand several times, one that belongs to these packages. `#/edit/<identifier or short ID>` is an
+// address people may have kept: it leads to the page of the element, to be written on.
 import type { Child } from "../dom.js";
 import { h, icon, s } from "../dom.js";
 import { readBeside, showBeside } from "../beside.js";
@@ -103,12 +104,12 @@ async function renderNew(root: HTMLElement, route: Route): Promise<void> {
     await showBeside(root, route, undefined, refused, undefined);
     return;
   }
-  const target = route.params.get("target");
+  const named = [...route.params.getAll("target"), ...route.params.getAll("package")];
   const [make, pane] = await Promise.all([
     loadMarkdownEditor(),
     readBeside(route),
-    // The page of the element reads it by itself, so the link can be used before the list of all elements has it.
-    target === null || el(target) !== undefined ? undefined : load(),
+    // The page of the element reads it by itself, so a link can be used before the list of all elements has it.
+    named.every((ref) => el(ref) !== undefined) ? undefined : load(),
   ]);
   if (!isCurrent(route) || writtenOn(route) !== undefined) {
     return;

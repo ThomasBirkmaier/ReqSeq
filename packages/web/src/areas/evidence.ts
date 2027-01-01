@@ -14,6 +14,7 @@ import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { copyButton, h } from "../dom.js";
 import { isWanted, openedId, readBeside, showBeside } from "../beside.js";
+import { testReference } from "../test-reference.js";
 import { elementErrorPage, elementPage } from "../element-head.js";
 import { addElementTab } from "../element-tabs.js";
 import { focusNotice } from "../focus.js";
@@ -358,10 +359,10 @@ function rowBlock(
 const sharedText = (shared: Display["shared"]): string => {
   const parts = [
     shared.date === undefined ? null : `Checked ${dateTimeText(shared.date)}`,
-    shared.item === undefined ? null : `item ${shortCommits(shared.item)}`,
+    shared.item === undefined ? null : `item under test ${shortCommits(shared.item)}`,
     shared.baselines === undefined || shared.baselines.length === 0
       ? null
-      : `in ${shared.baselines.join(", ")}`,
+      : `version in ${shared.baselines.length === 1 ? "baseline" : "baselines"} ${shared.baselines.join(", ")}`,
   ].filter((p): p is string => p !== null);
   return parts.length === 0 ? "" : `${parts.join(" · ")}.`;
 };
@@ -408,13 +409,22 @@ function summaryLine(list: EvidenceListOutput): HTMLElement | null {
   const open = cases.filter((c) => c.result !== PASSED).length;
   const ended = open > 0 ? `${String(open)} not passed` : cases.length === 1 ? "passed" : "all passed";
   const last = cases
-    .flatMap((c) => [...c.records].map((at) => list.records[at]?.date ?? ""))
-    .reduce((a, b) => (a === "" || Date.parse(b) > Date.parse(a) ? b : a), "");
+    .flatMap((c) => [...c.records].map((at) => list.records[at]))
+    .reduce(
+      (a, b) => (a === undefined || (b !== undefined && Date.parse(b.date) > Date.parse(a.date)) ? b : a),
+      undefined,
+    );
+  const lastItem =
+    shared.item !== undefined || last?.item === undefined
+      ? ""
+      : ` · item under test ${shortCommits(last.item)}`;
   return h(
     "p",
-    { class: "shared", ...fullOnHover(shared.item ?? "") },
+    { class: "shared", ...fullOnHover(shared.item ?? last?.item ?? "") },
     `${counted.join(" and ")}, ${ended}. `,
-    shared.date !== undefined || last === "" ? null : `Last run ${dateTimeText(last)}. `,
+    shared.date !== undefined || last === undefined
+      ? null
+      : `Last run ${dateTimeText(last.date)}${lastItem}. `,
     sharedText(shared),
   );
 }
@@ -458,21 +468,9 @@ function rowsOf(list: EvidenceListOutput, got: ElementGetOutput): readonly Row[]
   ];
 }
 
-/**
- * The reference a test name carries for `row`: of its criterion, or of the requirement without criteria. It names the
- * requirement by its short ID, since the check of the workspace finds results that are not read in by short IDs and
- * UUIDs only (SR-093 AK8). A criterion ReqSeq gives no reference for has no key of its own.
- */
-function referenceOf(row: Row, got: ElementGetOutput): string | undefined {
-  const { shortId } = got.element;
-  if (row.kind !== "verification" || row.criterion === undefined) {
-    return row.kind === "verification" ? `[${shortId}]` : undefined;
-  }
-  const entry = got.criterionReferences?.criteria.find((c) => c.criterion === row.criterion);
-  return entry?.key === undefined || entry.reference === undefined
-    ? undefined
-    : `[${shortId}/AK-${entry.key}]`;
-}
+/** The reference a test name carries for `row`: of its criterion, or of the requirement without criteria. */
+const referenceOf = (row: Row, got: ElementGetOutput): string | undefined =>
+  row.kind === "verification" ? testReference(got, row.criterion) : undefined;
 
 /** The evidence section: the rows, then the older runs. `record` opens the form for one of them. */
 function evidenceSection(

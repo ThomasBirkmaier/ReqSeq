@@ -216,7 +216,7 @@ export class ValueView {
       texts.has(key) ? [this.textButton(key)] : values.has(key) ? [this.addButton(key)] : [],
     );
     this.add.hidden = buttons.length === 0;
-    this.add.replaceChildren(h("span", { "aria-hidden": "true" }, "Add"), ...buttons);
+    this.add.replaceChildren(...buttons);
   }
 
   // ---------- The buttons ----------

@@ -145,6 +145,9 @@ export class Planned implements Previewed {
     hasStatuses: boolean,
   ): string {
     const missing = missingOf(problems);
+    // Without a title nothing can be created; everything else can follow.
+    const title = store.mm.properties.find((p) => p.meaning === "title")?.key;
+    const isReady = title === undefined || !missing.includes(propLabel(store.mm, title));
     const starts =
       status !== undefined
         ? `Starts as ${statusName(store.mm, status)}.`
@@ -159,7 +162,11 @@ export class Planned implements Previewed {
           : this.choice.own === undefined
             ? `Gets the next ID, now ${identifier}.`
             : `Gets the ID ${identifier}.`,
-      missing.length === 0 ? starts : `Still missing: ${and(missing)}.`,
+      missing.length === 0
+        ? starts
+        : isReady
+          ? `Not filled in yet: ${and(missing)}. You can also do that after creating.`
+          : `Still missing: ${and(missing)}.`,
       othersOf(problems),
     ]
       .filter((each) => each !== "")

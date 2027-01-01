@@ -76,7 +76,7 @@ describe("the display model of the hint list (ADR-0019)", () => {
     expect(display.groups.map((group) => [group.code, group.title, group.count, group.rows.length])).toEqual([
       ["relation.outdated", "Outdated relation", 1, 1],
       ["relation.too-few", "Too few relations", 1, 1],
-      ["evidence.outdated", "Outdated verification", 4, 2],
+      ["evidence.outdated", "Evidence outdated", 4, 2],
     ]);
     expect(display.groups[2]?.rows.map((row) => row.reason)).toEqual([
       "view: Core",

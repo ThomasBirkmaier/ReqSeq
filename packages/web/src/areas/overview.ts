@@ -19,6 +19,7 @@ import {
   statusName,
   typeDef,
   typesWith,
+  typeName,
 } from "../meaning.js";
 import { dateText } from "../dates.js";
 import { animateValues, swap } from "../motion.js";
@@ -26,6 +27,7 @@ import type { Newest } from "./changes.js";
 import { newestChanges } from "./changes.js";
 import { renderQueue } from "./queue.js";
 import { firstSteps, isStarting, startPage } from "./start.js";
+import { unreadLinks } from "./unread-results.js";
 import type { QueueRow } from "../queues.js";
 import { allQueues, countOf, degreeOf, isRead, queueData, queueOf, rowsOf } from "../queues.js";
 import type { Route } from "../router.js";
@@ -50,7 +52,7 @@ const rowHref = (row: QueueRow, from: string): string => {
   return leadingBack(hashOf("e", e === undefined ? row.id : refOf(e)), fromOf("q", from));
 };
 
-const item = (row: QueueRow, from: string): HTMLElement => {
+const item = (row: QueueRow, from: string, withType: boolean): HTMLElement => {
   const e = el(row.id);
   const shown = e ?? row.fallback;
   const label = shown === undefined ? row.id : refOf(shown);
@@ -63,7 +65,11 @@ const item = (row: QueueRow, from: string): HTMLElement => {
       h("span", { class: "id" }, shownId(shown)),
       h("span", { class: "t", "data-vt": label }, shown?.title ?? row.id),
       h("span", null),
-      row.meta === undefined || row.meta === "" ? null : h("span", { class: "m" }, row.meta),
+      withType
+        ? h("span", { class: "m" }, [typeName(store.mm, e?.type), " ", row.meta])
+        : row.meta === undefined || row.meta === ""
+          ? null
+          : h("span", { class: "m" }, row.meta),
     ),
   );
 };
@@ -72,6 +78,9 @@ const listHead = (title: string, sub: string, extra?: Child): HTMLElement =>
   h("div", { class: "lh" }, h("h1", { id: "list-h" }, title), sub === "" ? null : h("p", null, sub), extra);
 
 const empty = (text: string): HTMLElement => h("div", { class: "empty" }, h("strong", null, text));
+
+/** Whether `rows` are elements of several types, so that each says which it is. */
+const hasTypes = (rows: readonly QueueRow[]): boolean => new Set(rows.map(({ id }) => el(id)?.type)).size > 1;
 
 /** The list of the overview: the head of each queue with something in it. */
 function overviewList(degree: DataExportVerificationDegree, changes: Newest): HTMLElement {
@@ -117,7 +126,7 @@ function overviewList(degree: DataExportVerificationDegree, changes: Newest): HT
         h(
           "div",
           { role: "list" },
-          rows.slice(0, queue.head ?? 3).map((r) => item(r, queue.key)),
+          rows.slice(0, queue.head ?? 3).map((r) => item(r, queue.key, hasTypes(rows))),
         ),
         rows.length > (queue.head ?? 3)
           ? h("a", { class: "more", href: hashOf("q", queue.key) }, `Show all ${String(rows.length)}`)
@@ -461,6 +470,7 @@ addRailSection({
   },
   links: () => [
     { href: hashOf("q", OVERVIEW), key: OVERVIEW, name: "Overview" },
+    ...unreadLinks(),
     // The page of an element shows the rail before the queues were read (`drawRail`).
     ...(isRead() ? allQueues() : [])
       .map((queue) => ({ queue, count: countOf(queue) }))

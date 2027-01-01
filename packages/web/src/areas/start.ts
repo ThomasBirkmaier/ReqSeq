@@ -183,20 +183,30 @@ export function createdResult(output: Created): HTMLElement {
 // ---------------------------------------------------------------------------------------------------------------
 // The first steps
 
-/** The address to write an element that derives from `target`, with the way back `from`; none without a type for it. */
+/**
+ * The address to write an element that derives from `target` and starts in `packages`, with the way back `from`; none
+ * without a type for it.
+ */
 export function deriveHref(
   target: { readonly id: string; readonly type?: string | undefined },
   from: string,
-): { readonly href: string; readonly name: string } | undefined {
+  packages: readonly string[] = [],
+): { readonly href: string; readonly name: string; readonly kind: string } | undefined {
   const next = store.readOnly ? undefined : deriving(store.mm, target.type);
   return next === undefined
     ? undefined
     : {
         href: leadingBack(
-          `#/new?${new URLSearchParams({ type: next.type, relation: next.kind, target: target.id }).toString()}`,
+          `#/new?${new URLSearchParams([
+            ["type", next.type],
+            ["relation", next.kind],
+            ["target", target.id],
+            ...packages.map((id) => ["package", id]),
+          ]).toString()}`,
           from,
         ),
         name: inText(typeName(store.mm, next.type)),
+        kind: next.kind,
       };
 }
 

@@ -444,6 +444,9 @@
 .wr-props .add > button {
   color: var(--dim);
 }
+.wr-props .add > button::before {
+  content: "+\00a0" / "";
+}
 .wr-props .add > button:hover,
 .wr-props .add > button[aria-expanded="true"] {
   color: var(--accent);

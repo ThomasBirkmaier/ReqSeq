@@ -3,9 +3,11 @@
 // identifier people know and a time stamp a date. A group links to where a person settles it, and an info that asks for nothing is folded.
 import "../css/problems.css";
 import type { Problem } from "@reqseq/core";
+import { elementProblemGroups } from "@reqseq/core/displays";
 import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
+import { CHANGED_SINCE_STATUS } from "../queues.js";
 import { fromOf, hashOf } from "../router.js";
 import { el, refOf, shownId } from "../store.js";
 import { leadingBack } from "../way-back.js";
@@ -53,6 +55,9 @@ export function readable(p: Problem): string {
     .reduce((out, id) => out.replaceAll(`${id} (${id})`, id), text)
     .replace(TIME, (at) => dateTimeText(at));
 }
+
+/** Hints whose title says it all: their dates and versions open on click. */
+export const SAID_BY_TITLE: ReadonlySet<string> = new Set([CHANGED_SINCE_STATUS, "evidence.outdated"]);
 
 /** The place of a problem: repository, file and line, where it names them. */
 export const where = (p: Problem): string =>
@@ -143,6 +148,9 @@ function message(p: Problem, word: string, { places, pinned, pinStep }: ProblemV
     h("span", { class: "sev" }, word),
     " ",
     readable(p),
+    p.code === "evidence.not-enriched"
+      ? h("span", { class: "step" }, h("a", { href: hashOf("w", "results") }, "Read the results in"))
+      : null,
     pinned.includes(p.code)
       ? h(
           "span",
@@ -157,6 +165,34 @@ function message(p: Problem, word: string, { places, pinned, pinStep }: ProblemV
       : null,
     place === "" ? null : h("span", { class: "place" }, place),
   );
+}
+
+/** The messages of one severity, those of a kind its title says it all of as one line that opens on click. */
+function messages(own: readonly Problem[], word: string, view: ProblemView): readonly HTMLElement[] {
+  const folded = elementProblemGroups(own.filter((p) => SAID_BY_TITLE.has(p.code)));
+  return [
+    ...own.filter((p) => !SAID_BY_TITLE.has(p.code)).map((p) => message(p, word, view)),
+    ...folded.map((g) =>
+      h(
+        "li",
+        null,
+        h(
+          "details",
+          { "data-open-key": `messages:${g.problems[0]?.elementId ?? ""}:${g.code}` },
+          h(
+            "summary",
+            null,
+            h("span", { class: "sev" }, word),
+            ` ${g.title}`,
+            g.problems.length === 1 ? null : ` (${String(g.problems.length)})`,
+          ),
+          g.problems.map((p) =>
+            h("p", null, readable(p), view.places === true ? h("span", { class: "place" }, where(p)) : null),
+          ),
+        ),
+      ),
+    ),
+  ];
 }
 
 /** Where the problems of an element are settled: its evidence when they are all about that, else its page. */
@@ -207,11 +243,7 @@ function groupItem(g: ProblemGroup, view: ProblemView, alone: boolean): HTMLElem
       }))
         .filter(({ own }) => own.length > 0)
         .map(({ severity, word, own }) =>
-          h(
-            "ul",
-            { class: "msgs", "data-severity": severity },
-            own.map((p) => message(p, word, view)),
-          ),
+          h("ul", { class: "msgs", "data-severity": severity }, messages(own, word, view)),
         ),
     ),
   );

@@ -252,9 +252,18 @@ test("Approve again records the current version of an element changed since its 
   await open(`/e/${entry.id}`);
   // The hint as hint.list gives it for the element, with the dates, and what ends it.
   const [hint] = (await ui.run("hint.list", { ref: entry.id, kind: [code], limit: 1, offset: 0 })).hints;
-  await expect(page.locator(`.probs li[data-code="${code}"] .pm`)).toHaveText(
-    `${hint?.message ?? ""}. The status stays ${name} until someone sets it again; the hint also ends when the content matches the status version again.`,
+  // The title says what is up; the message opens, with the ID and the dates people know.
+  const problem = page.locator(`.probs li[data-code="${code}"]`);
+  await expect(problem.locator(".pm")).toHaveText("Changed since the status was set");
+  const message = problem.locator("details li");
+  await expect(message).toBeHidden();
+  await problem.locator("summary").click();
+  await expect(message).toContainText(
+    `. The status stays ${name} until someone sets it again; the hint also ends when the content matches the status version again.`,
   );
+  await expect(message).toContainText(before.element.identifier ?? entry.id);
+  expect(hint?.message).toMatch(/T\d\d:\d\d:\d\dZ/);
+  await expect(message).not.toContainText(/T\d\d:\d\d:\d\dZ/);
   await expect(page.locator(".card .meta")).toContainText(
     `Status version ${before.element.statusVersion ?? ""}`,
   );

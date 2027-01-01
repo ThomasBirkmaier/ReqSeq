@@ -55,7 +55,7 @@
     "variant.core-new-since-baseline": "Core requirement new since the baseline",
     "evidence.unknown-element": "Evidence for an unknown element",
     "evidence.invalid-record": "Invalid evidence record",
-    "evidence.outdated": "Outdated verification",
+    "evidence.outdated": "Evidence outdated",
     "evidence.not-enriched": "Test cases not enriched",
     "evidence.folder-missing": "Missing evidence folder",
     "evidence.ambiguous-element": "Evidence for an ambiguous element",

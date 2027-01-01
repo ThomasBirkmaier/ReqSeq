@@ -29,14 +29,11 @@ import { errorBox } from "../layout.js";
 import { validityMark, verificationMark } from "../marks.js";
 import type { Metamodel } from "../meaning.js";
 import {
-  cap,
   choiceName,
   isInvalid,
-  isNeed,
   isReq,
   kindProps,
   listProps,
-  needWords,
   noteProps,
   propDef,
   propKey,
@@ -61,13 +58,18 @@ import {
   viewSelection,
 } from "../store.js";
 import { addedTo, isWanted, openedId, readBeside, showBeside } from "../beside.js";
+import { testReference } from "../test-reference.js";
 import { leadingBack, wayBack } from "../way-back.js";
+import { SAID_BY_TITLE, readable } from "./problems.js";
 import { deriveHref } from "./start.js";
 import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
 import { packageMembers } from "./package-members.js";
+import { unreadCount } from "./unread-results.js";
+import { checkWorkspace } from "../workspace-check.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
 import { oddTexts } from "../writing/properties.js";
 import { TEXT, entriesOf, noteId } from "../writing/values.js";
+import { and } from "../writing/words.js";
 import { failedOn, isStill, isWrittenAs, swapWritten } from "../writing/writing.js";
 
 type Incoming = NonNullable<TraceNeighbourhoodOutput["incoming"]>;
@@ -236,7 +238,6 @@ function leftColumn(got: ElementGetOutput, from: string): HTMLElement {
     { element, metamodel: store.mm },
     { relations: "outgoing" },
   ).relationGroups;
-  const traced = isReq(store.mm, element.type) || isNeed(store.mm, element.type);
   return h(
     "div",
     { class: "col-left" },
@@ -249,17 +250,8 @@ function leftColumn(got: ElementGetOutput, from: string): HTMLElement {
             g.relations.map((r) => nodeOut(r, from)),
           ),
         ])
-      : traced
-        ? [
-            h("h2", { class: "col-h" }, "Traces to"),
-            h(
-              "p",
-              { class: "none" },
-              isReq(store.mm, element.type)
-                ? "Nothing yet."
-                : `Nothing. ${cap(needWords(store.mm))} are where the trace starts.`,
-            ),
-          ]
+      : isReq(store.mm, element.type)
+        ? [h("h2", { class: "col-h" }, "Traces to"), h("p", { class: "none" }, "Nothing yet.")]
         : null,
   );
 }
@@ -277,7 +269,9 @@ function rightColumn(
   const ordered = [...incoming].sort(
     (a, b) => Number(b.meaning === "derivation") - Number(a.meaning === "derivation"),
   );
-  const derive = isInvalid(store.mm, element.status) ? undefined : deriveHref(element, from);
+  const derive = isInvalid(store.mm, element.status)
+    ? undefined
+    : deriveHref(element, from, packagesOf(element));
   if (ordered.length === 0 && derive === undefined && members === null) {
     return null;
   }
@@ -321,6 +315,12 @@ function rightColumn(
           : null,
       ];
     }),
+    derive === undefined || ordered.some((g) => g.meaning === "derivation")
+      ? null
+      : [
+          h("h2", { class: "col-h" }, relationGroupLabel({ kind: derive.kind, direction: "in" }, store.mm)),
+          h("p", { class: "none" }, "Nothing yet."),
+        ],
     derive === undefined ? null : h("a", { class: "btn sm derive", href: derive.href }, `Add ${derive.name}`),
   );
 }
@@ -487,46 +487,65 @@ const numbered = async (
   items: readonly unknown[],
   from: string,
   statusSlots = false,
-  copy?: CriteriaCopy,
+  copy?: CriteriaCopy & { readonly referenced: readonly boolean[] },
   looks?: { readonly note: HTMLElement | null; readonly of: (at: number) => CriterionLook },
-): Promise<Child> => [
-  copy === undefined || items.length === 0
-    ? h("h2", { class: "sect" }, nameOfProp(key))
-    : h(
-        "div",
-        { class: "sect-bar" },
-        h("h2", { class: "sect" }, nameOfProp(key)),
-        copyButton("Copy all", "Copy all criteria", copy.all, "All criteria copied."),
-      ),
-  items.length === 0 ? null : (looks?.note ?? null),
-  h(
-    "div",
-    { class: "crits", "data-field": key },
-    items.length === 0
-      ? h("p", { class: "none" }, "None yet.")
-      : await Promise.all(
-          items.map(async (item, at) => {
-            const look = looks?.of(at);
-            return listRow(
-              at + 1,
-              await textBlock(e, itemText(item), key, "ct", from),
-              [
-                statusSlots && look?.applies !== false ? h("span", { class: "crit-st" }) : null,
-                copy === undefined
-                  ? null
-                  : copyButton(
-                      "Copy",
-                      `Copy criterion ${String(at + 1)}`,
-                      copy.rows[at] ?? itemText(item),
-                      `Criterion ${String(at + 1)} copied.`,
-                    ),
-              ],
-              look,
-            );
-          }),
+): Promise<Child> => {
+  // What a copied reference is for, once one was copied; below the list, so that the buttons stay where they are.
+  const hint = h(
+    "p",
+    { class: "copied-hint", role: "status", hidden: true },
+    "Copied with its reference in brackets. A test with this reference in its name counts for the criterion once its results are read in.",
+  );
+  const copied = (references: readonly boolean[]) => (): void => {
+    hint.hidden = !references.every(Boolean);
+  };
+  return [
+    copy === undefined || items.length === 0
+      ? h("h2", { class: "sect" }, nameOfProp(key))
+      : h(
+          "div",
+          { class: "sect-bar" },
+          h("h2", { class: "sect" }, nameOfProp(key)),
+          copyButton(
+            "Copy all",
+            "Copy all criteria",
+            copy.all,
+            "All criteria copied.",
+            copied(copy.referenced),
+          ),
         ),
-  ),
-];
+    items.length === 0 ? null : (looks?.note ?? null),
+    h(
+      "div",
+      { class: "crits", "data-field": key },
+      items.length === 0
+        ? h("p", { class: "none" }, "None yet.")
+        : await Promise.all(
+            items.map(async (item, at) => {
+              const look = looks?.of(at);
+              return listRow(
+                at + 1,
+                await textBlock(e, itemText(item), key, "ct", from),
+                [
+                  statusSlots && look?.applies !== false ? h("span", { class: "crit-st" }) : null,
+                  copy === undefined
+                    ? null
+                    : copyButton(
+                        "Copy",
+                        `Copy criterion ${String(at + 1)}`,
+                        copy.rows[at] ?? itemText(item),
+                        `Criterion ${String(at + 1)} copied.`,
+                        copied([copy.referenced[at] === true]),
+                      ),
+                ],
+                look,
+              );
+            }),
+          ),
+    ),
+    copy === undefined ? null : hint,
+  ];
+};
 
 /**
  * Fills the status place of each acceptance criterion with its verification status in the chosen view
@@ -542,6 +561,10 @@ async function fillCriterionStatuses(
 ): Promise<void> {
   const slots = [...cardEl.querySelectorAll(".crit-st")];
   if (slots.length === 0) {
+    const own = e.verification?.find(({ view }) => view === store.view);
+    if (entriesOf(e.properties[propOfType(store.mm, e.type, "acceptance-criteria") ?? ""]).length === 0) {
+      await fillUnread(cardEl, e, own?.status, route);
+    }
     return;
   }
   const out = await call("evidence.list", {
@@ -570,11 +593,64 @@ async function fillCriterionStatuses(
       slot.replaceWith(link);
     }
   });
+  await fillUnread(
+    cardEl,
+    e,
+    numbers.map((n) => statuses[n - 1]).find((status) => status !== "verified"),
+    route,
+  );
 }
 
 /**
- * The text properties of the card: notes, the acceptance criteria, each copied with the reference `element.get`
- * gives it (`criterionReferences`), and the numbered lists.
+ * Says above the criteria of a requirement that is not verified (`status`) that the workspace has test results which
+ * are not read in: the check does not say which requirements they name. The page of its evidence reads them in and then
+ * shows what they say of it.
+ */
+async function fillUnread(
+  cardEl: HTMLElement,
+  e: DataExportElement,
+  status: string | undefined,
+  route: Route,
+): Promise<void> {
+  if (status === undefined || status === "verified") {
+    return;
+  }
+  await checkWorkspace().catch(() => undefined);
+  const criteria = cardEl.querySelector(".crits");
+  if (unreadCount() === 0 || criteria === null || !isCurrent(route) || !cardEl.isConnected) {
+    return;
+  }
+  criteria.before(
+    h(
+      "p",
+      { class: "notice unread-hint" },
+      "The workspace has new test results that do not count yet. ",
+      h("a", { class: "link", href: leadingBack(hashOf("evidence", refOf(e)), route.hash) }, "Read them in"),
+      ".",
+    ),
+  );
+}
+
+/** The copies of the criteria `criteria`, each with the reference for a test name, and which of them have one. */
+function copiesOf(
+  got: ElementGetOutput,
+  criteria: readonly string[],
+): CriteriaCopy & { readonly referenced: readonly boolean[] } {
+  const references = criteria.map((_, at) => testReference(got, at + 1));
+  return {
+    ...criteriaCopy(
+      criteria,
+      references.flatMap((reference, at) =>
+        reference === undefined ? [] : [{ criterion: at + 1, reference }],
+      ),
+    ),
+    referenced: references.map((reference) => reference !== undefined),
+  };
+}
+
+/**
+ * The text properties of the card: notes, the acceptance criteria, each copied with its reference for a test name
+ * (`testReference`), and the numbered lists.
  */
 async function texts(got: ElementGetOutput, from: string): Promise<Child> {
   const e = got.element;
@@ -617,7 +693,7 @@ async function texts(got: ElementGetOutput, from: string): Promise<Child> {
           listOf(criteriaKey),
           from,
           e.verification !== undefined && inView,
-          criteriaCopy(listOf(criteriaKey).map(itemText), got.criterionReferences?.criteria),
+          copiesOf(got, listOf(criteriaKey).map(itemText)),
           looks,
         ),
     await Promise.all(
@@ -712,11 +788,11 @@ async function fillStatusHintDates(cardEl: HTMLElement, e: DataExportElement, ro
     (out) => out.hints[0],
     () => undefined,
   );
-  const shown = cardEl.querySelector(`.probs li[data-code="${CHANGED_SINCE_STATUS}"] .pm`);
+  const shown = cardEl.querySelector(`.probs li[data-code="${CHANGED_SINCE_STATUS}"] details li`);
   if (dated === undefined || shown === null || !isCurrent(route) || !cardEl.isConnected) {
     return;
   }
-  shown.textContent = `${dated.message}. ${statusHintEnds(e)}`;
+  shown.textContent = `${readable(dated)}. ${statusHintEnds(e)}`;
 }
 
 const SEVERITY_WORDS: Readonly<Record<ProblemGroupDisplay["severity"], string>> = {
@@ -728,20 +804,41 @@ const SEVERITY_WORDS: Readonly<Record<ProblemGroupDisplay["severity"], string>> 
 const severityMark = (severity: ProblemGroupDisplay["severity"]): HTMLElement =>
   h("span", { class: "sev" }, SEVERITY_WORDS[severity]);
 
+/** The packages `e` belongs to, which an element derived from it starts with. */
+function packagesOf(e: DataExportElement): string[] {
+  const key = propKey(store.mm, "packages");
+  return e.relations.flatMap((r) => (r.kind === key && r.direction === "out" ? [r.id] : []));
+}
+
+const MISSING = "element.missing-required";
+
+/** The required properties without a value in one sentence, as the page names them while it is written. */
+const missingOf = (e: DataExportElement, problems: readonly Problem[]): string => {
+  const names = problems.map((p) => (p.key === undefined ? readable(p) : nameOfProp(p.key)));
+  return `Not filled in yet: ${and(names)}.${e.readOnly === true ? "" : ` Add ${names.length === 1 ? "it" : "them"} with Edit.`}`;
+};
+
 /**
  * `problems` as lines, errors first (`elementProblemGroups`): a kind with one problem as that problem, a kind with
- * several as one row headed by the kind and their count that opens on click or with the keyboard.
+ * several as one row headed by the kind that opens on click or with the keyboard. On the card of `own` a hint of
+ * `SAID_BY_TITLE` is such a row too, and the required properties without a value are one sentence.
  */
-export const problemLines = (problems: readonly Problem[]): HTMLElement =>
+export const problemLines = (problems: readonly Problem[], own?: DataExportElement): HTMLElement =>
   h(
     "ul",
     null,
-    elementProblemGroups(problems).map((g) =>
-      h(
+    elementProblemGroups(problems).map((g) => {
+      const sentence =
+        own !== undefined && g.code === MISSING
+          ? missingOf(own, g.problems)
+          : g.problems.length === 1 && !(own !== undefined && SAID_BY_TITLE.has(g.code))
+            ? g.problems.map(readable)
+            : undefined;
+      return h(
         "li",
         { "data-severity": g.severity, "data-code": g.code },
-        g.problems.length === 1
-          ? [severityMark(g.severity), h("span", { class: "pm" }, g.problems[0]?.message)]
+        sentence !== undefined
+          ? [severityMark(g.severity), h("span", { class: "pm" }, sentence)]
           : h(
               "details",
               // Kept open across a redraw (`refresh` in main.ts), also when the count in its summary changed.
@@ -751,20 +848,21 @@ export const problemLines = (problems: readonly Problem[]): HTMLElement =>
                 null,
                 severityMark(g.severity),
                 h("span", { class: "pm" }, g.title),
-                h("b", null, g.problems.length),
+                g.problems.length === 1 ? null : h("b", null, g.problems.length),
               ),
               h(
                 "ul",
                 null,
-                g.problems.map((p) => h("li", null, p.message)),
+                g.problems.map((p) => h("li", null, readable(p))),
               ),
             ),
-      ),
-    ),
+      );
+    }),
   );
 
 /** The problems of the element (`problemLines`) under their heading, with their number. */
-function problemsOf({ problems = [] }: DataExportElement): HTMLElement | null {
+function problemsOf(e: DataExportElement): HTMLElement | null {
+  const { problems = [] } = e;
   const count = elementProblemGroups(problems).reduce((n, g) => n + g.problems.length, 0);
   return count === 0
     ? null
@@ -772,7 +870,7 @@ function problemsOf({ problems = [] }: DataExportElement): HTMLElement | null {
         "section",
         { class: "probs", "aria-labelledby": "el-probs" },
         h("h2", { class: "sect", id: "el-probs" }, "Problems ", h("b", null, count)),
-        problemLines(problems),
+        problemLines(problems, e),
       );
 }
 
@@ -787,6 +885,9 @@ async function card(got: ElementGetOutput, from: string): Promise<HTMLElement> {
     field(TEXT, markdown(e.text, e, from, "prose")),
     texts(got, from),
   ]);
+  if (prose.childElementCount === 0) {
+    prose.append(h("p", { class: "none" }, "No text yet."));
+  }
   return h(
     "article",
     { class: "card", id: "card", "aria-labelledby": "el-title", "data-id": e.id },

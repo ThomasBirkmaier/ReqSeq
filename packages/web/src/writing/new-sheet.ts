@@ -6,7 +6,7 @@ import { call, explain } from "../api.js";
 import { askSameIdentifier, sameIdentifier } from "../identifier.js";
 import { askFirst } from "../leaving.js";
 import type { MarkdownEditor, MarkdownEditorOptions } from "../markdown-editor.js";
-import { propLabel, propOfType, typeName } from "../meaning.js";
+import { allowedTypes, isInvalid, propDef, propKey, propLabel, propOfType, typeName } from "../meaning.js";
 import type { Route } from "../router.js";
 import { hashOf, parseHash } from "../router.js";
 import { backOf } from "../element-tabs.js";
@@ -20,7 +20,7 @@ import { NewHead } from "./new-head.js";
 import { Planned } from "./planned.js";
 import type { Previewed } from "./preview.js";
 import type { Properties } from "./properties.js";
-import { propertiesOf, relationId } from "./properties.js";
+import { isSame, propertiesOf, relationId, targetText } from "./properties.js";
 import type { Kind } from "./relation-view.js";
 import { writtenKinds } from "./relation-view.js";
 import type { SheetWords, State, Written } from "./sheet.js";
@@ -58,6 +58,12 @@ interface Given {
   readonly target: string;
 }
 
+/** The packages a page starts with: those of the element or of the list it was opened from. */
+interface GivenPackages {
+  readonly key: string;
+  readonly values: readonly string[];
+}
+
 /** The relation the address names, where `type` can have it. */
 function givenBy({ params }: Route, type: string): Given | undefined {
   const target = el(params.get("target") ?? undefined);
@@ -65,6 +71,27 @@ function givenBy({ params }: Route, type: string): Given | undefined {
   return target === undefined || kind?.targetTypes.includes(target.type ?? "") !== true
     ? undefined
     : { kind: kind.kind, target: target.id };
+}
+
+/** The packages the address names, whatever type is chosen; one that is retired takes nothing new. */
+function packagesBy({ params }: Route): GivenPackages | undefined {
+  const key = propKey(store.mm, "packages");
+  if (key === undefined) {
+    return undefined;
+  }
+  const types = allowedTypes(store.mm, propDef(store.mm, key)?.["target-types"]);
+  const packages = params
+    .getAll("package")
+    .flatMap((ref) => el(ref) ?? [])
+    .filter((p) => types.includes(p.type ?? "") && !isInvalid(store.mm, p.status));
+  return packages.length === 0
+    ? undefined
+    : {
+        key,
+        values: packages.map(({ id, repository }) =>
+          targetText(id, repository === store.mainRepository ? undefined : repository),
+        ),
+      };
 }
 
 const isWritten = (rows: readonly Row[]): boolean =>
@@ -87,6 +114,7 @@ export class NewSheet extends Sheet {
   private isPaused = false;
   /** The relation the page starts with. */
   private readonly given: Given | undefined;
+  private readonly packages: GivenPackages | undefined;
 
   constructor(
     type: string,
@@ -98,6 +126,7 @@ export class NewSheet extends Sheet {
     super(emptyElement(type, store.mainRepository ?? ""), route, make, kindsOf(type), onLeft);
     this.draw = draw;
     this.given = givenBy(route, type);
+    this.packages = packagesBy(route);
     this.state = this.unchanged();
   }
 
@@ -282,13 +311,14 @@ export class NewSheet extends Sheet {
   protected override get changes(): Change[] {
     const isChosen = !this.isSaved && !isSameChoice(this.draft.identifier, {});
     const all = [...super.changes, ...(isChosen ? [{ field: IDENTIFIER }] : [])];
-    // The relation the page came with is nothing a person wrote.
+    // What the page came with is nothing a person wrote.
+    const { values, relations } = this.state.properties;
     const kind = this.given?.kind ?? "";
-    return all.length === 1 &&
-      all[0]?.field === relationId(kind) &&
-      this.isGiven(kind, this.state.properties.relations[kind] ?? [])
-      ? []
-      : all;
+    const isAsGiven = (field: string): boolean =>
+      field === relationId(kind)
+        ? this.isGiven(kind, relations[kind] ?? [])
+        : this.isGivenPackages(field, values[field]);
+    return all.every(({ field }) => isAsGiven(field)) ? [] : all;
   }
 
   /** What was written for another type and is not created with this one. */
@@ -300,9 +330,11 @@ export class NewSheet extends Sheet {
     const hasLostId = this.identifier === undefined && (own ?? prefix ?? "") !== "";
     return [
       ...(hasLostId ? ["ID"] : []),
-      ...[...texts.keys(), ...lists.keys(), ...Object.keys(values)].map((field) =>
-        propLabel(store.mm, propertyOf(field)),
-      ),
+      ...[
+        ...texts.keys(),
+        ...lists.keys(),
+        ...Object.keys(values).filter((key) => !this.isGivenPackages(key, values[key])),
+      ].map((field) => propLabel(store.mm, propertyOf(field))),
       ...Object.entries(relations)
         .filter(([kind, targets]) => !this.isGiven(kind, targets))
         .map(([kind]) => nameOf(kind)),
@@ -315,12 +347,28 @@ export class NewSheet extends Sheet {
 
   protected override unchanged(): State {
     const state = this.stateFor(this.draft.type === "" ? this.got.element.type : this.draft.type);
-    const { given } = this;
-    if (given === undefined || !(given.kind in state.properties.relations)) {
-      return state;
-    }
+    const { given, packages } = this;
     const { values, relations } = state.properties;
-    return { ...state, properties: { values, relations: { ...relations, [given.kind]: [given.target] } } };
+    const { draft = EMPTY } = state;
+    // A type without packages keeps them beside the page, for the type a person chooses after it.
+    const isKept = packages !== undefined && !(packages.key in values);
+    const kept = { ...draft.left.properties, values: { [packages?.key ?? ""]: packages?.values ?? [] } };
+    return {
+      ...state,
+      ...(isKept ? { draft: { ...draft, left: { ...draft.left, properties: kept } } } : {}),
+      properties: {
+        values: packages === undefined || isKept ? values : { ...values, [packages.key]: packages.values },
+        relations:
+          given === undefined || !(given.kind in relations)
+            ? relations
+            : { ...relations, [given.kind]: [given.target] },
+      },
+    };
+  }
+
+  /** Whether `values` of the property `key` are the packages the page came with. */
+  private isGivenPackages(key: string, values: readonly string[] = []): boolean {
+    return key === this.packages?.key && isSame(values, this.packages.values);
   }
 
   /** Whether `targets` of `kind` are what the page came with. */

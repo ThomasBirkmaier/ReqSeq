@@ -7,7 +7,9 @@ import type { Child } from "../dom.js";
 import { h } from "../dom.js";
 import { referencesAsWords, statusPill, verificationMark } from "../marks.js";
 import { isInitial, isInvalid, reqWords, typeDef, typesWith } from "../meaning.js";
-import { fromOf, hashOf } from "../router.js";
+import { PAGE } from "../pages.js";
+import type { Route } from "../router.js";
+import { fromOf, hashOf, isCurrent } from "../router.js";
 import type { ElementPart } from "../store.js";
 import { el, hasVariants, refOf, shownId, store, viewSelection } from "../store.js";
 import { leadingBack } from "../way-back.js";
@@ -22,6 +24,32 @@ interface NotVerified {
   readonly element: ElementPart;
   readonly status: (typeof OPEN)[number];
   readonly row: DataExportRowVerification | undefined;
+}
+
+/**
+ * Says at each requirement of `section` whether it has no passed test, as the line of the check counts them. It runs
+ * after the page is drawn, page by page while the page shows: a large workspace has many of them.
+ */
+export async function fillUntested(section: Element, route: Route): Promise<void> {
+  const slots = new Map(
+    [...section.querySelectorAll<HTMLElement>("[data-untested]")].map((slot) => [
+      slot.dataset["untested"] ?? "",
+      slot,
+    ]),
+  );
+  for (let offset = 0, total = 1; offset < total && slots.size > 0; offset += PAGE) {
+    const out = await call("evidence.withoutPassedTest", { ...viewSelection(), limit: PAGE, offset }).catch(
+      () => undefined,
+    );
+    if (out === undefined || !isCurrent(route) || !section.isConnected) {
+      return;
+    }
+    ({ total } = out);
+    for (const { id } of out.elements) {
+      slots.get(id)?.replaceChildren("No passed test");
+      slots.delete(id);
+    }
+  }
 }
 
 /** The first requirements the verification degree of the chosen view counts as not verified, the worst first. */
@@ -127,6 +155,7 @@ export function notVerifiedSection(
           h(
             "div",
             { class: "nv-marks" },
+            h("span", { "data-untested": element.id }),
             isInitial(store.mm, element.status) ? statusPill(element.status) : null,
             verificationMark(status),
           ),
