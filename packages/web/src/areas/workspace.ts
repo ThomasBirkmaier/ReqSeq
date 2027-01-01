@@ -619,7 +619,7 @@ function createStep(
     announce(output.answer);
     try {
       // The overview of the new workspace shows the result: set before the opening, which draws it.
-      setCreated(output, nameField.input.value.trim());
+      setCreated(output, nameField.input.value.trim(), folder);
       await openAt(folder);
     } catch (error) {
       setCreated(undefined);

@@ -52,7 +52,8 @@ import { el, hasVariants, refOf, shownId, store, variantLabel, viewSelection } f
 import { addedTo, isWanted, openedId, readBeside, showBeside } from "../beside.js";
 import { testReference } from "../test-reference.js";
 import { leadingBack, wayBack } from "../way-back.js";
-import { SAID_BY_TITLE, readable } from "./problems.js";
+import { MISSING, NO_PARENT, OPENS, plainWords } from "../problem-words.js";
+import { readable } from "./problems.js";
 import { deriveHref } from "./start.js";
 import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
 import { elementRows, sectBar } from "../element-rows.js";
@@ -62,7 +63,6 @@ import { checkWorkspace } from "../workspace-check.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
 import { oddTexts } from "../writing/properties.js";
 import { TEXT, entriesOf, noteId } from "../writing/values.js";
-import { and } from "../writing/words.js";
 import { failedOn, isStill, isWrittenAs, swapWritten } from "../writing/writing.js";
 
 type Incoming = NonNullable<TraceNeighbourhoodOutput["incoming"]>;
@@ -804,28 +804,32 @@ function packagesOf(e: DataExportElement): string[] {
   return e.relations.flatMap((r) => (r.kind === key && r.direction === "out" ? [r.id] : []));
 }
 
-const MISSING = "element.missing-required";
-
-/** The required properties without a value in one sentence, as the page names them while it is written. */
-const missingOf = (e: DataExportElement, problems: readonly Problem[]): string => {
-  const names = problems.map((p) => (p.key === undefined ? readable(p) : nameOfProp(p.key)));
-  return `Not filled in yet: ${and(names)}.${e.readOnly === true ? "" : ` Add ${names.length === 1 ? "it" : "them"} with Edit.`}`;
-};
+/** How a person writes in what is missing: the page of `e` has the button. */
+const withEdit = (e: DataExportElement, { code, problems }: ProblemGroupDisplay): string | undefined =>
+  e.readOnly === true
+    ? undefined
+    : code === MISSING
+      ? `Add ${problems.length === 1 ? "it" : "them"} with Edit.`
+      : code === NO_PARENT
+        ? "Add a relation with Edit."
+        : undefined;
 
 /**
  * `problems` as lines, errors first (`elementProblemGroups`): a kind with one problem as that problem, a kind with
- * several as one row headed by the kind that opens on click or with the keyboard. On the card of `own` a hint of
- * `SAID_BY_TITLE` is such a row too, and the required properties without a value are one sentence.
+ * several as one row headed by the kind that opens on click or with the keyboard. The usual kinds are one sentence in
+ * plain words (`plainWords`), which opens where the messages say more (`OPENS`).
  */
 export const problemLines = (problems: readonly Problem[], own?: DataExportElement): HTMLElement =>
   h(
     "ul",
     null,
     elementProblemGroups(problems).map((g) => {
-      const sentence =
-        own !== undefined && g.code === MISSING
-          ? missingOf(own, g.problems)
-          : g.problems.length === 1 && !(own !== undefined && SAID_BY_TITLE.has(g.code))
+      const plain = plainWords(g.code, g.problems, (own ?? el(g.problems[0]?.elementId))?.status);
+      const sentence = OPENS.has(g.code)
+        ? undefined
+        : plain !== undefined
+          ? [plain, own === undefined ? undefined : withEdit(own, g)].filter((x) => x !== undefined).join(" ")
+          : g.problems.length === 1
             ? g.problems.map(readable)
             : undefined;
       return h(
@@ -841,7 +845,7 @@ export const problemLines = (problems: readonly Problem[], own?: DataExportEleme
                 "summary",
                 null,
                 severityMark(g.severity),
-                h("span", { class: "pm" }, g.title),
+                h("span", { class: "pm" }, plain ?? g.title),
                 g.problems.length === 1 ? null : h("b", null, g.problems.length),
               ),
               h(

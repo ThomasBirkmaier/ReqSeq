@@ -47,15 +47,19 @@ test("a queue lists its elements, and a row of it or of the overview shows one b
   open,
   ui,
 }) => {
-  const { statuses } = await ui.run("metamodel.get", {});
+  const { statuses, types } = await ui.run("metamodel.get", {});
+  // A package holds elements and is nothing to decide.
+  const packages = types.filter((t) => t.meaning === "package").map((t) => t.key);
   const initial = statuses.filter((s) => s.initial === true).map((s) => s.key);
   const { partial = [] } = await ui.run("element.list", {
     limit: 5000,
-    fields: ["title"],
+    fields: ["title", "type"],
     selection: { where: { status: initial } },
   });
   await open("/q/drafts");
-  await expect(page.locator(".it")).toHaveCount(partial.length);
+  await expect(page.locator(".it")).toHaveCount(
+    partial.filter(({ type = "" }) => !packages.includes(type)).length,
+  );
   const row = page.locator(".it").first();
   const rowTitle = (await row.locator(".t").textContent()) ?? "";
   await row.click();

@@ -157,7 +157,7 @@ function caseLine(c: Case, row: Row, records: readonly DataExportEvidenceRecord[
       ),
       c.result === PASSED ? null : resultMark(c.result),
       hasVariants() && !everyView ? h("span", { class: "cv" }, c.views.map(viewWord).join(", ")) : null,
-      h("span", { class: "cr" }, c.records.length === 1 ? "1 record" : `${String(c.records.length)} records`),
+      c.records.length === 1 ? null : h("span", { class: "cr" }, `${String(c.records.length)} records`),
     ),
   );
   // An element can have thousands of records: a table is made when it is opened.

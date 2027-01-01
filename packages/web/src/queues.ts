@@ -293,7 +293,10 @@ addQueue({
     single(
       hintRows("relation.outdated", (hints) =>
         hints
-          .map((hint) => `${hint.targetIdentifier ?? hint.targetShortId ?? ""} changed since it was linked`)
+          .map(
+            (hint) =>
+              `${hint.targetIdentifier ?? hint.targetTitle ?? hint.targetShortId ?? ""} changed since it was linked`,
+          )
           .join(", "),
       ),
     ),
@@ -324,29 +327,33 @@ const typeRank = (type: string | undefined): number =>
         ? 3
         : 2;
 
+const toDecide = () =>
+  [...store.byId.values()].filter(
+    (e) => isInitial(store.mm, e.status) && !hasMeaning(store.mm, e.type, "package"),
+  );
+
 addQueue({
   key: "drafts",
-  // Elements in the status new elements get (the metamodel marks it initial).
+  // Elements in the status new elements get (the metamodel marks it initial), without the packages: a package holds
+  // elements and says nothing to decide; its page and its list still show and set its status.
   title: () => {
     const name = statusName(store.mm, initialStatus(store.mm));
     return `${name === "Draft" ? "Drafts" : name} to decide`;
   },
   sub: () => {
-    const count = [...store.byId.values()].filter((e) => isInitial(store.mm, e.status)).length;
+    const count = toDecide().length;
     return `${String(count)} still ${statusName(store.mm, initialStatus(store.mm))}. Read one, then decide or leave it.`;
   },
   empty: () => "Nothing left to decide.",
   head: 5,
   groups: () => {
     const by = new Map<string, QueueRow[]>();
-    for (const e of store.byId.values()) {
-      if (isInitial(store.mm, e.status)) {
-        const type = e.type ?? "";
-        by.set(type, [
-          ...(by.get(type) ?? []),
-          { id: e.id, meta: verificationMark(verificationOf(e.id)?.status) },
-        ]);
-      }
+    for (const e of toDecide()) {
+      const type = e.type ?? "";
+      by.set(type, [
+        ...(by.get(type) ?? []),
+        { id: e.id, meta: verificationMark(verificationOf(e.id)?.status) },
+      ]);
     }
     return [...by]
       .sort((a, b) => typeRank(a[0]) - typeRank(b[0]))
