@@ -530,6 +530,64 @@ test("a double click on a text begins there", async ({ page, open, pool }) => {
   await expect(field(page, "Criterion 2")).toHaveText(/X.*wo is so\./);
 });
 
+/** A place in the card beside its content. */
+const CORNER = { x: 6, y: 6 };
+
+test("a click on a free place ends writing, and with a change it points at the bar", async ({
+  page,
+  open,
+  ui,
+  pool,
+}) => {
+  const made = take(pool);
+  await open(made.route);
+  const text = page.getByText("The first paragraph.");
+  await text.dblclick();
+  await expect(field(page, "Text")).toBeFocused();
+  const free = page.locator(".card");
+  await free.click({ position: CORNER });
+  await expect(page.locator(".wr-bar")).toHaveCount(0);
+  await expect(button(page, "Edit")).toBeFocused();
+
+  await text.dblclick();
+  await expect(field(page, "Text")).toBeFocused();
+  await page.keyboard.type("Kept ");
+  await expect(bar(page)).not.toContainText("Nothing changed yet.");
+  await free.click({ position: CORNER });
+  await expect
+    .poll(() => page.locator(".wr-bar").evaluate((x) => x.getAnimations().length))
+    .toBeGreaterThan(0);
+  await expect(field(page, "Text")).toContainText("Kept");
+  expect((await get(ui, made)).element.text).toBe(TEXT);
+});
+
+test("marking text, the bar and closing a menu do not end writing", async ({ page, open, pool }) => {
+  await begin(page, open, take(pool));
+  const free = page.locator(".card");
+  const [inText, outside] = [await field(page, "Text").boundingBox(), await free.boundingBox()];
+  if (inText === null || outside === null) {
+    throw new Error("The page has no text or no card");
+  }
+  for (const [from, to] of [
+    [inText, outside],
+    [outside, inText],
+  ] as const) {
+    await page.mouse.move(from.x + CORNER.x, from.y + CORNER.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x + CORNER.x, to.y + CORNER.y, { steps: 4 });
+    await page.mouse.up();
+  }
+  await bar(page).click();
+  await button(page, "More for criterion 1").click();
+  const pop = page.locator(".pop:not([hidden])");
+  await expect(pop).toBeVisible();
+  await free.click({ position: CORNER });
+  await expect(pop).toBeHidden();
+  await expect(page.locator(".wr-bar")).toBeVisible();
+  await free.click({ position: CORNER });
+  await expect(page.locator(".wr-bar")).toHaveCount(0);
+});
+
 test("Edit on another page of the element leads to its page to write there", async ({ page, open, pool }) => {
   const made = take(pool);
   await open(made.route.replace("/e/", "/graph/"));

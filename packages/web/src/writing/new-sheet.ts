@@ -510,6 +510,11 @@ export class NewSheet extends Sheet {
     // Nothing to leave.
   }
 
+  /** Nor does a click beside the fields. */
+  override clickAway(): void {
+    // Nothing to leave.
+  }
+
   // ---------- A page drawn again ----------
 
   /** The workspace changed: the page stays, and what ReqSeq says of it is asked for again. */

@@ -45,7 +45,7 @@ An element's page shows its text, properties and acceptance criteria (**Copy** a
 
 ## Write
 
-**Edit** lets you change texts, values and relations where you read them; **Save** in the bar below writes what changed. **New element** opens the same page empty, with **Create**: the bar says which ID the element gets and what is still missing. `@` or `[[` links another element, and words that name one are underlined at their first place. An image you add is copied next to the element file ([Write the text of an element](/how-to/write-the-text-of-an-element/)). Neither changes a status.
+**Edit** lets you change texts, values and relations where you read them; **Save** in the bar below writes what changed. As long as nothing changed, a click beside the texts goes back to reading. **New element** opens the same page empty, with **Create**: the bar says which ID the element gets and what is still missing. `@` or `[[` links another element, and words that name one are underlined at their first place. An image you add is copied next to the element file ([Write the text of an element](/how-to/write-the-text-of-an-element/)). Neither changes a status.
 
 ## Decide
 
