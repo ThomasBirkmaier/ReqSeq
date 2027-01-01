@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { drawn, expect, open as openAt, test } from "./fixtures.js";
+import { createCard, drawn, expect, open as openAt, test } from "./fixtures.js";
 import { runOn, startUi } from "./start-ui.js";
 
 const title = (page: Page) => page.getByRole("textbox", { name: "Title", exact: true });
@@ -228,6 +228,7 @@ test("creating a workspace over elements that are there says what it wrote and l
     await fs.rm(file);
     await page.goto(server.url);
     await drawn(page, "/w/open");
+    await createCard(page);
     await page.getByLabel("Folder", { exact: true }).fill(dir);
     await page.getByLabel("Name", { exact: true }).fill("Bikes");
     await page.getByRole("button", { name: "Create and open" }).click();

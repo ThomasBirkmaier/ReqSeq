@@ -43,7 +43,7 @@ next:
 
 ReqSeq never commits: put the folder under Git yourself.
 
-In the web UI: `reqseq ui` outside a workspace starts on the workspaces page. Under **Create a workspace**, type the full path of the folder and the name, then click **Create and open**. Details: [Open or create a workspace](/how-to/open-a-workspace/) and [The web UI](/concepts/the-web-ui/).
+In the web UI: `reqseq ui` outside a workspace starts on the workspaces page. Click **Create a workspace**, type the full path of the folder and the name, then click **Create and open**. Details: [Open or create a workspace](/how-to/open-a-workspace/) and [The web UI](/concepts/the-web-ui/).
 
 ## Write a first need
 
