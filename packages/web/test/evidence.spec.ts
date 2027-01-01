@@ -32,68 +32,83 @@ async function withRecords(run: Run): Promise<{ readonly ref: string; readonly n
   return { ref, need: partial.find((x) => need.includes(x.type ?? ""))?.shortId };
 }
 
-/** The line of `row`, and opened every test case of it, each file once. */
+const WORDS: Readonly<Record<string, string>> = {
+  open: "Not yet verified",
+  outdated: "Evidence outdated",
+  failed: "Failed",
+  validated: "Validated",
+  inconclusive: "Inconclusive",
+};
+
+/** The block of `row` on the page. */
+const blockOf = (page: Page, row: Pick<Row, "kind" | "criterion">): Locator =>
+  row.criterion !== undefined
+    ? page.locator(`.ecrit[data-criterion="${String(row.criterion)}"]`)
+    : row.kind === "validation"
+      ? page.locator(".ecrits", { has: page.locator(".sect", { hasText: "Validation" }) }).locator(".ecrit")
+      : page.locator('.ecrit[data-criterion=""]').first();
+
+/** The block of `row`: how it stands, unless the heading says it, and one line for each of its test cases. */
 async function checkRow(block: Locator, row: Row): Promise<void> {
-  const named = row.cases.filter((c) => c.testCase !== undefined).length;
-  const others = row.cases.length - named;
-  if (named > 0 || others === 0) {
-    await expect(block.locator("> summary")).toContainText(
-      `${String(named)} test ${named === 1 ? "case" : "cases"}`,
+  const state = block.locator(".etop .st");
+  if (row.status === undefined || row.status === "verified") {
+    await expect(state).toHaveCount(0);
+  } else {
+    await expect(state).toHaveText(
+      row.status === "open" && row.cases.length === 0 ? "No evidence yet" : (WORDS[row.status] ?? ""),
     );
   }
-  if (others > 0) {
-    await expect(block.locator("> summary")).toContainText(
-      `${String(others)} ${others === 1 ? "record" : "records"}`,
-    );
-  }
-  // What is not verified stands open; a verified criterion opens to its test cases.
-  if (row.status !== undefined && row.status !== "verified" && row.status !== "validated") {
-    await expect(block).toHaveAttribute("open");
-  }
-  if ((await block.getAttribute("open")) === null) {
-    await block.locator("> summary").click();
-  }
-  for (const more of await block.getByRole("button", { name: /^Show \d+ more$/ }).all()) {
+  for (const more of await block.getByRole("button", { name: /^Show \d+ more (?:tests|checks)$/ }).all()) {
     await more.click();
   }
-  await expect(block.locator(".case")).toHaveCount(row.cases.length);
-  await expect(block.locator(".cases h3")).toHaveCount(new Set(row.cases.map((c) => c.className)).size);
+  await expect(block.locator(".ev:visible")).toHaveCount(row.cases.length);
+  await expect(block.locator(".ev .word")).toHaveCount(row.cases.filter((c) => c.result !== "passed").length);
 }
 
-test("the evidence page shows each criterion with its test cases as ReqSeq lays them out", async ({
+const aside = (page: Page): Locator => page.getByRole("complementary", { name: "Evidence" });
+
+test("the evidence page shows each criterion with its evidence as ReqSeq lays them out, and opens one beside it", async ({
   page,
   open,
   ui,
 }) => {
   const { ref } = await withRecords(ui.run);
   test.skip(ref === "", "The workspace has no evidence records.");
-  const { display } = await ui.run("evidence.list", { ref });
+  const { display, records } = await ui.run("evidence.list", { ref });
   await open(`/evidence/${ref}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Evidence");
   await expect(page.getByRole("navigation", { name: "Pages of this element" })).toBeVisible();
-  const rows = page.locator(".erow");
-  await expect(rows).toHaveCount(display.rows.length);
-  for (const [at, row] of display.rows.entries()) {
-    await checkRow(rows.nth(at), row);
+  await expect(page.locator(".ecrit:not(.older)")).toHaveCount(display.rows.length);
+  for (const row of display.rows) {
+    await checkRow(blockOf(page, row), row);
   }
-  // A test case opens to its records.
-  const at = display.rows.findIndex((row) => row.cases.length > 0);
-  const first = rows.nth(at).locator(".case").first();
-  const [shown] = [...(display.rows[at]?.cases ?? [])].sort(
-    (a, b) => Number(a.result === "passed") - Number(b.result === "passed"),
+  const row = display.rows.find((r) => r.cases.length > 0);
+  const [first] = row?.cases ?? [];
+  if (row === undefined || first === undefined) {
+    throw new Error("No row has a test case");
+  }
+  const line = blockOf(page, row).locator(".ev").first();
+  await line.click();
+  await expect(line).toHaveAttribute("aria-expanded", "true");
+  const shown = first.records.map((at) => records[at]);
+  // A commit shows by its short form, the full one on hover; the data keeps the full one.
+  await expect(aside(page)).not.toContainText(/\b[0-9a-f]{40}\b/);
+  const item = shown[0]?.item ?? "";
+  await expect(aside(page).locator("dl")).toContainText(
+    item.replace(/\b[0-9a-f]{40}\b/, (x) => x.slice(0, 7)),
   );
-  await first.locator("summary").click();
-  await expect(first.locator(".recs tbody tr")).toHaveCount(shown?.records.length ?? 0);
-  // A commit in the table shows by its short form, the full one on hover; the data keeps the full one.
-  await expect(first.locator(".recs tbody")).not.toContainText(/\b[0-9a-f]{40}\b/);
-  const { records } = await ui.run("evidence.list", { ref });
-  const item = records[shown?.records[0] ?? -1]?.item ?? "";
-  const full = /\b[0-9a-f]{40}\b/.exec(item)?.[0];
-  if (full !== undefined) {
-    const cell = first.locator(".recs tbody td.long").first();
-    await expect(cell).toContainText(full.slice(0, 7));
-    await expect(cell).toHaveAttribute("title", item);
+  if (/\b[0-9a-f]{40}\b/.test(item)) {
+    await expect(aside(page).locator("dl").getByTitle(item)).toBeVisible();
   }
+  // Every record of the test case stands in one of the tabs.
+  const executions = new Set(shown.map((r) => [r?.item, r?.date, r?.result, r?.version].join("\n")));
+  await expect(aside(page).locator(".etabs button")).toHaveCount(executions.size);
+  await expect(aside(page).locator("dl")).toContainText(shown[0]?.version ?? "no version");
+  await expect(aside(page).locator("dl")).toContainText(shown[0]?.file ?? "no file");
+  // A second click closes it.
+  await line.click();
+  await expect(aside(page)).toHaveCount(0);
+  await expect(line).toHaveAttribute("aria-expanded", "false");
 });
 
 /** Opens the form where the page shows the button for it (an element with evidence). */
@@ -108,30 +123,21 @@ async function openForm(page: Page): Promise<Locator> {
   return form;
 }
 
-test("a criterion offers the form with only its box ticked, and Cancel closes it", async ({
+test("a criterion without evidence offers the form in its place with only its box ticked, and Cancel closes it", async ({
   page,
   open,
   ui,
 }) => {
-  const { ref } = await withRecords(ui.run);
-  test.skip(ref === "", "The workspace has no evidence records.");
-  const { display } = await ui.run("evidence.list", { ref });
-  const row = display.rows.findIndex((r) => r.criterion !== undefined);
-  test.skip(row < 0, "The requirement has no criteria.");
+  const { ref } = await threeCriteria(ui.run);
   await open(`/evidence/${ref}`);
-  const block = page.locator(".erow").nth(row);
-  if ((await block.getAttribute("open")) === null) {
-    await block.locator("> summary").click();
-  }
-  await block.getByRole("button", { name: "Record a check for this criterion" }).click();
-  const form = page.getByRole("form", { name: "Record a check" });
+  const block = page.locator('.ecrit[data-criterion="2"]');
+  const opener = block.getByRole("button", { name: /^Record a (?:new )?check for criterion 2$/ });
+  await opener.click();
+  const form = block.getByRole("form", { name: "Record a check" });
   await expect(form).toBeVisible();
   await expect(form.getByRole("checkbox", { checked: true })).toHaveCount(1);
   await expect(
-    form
-      .getByRole("group", { name: "Criteria it covers" })
-      .getByRole("checkbox")
-      .nth((display.rows[row]?.criterion ?? 1) - 1),
+    form.getByRole("group", { name: "Criteria it covers" }).getByRole("checkbox").nth(1),
   ).toBeChecked();
   // The buttons stand apart, and the group of the criteria starts where the fields do.
   const left = async (x: Locator): Promise<number> => (await x.boundingBox())?.x ?? NaN;
@@ -142,9 +148,21 @@ test("a criterion offers the form with only its box ticked, and Cancel closes it
     await left(form.getByText("Result", { exact: true })),
     0,
   );
+  // A change of the workspace draws the page again, and the form stays in its place.
+  await ui.run("evidence.record", {
+    ref,
+    kind: "verification",
+    method: "test",
+    item: "build 1",
+    result: "passed",
+    criteria: [1],
+    testCase: "red in heat",
+  });
+  await expect(page.locator(".ev", { hasText: "red in heat" })).toBeVisible();
+  await expect(form).toBeVisible();
   await cancel.click();
-  await expect(form).toBeHidden();
-  await expect(page.locator(".rec-open")).toBeFocused();
+  await expect(form).toHaveCount(0);
+  await expect(opener).toBeFocused();
 });
 
 /** A workspace with variants whose evidence folder is empty. */
@@ -176,43 +194,45 @@ test("a requirement without evidence lists its criteria, each with its reference
     expect((await run("evidence.list", { ref })).records).toEqual([]);
     const criteria = (await run("element.get", { ref })).criterionReferences?.criteria ?? [];
     await openPage(page, server.url, `/evidence/${ref}`);
-    const rows = page.locator(".erow");
+    const rows = page.locator(".ecrit");
     await expect(rows).toHaveCount(criteria.length);
+    await expect(page.locator(".evi > div > .prose")).toHaveText(
+      "Not verified yet: there is no evidence for any criterion.",
+    );
     for (const [at, { text, key }] of criteria.entries()) {
       const row = rows.nth(at);
-      await expect(row.locator("> summary")).toContainText(text);
-      await expect(row.locator("> summary")).toContainText("Not yet verified");
-      await expect(row.locator(".refs code")).toHaveText(`[${ref}/AK-${key ?? ""}]`);
+      await expect(row).toContainText(text);
+      await expect(row.locator(".st")).toHaveText("No evidence yet");
+      await expect(row.locator(".prove code")).toHaveText(`[${ref}/AK-${key ?? ""}]`);
       await expect(
-        row.getByRole("button", { name: `Copy the reference of criterion ${String(at + 1)}` }),
+        row.getByRole("button", { name: `Copy reference of criterion ${String(at + 1)}` }),
       ).toBeVisible();
     }
-    await expect(page.getByRole("form", { name: "Record a check" })).toBeHidden();
-    // The steps for an automated test stand open and name the evidence folder.
+    // What the reference is for stands there once.
+    await expect(page.getByText("Put this reference into the name of an automated test")).toHaveCount(1);
+    await expect(page.getByRole("form", { name: "Record a check" })).toHaveCount(0);
+    // The steps for an automated test are folded and name the evidence folder.
     const [evidence] = (await run("workspace.status")).evidence;
-    await expect(page.locator(".guide")).toHaveAttribute("open");
+    await page.getByText("How an automated test becomes evidence").click();
     await expect(page.locator(".guide li").nth(1)).toContainText(evidence?.folder ?? "under evidence");
 
     // Criterion 2 holds only in Coast, so its check is recorded for Coast.
     const coast = rows.nth(1);
-    if ((await coast.getAttribute("open")) === null) {
-      await coast.locator("> summary").click();
-    }
-    await expect(coast.locator(".eviews")).toContainText("in Coast.");
-    await coast.getByRole("button", { name: "Record a check for this criterion" }).click();
+    await expect(coast).toContainText("Applies only in Coast.");
+    await coast.getByRole("button", { name: "Record a check for criterion 2" }).click();
     await expect(page.getByLabel("Holds for").locator("option:checked")).toHaveText("Coast");
 
     // The only criterion of this one does not hold in Coast: there a check of the whole requirement counts.
     await openPage(page, server.url, "/evidence/SR-0000d3");
     await expect(rows).toHaveCount(2);
-    await expect(rows.nth(1).locator("> summary")).toContainText("Verification");
-    await expect(rows.nth(1).locator(".eviews")).toContainText("in Coast.");
+    await expect(rows.nth(1)).toContainText("The whole requirement");
+    await expect(rows.nth(1)).toContainText("Applies only in Coast.");
   } finally {
     await done();
   }
 });
 
-test("where the records name several items, the line above the criteria names the one of the last run", async ({
+test("where the records name several items, the line above the criteria names the one checked last", async ({
   page,
 }) => {
   const { run, server, done } = await withoutEvidence();
@@ -234,9 +254,7 @@ test("where the records name several items, the line above the criteria names th
       });
     }
     await openPage(page, server.url, `/evidence/${ref}`);
-    await expect(page.locator(".shared")).toContainText(
-      /^2 test cases, all passed\. Last run 11 Dec 2026, .* · item under test build 2\./,
-    );
+    await expect(page.locator(".shared")).toHaveText(/^Last checked 11 Dec 2026, .* with build 2\.$/);
   } finally {
     await done();
   }
@@ -362,9 +380,10 @@ test("the results of a test run are read in on the page and count for the criter
   test.skip(evidence?.folder === undefined, "The workspace has no evidence folder.");
   const results = path.join(ui.root, evidence?.folder ?? "", "unit-tests.xml");
   await open(`/evidence/${element.shortId}`);
-  await expect(page.locator(".erow")).toHaveCount(3);
+  await expect(page.locator(".ecrit:not(.older)")).toHaveCount(3);
   await expect(page.locator(".unread")).toBeHidden();
-  const reference = await page.locator(".erow").nth(1).locator(".refs code").innerText();
+  const { criterionReferences } = await ui.run("element.get", { ref });
+  const reference = `[${element.shortId}/AK-${criterionReferences?.criteria[1]?.key ?? ""}]`;
 
   // The test tool writes its file while the page is open.
   await fs.writeFile(
@@ -381,15 +400,12 @@ test("the results of a test run are read in on the page and count for the criter
 
   await expect(page.locator("#read-in")).toContainText("Read in 1 test case.");
   await expect(unread).toBeHidden();
-  const row = page.locator(".erow").nth(1);
-  await expect(row.locator("> summary")).toContainText(/[1-9]\d* test cases?/);
   const { records } = await ui.run("evidence.list", { ref });
   expect(records.find((r) => r.item === "build 42")?.testCase).toBe(`${reference} sounds`);
   // The row says what the test covers, so its name shows without the reference.
-  if ((await row.getAttribute("open")) === null) {
-    await row.locator("> summary").click();
-  }
-  await expect(row.locator(".case .cn").filter({ hasText: "sounds" })).toHaveText("sounds");
+  await expect(page.locator('.ecrit[data-criterion="2"] .ev .en').filter({ hasText: "sounds" })).toHaveText(
+    "Test: sounds",
+  );
   // The page of the results has nothing to read in any more, and the inbox does not name it.
   await open("/w/results");
   await expect(page.getByRole("heading", { level: 1, name: "New test results" })).toBeVisible();
@@ -526,15 +542,10 @@ test("a check recorded on the page is written by ReqSeq and shown", async ({ pag
   const after = await ui.run("evidence.list", { ref: target });
   expect(after.records.length).toBe(before + 1);
   expect(after.records.some((r) => r.testCase === "review with the team")).toBe(true);
-  // Its line stands open where it is the only one; another one opens on a click.
-  const row = page
-    .locator(".erow, .older")
-    .filter({ has: page.getByText("review with the team", { exact: true }) })
-    .first();
-  if (before > 0 && (await row.getAttribute("open")) === null) {
-    await row.locator("> summary").click();
+  for (const more of await page.getByRole("button", { name: /^Show \d+ more (?:tests|checks)$/ }).all()) {
+    await more.click();
   }
-  await expect(row.getByText("review with the team", { exact: true }).first()).toBeVisible();
+  await expect(page.locator(".ev", { hasText: "review with the team" }).first()).toBeVisible();
 });
 
 test("ReqSeq's refusal of a record is shown on the form", async ({ page, open, ui }) => {
@@ -710,7 +721,7 @@ test("[SR-030/AK-x088] a criterion whose key is malformed or carried twice is ti
   await expect(rows.nth(3).getByRole("checkbox")).toBeChecked();
 });
 
-test("with variants, each criterion names its views, the summary counts what failed, and the form fits the criterion it is opened for", async ({
+test("with variants, each criterion names the views it stands differently in, and each execution of a test is a tab", async ({
   page,
 }) => {
   const workspace = await createFixtureWorkspace({ fixture: "SR-261/views" });
@@ -725,43 +736,256 @@ test("with variants, each criterion names its views, the summary counts what fai
     await run("evidence.record", { ...wind, result: "failed", variant: mountain, item: "build 2" });
     await run("evidence.record", { ref, kind: "validation", result: "passed", testCase: "review" });
     await openPage(page, server.url, `/evidence/${ref}`);
-    const rows = page.locator(".erow");
-    await expect(rows).toHaveCount(4);
+    await expect(page.locator(".ecrit:not(.older)")).toHaveCount(4);
     // The test case failed for Mountain, where only criterion 1 holds of the two it covers.
-    await expect(page.locator(".shared")).toContainText("1 not passed");
-    const coast = rows.nth(1);
-    if ((await coast.getAttribute("open")) === null) {
-      await coast.locator("> summary").click();
-    }
-    await expect(coast.locator(".eviews")).toContainText("in Coast.");
+    await expect(page.locator(".evi > div > .prose")).toContainText("one criterion fails");
+    const row = (n: number): Locator => page.locator(`.ecrit[data-criterion="${String(n)}"]`);
+    await expect(row(1)).toContainText("Failed in Mountain.");
+    await expect(row(1).locator(".ev .word")).toHaveText("Failed");
+    await expect(row(2)).toContainText("Applies only in Coast.");
 
     const form = page.getByRole("form", { name: "Record a check" });
-    await coast.getByRole("button", { name: "Record a check for this criterion" }).click();
-    await expect(form.getByRole("checkbox", { checked: true })).toHaveCount(1);
-    await expect(form.getByLabel("Holds for").locator("option:checked")).toHaveText("Coast");
+    await page.locator(".rec-open").click();
+    await form.getByRole("radio", { name: /^Validation/ }).check();
+    await expect(form.getByRole("group", { name: "Criteria it covers" })).toBeHidden();
     // After Cancel the next check starts from an empty form.
     await form.getByRole("button", { name: "Cancel" }).click();
     await page.locator(".rec-open").click();
+    await expect(form.getByRole("radio", { name: /^Verification/ })).toBeChecked();
     await expect(form.getByRole("checkbox", { checked: true })).toHaveCount(0);
     await expect(form.getByLabel("Holds for").locator("option:checked")).toHaveText("Core");
     await form.getByRole("button", { name: "Cancel" }).click();
-    // The line of the validation records a validation.
-    const validation = rows.nth(3);
-    await validation.locator("> summary").click();
-    await validation.getByRole("button", { name: "Record a check" }).click();
-    await expect(form.getByRole("radio", { name: /^Validation/ })).toBeChecked();
-    await expect(form.getByRole("group", { name: "Criteria it covers" })).toBeHidden();
 
-    // On a phone the table of the records scrolls on its own, and the page does not.
+    // Each execution is a tab: the one that failed first.
+    await row(1).locator(".ev").click();
+    const tabs = aside(page).locator(".etabs button");
+    await expect(tabs).toHaveText(["build 2", "build 1"]);
+    await expect(aside(page).locator(".kick .st")).toHaveText("Failed");
+    await expect(aside(page).locator("dl")).toContainText("Mountain");
+    await tabs.nth(1).click();
+    await expect(aside(page).locator(".kick .st")).toHaveText("Passed");
+    await expect(aside(page).locator("dl")).toContainText("reports/long-");
+
+    // On a phone it takes the place of the page, without scrolling to the side.
     await page.setViewportSize({ width: 390, height: 844 });
-    const test1 = rows.nth(0).locator(".case").first();
-    await test1.locator("summary").click();
-    const box = test1.getByRole("region", { name: "Records" });
-    await expect(box).toBeVisible();
-    await expect.poll(() => box.evaluate((x) => x.scrollWidth > x.clientWidth)).toBe(true);
+    await expect(aside(page)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeHidden();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
     ).toBe(true);
+    await aside(page).getByRole("button", { name: "Close" }).click();
+    await expect(row(1).locator(".ev")).toBeFocused();
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
+test("the evidence beside the page walks through all of it, keeps to the page and closes on Escape", async ({
+  page,
+}) => {
+  const { run, server, done } = await withoutEvidence();
+  try {
+    const ref = "SR-0000d1";
+    const record = (
+      testCase: string,
+      criterion: string,
+      item: string,
+      date: string,
+      result: "passed" | "failed",
+    ) =>
+      run("evidence.record", {
+        ref,
+        kind: "verification",
+        method: "test",
+        result,
+        item,
+        criteria: [criterion],
+        testCase,
+        date: `2026-12-${date}T10:00:00Z`,
+      });
+    for (const n of [1, 2, 3, 4, 5]) {
+      await record(`case ${String(n)}`, "kone", "build 2 (linux)", "11", "passed");
+    }
+    await record("case 1", "kone", "build 1", "07", "failed");
+    await record("gone", "kone", "build 1", "07", "passed");
+    await openPage(
+      page,
+      server.url,
+      `/evidence/${ref}?from=${encodeURIComponent("/l/type/system-requirement")}`,
+    );
+    const lines = page.locator('.ecrit[data-criterion="1"] .ev');
+    await expect(page.locator(".lv")).toBeVisible();
+    await expect(lines.filter({ visible: true })).toHaveCount(3);
+
+    // It takes the place of the list, and its head is one line with the head of the page, also when that has scrolled.
+    await lines.first().click();
+    await expect(page.locator(".lv")).toBeHidden();
+    const bottoms = () =>
+      page
+        .locator(".ehead")
+        .evaluateAll((all) => all.map((x) => Math.round(x.getBoundingClientRect().bottom)));
+    const flush = async (): Promise<void> => {
+      await expect.poll(async () => new Set(await bottoms()).size).toBe(1);
+      expect(await bottoms()).toHaveLength(2);
+    };
+    await flush();
+    await page.evaluate(() => {
+      window.scrollTo(0, 400);
+    });
+    await flush();
+
+    // What the same test said before stands with it, and opens there with all that is known of it.
+    const earlier = aside(page).getByRole("button", { name: "Failed on 7 Dec 2026 with build 1" });
+    const { records } = await run("evidence.list", { ref });
+    const failed = records.find((r) => r.testCase === "case 1" && r.result === "failed");
+    const passed = records.find((r) => r.testCase === "case 1" && r.result === "passed");
+    await expect(aside(page).locator("dl")).toContainText(passed?.file ?? "no file");
+    await earlier.click();
+    await expect(earlier).toBeFocused();
+    await expect(aside(page).locator(".kick")).toContainText("Failed");
+    await expect(aside(page).locator("dl")).toContainText(failed?.file ?? "no file");
+    await expect(aside(page).locator("dl")).toContainText(failed?.version ?? "no version");
+    await aside(page).getByRole("button", { name: "Show the latest one" }).click();
+    await expect(aside(page).locator("dl")).toContainText(passed?.file ?? "no file");
+    // A test that is gone is an earlier check of its own.
+    await expect(page.locator(".older .ev")).toHaveText(/Test: gone/);
+
+    // Next goes on to the lines that are folded, which then show.
+    const next = aside(page).getByRole("button", { name: "Next evidence" });
+    const position = aside(page).locator(".pos");
+    await expect(position).toHaveText("1 of 5");
+    await expect(aside(page).getByRole("button", { name: "Previous evidence" })).toBeDisabled();
+    for (const at of [2, 3, 4]) {
+      await next.click();
+      await expect(position).toHaveText(`${String(at)} of 5`);
+      await expect(next).toBeFocused();
+    }
+    await expect(lines.nth(3)).toBeVisible();
+    await expect(lines.nth(3)).toHaveAttribute("aria-expanded", "true");
+    await next.click();
+    await expect(aside(page).getByRole("button", { name: "Previous evidence" })).toBeFocused();
+
+    // A change of the workspace leaves it open.
+    await record("case 6", "kone", "build 2 (linux)", "11", "passed");
+    await expect(position).toHaveText("5 of 6");
+    await expect(aside(page).locator(".prose")).toHaveText("case 5");
+
+    // It goes with the page it stands beside, and with Escape.
+    await page.keyboard.press("Escape");
+    await expect(aside(page)).toHaveCount(0);
+    await expect(lines.nth(4)).toBeFocused();
+    await expect(page.locator(".lv")).toBeVisible();
+    await lines.nth(4).press("Enter");
+    await expect(aside(page).getByRole("heading", { name: "Test" })).toBeFocused();
+    await page
+      .getByRole("navigation", { name: "Pages of this element" })
+      .getByRole("link", { name: "Impact" })
+      .click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Impact");
+    await expect(aside(page)).toHaveCount(0);
+    // Coming back shows the page, not what stood open before.
+    await page
+      .getByRole("navigation", { name: "Pages of this element" })
+      .getByRole("link", { name: /^Evidence/ })
+      .click();
+    await expect(lines.first()).toBeVisible();
+    await expect(aside(page)).toHaveCount(0);
+  } finally {
+    await done();
+  }
+});
+
+test("a check without a name keeps its place while others arrive, and says its own date, method and document", async ({
+  page,
+}) => {
+  const { run, server, done } = await withoutEvidence();
+  try {
+    const ref = "SR-0000d1";
+    const mountain = "26126126-0000-4000-8000-0000000000b2";
+    const check = (day: string, more: object) =>
+      run("evidence.record", {
+        ref,
+        kind: "verification",
+        method: "inspection",
+        result: "passed",
+        item: "sample 1",
+        criteria: ["kone"],
+        date: `2026-12-${day}T10:00:00Z`,
+        ...more,
+      });
+    await check("01", { evidence: "https://example.org/report" });
+    await check("02", { testCase: "wind", result: "failed" });
+    await check("11", { testCase: "wind", method: "demonstration", variant: mountain });
+    await run("evidence.record", {
+      ref,
+      kind: "validation",
+      result: "passed",
+      testCase: "wind",
+      date: "2026-12-12T10:00:00Z",
+    });
+    await openPage(page, server.url, `/evidence/${ref}`);
+    const row = page.locator('.ecrit[data-criterion="1"]');
+
+    // Each execution says its own method and date, and a validation of the same name is another thing.
+    const wind = row.locator(".ev", { hasText: "wind" });
+    await expect(wind).toContainText("Inspection: wind");
+    await expect(wind).toContainText("2 Dec 2026");
+    await wind.click();
+    await expect(aside(page).getByRole("heading", { name: "Inspection" })).toBeVisible();
+    await expect(aside(page).locator(".kick")).toContainText("2 Dec 2026");
+    await aside(page).locator(".etabs button").nth(1).click();
+    await expect(aside(page).getByRole("heading", { name: "Demonstration" })).toBeVisible();
+    await expect(aside(page).locator(".kick")).toContainText("11 Dec 2026");
+    await expect(aside(page).locator("dl")).not.toContainText("Earlier results");
+
+    // The record without a name stays open when a newer one arrives.
+    await page.locator(".older .ev", { hasText: "Inspection" }).click();
+    const facts = aside(page).locator("dl");
+    await expect(facts).toContainText("https://example.org/report");
+    await expect(aside(page).getByRole("button", { name: /^Copy address/ })).toBeVisible();
+    await check("20", {});
+    await expect(row.locator(".ev", { hasText: "20 Dec 2026" })).toBeVisible();
+    await expect(facts).toContainText("https://example.org/report");
+
+    // Escape in a field is for the field.
+    await page.locator(".rec-open").click();
+    const item = page.getByRole("form", { name: "Record a check" }).getByLabel("Item under test");
+    await item.press("Escape");
+    await expect(item).toBeFocused();
+    await expect(aside(page)).toBeVisible();
+  } finally {
+    await done();
+  }
+});
+
+test("evidence in an older notation of the current version counts, and a changed need asks for a new validation", async ({
+  page,
+}) => {
+  const workspace = await createFixtureWorkspace({ fixture: "SR-030/record" });
+  const run = runOn(workspace.root);
+  const server = await startUi(workspace.root);
+  try {
+    const ref = "SR-00c001";
+    await openPage(page, server.url, `/evidence/${ref}`);
+    const line = page.locator(".ecrits .ev").first();
+    await expect(line).toContainText("Passed");
+    await expect(line).not.toContainText("outdated");
+    await line.click();
+    await expect(aside(page).locator("dl")).toContainText("This version");
+    await expect(aside(page).locator("dl")).toContainText("n1:c3ac9c276d7c3cce");
+
+    await run("evidence.record", { ref, kind: "validation", result: "passed" });
+    const { fileSha256 } = await run("element.get", { ref });
+    await run("element.update", { ref, expectedFileSha256: fileSha256, text: "The system shows the gusts." });
+    const validation = page
+      .locator(".ecrits", { has: page.locator(".sect", { hasText: "Validation" }) })
+      .locator(".ecrit");
+    await expect(validation).toContainText("Evidence outdated");
+    await expect(validation.locator(".ev")).toContainText("outdated");
+    await validation.getByRole("button", { name: "Record a new check" }).click();
+    const form = validation.getByRole("form", { name: "Record a check" });
+    await expect(form.getByRole("radio", { name: /^Validation/ })).toBeChecked();
   } finally {
     await server.close();
     await workspace.cleanup();

@@ -6,29 +6,29 @@
   gap: 0 24px;
   margin-top: 12px;
 }
-.etabs a {
+.etabs > * {
   position: relative;
   padding: 8px 0 11px;
   font-size: 13.5px;
   font-weight: 500;
   color: var(--dim);
 }
-.etabs a:hover {
+.etabs > :hover {
   color: var(--ink);
 }
-.etabs a::after {
+.etabs > ::after {
   content: "";
   position: absolute;
   inset: auto 0 -1px;
   height: 2px;
 }
-.etabs a:hover::after {
+.etabs > :hover::after {
   background: var(--line-strong);
 }
-.etabs a[aria-current="page"] {
+.etabs > [aria-current] {
   color: var(--ink);
 }
-.etabs a[aria-current="page"]::after {
+.etabs > [aria-current]::after {
   background: var(--accent);
 }
 .etabs .tc {
@@ -37,7 +37,7 @@
   font-weight: 400;
   color: var(--dim);
 }
-.etabs a[aria-current="page"] .tc {
+.etabs > [aria-current] .tc {
   color: inherit;
 }
 .epage .sub {

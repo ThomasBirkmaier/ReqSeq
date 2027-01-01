@@ -187,6 +187,17 @@ function keepTab(box: HTMLElement): void {
 }
 
 /**
+ * Puts `aside` to the right of the page shown in `root`, in place of what stands there; without one, what stands there
+ * goes. It takes the room of the list (`beside.css`), and goes with the page.
+ */
+export function putAside(root: ParentNode, aside?: HTMLElement): void {
+  root.querySelector(".epanel + .side")?.remove();
+  if (aside !== undefined) {
+    root.querySelector(".epanel")?.after(aside);
+  }
+}
+
+/**
  * Puts `page`, a page of the element `id`, into the frame, beside `pane` when its list could be read; resolves with
  * whether it did. A list that is on the page already stays, and only the element changes. The title of `travels`
  * moves from its place on the page before (`motion.ts`).
@@ -203,6 +214,7 @@ export async function showBeside(
   const hash = listBeside(route)?.hash;
   const top = scrolledTo(root, hash);
   if (shown !== null && pane !== undefined && root.contains(pane.box)) {
+    putAside(root);
     shown.replaceChildren(page);
     leadNewBack(root);
   } else {

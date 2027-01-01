@@ -1005,7 +1005,7 @@ main:focus {
   .q[aria-current="page"],
   .rail-find > [aria-current="page"],
   .rail-foot button[aria-current="page"],
-  .etabs a[aria-current="page"],
+  .etabs > [aria-current],
   .finder li.on,
   .pick-list [aria-selected="true"] {
     outline: 2px solid Highlight;

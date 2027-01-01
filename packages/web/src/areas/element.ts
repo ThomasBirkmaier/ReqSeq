@@ -589,7 +589,7 @@ async function fillCriterionStatuses(
       const link = h("a", { class: "crit-ev", href, title: `Evidence of criterion ${criterion}` }, mark);
       link.addEventListener("click", (event) => {
         if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
-          keepFocusOn(parseHash(href).hash, `.erow[data-criterion="${criterion}"] > summary`);
+          keepFocusOn(parseHash(href).hash, `.ecrit[data-criterion="${criterion}"]`);
         }
       });
       slot.replaceWith(link);

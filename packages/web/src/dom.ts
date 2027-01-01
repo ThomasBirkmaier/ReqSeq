@@ -149,6 +149,18 @@ export const icon = {
         "stroke-linejoin": "round",
       }),
     ),
+  close: (): SVGElement =>
+    s(
+      "svg",
+      { width: 16, height: 16, viewBox: "0 0 16 16", "aria-hidden": "true" },
+      s("path", {
+        d: "M3.5 3.5l9 9M12.5 3.5l-9 9",
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": 1.6,
+        "stroke-linecap": "round",
+      }),
+    ),
   menu: (): SVGElement =>
     s(
       "svg",

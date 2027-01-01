@@ -31,7 +31,8 @@
   border: 0;
   background: none;
 }
-.ehead h1 {
+.ehead h1,
+.ehead h2 {
   font-size: 25px;
   font-weight: 500;
   line-height: 1.25;
@@ -88,7 +89,8 @@
   .epage > .ehead:first-child {
     margin-top: -18px;
   }
-  .ehead h1 {
+  .ehead h1,
+  .ehead h2 {
     font-size: 22px;
   }
 }

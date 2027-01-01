@@ -111,7 +111,7 @@ function noWorkspace(): void {
 }
 
 /** The parts of a page that scroll on their own; a redraw keeps them where they were. */
-const SCROLLED = ".lscroll, .mscroll, .gscroll, .qbody";
+const SCROLLED = ".lscroll, .mscroll, .gscroll, .qbody, .side";
 
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 /** The keys of the rows that were open before the redraw that is running, if one is. */
