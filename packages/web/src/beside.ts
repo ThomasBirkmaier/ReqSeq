@@ -84,14 +84,16 @@ export function listBeside(route: Route): Route | undefined {
   return list !== undefined && areas.has(list.parts[0] ?? "") ? list : undefined;
 }
 
-/** The route of the page of an element that began to be drawn last. */
-let latest: Route | undefined;
+/** The pages of elements in the order they began to be drawn, and the one that was put on the page last. */
+const begun = new WeakMap<Route, number>();
+let count = 0;
+let drawn = 0;
 
 /**
- * Whether the page drawn for `route` is still wanted: the person is there, and no newer one of the same address began,
- * as after a change of the workspace.
+ * Whether the page drawn for `route` is still wanted: the person is there, and none that began later, as after a change
+ * of the workspace, stands there already.
  */
-export const isWanted = (route: Route): boolean => latest === route && isCurrent(route);
+export const isWanted = (route: Route): boolean => isCurrent(route) && (begun.get(route) ?? count) >= drawn;
 
 /** The list shown last and its route, which tells whether the next one is the same list drawn anew. */
 let placed: { readonly hash: string; readonly box: HTMLElement } | undefined;
@@ -103,7 +105,8 @@ const scrollerOf = (box: HTMLElement): HTMLElement | null => box.querySelector<H
  * next element comes from it. A list that cannot be read leaves the element alone; its own page says why.
  */
 export async function readBeside(route: Route): Promise<ListPane | undefined> {
-  latest = route;
+  count += 1;
+  begun.set(route, count);
   const list = listBeside(route);
   if (list === undefined) {
     return undefined;
@@ -212,6 +215,7 @@ export async function showBeside(
       return false;
     }
   }
+  drawn = begun.get(route) ?? count;
   if (pane === undefined || hash === undefined) {
     placed = undefined;
   } else {
