@@ -5,6 +5,7 @@
 import { listBeside } from "./beside.js";
 import type { Child } from "./dom.js";
 import { h } from "./dom.js";
+import { STAYED } from "./leaving.js";
 import { parseHash } from "./router.js";
 
 /** The popover open now: its key, on the page of `place`. */
@@ -84,6 +85,12 @@ document.addEventListener("click", (event) => {
   }
   // The control that was clicked keeps the focus; a click on nothing leaves it with the button.
   closePopover(event.target.closest("a, button, input, select, textarea, label, summary") === null);
+});
+// The person stays on the page, which a choice would have left.
+window.addEventListener(STAYED, () => {
+  if (current() !== undefined) {
+    closePopover(true);
+  }
 });
 
 // Other parameters are the same page drawn again, and the list beside an element stays the same with another element;

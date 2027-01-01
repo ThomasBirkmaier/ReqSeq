@@ -8,8 +8,8 @@ import type { Child } from "../dom.js";
 import { h, icon, s } from "../dom.js";
 import { rememberPage } from "../focus.js";
 import { errorBox, setRailFoot } from "../layout.js";
-import { STAYED, mayLeave } from "../leaving.js";
-import { closePopover, isOpen, popover } from "../popover.js";
+import { mayLeave } from "../leaving.js";
+import { closePopover, popover } from "../popover.js";
 import { hashOf } from "../router.js";
 import { opensOutside } from "../shell.js";
 import { store } from "../store.js";
@@ -81,12 +81,6 @@ const PLACE = "rail";
 window.addEventListener(WORKSPACE_OPENED, () => {
   closePopover();
   known = undefined;
-});
-// The person stays on the page, where an entry of the menu would have led away.
-window.addEventListener(STAYED, () => {
-  if (isOpen(PLACE, KEY)) {
-    closePopover(true);
-  }
 });
 
 /**
