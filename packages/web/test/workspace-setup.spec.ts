@@ -441,7 +441,8 @@ test("[SR-270/AK-b4sq] [SR-270/AK-vv1p] the practices are offered unchecked, wri
     await expect(workspaceName(page)).toHaveText("Plain");
     await expect(fs.lstat(path.join(repo, "reqseq-practices"))).rejects.toThrow();
 
-    await page.getByRole("link", { name: "Workspaces" }).click();
+    await page.locator('[data-ctl="workspace-menu"]').click();
+    await page.getByRole("link", { name: "Open or create workspace…" }).click();
     await drawn(page, "/w/open");
     await create(page, { folder: path.join(repo, "spec"), name: "Spec", practices: true });
     await expect(workspaceName(page)).toHaveText("Spec");

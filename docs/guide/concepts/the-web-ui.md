@@ -5,25 +5,25 @@ sidebar:
   order: 1
 ---
 
-The web UI shows a workspace in your browser. It runs the same commands as the CLI, the API and MCP and shows their results; it never writes to Git.
+The web UI shows a workspace in your browser. It runs the commands of the CLI, the API and MCP; it never writes to Git.
 
 ## Start it
 
-In a workspace folder, or with `--workspace <folder>`, run `reqseq ui`. It prints its address and opens it in your browser; `--no-open` only prints it, and `--port` chooses the port ([Servers](/reference/commands/servers/)). It runs until Ctrl-C. Only your computer reaches it, and only with the token in the address, new on every start. Without a workspace found or named, it starts on the workspaces page. The [desktop shell](/concepts/the-desktop-shell/) shows the same pages in its own window.
+In a workspace folder, or with `--workspace <folder>`, run `reqseq ui`. It prints its address and opens it in your browser; `--no-open` only prints it, and `--port` chooses the port ([Servers](/reference/commands/servers/)). It runs until Ctrl-C. Only your computer reaches it, with the token in the address, new on every start. Without a workspace found or named, it starts on the workspaces page. The [desktop shell](/concepts/the-desktop-shell/) shows the same pages in its own window.
 
 Changed files reach every open page without a reload.
 
 ## The rail
 
-At the top, **View**, in a workspace with variants, chooses whether lists and counts show the core or one variant; **Search** finds (below), and **+** creates an element. The sections below fold on a click:
+**Search** finds (below), **+** creates an element, and **View**, in a workspace with variants, shows the core or one variant. Sections fold on a click, all with the symbol beside the first:
 
-- **Inbox:** the overview and its queues, such as the drafts to decide or the links to review.
+- **Inbox:** the overview and its queues, such as the drafts to decide.
 - **Lists:** all elements, each type, saved filters and perspectives.
-- **By package:** each package with its elements; folded at first.
-- **Variants:** each compared with the core, in a workspace with variants; folded at first.
+- **By package:** each package with its elements.
+- **Variants:** each compared with the core, in a workspace with variants.
 - **Review:** the changes since a baseline, the check before a baseline, the trace matrix and the problems.
 
-At the foot: **Workspaces**, **Settings**, **Export** and **Import** (ReqIF).
+The workspace name at the foot opens a menu: recent workspaces, **Open or create workspace…**, **Settings**, **Export**, **Import** (ReqIF), the documentation and the version.
 
 Workspaces open on the overview: queues, how much is verified, where something is open, changes since the newest baseline. Without requirements: first steps.
 
@@ -31,7 +31,7 @@ Workspaces open on the overview: queues, how much is verified, where something i
 
 ## Find
 
-Ctrl+K (⌘K on macOS) finds a list or an element by name, short ID or title words; Enter opens the marked hit, or searches for the words.
+Ctrl+K (⌘K on macOS) finds a list, an element or a page of the workspace menu by name, short ID or title words; Enter opens the marked hit, or searches for the words.
 
 A list opens beside its first element; a click on a row shows it, on the same tab. **Table** shows the list alone, **Side by side** brings it back.
 

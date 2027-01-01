@@ -91,9 +91,10 @@ export const STAYED = "reqseq:stayed";
 
 let isAsking = false;
 
-/** Asks once whether to leave `page`, and runs `go` on yes. */
-function leaveWith(page: Guarded, go: () => void): void {
+/** Asks once whether to leave `page`, and runs `go` on yes, else `stay`. */
+function leaveWith(page: Guarded, go: () => void, stay?: () => void): void {
   if (isAsking) {
+    stay?.();
     return;
   }
   isAsking = true;
@@ -105,6 +106,7 @@ function leaveWith(page: Guarded, go: () => void): void {
       go();
     } else {
       window.dispatchEvent(new Event(STAYED));
+      stay?.();
     }
   });
 }
@@ -183,6 +185,25 @@ window.addEventListener("beforeunload", (event) => {
     event.preventDefault();
   }
 });
+
+/** Whether the page shown may be left: at once without a change, else by the person's answer, which gives it up. */
+export const mayLeave = (): Promise<boolean> => {
+  const page = shown();
+  if (page?.isDirty() !== true) {
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    leaveWith(
+      page,
+      () => {
+        resolve(true);
+      },
+      () => {
+        resolve(false);
+      },
+    );
+  });
+};
 
 /** Adds a page that can hold text nobody saved. */
 export const guardLeaving = (page: Guarded): void => {

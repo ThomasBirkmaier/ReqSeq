@@ -185,6 +185,56 @@ test("one click on a recent workspace, named by its name, opens it", async ({ pa
   }
 });
 
+test("the menu of the rail switches to a recent workspace, and asks first where text is not saved", async ({
+  page,
+}) => {
+  const [first, second] = [await createWorkspace("no-identifier"), await createWorkspace("orbit")];
+  const gone = await scratch();
+  try {
+    await withOsCache(async () => {
+      await rememberWorkspace(first.root);
+      await rememberWorkspace(gone.dir);
+      await rememberWorkspace(second.root);
+      const server = await startUi(first.root);
+      try {
+        await openUrl(page, server.url, "/new");
+        const { name: here } = await runOn(first.root)("workspace.status");
+        const { name: there } = await runOn(second.root)("workspace.status");
+        const title = page.getByRole("textbox", { name: "Title" });
+        await title.fill("Not saved yet");
+
+        // Only the other workspace that is still there is offered.
+        const opener = page.locator('[data-ctl="workspace-menu"]');
+        const others = page.getByRole("group", { name: "Switch to" }).getByRole("button");
+        await opener.click();
+        await expect(others).toHaveText([there]);
+        await others.click();
+        await page.getByRole("button", { name: "Keep editing" }).click();
+        await expect(title).toHaveText("Not saved yet");
+        await expect(workspaceName(page)).toHaveText(here);
+
+        await opener.click();
+        await others.click();
+        await page.getByRole("button", { name: "Leave without saving" }).click();
+        await drawn(page, "/q/overview");
+        await expect(workspaceName(page)).toHaveText(there);
+        await expect(others).toBeHidden();
+        // And back, without a question.
+        await opener.click();
+        await expect(others).toHaveText([here]);
+        await others.click();
+        await expect(workspaceName(page)).toHaveText(here);
+      } finally {
+        await server.close();
+      }
+    });
+  } finally {
+    await gone.done();
+    await first.cleanup();
+    await second.cleanup();
+  }
+});
+
 test("the open workspace stands once in the list, also when it was marked by another path", async ({
   page,
 }) => {
@@ -368,7 +418,8 @@ test("in the desktop shell the way to open a workspace starts with the folder di
     await drawn(page, "/q/overview");
     await expect(workspaceName(page)).toHaveText((await runOn(workspace.root)("workspace.status")).name);
     // A dialog that fails says so, and how to go on.
-    await page.getByRole("link", { name: "Workspaces" }).click();
+    await page.locator('[data-ctl="workspace-menu"]').click();
+    await page.getByRole("link", { name: "Open or create workspace…" }).click();
     await drawn(page, "/w/open");
     await page.getByRole("button", { name: /^Open another workspace/ }).click();
     await expect(page.getByRole("alert")).toContainText("The folder dialog did not open.");
@@ -489,6 +540,7 @@ test("a workspace whose metamodel repository is missing opens read only and its 
     await drawn(page, "/w/problems");
     await expect(page.locator('.msgs[data-severity="error"]')).toContainText(invalid?.message ?? "");
 
+    await rail.locator('[data-ctl="workspace-menu"]').click();
     await rail.getByRole("link", { name: "Settings" }).click();
     await drawn(page, "/w/settings");
     await expect(

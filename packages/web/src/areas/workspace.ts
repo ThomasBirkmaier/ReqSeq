@@ -215,7 +215,7 @@ interface NotFound {
 }
 
 /** Opens the workspace at `root`, reads it and lets the page draw its overview. */
-async function openAt(root: string): Promise<void> {
+export async function openAt(root: string): Promise<void> {
   let opened;
   try {
     opened = await openWorkspace(root);
@@ -245,7 +245,7 @@ async function openAt(root: string): Promise<void> {
 const PINNABLE = /^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$/;
 
 /** The folder a path ends with, as the name of a workspace whose file names none. */
-const folderOf = (root: string): string => root.split(/[\\/]/).findLast((part) => part !== "") ?? root;
+export const folderOf = (root: string): string => root.split(/[\\/]/).findLast((part) => part !== "") ?? root;
 
 /**
  * What the page says after `workspace.forget`: in one line what it took off, by the `names` of the list, and the
@@ -1398,18 +1398,5 @@ addRailSection({
       ...(checkedNow() !== undefined ? { count: brokenCount() } : {}),
       warn: problemsNow().some((p) => p.severity === "error"),
     },
-  ],
-});
-
-addRailSection({
-  order: 90,
-  key: "workspace",
-  title: "Workspace",
-  foot: true,
-  links: () => [
-    { href: hashOf(AREA, "open"), key: "w-open", name: "Workspaces" },
-    { href: hashOf(AREA, "settings"), key: "w-settings", name: "Settings" },
-    { href: hashOf(AREA, "export"), key: "w-export", name: "Export" },
-    { href: hashOf(AREA, "import"), key: "w-import", name: "Import" },
   ],
 });
