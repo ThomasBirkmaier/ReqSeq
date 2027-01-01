@@ -3,7 +3,7 @@
 // acceptance-criteria, packages, validity, verification-method; derivation, replacement, succession, exclusion) and
 // the status marks initial and invalid, so any workspace with any keys works. Pure functions over the output.
 import type { MetamodelGetOutput } from "@reqseq/core";
-import { noteKeys } from "@reqseq/core/displays";
+import { noteKeys, relationsFrom } from "@reqseq/core/displays";
 
 export type Metamodel = Pick<MetamodelGetOutput, "types" | "properties" | "relations" | "statuses">;
 type TypeMeaning = NonNullable<Metamodel["types"][number]["meaning"]>;
@@ -90,6 +90,8 @@ export const statusRole = (
 /** "Glossary Term" becomes "Glossary term": type and property names in sentence case. */
 export const sentence = (name: string): string =>
   name.replace(/(?<=\s)([A-Z])(?=[a-z])/g, (c) => c.toLowerCase());
+/** A name inside a sentence: "System requirement" becomes "system requirement", "ECU" stays. */
+export const inText = (name: string): string => name.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase());
 export const typeName = (mm: Metamodel, key: string | undefined): string =>
   sentence(typeDef(mm, key)?.name ?? key ?? "");
 /** The English plural of a type's sentence-case name. */
@@ -154,6 +156,10 @@ export const propLabel = (mm: Metamodel, key: string): string => {
 /** What the metamodel says a property is for; empty where it says nothing. */
 export const propAbout = (mm: Metamodel, key: string): string => propDef(mm, key)?.description?.trim() ?? "";
 
+/** The first sentence of a description of the metamodel, for a place with little room; empty without one. */
+export const firstSentence = (text: string | undefined): string =>
+  /^.*?[.!?](?=\s+\p{Lu}|\s*$)/su.exec(text?.trim() ?? "")?.[0] ?? text?.trim() ?? "";
+
 /** The types elements can be made of, in metamodel order. */
 export const creatable = (mm: Metamodel): string[] => mm.types.filter((t) => !t.abstract).map((t) => t.key);
 /** The types `keys` allows, each with its subtypes; every type when `keys` is absent. */
@@ -163,6 +169,32 @@ export const allowedTypes = (mm: Metamodel, keys: readonly string[] | undefined)
     : mm.types
         .filter((t) => !t.abstract && (keys.includes(t.key) || t.ancestors.some((a) => keys.includes(a))))
         .map((t) => t.key);
+
+/**
+ * The requirement a person writes next for an element of `type`, and the relation that derives it: for a need, and for
+ * any other type but a requirement that a derivation names among its targets. A kind that names its sources goes before
+ * one that is open to all.
+ */
+export function deriving(
+  mm: Metamodel,
+  type: string | undefined,
+): { readonly type: string; readonly kind: string } | undefined {
+  if (type === undefined || isReq(mm, type)) {
+    return undefined;
+  }
+  const found = typesWith(mm, "requirement").flatMap((source) =>
+    relationsFrom(mm, source)
+      .filter(
+        ({ kind, targetTypes }) =>
+          kind.meaning === "derivation" &&
+          targetTypes.includes(type) &&
+          (isNeed(mm, type) || kind["target-types"] !== undefined),
+      )
+      .map(({ kind }) => ({ type: source, kind: kind.key, isOwn: kind["source-types"] !== undefined })),
+  );
+  const { type: source, kind } = found.find(({ isOwn }) => isOwn) ?? found[0] ?? {};
+  return source === undefined || kind === undefined ? undefined : { type: source, kind };
+}
 
 /** Words for ReqSeq's meanings in the workspace's own names: one type its name, two both, else `fallback`. */
 export function namesOf(mm: Metamodel, keys: readonly string[], fallback: string): string {

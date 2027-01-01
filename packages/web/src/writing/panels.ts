@@ -35,6 +35,17 @@ export function option(label: Child, act: () => void, isOn?: boolean): HTMLButto
   return button;
 }
 
+/** `line` with a second line under its name that says what it is; `about` is its description, not its name. */
+export function described(line: HTMLButtonElement, about: string): HTMLButtonElement {
+  if (about !== "") {
+    const name = line.lastElementChild;
+    line.setAttribute("aria-label", name?.textContent ?? "");
+    line.setAttribute("aria-description", about);
+    name?.append(h("span", { class: "opt-about" }, about));
+  }
+  return line;
+}
+
 /** Lines drawn again after each choice; the focus stays on the line it was on. */
 class Lines {
   readonly element = h("div");

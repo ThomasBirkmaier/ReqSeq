@@ -95,6 +95,13 @@
   display: grid;
   gap: 10px;
 }
+.derive {
+  justify-self: start;
+  margin-top: 14px;
+}
+.derive:first-child {
+  margin-top: 0;
+}
 /* Only one column folds long groups (below). */
 .nodes + .more {
   display: none;

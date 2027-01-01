@@ -4,13 +4,13 @@
 import type { DataExportElement, RelationOptionsOutput } from "@reqseq/core";
 import type { Child } from "../dom.js";
 import { h, icon, s } from "../dom.js";
-import { relKind, typeName } from "../meaning.js";
+import { firstSentence, relKind, typeName } from "../meaning.js";
 import type { Target } from "../pick.js";
 import { targetOf } from "../pick.js";
 import { closePopover, popover } from "../popover.js";
 import { comparedEntries } from "./properties.js";
 import { store } from "../store.js";
-import { findPanel, option, placePanel } from "./panels.js";
+import { aboutPanel, described, findPanel, option, placePanel } from "./panels.js";
 
 /** A kind of relations the page writes; one without target types only lets go of what the element has. */
 export type Kind = RelationOptionsOutput["kinds"][number];
@@ -38,6 +38,9 @@ export interface RelationViewOptions {
   /** Whether the metamodel asks for a relation of `kind` that is not there. */
   readonly isNeeded: (kind: string) => boolean;
 }
+
+/** What the metamodel says a kind is for, in one sentence. */
+const aboutKind = (kind: string): string => firstSentence(relKind(store.mm, kind)?.description);
 
 /** A part of the page as it was read, unfolded: the button that unfolds it is not part of the group. */
 const copyOf = (part: Node): Node => {
@@ -233,7 +236,7 @@ export class RelationView {
 
   private search({ kind, name, targetTypes }: Kind): HTMLElement {
     const { element: e, get, set } = this.options;
-    return findPanel({
+    const find = findPanel({
       label: `Find an element for ${name}`,
       types: targetTypes,
       taken: () => [e.id, ...get(kind)],
@@ -244,6 +247,7 @@ export class RelationView {
         this.focus(`find-${kind}`);
       },
     });
+    return aboutPanel(aboutKind(kind), find);
   }
 
   private find(kind: Kind, label: Child, cls: string): HTMLElement {
@@ -270,16 +274,17 @@ export class RelationView {
       content: () => {
         const panel = h("div");
         panel.append(
-          ...rest.map((kind) =>
-            option(kind.name, () => {
+          ...rest.map((kind) => {
+            const line = option(kind.name, () => {
               panel.replaceChildren(this.search(kind));
               const pop = panel.closest<HTMLElement>(".pop");
               const button = host.querySelector("button");
               if (pop !== null && button !== null) {
                 placePanel(pop, button);
               }
-            }),
-          ),
+            });
+            return described(line, aboutKind(kind.kind));
+          }),
         );
         return panel;
       },

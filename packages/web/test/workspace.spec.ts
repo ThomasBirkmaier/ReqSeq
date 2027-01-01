@@ -241,9 +241,10 @@ test("a new workspace is created in the folder named and opened", async ({ page 
     await page.getByText(/^More options/).click();
     await page.getByLabel("Write the skill files for AI agents").uncheck();
     await page.getByRole("button", { name: "Create and open" }).click();
-    // The page stays, in the frame of the new workspace, to show what was written.
+    // Its overview says what was written and what to do first.
     await expect(workspaceName(page)).toHaveText("Brakes");
-    await drawn(page, "/w/open");
+    await drawn(page, "/q/overview");
+    await expect(page.getByRole("region", { name: "Workspace created" })).toBeVisible();
     expect((await runOn(root)("workspace.status")).name).toBe("Brakes");
   } finally {
     await server.close();

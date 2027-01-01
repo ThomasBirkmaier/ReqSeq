@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Metamodel } from "./meaning.js";
 import {
+  deriving,
+  firstSentence,
+  inText,
   isOnlySettled,
   kindProps,
   listProps,
@@ -103,5 +106,36 @@ describe("the metamodel by meaning", () => {
     expect(isOnlySettled(own, "two", "shipped")).toBe(false);
     expect(isOnlySettled(own, "other", "shipped")).toBe(false);
     expect(isOnlySettled(own, "one", undefined)).toBe(false);
+  });
+
+  it("finds the requirement that derives from a type, by the kind that names it first", () => {
+    const kind = (
+      key: string,
+      extra: Partial<Metamodel["relations"][number]> = {},
+    ): Metamodel["relations"][number] => ({ key, name: key, meaning: "derivation", ...extra });
+    const open: Metamodel = { ...mm, relations: [kind("refines")] };
+    expect(deriving(open, "goal")).toEqual({ type: "cap", kind: "refines" });
+    // An open kind says nothing of a type that is no need, and a requirement is not derived from here.
+    expect(deriving(open, "ana")).toBeUndefined();
+    expect(deriving(open, "cap")).toBeUndefined();
+    expect(deriving(open, undefined)).toBeUndefined();
+    expect(deriving(mm, "goal")).toBeUndefined();
+    const own: Metamodel = {
+      ...mm,
+      relations: [
+        kind("refines"),
+        kind("covers", { "source-types": ["con"], "target-types": ["goal", "ana"] }),
+      ],
+    };
+    expect(deriving(own, "goal")).toEqual({ type: "con", kind: "covers" });
+    expect(deriving(own, "ana")).toEqual({ type: "con", kind: "covers" });
+  });
+
+  it("words names and descriptions for a place inside a sentence", () => {
+    expect(inText("System requirement")).toBe("system requirement");
+    expect(inText("ECU")).toBe("ECU");
+    expect(firstSentence("One need, e.g. of a user. A chain follows it.")).toBe("One need, e.g. of a user.");
+    expect(firstSentence("Without an end")).toBe("Without an end");
+    expect(firstSentence(undefined)).toBe("");
   });
 });

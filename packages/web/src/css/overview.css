@@ -110,10 +110,15 @@
   transition: width 300ms var(--ease);
 }
 /* Where the panel is hidden, its headline and the changes since the baseline sit in the list header. */
-.ov-mini {
+.ov-mini,
+.ov-steps {
   display: none;
 }
 @media (max-width: 1180px) {
+  .app:not(.wide) .ov-steps {
+    display: block;
+    padding: 0 20px 20px;
+  }
   .app:not(.wide) .ov {
     display: none;
   }

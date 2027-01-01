@@ -661,18 +661,18 @@ test("Get started creates its requirement by the names it gives", async ({ page 
       path.join(import.meta.dirname, "../../../docs/guide/start/get-started.md"),
       "utf8",
     );
-    const [, steps = ""] = /In the web UI: \*\*New element\*\*.*?\. (.*?) type a word/.exec(guide) ?? [];
-    const names = [...steps.matchAll(/\*\*(.+?)\*\*/g)].map(([, name = ""]) => name);
-    expect(names.length).toBeGreaterThan(0);
-    await openAt(page, server.url, "/new?type=system-requirement");
-    for (const name of names) {
-      await button(page, name).click();
-    }
-    await page.keyboard.type("wind");
-    await panel(page)
-      .getByRole("option", { name: /See the wind speed/ })
-      .click();
-    await expect(page.locator(".col-left [data-link]")).toHaveCount(1);
+    const [, add = "", save = ""] =
+      /In the web UI: \*\*(.+?)\*\* on the need's page.*?click \*\*(.+?)\*\*/.exec(guide) ?? [];
+    const run = runOn(workspace.root);
+    const { partial = [] } = await run("element.list", { fields: ["title", "type"] });
+    const need = partial.find((e) => e.type === "need");
+    await openAt(page, server.url, `/e/${need?.shortId ?? ""}`);
+    await page.getByRole("link", { name: add, exact: true }).click();
+    await expect(field(page, "Title")).toBeFocused();
+    await page.keyboard.type("Show the gusts");
+    await button(page, save).click();
+    await expect(heading(page)).toHaveText("Show the gusts");
+    await expect(page.locator(".col-left [data-link]")).toContainText(need?.title ?? "-");
   } finally {
     await server.close();
     await workspace.cleanup();
