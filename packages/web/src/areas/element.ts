@@ -467,6 +467,9 @@ function notInViewNote(e: DataExportElement): HTMLElement {
   return h("p", { class: "none crit-view" }, text);
 }
 
+/** How long the line about a copied reference stays: long enough to read it. */
+const HINT_MS = 6000;
+
 /**
  * A numbered list under its heading: the acceptance criteria, or a text list of the type. With `statusSlots`, each
  * row has a place for its verification status, which `fillCriterionStatuses` fills once the page is drawn. With
@@ -488,8 +491,15 @@ const numbered = async (
     { class: "copied-hint", role: "status", hidden: true },
     "Copied with its reference in brackets. A test with this reference in its name counts for the criterion once its results are read in.",
   );
+  let fading: ReturnType<typeof setTimeout> | undefined;
   const copied = (references: readonly boolean[]) => (): void => {
     hint.hidden = !references.every(Boolean);
+    hint.classList.remove("past");
+    clearTimeout(fading);
+    // It fades but keeps its line, so nothing below it moves.
+    fading = setTimeout(() => {
+      hint.classList.add("past");
+    }, HINT_MS);
   };
   return [
     copy === undefined || items.length === 0

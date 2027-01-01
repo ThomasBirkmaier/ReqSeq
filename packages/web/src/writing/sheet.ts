@@ -1349,6 +1349,18 @@ export class Sheet {
     }
   }
 
+  /** A click beside everything ends writing like "Done"; with changes the bar shows that they are not saved yet. */
+  clickAway(): void {
+    if (this.isSaving) {
+      return;
+    }
+    if (this.isUnsaved) {
+      this.bar.point();
+    } else {
+      this.onLeft(this.isBehind);
+    }
+  }
+
   /** The element could not be read again. */
   fail(error: unknown): void {
     this.isBehind = true;

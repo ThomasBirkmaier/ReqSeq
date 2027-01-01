@@ -124,6 +124,11 @@ export class Bar {
     }
   }
 
+  /** Draws the eye to the bar: it lights up once, and nothing moves. */
+  point(): void {
+    this.element.animate({ boxShadow: ["0 0 0 3px var(--accent)", "0 0 0 3px transparent"] }, 900);
+  }
+
   show(state: BarState): void {
     const cursor = cursorBottom();
     const isClear = cursor !== undefined && cursor <= this.top;
