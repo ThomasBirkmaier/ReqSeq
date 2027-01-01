@@ -215,12 +215,12 @@ test("the README animation: the web UI on spec/, a list narrowed, sorted and gro
     await find(searched);
     await frame(HOLD.loaded);
 
-    // The list of the system requirements, from the rail.
+    // The list of the system requirements, from the rail, beside its first element.
     await open(page, server.url);
     const rail = page.getByRole("navigation", { name: "Workspace" });
     await rail.getByRole("link", { name: /^System requirements/ }).click();
     await settled(page);
-    await expect(page.getByRole("heading", { level: 1, name: "System requirements" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "System requirements" })).toBeVisible();
     await frame(HOLD.loaded);
 
     // Narrowed to the approved ones, in the core view the list opens in.
@@ -231,7 +231,7 @@ test("the README animation: the web UI on spec/, a list narrowed, sorted and gro
         view: "core",
       },
     });
-    await page.locator('[data-ctl="f-status"]').click();
+    await page.locator('[data-ctl="filter"]').click();
     await page.locator(`[data-facet="status"][data-value='"approved"']`).check();
     await settled(page);
     await expect(page.locator(".count")).toHaveAttribute("data-count", String(approved.total));
@@ -239,7 +239,8 @@ test("the README animation: the web UI on spec/, a list narrowed, sorted and gro
     await page.keyboard.press("Escape");
 
     // Sorted by title, then grouped by package.
-    await page.locator('[data-ctl="sort-title"]').click();
+    await page.locator('[data-ctl="sort"]').click();
+    await page.locator('.pop [data-choice="title"]').click();
     await settled(page);
     await frame(HOLD.choice);
     await page.locator('[data-ctl="group"]').click();

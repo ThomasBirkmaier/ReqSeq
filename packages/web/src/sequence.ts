@@ -1,8 +1,7 @@
 // The order of the elements in the list a person opened one from, so that its pages offer the previous and the next
 // one. A list that stands beside the element says it (`keepOrder`). Of every other list it is taken from its links at
-// the click that opens an element, by the way back these links carry (`?from=`), without the list doing anything;
-// where a page shows the heads of several queues, each marks its own rows (`data-walk`). That one is lost when the page
-// is loaded again.
+// the click that opens an element, by the way back these links carry (`?from=`), without the list doing anything. That
+// one is lost when the page is loaded again.
 import { parseHash } from "./router.js";
 import type { ElementPart } from "./store.js";
 import { el } from "./store.js";
@@ -45,8 +44,7 @@ document.addEventListener(
       return;
     }
     const refs: string[] = [];
-    const list = link?.closest("[data-walk]") ?? document;
-    for (const row of list.querySelectorAll("#main a.it")) {
+    for (const row of document.querySelectorAll("#main a.it")) {
       const other = linkOf(row);
       if (other?.from === opened.from) {
         refs.push(el(other.ref)?.id ?? other.ref);

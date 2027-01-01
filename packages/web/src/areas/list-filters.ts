@@ -272,12 +272,15 @@ function clearButton({ state, change }: RowInput): Child {
   return clear;
 }
 
-/** The facets in one popover, each folded, for a list as narrow as beside an element; and Clear. */
+/** The facets in one popover, for a list as narrow as beside an element, with the one used last unfolded; and Clear. */
 export function filterButton(input: RowInput): Child {
   const { place, state, facets } = input;
   const picked = facets.filter((f) => state.picks.has(f.key));
   const [one] = picked;
   const key = "filter";
+  const sorted = [...facets].sort((a, b) => rank(a) - rank(b));
+  /** With nothing picked or used yet, the first facet, the status, stands open. */
+  const unfolded = lastUsed ?? (one === undefined ? sorted[0]?.key : undefined);
   return [
     popover({
       key,
@@ -294,16 +297,14 @@ export function filterButton(input: RowInput): Child {
       name: "Filter",
       set: one !== undefined,
       content: () =>
-        [...facets]
-          .sort((a, b) => rank(a) - rank(b))
-          .map((facet) =>
-            h(
-              "details",
-              { "data-open-key": facet.key, open: state.picks.has(facet.key) || facet.key === lastUsed },
-              h("summary", null, facetLabel(facet, state)),
-              optionList(input, facet, key),
-            ),
+        sorted.map((facet) =>
+          h(
+            "details",
+            { "data-open-key": facet.key, open: state.picks.has(facet.key) || facet.key === unfolded },
+            h("summary", null, facetLabel(facet, state)),
+            optionList(input, facet, key),
           ),
+        ),
     }),
     clearButton(input),
   ];

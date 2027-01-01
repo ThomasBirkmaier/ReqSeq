@@ -13,7 +13,7 @@ import { fullOnHover, shortCommits } from "../commits.js";
 import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { copyButton, h } from "../dom.js";
-import { readBeside, showBeside } from "../beside.js";
+import { isWanted, openedId, readBeside, showBeside } from "../beside.js";
 import { elementErrorPage, elementPage } from "../element-head.js";
 import { addElementTab } from "../element-tabs.js";
 import { focusNotice } from "../focus.js";
@@ -1112,14 +1112,14 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     [got, list] = await Promise.all([call("element.get", { ref }), call("evidence.list", { ref })]);
   } catch (error) {
     const pane = await reading;
-    if (isCurrent(route)) {
+    if (isWanted(route)) {
       const page = elementErrorPage(ROUTE, route, "Evidence", errorBox(error));
-      await showBeside(root, route, pane, page, el(ref)?.id);
+      await showBeside(root, route, pane, page, openedId(route));
     }
     return;
   }
   const pane = await reading;
-  if (!isCurrent(route)) {
+  if (!isWanted(route)) {
     return;
   }
   const e = got.element;
@@ -1130,7 +1130,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   const note = recorded?.text;
   const rerender = async (): Promise<void> => {
     if (isCurrent(route)) {
-      await render(root, route);
+      await render(root, { ...route });
       const notice = root.querySelector<HTMLElement>("#recorded");
       if (notice !== null) {
         focusNotice(notice);

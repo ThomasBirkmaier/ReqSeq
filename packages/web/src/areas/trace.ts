@@ -5,14 +5,14 @@ import type { ElementGetOutput, TraceAffectedOutput } from "@reqseq/core";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
-import { readBeside, showBeside } from "../beside.js";
+import { isWanted, openedId, readBeside, showBeside } from "../beside.js";
 import { elementErrorPage, elementPage } from "../element-head.js";
 import { addElementTab, tabHref } from "../element-tabs.js";
 import { dateTimeText } from "../dates.js";
 import { errorBox } from "../layout.js";
 import { isInvalid, propDef, relKind, sentence, statusName, typeName } from "../meaning.js";
 import type { Route } from "../router.js";
-import { addRoute, hashOf, isCurrent } from "../router.js";
+import { addRoute, hashOf } from "../router.js";
 import { el, refOf, shownId, store } from "../store.js";
 import { GRAPH, graphPage, readGraph } from "./trace-graph.js";
 import { centreGraph } from "./trace-picture.js";
@@ -39,19 +39,19 @@ async function page<T>(
     [got, answer] = await Promise.all([call("element.get", { ref }), read(ref)]);
   } catch (error) {
     const pane = await reading;
-    if (isCurrent(route)) {
+    if (isWanted(route)) {
       await showBeside(
         root,
         route,
         pane,
         elementErrorPage(current, route, name, errorBox(error)),
-        el(ref)?.id,
+        openedId(route),
       );
     }
     return false;
   }
   const pane = await reading;
-  if (!isCurrent(route)) {
+  if (!isWanted(route)) {
     return false;
   }
   const { element } = got;

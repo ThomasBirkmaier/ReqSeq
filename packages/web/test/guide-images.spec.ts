@@ -43,6 +43,10 @@ async function shot(page: Page, name: string): Promise<void> {
   await Promise.all(FOLDERS.map((folder) => fs.writeFile(path.join(folder, `ui-${name}.png`), png)));
 }
 
+/** The address of an element's page beside the list of the system requirements. */
+const besideList = (route: string): string =>
+  `${route}?from=${encodeURIComponent("/l/type/system-requirement")}`;
+
 test.skip(process.platform !== "linux", "the guide's screenshots are made on Linux only (ADR-0017)");
 
 test.beforeAll(async () => {
@@ -58,20 +62,7 @@ test("screenshots of Get started and of writing a text, on the workspace the ste
     await expect(page.getByRole("heading", { level: 2, name: "Drafts to decide" })).toBeVisible();
     await shot(page, "overview");
 
-    // ⌘K (Ctrl+K) over the overview, with a word of both titles typed.
-    await page.keyboard.press("ControlOrMeta+K");
-    await page.getByRole("combobox", { name: "Find a list or an element" }).fill("wind");
-    await expect(
-      page.getByRole("listbox", { name: "Found" }).getByRole("option", { name: /See the wind speed/ }),
-    ).toBeVisible();
-    await shot(page, "search");
-    // The first Escape empties the search field, the next one closes the dialog.
-    await expect(async () => {
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("dialog", { name: "Find" })).toBeHidden({ timeout: 500 });
-    }).toPass();
-
-    await open(page, server.url, "/e/SR-c67baa");
+    await open(page, server.url, besideList("/e/SR-c67baa"));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Show the wind speed");
     await expect(page.getByText("updated every 10 seconds")).toBeVisible();
     await shot(page, "element");
@@ -105,12 +96,16 @@ test("screenshot of the trace matrix", async ({ page }) => {
   }
 });
 
-test("screenshots of the verification: the evidence of a failed requirement and the trace graph of a need", async ({
+test("screenshots of the verification: a list beside a requirement, the evidence of a failed one and the trace graph of a need", async ({
   page,
 }) => {
   const { server, close } = await serve("SR-136/graph");
   try {
-    await open(page, server.url, "/evidence/SR-00b007");
+    await open(page, server.url, besideList("/e/SR-00b001"));
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Show reading 1");
+    await shot(page, "list");
+
+    await open(page, server.url, besideList("/evidence/SR-00b007"));
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Show reading 7");
     await shot(page, "evidence");
 

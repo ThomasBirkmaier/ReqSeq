@@ -34,14 +34,13 @@ export const test = base.extend<{ open: (route?: string) => Promise<void> }, Opt
 });
 
 /**
- * Waits until the page drew `route` (`#app` names the route it drew last and is no longer busy). A queue goes on to
- * the route of its first element, and so does a list, which then stands beside it.
+ * Waits until the page drew `route` (`#app` names the route it drew last and is no longer busy). A list and a queue go
+ * on to the route of their first element, which they then stand beside.
  */
 export const drawn = async (page: Page, route: string): Promise<void> => {
   const names = [
     `[data-route="${route}"]`,
-    ...(/^\/q\/[^/]+$/.test(route) ? [`[data-route^="${route}/"]`] : []),
-    ...(route.startsWith("/l/")
+    ...(/^\/(?:l\/|q\/(?!overview))/.test(route)
       ? [`[data-route^="/e/"][data-route$="?from=${encodeURIComponent(route)}"]`]
       : []),
   ];

@@ -1,57 +1,40 @@
-/* The page of a queue: the list of its elements, and beside it one of them whole under a bar with the way through the
-   queue and the decisions. */
-.app:has(.qpanel) .list .it[aria-current="true"] {
-  background: var(--sel);
+/* What a queue adds to the page of an element opened from it: why the element is in it, and the question before a status
+   is set, in place of the buttons of the top bar. */
+.qwhy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  margin-bottom: 22px;
+  font-size: 14px;
 }
-.app:has(.qpanel) .list .it[aria-current="true"]::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--accent);
+.qwhy > .probs > ul > li {
+  border-top: 0;
 }
-/* A row brought into sight stays clear of the heading of its group, which sticks to the top. */
-.app:has(.qpanel) .list .it {
-  scroll-margin-top: 40px;
+.qwhy > .dsec {
+  margin: 0;
 }
-.app:has(.qpanel) .lh h2 {
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-}
-.qdone .notice {
+.lv > .notice.done {
   border-width: 0 0 1px;
   border-radius: 0;
   padding: 10px 22px;
   font-size: 13px;
 }
-.qdone .notice strong,
-.qbody > .notice.done strong {
-  font-weight: 500;
-}
-.qpanel {
-  container: epage / inline-size;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-.qbar {
-  min-height: 60px;
-  padding: 12px 28px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
-}
-.qbar .back {
-  display: none;
-}
-.qnormal,
 .qask {
   display: flex;
+  flex: 1 1 320px;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
-  min-height: 35px;
+}
+.qask p {
+  flex: 1 1 220px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.qask b {
+  font-weight: 600;
 }
 .qacts {
   display: flex;
@@ -59,132 +42,9 @@
   gap: 8px;
   margin-left: auto;
 }
-.qsteps {
-  display: inline-flex;
-  border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  background: var(--pane);
-}
-.qsteps button {
-  width: 32px;
-  height: 28px;
-  border-radius: 6px;
-  font-size: 15px;
-  color: var(--dim);
-}
-.qsteps button + button {
-  border-left: 1px solid var(--line);
-  border-radius: 0 6px 6px 0;
-}
-.qsteps button:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--ink);
-}
-.qsteps button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.qpos {
-  font-size: 13px;
-  color: var(--dim);
-  font-variant-numeric: tabular-nums;
-}
-.qask p {
-  flex: 1 1 260px;
-  font-size: 13.5px;
-  overflow-wrap: anywhere;
-}
-.qask b {
-  font-weight: 600;
-}
 .qfailed {
   flex-basis: 100%;
 }
 .qfailed:empty {
   display: none;
-}
-.qbody {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 26px 28px 60px;
-}
-.qbody > * {
-  max-width: 720px;
-}
-.qbody > .notice,
-.qbody > .problems,
-.qbody > .dsec {
-  margin: 0 0 22px;
-}
-.qbody > h1 {
-  margin-bottom: 12px;
-  font-size: 24px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
-}
-/* The element stands on the page itself, not on a card. */
-.qbody .card {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  background: none;
-  padding: 0;
-}
-.qrels {
-  display: grid;
-  gap: 6px;
-  margin-top: 18px;
-  font-size: 13px;
-  color: var(--dim);
-  overflow-wrap: anywhere;
-}
-.qrels div {
-  display: grid;
-  grid-template-columns: 130px minmax(0, 1fr);
-  gap: 10px;
-}
-.qrels dt {
-  color: var(--faint);
-}
-@media (max-width: 1180px) {
-  .app:has(.qpanel) {
-    grid-template-columns: 232px 300px minmax(0, 1fr);
-  }
-}
-/* A narrow window shows the list or the element, not both: the element has a link back to the list. */
-@media (max-width: 1000px) {
-  .app:has(.qpanel) {
-    grid-template-columns: 232px minmax(0, 1fr);
-  }
-  .app:has(.qpanel) .list {
-    display: none;
-  }
-  .qbar .back {
-    display: inline-flex;
-    margin: -4px 0 6px -8px;
-  }
-}
-@media (max-width: 720px) {
-  .app:has(.qpanel) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .qbar {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    padding: 10px 16px;
-  }
-  .qacts {
-    margin-left: 0;
-  }
-  .qbody {
-    overflow: visible;
-    padding: 20px 16px 48px;
-  }
-  .qrels div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
 }

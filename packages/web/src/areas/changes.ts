@@ -252,6 +252,12 @@ export const setFlash = (route: string, text: string, problems: readonly Problem
 /** What a page does after a decision was written: `text` says what, `problems` are ReqSeq's notes on it. */
 export type Written = (text: string, problems?: readonly Problem[]) => void;
 
+/** How a page sets a status in a way of its own: `ask` in place of the dialog, and `done` after one set in the dialog. */
+export interface StatusInPlace {
+  readonly ask: (target: StatusTarget) => void;
+  readonly done: Written;
+}
+
 /** After a write: the message, the data read again, and the page drawn again. */
 export function written(text: string, problems: readonly Problem[] = []): void {
   writes += 1;
@@ -1345,9 +1351,8 @@ async function differenceBody(baseline: string, entry: Entry, route: Route): Pro
  * The decisions on one element: approve, set its status, supersede it; none for a superseded one. The difference
  * here and the element page offer them, so a status can be set before the first baseline too. With `again` (the
  * element page, where ReqSeq reports the element as changed since its status was set) "Approve again" comes first;
- * `version` is the current version it records. A page that asks for the approval in place (`queue.ts`) gives
- * `inPlace`: `ask` in place of the dialog, and `done` for what follows a status set in the dialog; it offers no
- * "Supersede".
+ * `version` is the current version it records. `inPlace` is given where the element was opened from a queue
+ * (`queue.ts`).
  */
 export function decisions(
   e: ElementPart | undefined,
@@ -1358,7 +1363,7 @@ export function decisions(
   }: {
     readonly again?: boolean;
     readonly version?: string | undefined;
-    readonly inPlace?: { readonly ask: (target: StatusTarget) => void; readonly done: Written };
+    readonly inPlace?: StatusInPlace | undefined;
   } = {},
 ): HTMLButtonElement[] {
   if (e === undefined || isInvalid(store.mm, e.status)) {
@@ -1410,7 +1415,7 @@ export function decisions(
           }),
         ]
       : []),
-    ...(inPlace === undefined && statusesOf(store.mm, e.type).some((s) => isInvalid(store.mm, s))
+    ...(statusesOf(store.mm, e.type).some((s) => isInvalid(store.mm, s))
       ? [
           button("Supersede", () => {
             supersedeDialog(e.id);
