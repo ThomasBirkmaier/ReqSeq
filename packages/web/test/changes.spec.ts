@@ -481,3 +481,25 @@ for (const scheme of ["light", "dark"] as const) {
     expect(problems, problems.join("\n")).toEqual([]);
   });
 }
+
+test("a narrower window keeps the changes beside the rail, and then the list or the difference", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const first = (await newest(ui.run))?.listed[0];
+  test.skip(first === undefined, "The workspace has no change since a baseline");
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await open("/c");
+  const left = async (selector: string): Promise<number> =>
+    (await page.locator(selector).boundingBox())?.x ?? 0;
+  expect(await left(".cpanel")).toBeGreaterThan(await left(".mainarea .list"));
+  await page.locator(".crow a[data-id]").first().click();
+  await expect(page.locator(".cdetail")).toBeVisible();
+  expect(await left(".cdetail")).toBeGreaterThan(await left(".mainarea .list"));
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(page.locator(".mainarea .list")).toBeHidden();
+  await expect(page.locator(".cback")).toBeVisible();
+  const rail = await page.locator(".rail").boundingBox();
+  expect(await left(".cdetail")).toBeGreaterThanOrEqual((rail?.x ?? 0) + (rail?.width ?? 0));
+});

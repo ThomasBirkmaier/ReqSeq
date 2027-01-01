@@ -139,6 +139,10 @@
 .field.pick {
   margin-top: 0;
 }
+/* Below a difference they are a section of their own; on the page of the element they come first. */
+.cpanel .dsec.review {
+  margin-top: 30px;
+}
 /* The links to review: what is up, the links, and the button, each apart from the next. */
 .dsec.review {
   display: grid;
@@ -300,11 +304,16 @@
   }
 }
 
-/* A phone shows the list or the difference, not both: the difference has a link back to the list. */
+/* A narrow window shows the list or the difference, not both: the difference has a link back to the list. */
 .cback {
   display: none;
 }
-@media (max-width: 720px) {
+@media (min-width: 721px) and (max-width: 1000px) {
+  .app:has(.cdetail) {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+}
+@media (max-width: 1000px) {
   .app:has(.cdetail) .list {
     display: none;
   }
