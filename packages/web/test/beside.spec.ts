@@ -309,3 +309,16 @@ test("what leads to an element stands in rows below its text, a long group folde
   expect(await top("#card .meta")).toBeGreaterThan(420);
   await expect(page.locator(".wr-bar")).toBeInViewport({ ratio: 1 });
 });
+
+test("the menu of the workspace lies over the list beside the element", async ({ page, open }) => {
+  await open("/l/all");
+  await expect(title(page)).toBeVisible();
+  await page.locator('[data-ctl="workspace-menu"]').click();
+  const menu = page.locator(".rail-foot .pop");
+  await expect(menu).toBeVisible();
+  const isOnTop = await menu.evaluate((pop) => {
+    const { right, top, height } = pop.getBoundingClientRect();
+    return pop.contains(document.elementFromPoint(right - 4, top + height / 2));
+  });
+  expect(isOnTop).toBe(true);
+});

@@ -19,6 +19,8 @@
     position: sticky;
     top: 0;
     height: 100vh;
+    /* Its menu reaches over the list and the head of the element. */
+    z-index: 8;
   }
 }
 /* The choices of its buttons lie over the element. */
