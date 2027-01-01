@@ -9,11 +9,22 @@
   margin-bottom: 22px;
   font-size: 14px;
 }
-.qwhy > .probs > ul > li {
-  border-top: 0;
+.probs {
+  list-style: none;
+  padding: 0;
 }
-.qwhy > .dsec {
-  margin: 0;
+.probs .pm {
+  display: block;
+}
+.probs .pm:only-of-type {
+  display: inline;
+}
+.qwhy > .todo {
+  justify-self: stretch;
+  max-width: 820px;
+}
+.qwhy > .todo > .sect-bar {
+  margin-top: 0;
 }
 .lv > .notice.done {
   border-width: 0 0 1px;

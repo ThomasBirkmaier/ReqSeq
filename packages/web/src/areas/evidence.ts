@@ -513,6 +513,12 @@ function recordForm(got: ElementGetOutput, rerender: () => Promise<void>): HTMLE
 /** The element whose form is open, and the row it was opened for (`rowKey`); the others show the button for it. */
 let recording: { readonly id: string; readonly row: string | undefined } | undefined;
 
+/** The element whose page is to open with the form, as soon as it shows. */
+let wanted: string | undefined;
+export const wantRecord = (id: string): void => {
+  wanted = id;
+};
+
 /**
  * Sets the form for a check of `row`: its kind, only its criterion ticked, and a view it holds in, since ReqSeq
  * refuses a record of a criterion for a view in which it does not hold.
@@ -684,6 +690,13 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   }
   focusCriterion(root, route);
   open = evidenceAside(root, view, e, isNeed(store.mm, e.type) ? "Need" : "Requirement");
+  if (wanted === e.id) {
+    // Once the page has arrived, which gives the focus to its heading.
+    setTimeout(() => {
+      record();
+    });
+  }
+  wanted = undefined;
   document.title = `Evidence · ${shownId(e) === "" ? "" : `${shownId(e)} `}${e.title} · ReqSeq`;
 }
 

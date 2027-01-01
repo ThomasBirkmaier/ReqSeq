@@ -530,7 +530,8 @@ test("a double click on a text begins there", async ({ page, open, pool }) => {
   await expect(field(page, "Criterion 2")).toHaveText(/X.*wo is so\./);
 });
 
-/** A place in the card beside its content. */
+/** A place on the page with nothing to write or to press: the number of the first thing to do. */
+const freeOn = (page: Page): Locator => page.locator(".card .todo .n").first();
 const CORNER = { x: 6, y: 6 };
 
 test("a click on a free place ends writing, and with a change it points at the bar", async ({
@@ -544,7 +545,7 @@ test("a click on a free place ends writing, and with a change it points at the b
   const text = page.getByText("The first paragraph.");
   await text.dblclick();
   await expect(field(page, "Text")).toBeFocused();
-  const free = page.locator(".card");
+  const free = freeOn(page);
   await free.click({ position: CORNER });
   await expect(page.locator(".wr-bar")).toHaveCount(0);
   await expect(button(page, "Edit")).toBeFocused();
@@ -563,7 +564,7 @@ test("a click on a free place ends writing, and with a change it points at the b
 
 test("marking text, the bar and closing a menu do not end writing", async ({ page, open, pool }) => {
   await begin(page, open, take(pool));
-  const free = page.locator(".card");
+  const free = freeOn(page);
   const [inText, outside] = [await field(page, "Text").boundingBox(), await free.boundingBox()];
   if (inText === null || outside === null) {
     throw new Error("The page has no text or no card");

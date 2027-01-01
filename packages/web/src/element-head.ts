@@ -13,7 +13,6 @@ import type { Added } from "./beside.js";
 import { addedTo, listBeside, openedId } from "./beside.js";
 import { statusPill, verificationMark } from "./marks.js";
 import { choiceName, kindProps, propKey, typeDef, typeName } from "./meaning.js";
-import { CHANGED_SINCE_STATUS } from "./queues.js";
 import type { Route } from "./router.js";
 import { hashOf, parseHash } from "./router.js";
 import { neighboursOf } from "./sequence.js";
@@ -22,10 +21,6 @@ import type { ElementPart } from "./store.js";
 import { TITLE } from "./writing/values.js";
 import { wantWriting } from "./writing/writing.js";
 import { el, hasVariants, refOf, shownId, store, variantName } from "./store.js";
-
-/** Whether ReqSeq reports the element as changed since its status was set. */
-export const hasStatusHint = (e: DataExportElement): boolean =>
-  (e.problems ?? []).some((p) => p.code === CHANGED_SINCE_STATUS);
 
 /** The kind of an element: its type, then the values of the choices its type requires. */
 const kindLabel = (e: DataExportElement): HTMLElement =>
@@ -187,18 +182,15 @@ function actsOf(
   added: Added | undefined,
 ): HTMLElement {
   const settledBy = added?.settledBy ?? "status";
-  const buttons = decisions(el(got.id), {
-    again: hasStatusHint(got),
-    version: got.version,
-    inPlace: added?.inPlace,
-  });
+  const buttons = decisions(el(got.id), added?.inPlace);
   if (settledBy !== "status") {
     for (const button of buttons) {
       button.classList.remove("primary");
     }
   }
   const edit = editControl(got, route, isWritable);
-  if (settledBy === "edit") {
+  // On the element page the line that says what to write in has a button of its own ("To do").
+  if (settledBy === "edit" && !isWritable) {
     edit?.classList.add("primary");
   }
   const acts = h("span", { class: "el-acts" }, buttons, edit);

@@ -75,8 +75,8 @@ test("an empty workspace leads to its first need, and from there to a requiremen
     await page.keyboard.type("Rent by phone");
     await create(page).click();
     await expect(page.locator(".ehead h1")).toHaveText("Rent by phone");
-    await expect(page.locator(".probs")).toContainText(
-      "Not filled in yet: Requirement type and Acceptance criteria. Add them with Edit.",
+    await expect(page.locator(".todo h3").first()).toHaveText(
+      "Not filled in yet: Requirement type and Acceptance criteria",
     );
     const { partial = [] } = await run("element.list", { fields: ["title", "type", "relations"] });
     const need = partial.find((e) => e.title === "Rent a bike");

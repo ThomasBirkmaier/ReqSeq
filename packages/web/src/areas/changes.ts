@@ -37,7 +37,7 @@ import { addRoute, hashOf, isCurrent, parseHash } from "../router.js";
 import type { ElementPart } from "../store.js";
 import { el, loadAfterWrite, refOf, shownId, store, variantName } from "../store.js";
 import { leadingBack } from "../way-back.js";
-import { linkKind, linkSince, targetName } from "./problems.js";
+import { todoOf } from "./todo.js";
 
 type Entry = OutputOf<"baseline.get">["elements"][number];
 type Changes = OutputOf<"baseline.changes">;
@@ -516,36 +516,10 @@ function approveDialog(ids: readonly string[]): void {
   statusDialog("Approve", targets, left);
 }
 
-/**
- * The confirmation of "Approve again" (SR-175 AK3): the element gets the status it already has, so ReqSeq records its
- * current version as the status version. The page offers it only where ReqSeq reports the element as changed since
- * its status was set, so which status counts is ReqSeq's rule, not the page's.
- */
-function approveAgainDialog(e: ElementPart, version: string | undefined): void {
-  statusDialog(
-    "Approve again",
-    e.status === undefined ? [] : [{ id: e.id, status: e.status }],
-    [],
-    h(
-      "p",
-      { class: "note" },
-      version === undefined
-        ? "ReqSeq records the current version as the status version."
-        : [
-            "ReqSeq records the current version ",
-            h("b", { class: "num" }, version),
-            " as the status version.",
-          ],
-      " The change shows in the merge request like any other change.",
-    ),
-  );
-}
-
 function statusDialog(
   title: string,
   targets: readonly StatusTarget[],
   left: readonly { id: string; why: string }[],
-  after: Child = null,
 ): void {
   const confirm =
     targets.length === 0
@@ -571,7 +545,6 @@ function statusDialog(
           : "Only people set a status. Check the elements and the status they get.",
       ),
       targetList(targets, left),
-      after,
     ],
     confirm,
   });
@@ -1331,57 +1304,15 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
   return parts;
 }
 
-/** The link of `hint` by its kind, with the way to the element it names and since when that says something else. */
-function linkRow(hint: Problem): HTMLElement {
-  const target = el(hint.targetId);
-  const name = targetName(hint);
-  return h(
-    "li",
-    { class: hint.severity },
-    `${linkKind(hint)}: `,
-    target === undefined
-      ? name
-      : h(
-          "a",
-          { class: "link", href: leadingBack(hashOf("e", refOf(target)), parseHash(location.hash).hash) },
-          name,
-        ),
-    h("div", { class: "since" }, linkSince(hint)),
-  );
-}
-
-/** The open links to review among the hints of one element, and the button that marks them reviewed. */
-export function linksToReview(all: readonly Problem[], done: Written = written): HTMLElement | null {
-  const hints = all.filter((x) => x.hintId !== undefined);
-  if (hints.length === 0) {
-    return null;
-  }
-  const ids = [...new Set(hints.map((x) => x.hintId ?? ""))];
-  const button = actButton(`Mark ${plural(ids.length, "link", "links")} as reviewed`, async () => {
-    try {
-      await call("hint.confirm", { hintIds: ids, expected: ids.length });
-      done(`Marked ${plural(ids.length, "link", "links")} as reviewed.`);
-    } catch (error) {
-      failed.replaceChildren(problemBox(error));
-    }
-  });
-  button.classList.remove("primary");
-  const failed = h("div");
-  return h(
-    "section",
-    { class: "dsec review" },
-    h("h3", { class: "sect" }, "Links to review"),
-    h(
-      "p",
-      { class: "note" },
-      ids.length === 1
-        ? "The linked element says something else now. Read it: does this element still fit? If so, mark the link as reviewed. If not, edit this element first."
-        : "The linked elements say something else now. Read them: does this element still fit? If so, mark the links as reviewed. If not, edit this element first.",
-    ),
-    h("ul", { class: "problems" }, hints.map(linkRow)),
-    button,
-    failed,
-  );
+/**
+ * What counts to the version of an element, old against new: its relations do not. A change of the text alone needs no
+ * heading.
+ */
+export function wordingDifference(diff: Difference): HTMLElement[] {
+  const { text, criteria, properties } = diff;
+  return text !== undefined && criteria.length + properties.length === 0
+    ? [wording(text.before, text.after)]
+    : differenceOf({ ...diff, addedRelations: [], removedRelations: [] }, parseHash(location.hash));
 }
 
 /** The difference of an entry since the baseline, as `baseline.compare` gives it. */
@@ -1401,24 +1332,11 @@ async function differenceBody(baseline: string, entry: Entry, route: Route): Pro
 }
 
 /**
- * The decisions on one element: approve, set its status, supersede it; none for a superseded one. The difference
- * here and the element page offer them, so a status can be set before the first baseline too. With `again` (the
- * element page, where ReqSeq reports the element as changed since its status was set) "Approve again" comes first;
- * `version` is the current version it records. `inPlace` is given where the element was opened from a queue
- * (`queue.ts`).
+ * The decisions on one element: approve, set its status, supersede it; none for a superseded one. The difference here
+ * and the element page offer them, so a status can be set before the first baseline too. `inPlace` is given where the
+ * element was opened from a queue (`queue.ts`).
  */
-export function decisions(
-  e: ElementPart | undefined,
-  {
-    again = false,
-    version,
-    inPlace,
-  }: {
-    readonly again?: boolean;
-    readonly version?: string | undefined;
-    readonly inPlace?: StatusInPlace | undefined;
-  } = {},
-): HTMLButtonElement[] {
+export function decisions(e: ElementPart | undefined, inPlace?: StatusInPlace): HTMLButtonElement[] {
   if (e === undefined || isInvalid(store.mm, e.status)) {
     return [];
   }
@@ -1429,22 +1347,6 @@ export function decisions(
   };
   const approval = approvalOf(store.mm, e.type);
   return [
-    // Primary unless "Approve" shows too (a type with another status to approve).
-    ...(again
-      ? [
-          button(
-            "Approve again",
-            () => {
-              if (inPlace === undefined || e.status === undefined) {
-                approveAgainDialog(e, version);
-              } else {
-                inPlace.ask({ id: e.id, status: e.status });
-              }
-            },
-            approval === undefined || e.status === approval,
-          ),
-        ]
-      : []),
     ...(approval !== undefined && e.status !== approval
       ? [
           button(
@@ -1510,7 +1412,10 @@ async function detail(data: Since, baseline: string, entry: Entry, route: Route)
     ),
     flashBox(route),
     body,
-    linksToReview(data.hints.filter((x) => x.elementId === entry.id)),
+    todoOf(
+      e ?? { id: entry.id, shortId: entry.id },
+      data.hints.filter((x) => x.elementId === entry.id && x.hintId !== undefined),
+    ),
   );
 }
 

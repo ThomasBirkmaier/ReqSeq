@@ -261,7 +261,7 @@ test("each acceptance criterion copies with its reference, and all of them at on
   expect(await clipboard()).toMatch(/^\[[^\]]+\/AK-[^\]]+\] /m);
 });
 
-test("the problems of an element stand on its page, several of one kind in one row that opens and stays open", async ({
+test("what there is to do stands below the text, several problems of one kind in one line that opens and stays open", async ({
   page,
   open,
   ui,
@@ -282,18 +282,25 @@ test("the problems of an element stand on its page, several of one kind in one r
       throw new Error("The element has no two problems of one kind");
     }
     await expect(page.locator("#live")).toContainText("The page is up to date.");
-    const rows = page.locator(".card .probs > ul > li");
-    // Errors first, one row per kind, as core orders them.
-    await expect(rows).toHaveCount(groups.length);
-    expect(await rows.evaluateAll((li) => li.map((x) => x.getAttribute("data-severity")))).toEqual(
-      groups.map((g) => g.severity),
+    // A numbered line for each thing to do, the errors first, and as many as the tab says.
+    const lines = page.locator(".card .todo .do");
+    const shownLines = await lines.evaluateAll((all) => all.map((x) => x.getAttribute("data-severity")));
+    expect(shownLines.length).toBeGreaterThan(0);
+    expect(shownLines).toEqual([
+      ...shownLines.filter((x) => x === "error"),
+      ...shownLines.filter((x) => x !== "error"),
+    ]);
+    await expect(page.locator(".etabs").getByRole("link", { name: /^Element/ })).toContainText(
+      `${String(shownLines.length)} to do`,
     );
+    const top = async (at: string): Promise<number> => (await page.locator(at).boundingBox())?.y ?? 0;
+    expect(await top(".card .todo")).toBeGreaterThan(await top(".card .prose"));
     // A message names an element by the ID people know.
     const { identifier = element.shortId, shortId } = element;
     const shown = (p: { readonly message: string }): string =>
       p.message.replace(`${shortId} (${identifier})`, identifier).replace(shortId, identifier);
-    const row = page.locator(`.card .probs > ul > li[data-code="${several.code}"]`);
-    await expect(row.locator("summary")).toContainText(several.title);
+    const row = page.locator(`.card .todo .do[data-code="${several.code}"]`);
+    await expect(row.locator("h3")).toContainText(several.title);
     await expect(row.locator("summary")).toContainText(String(several.problems.length));
     const messages = row.locator("details li");
     await expect(messages.first()).toBeHidden();

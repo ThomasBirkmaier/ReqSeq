@@ -33,11 +33,11 @@ const SHORT_ID = /(?<![\w/.-])[A-Z][A-Z0-9]*-[0-9a-f]{6,32}(?![\w-]|\.\w)/g;
 const TIME = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)/g;
 
 /** How the element of an outdated link names its target: by a relation, by where it applies, or in its text. */
-export const linkKind = ({ place, key }: Problem): string =>
+const linkKind = ({ place, key }: Problem): string =>
   place?.in === "text" || key === undefined ? "Mentions" : kindName(store.mm, key);
 
 /** The target of a link, as the page names it. */
-export function targetName({ targetId, targetTitle, targetIdentifier, targetShortId }: Problem): string {
+function targetName({ targetId, targetTitle, targetIdentifier, targetShortId }: Problem): string {
   const target = el(targetId);
   const names = target === undefined ? [targetIdentifier, targetTitle] : [shownId(target), target.title];
   return names.filter((x) => x !== undefined && x !== "").join(" ") || (targetShortId ?? "");
@@ -47,7 +47,7 @@ export function targetName({ targetId, targetTitle, targetIdentifier, targetShor
  * Since when the target of an outdated link says something else. Without a date the change can be one that is not
  * committed or that Git cannot tell, so the sentence leaves it open.
  */
-export const linkSince = ({ currentDate }: Problem): string =>
+const linkSince = ({ currentDate }: Problem): string =>
   typeof currentDate === "string"
     ? `It changed on ${dateText(currentDate)}, after it was linked.`
     : "It has changed since it was linked.";

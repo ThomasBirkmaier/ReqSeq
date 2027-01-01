@@ -248,52 +248,40 @@ test("Approve again records the current version of an element changed since its 
   await open("/q/changed-since-status");
   await expect(page.locator(`.it[data-id="${entry.id}"]`)).toContainText(name);
 
-  // The element page: the hint with what ends it, the status version, and "Approve again".
+  // The element page says it below the text, in words that say what to do, with the button beside them.
   await open(`/e/${entry.id}`);
-  // The hint as hint.list gives it for the element, with the dates, and what ends it.
-  const [hint] = (await ui.run("hint.list", { ref: entry.id, kind: [code], limit: 1, offset: 0 })).hints;
-  // The title says what is up; the message opens, with the ID and the dates people know.
-  const problem = page.locator(`.probs li[data-code="${code}"]`);
-  await expect(problem.locator(".pm")).toHaveText(
-    `Changed since it was set to ${name}. Read it, then set the status again if the change is right.`,
+  const line = page.locator(`.todo .do[data-code="${code}"]`);
+  const isApproved = name === "Approved";
+  await expect(line.locator("h3")).toHaveText(
+    isApproved ? "It has changed since it was approved" : `It has changed since it was set to ${name}`,
   );
-  const message = problem.locator("details li");
-  await expect(message).toBeHidden();
-  await problem.locator("summary").click();
-  await expect(message).toContainText(
-    `. The status stays ${name} until someone sets it again; the hint also ends when the content matches the status version again.`,
-  );
-  await expect(message).toContainText(before.element.identifier ?? entry.id);
-  expect(hint?.message).toMatch(/T\d\d:\d\d:\d\dZ/);
-  await expect(message).not.toContainText(/T\d\d:\d\d:\d\dZ/);
+  await expect(line).toContainText(/Read it\. If it is right as it is now, /u);
   await expect(page.locator(".card .meta")).toContainText(
     `Status version ${before.element.statusVersion ?? ""}`,
   );
-  const again = page.locator(".el-acts").getByRole("button", { name: "Approve again" });
+  const again = line.getByRole("button", {
+    name: isApproved ? "Approve again" : `Set to ${name} again`,
+    exact: true,
+  });
   await again.click();
-  const dialog = page.getByRole("dialog", { name: "Approve again" });
-  await expect(dialog.locator(`li[data-id="${entry.id}"] .dl-s`)).toHaveText(`${name} → ${name}`);
-  await expect(dialog).toContainText(
-    `ReqSeq records the current version ${changed.element.version ?? ""} as the status version.`,
-  );
-  // Cancel writes nothing.
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog).toHaveCount(0);
+  // The question stands in the line and names the element and the status.
+  await expect(line).toContainText(` to ${name} again? It then holds for the text as it is now.`);
+  await expect(line).toContainText(before.element.identifier ?? before.element.title);
+  // Cancel writes nothing, and the focus is back on the button.
+  await expect(line.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await line.getByRole("button", { name: "Cancel" }).click();
+  await expect(again).toBeFocused();
   expect((await ui.run("element.get", { ref: entry.id })).element.statusVersion).toBe(
     before.element.statusVersion,
   );
   await again.click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: `Set 1 element to ${name}` })
-    .click();
-  await expect(page.locator("[data-flash]")).toContainText(`Set 1 element to ${name}.`);
+  await line.getByRole("button", { name: `Set to ${name}`, exact: true }).click();
+  await expect(page.locator("[data-flash]")).toContainText(` is set to ${name} again.`);
   const after = await ui.run("element.get", { ref: entry.id });
   expect(after.element.status).toBe(status);
   expect(after.element.statusVersion).toBe(changed.element.version);
   expect((await ui.run("hint.list", { ref: entry.id, kind: [code], limit: 1, offset: 0 })).total).toBe(0);
-  await expect(page.locator(`.probs li[data-code="${code}"]`)).toHaveCount(0);
-  await expect(page.locator(".el-acts").getByRole("button", { name: "Approve again" })).toHaveCount(0);
+  await expect(line).toHaveCount(0);
 });
 
 test("a property of several elements changes only after ReqSeq's preview is confirmed", async ({

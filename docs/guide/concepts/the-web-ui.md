@@ -41,7 +41,7 @@ Buttons filter, sort and group a list. **Save as filter** and **Save as perspect
 
 ## An element
 
-An element's page shows its text, properties and acceptance criteria (**Copy** and **Copy all** copy them with any test name reference), its verification status, and related elements in both directions. The arrows walk its list. The tabs show its **Evidence** per acceptance criterion, its **Trace graph** and its **Impact**: the elements a change can affect.
+An element's page shows its text, what is **To do**, properties and acceptance criteria (**Copy** and **Copy all** copy them with any test name reference), its verification status, and related elements in both directions. The arrows walk its list. The tabs show its **Evidence** per acceptance criterion, its **Trace graph** and its **Impact**: the elements a change can affect.
 
 ## Write
 
@@ -49,7 +49,7 @@ An element's page shows its text, properties and acceptance criteria (**Copy** a
 
 ## Decide
 
-Only people set a status. An element's page has **Approve**, **Set status** and **Supersede**. A queue says why each element is in it; after **Approve** the next one follows. **Changes since** (with the baseline's name) lists what changed since a baseline, word by word, with the same buttons; there you also decide on several and change a property of many. Each writes after a confirmation that names what is written ([Review and approve a requirement](/how-to/review-and-approve-a-requirement/)). **Check before a baseline** shows what ReqSeq reports, and creates one.
+Only people set a status. An element's page has **Approve**, **Set status** and **Supersede**. After **Approve** in a queue the next one follows. **Changes since** (with the baseline's name) lists what changed since a baseline, word by word, with the same buttons; there you also decide on several and change a property of many. Each writes after a confirmation that names what is written ([Review and approve a requirement](/how-to/review-and-approve-a-requirement/)). **Check before a baseline** shows what ReqSeq reports, and creates one.
 
 ## Settings
 

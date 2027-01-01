@@ -4,7 +4,6 @@ import type { Page } from "@playwright/test";
 import { recordCommandCalls } from "./contract.js";
 import type { Ui } from "./fixtures.js";
 import { expect, test as shared } from "./fixtures.js";
-import { withIdentifiers } from "./read-messages.js";
 import { createWorkspace, runOn, startUi } from "./start-ui.js";
 
 const test = shared.extend<object, { ui: Ui }>({
@@ -124,13 +123,16 @@ test("an element stands alone where its queue cannot be read, and its queue says
   const id = await idOf(page, 0);
   await shows(page, id);
   const title = (await panel(page).getByRole("heading", { level: 1 }).textContent()) ?? "";
-  const why = (await panel(page).locator(".qwhy .pm").first().textContent()) ?? "";
+  // Its page says what is missing itself; an element that cannot be read says so with the queue.
+  const missing = 'li[data-code="relation.too-few"]';
+  await expect(panel(page).locator(`.todo ${missing}`)).toBeVisible();
+  await expect(panel(page).locator(".qwhy")).toHaveCount(0);
 
   await page.route("**/api/element.get", (route) => route.abort());
   await page.reload();
   await expect(panel(page).getByRole("alert")).toBeVisible();
   await expect(panel(page).getByRole("heading", { level: 1 })).toContainText(title);
-  await expect(panel(page).locator(".qwhy")).toContainText(why);
+  await expect(panel(page).locator(`.qwhy ${missing}`)).toBeVisible();
   await expect(current(page)).toHaveAttribute("data-id", id);
   await page.unroute("**/api/element.get");
 
@@ -461,31 +463,28 @@ test("the last element decided leaves a queue that says nothing is left", async 
   await expect(panel(page)).toHaveCount(0);
 });
 
-test("a queue that no status settles shows ReqSeq's message above the element and the action that fits", async ({
+test("a queue that no status settles says once what to do, with the action that fits", async ({
   page,
   open,
   ui,
 }) => {
   const { hints } = await ui.run("hint.list", { limit: 5000 });
-  const read = await withIdentifiers(ui.run);
   const cases = [
     { queue: "missing-relation", code: "relation.too-few", action: "Edit" },
-    { queue: "evidence-outdated", code: "evidence.outdated", action: "Show its evidence" },
+    { queue: "evidence-outdated", code: "evidence.outdated", action: "Record a check" },
   ];
   const found = cases.filter((c) => hints.some((x) => x.code === c.code));
   expect(found.length).toBeGreaterThan(0);
   for (const c of found) {
     await open(`/q/${c.queue}`);
-    const id = await idOf(page, 0);
-    await shows(page, id);
-    const messages = hints.filter((x) => x.code === c.code && x.elementId === id).map((x) => read(x.message));
-    // Several of one kind, and what more there is to an evidence, are one line that opens.
-    const isOne = messages.length === 1 && c.code !== "evidence.outdated";
-    const lines = panel(page).locator(isOne ? ".qwhy .pm" : ".qwhy details li");
-    await expect(lines).toHaveText(messages);
-    // The message is told once, and only the action that fits stands out.
-    await expect(panel(page).locator(`.card .probs li[data-code="${c.code}"]`)).toHaveCount(0);
-    await expect(panel(page).locator(".btn.primary")).toHaveText(c.action);
+    await shows(page, await idOf(page, 0));
+    // Below the text of the element and not above it too, and one action stands out: that of the first line.
+    const line = panel(page).locator(`.todo .do[data-code="${c.code}"]`);
+    await expect(line).toHaveCount(1);
+    await expect(line.locator(".acts")).toContainText(c.action);
+    await expect(panel(page).locator(".qwhy")).toHaveCount(0);
+    await expect(panel(page).locator(".btn.primary")).toHaveCount(1);
+    await expect(panel(page).locator(".todo .do").first().locator(".btn.primary")).toBeVisible();
   }
 });
 
@@ -499,23 +498,27 @@ test("marking the links of an element as reviewed goes on in the queue", async (
   const id = await idOf(page, 0);
   await shows(page, id);
   const total = await page.locator(".list .it").count();
-  const review = panel(page).locator(".qwhy > .dsec");
-  await expect(review.getByRole("heading", { name: "Links to review" })).toBeVisible();
-  // Each link is told here, and not again among the problems of the element.
-  await expect(panel(page).locator('.probs li[data-code="relation.outdated"]')).toHaveCount(0);
   const links = (await ui.run("hint.list", { ref: id, limit: 100, kind: ["relation.outdated"] })).hints;
-  const rows = review.getByRole("listitem");
-  await expect(rows).toHaveCount(links.length);
-  for (const [at, { targetTitle = "" }] of links.entries()) {
-    await expect(rows.nth(at).getByRole("link")).toContainText(targetTitle);
-    await expect(rows.nth(at)).toContainText(
-      /It (?:changed on .+, after|has changed since) it was linked\./u,
-    );
-    await expect(rows.nth(at)).not.toContainText(/derives-from|Git cannot tell/u);
+  const lines = panel(page).locator('.todo .do[data-code="relation.outdated"]');
+  // One line for each element that changed, which its name opens; the other pages of the element have them too.
+  const names = [...new Set(links.map(({ targetTitle = "" }) => targetTitle))];
+  await expect(lines).toHaveCount(names.length);
+  for (const [at, name] of names.entries()) {
+    await expect(lines.nth(at).getByRole("heading")).toContainText(/ has changed$/u);
+    await expect(lines.nth(at).getByRole("heading").getByRole("link")).toContainText(name);
+    await expect(lines.nth(at)).not.toContainText(/derives-from|Git cannot tell/u);
   }
-  // What is up, the links and the button stand apart.
-  await expect(review).toHaveCSS("row-gap", "12px");
-  await review.getByRole("button", { name: /^Mark \d+ links? as reviewed$/ }).click();
+  await page.locator(".etabs").getByRole("link", { name: "Impact" }).click();
+  await expect(lines).toHaveCount(names.length);
+  await page
+    .locator(".etabs")
+    .getByRole("link", { name: /^Element/ })
+    .click();
+  await expect(panel(page).locator(".card")).toBeVisible();
+  for (let left = names.length; left > 0; left -= 1) {
+    await expect(lines).toHaveCount(left);
+    await lines.first().getByRole("button", { name: "Still fits" }).click();
+  }
   await expect(page.locator("[data-flash]")).toContainText("as reviewed.");
   await expect(page.locator(".list .it")).toHaveCount(total - 1);
   const { hints } = await ui.run("hint.list", { ref: id, limit: 100, kind: ["relation.outdated"] });

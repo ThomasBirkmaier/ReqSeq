@@ -5,6 +5,7 @@
 // element, a narrow window, which shows the list or the element but not both, shows the list.
 import "../css/queue.css";
 import type { Problem } from "@reqseq/core";
+import { elementProblemGroups } from "@reqseq/core/displays";
 import type { Child } from "../dom.js";
 import type { AddToPage, ListPane, Opened } from "../beside.js";
 import { addListPane, narrow } from "../beside.js";
@@ -13,8 +14,9 @@ import { announce, h } from "../dom.js";
 import { hasTab, tabHref } from "../element-tabs.js";
 import { REDRAW, frame, prepareRail } from "../layout.js";
 import { rowBar } from "../marks.js";
-import { statusName } from "../meaning.js";
+import { cap, statusName } from "../meaning.js";
 import { animateValues, swap } from "../motion.js";
+import { plainWords } from "../problem-words.js";
 import type { Queue, QueueRow } from "../queues.js";
 import { queueOf, rowsOf } from "../queues.js";
 import type { Route } from "../router.js";
@@ -22,8 +24,9 @@ import { fromOf, hashOf, isCurrent, parseHash, redirect } from "../router.js";
 import type { ElementPart } from "../store.js";
 import { el, loadAfterWrite, refOf, shownId, store, verificationOf } from "../store.js";
 import type { StatusTarget, Written } from "./changes.js";
-import { problemLines } from "./element.js";
-import { flashBox, label, linksToReview, problemBox, setFlash, setStatuses } from "./changes.js";
+import { flashBox, label, problemBox, setFlash, setStatuses } from "./changes.js";
+import { readable } from "./problems.js";
+import { todoOf } from "./todo.js";
 
 type Shown = Pick<ElementPart, "identifier" | "shortId" | "title">;
 
@@ -193,8 +196,6 @@ interface Question {
   /** Where the element stands as it was drawn last. */
   at: At;
   readonly target: StatusTarget;
-  /** Whether the element has the status already, so it is set for the current version. */
-  readonly again: boolean;
   /** The version and the status the element had when the person was asked. */
   readonly version: string | undefined;
   readonly status: string | undefined;
@@ -231,8 +232,7 @@ function ask(at: At, target: StatusTarget, version: string | undefined, normal: 
   const mm = store.mm;
   const { row } = at;
   const status = el(row.id)?.status;
-  const again = status === target.status;
-  const words = again ? "Approve again" : "Approve";
+  const words = "Approve";
   const to = h("b", null, statusName(mm, target.status));
   const id = "q-ask";
   const cancel = h("button", { class: "btn sm", type: "button", "aria-describedby": id }, "Cancel");
@@ -250,14 +250,15 @@ function ask(at: At, target: StatusTarget, version: string | undefined, normal: 
       { id },
       "Set ",
       h("b", null, nameOf(row)),
-      again
-        ? [" to ", to, " again? ReqSeq records ", version ?? "the current version", " as the status version."]
-        : [status === undefined ? "" : ` from ${statusName(mm, status)}`, " to ", to, "?"],
+      status === undefined ? "" : ` from ${statusName(mm, status)}`,
+      " to ",
+      to,
+      "?",
     ),
     h("span", { class: "qacts" }, cancel, confirm),
     failed,
   );
-  const question: Question = { at, target, again, version, status, state: "open", box, normal };
+  const question: Question = { at, target, version, status, state: "open", box, normal };
   const close = (): void => {
     if (question.state !== "running") {
       closeQuestion(question, words);
@@ -282,10 +283,7 @@ function ask(at: At, target: StatusTarget, version: string | undefined, normal: 
           asked = undefined;
         }
         const { queue, rows, route } = question.at;
-        const name = nameOf(row);
-        const said = again
-          ? `${name} is set to ${statusName(mm, target.status)} again.`
-          : `${name} is now ${statusName(mm, target.status)}.`;
+        const said = `${nameOf(row)} is now ${statusName(mm, target.status)}.`;
         return decided(queue, rows, row, route, { said: () => said, goOn: true }, problems);
       },
       (error: unknown) => {
@@ -329,17 +327,6 @@ function refocus(): void {
   asked?.focused?.focus();
 }
 
-/**
- * What ReqSeq reports in the queue about `row`. Where a status settles it, the element page shows it among the problems
- * of the element; every other queue shows it below the head.
- */
-const reported = (queue: Queue, row: QueueRow): readonly Problem[] =>
-  (queue.settledBy ?? "status") === "status" ? [] : (row.problems ?? []);
-
-/** Whether two problems of one element are the same; the hint of a link has more words in `hint.list`. */
-const sameProblem = (a: Problem, b: Problem): boolean =>
-  a.code === b.code && (a.hintId === undefined ? a.message === b.message : a.hintId === b.hintId);
-
 const NEXT = "Next in this queue";
 
 /** The link below why an element is in the queue: to its evidence where that settles it, or to the next element. */
@@ -353,26 +340,40 @@ function wayOn({ queue, rows, row, route }: At, isAlone: boolean): HTMLElement |
       : null;
 }
 
-/** Why the element is in the queue, in plain words or ReqSeq's, with what settles it: its evidence, or its links marked as reviewed. */
-function whyOf(at: At, isAlone: boolean): Child {
-  const { queue, rows, row, route } = at;
-  const problems = isAlone ? (row.problems ?? []) : reported(queue, row);
-  if (queue.settledBy === "links" && !isAlone) {
-    // The links whose review is being written stay, so that an error has its place.
-    const running = document.querySelector(`.qwhy[data-row="${CSS.escape(row.id)}"] > .dsec`);
-    if (running?.querySelector("button:disabled")) {
-      return running;
+/** `problems` in ReqSeq's words, those of one kind together as on the element page. */
+const problemLines = (problems: readonly Problem[]): HTMLElement =>
+  h(
+    "ul",
+    { class: "probs" },
+    elementProblemGroups(problems).map((g) =>
+      h(
+        "li",
+        { "data-severity": g.severity, "data-code": g.code },
+        h("strong", null, `${cap(g.severity)}:`),
+        " ",
+        plainWords(g.code, g.problems, el(g.problems[0]?.elementId)?.status) ??
+          g.problems.map((p) => h("span", { class: "pm" }, readable(p))),
+      ),
+    ),
+  );
+
+/**
+ * Why the element is in the queue, with what settles it. The element page says it itself ("To do"), unless no problem
+ * is behind it; the other pages of the element do not, and one that could not be read (`isAlone`) does not either.
+ */
+function whyOf(at: At, isAlone: boolean, done: Written): Child {
+  const { queue, row, route } = at;
+  const { problems = [] } = row;
+  if (!isAlone && problems.length > 0) {
+    if (route.parts[0] === "e" || (queue.settledBy ?? "status") === "status") {
+      return null;
     }
-    return linksToReview(problems, (text, notes) => {
-      void decided(queue, rows, row, route, { said: () => text, goOn: false }, notes);
-    });
+    if (queue.settledBy === "links") {
+      return todoOf(el(row.id) ?? { id: row.id, shortId: refOfRow(row) }, problems, { done });
+    }
   }
   const said =
-    problems.length > 0
-      ? h("div", { class: "probs" }, problemLines(problems))
-      : row.note === undefined
-        ? null
-        : h("p", null, row.note);
+    problems.length > 0 ? problemLines(problems) : row.note === undefined ? null : h("p", null, row.note);
   const go = wayOn(at, isAlone);
   return said === null && go === null ? null : [said, go];
 }
@@ -416,14 +417,18 @@ const addToPage: AddToPage = (list, route, e) => {
   }
   const at: At = { queue, rows, row, route };
   let normal: HTMLElement | undefined;
+  const done: Written = (text, problems) => {
+    void decided(queue, rows, row, route, { said: () => text, goOn: false }, problems);
+  };
   return {
     title: elementOf(row)?.title,
     note: (isAlone = false) => {
-      const why = whyOf(at, isAlone);
+      const why = whyOf(at, isAlone, done);
       return why === null ? null : whyBox(e.id, why);
     },
-    isTold: (problem) => reported(queue, row).some((p) => sameProblem(p, problem)),
+    done,
     settledBy: queue.settledBy ?? "status",
+    isLeading: queue.settledBy === "evidence" && (row.problems ?? []).length === 0,
     putActs: (acts) => {
       normal = acts;
       return putQuestion(at, e.version, acts);

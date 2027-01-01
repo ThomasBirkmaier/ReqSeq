@@ -3,8 +3,7 @@
 // person goes from row to row. An area gives its lists with `addListPane`. A narrow window hides the list and shows
 // the way back to it (`beside.css`).
 import "./css/beside.css";
-import type { Problem } from "@reqseq/core";
-import type { StatusInPlace } from "./areas/changes.js";
+import type { StatusInPlace, Written } from "./areas/changes.js";
 import type { Child } from "./dom.js";
 import { h } from "./dom.js";
 import { hasTab, tabHref } from "./element-tabs.js";
@@ -45,14 +44,16 @@ export interface Added {
   readonly note: (isAlone?: boolean) => Child;
   /** The title the list shows for it. */
   readonly title?: string | undefined;
-  /** Whether the note says `problem`, so that the element page does not repeat it. */
-  readonly isTold?: (problem: Problem) => boolean;
   /** What takes the element out of the list; the actions of a page stand out only where they do. */
   readonly settledBy?: "status" | "evidence" | "edit" | "links";
+  /** Whether the button of its note stands out as the next thing to do. */
+  readonly isLeading?: boolean;
   /** What stands in the top bar in place of `acts`, its buttons. */
   readonly putActs?: (acts: HTMLElement) => HTMLElement;
   /** How a status is set there. */
   readonly inPlace?: StatusInPlace;
+  /** What the page does after something else was settled there. */
+  readonly done?: Written;
 }
 
 /**
