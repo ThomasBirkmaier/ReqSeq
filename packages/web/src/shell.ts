@@ -107,7 +107,7 @@ export interface PathFieldOptions {
 let fields = 0;
 
 /** The part of `typed` up to its last separator, and the separator it uses. */
-const prefixOf = (typed: string): { readonly prefix: string; readonly sep: string } => {
+export const prefixOf = (typed: string): { readonly prefix: string; readonly sep: string } => {
   const at = Math.max(typed.lastIndexOf("/"), typed.lastIndexOf("\\"));
   const sep = typed.includes("\\") && !typed.includes("/") ? "\\" : "/";
   return { prefix: at === -1 ? "" : typed.slice(0, at + 1), sep };
