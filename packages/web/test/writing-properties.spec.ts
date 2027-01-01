@@ -1031,7 +1031,7 @@ test("what was written in a text that is a list in the file now is said, and ano
   await expect(button(page, "Undo")).toHaveCount(0);
 });
 
-test("the panels and the relations are accessible, also in a narrow window above the text", async ({
+test("the panels and the relations are accessible, also in a narrow window below the text", async ({
   page,
   open,
   ui,
@@ -1054,11 +1054,11 @@ test("the panels and the relations are accessible, also in a narrow window above
   await expect(panel(page).getByRole("combobox")).toBeInViewport();
   await check();
   await page.keyboard.press("Enter");
-  const above = await page.evaluate(() => {
+  const isBelow = await page.evaluate(() => {
     const topOf = (at: string): number => document.querySelector(at)?.getBoundingClientRect().top ?? 0;
-    return topOf(".node.new") < topOf(".card");
+    return topOf(".node.new") > topOf(".card .prose");
   });
-  expect(above).toBe(true);
+  expect(isBelow).toBe(true);
   await expect(button(page, "Save")).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

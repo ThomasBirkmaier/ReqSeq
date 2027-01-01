@@ -204,7 +204,7 @@ export class ValueView {
     if (!this.hasList && this.list.childElementCount === 0) {
       this.list.remove();
     } else if (!this.list.isConnected) {
-      this.add.parentElement?.querySelector(":scope > .meta")?.before(this.list);
+      this.add.parentElement?.querySelector(":scope > :is(.col-right, .meta)")?.before(this.list);
     }
   }
 

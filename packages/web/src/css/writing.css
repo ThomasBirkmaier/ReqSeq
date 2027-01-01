@@ -18,26 +18,15 @@
   gap: 8px;
   margin-left: auto;
 }
-.trace.still .col-left,
-.trace.still .col-right,
 .trace.still .wr-bar {
   animation: none;
-}
-.is-writing .card {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
 }
 /* The tint of the field with the focus reaches under its label. */
 .is-writing .rationale > b {
   position: relative;
   z-index: 1;
 }
-/* What points here is not written on this page: it lies flat, but stays readable, since its links work. */
-.is-writing .trace .col-right {
-  animation: none;
-}
-.is-writing .col-right .node:not(:hover) {
-  background: none;
-}
+/* What points here is not written on this page, but stays readable, since its links work. */
 .is-writing .col-right :is(.node, .nk) {
   color: var(--dim);
 }
@@ -57,11 +46,11 @@
   z-index: 1;
 }
 .me-box.is-empty > .prose {
-  min-height: 1.6em;
+  min-height: 1.55em;
 }
 .me-box.is-empty:has(> .prose)::before {
-  font-size: 15.5px;
-  line-height: 1.6;
+  font-size: 18px;
+  line-height: 1.55;
   margin-top: 12px;
 }
 .is-writing .card > .me-box:first-child::before {
@@ -453,12 +442,9 @@
 }
 
 /* ---------- A new element ---------- */
-/* Everything is new there, and the line above the title is as high as with the status it gets. */
+/* Everything is new there. */
 .is-new .wr-new {
   display: none;
-}
-.ehead:has(+ .is-new) .kick {
-  min-height: 23px;
 }
 .kick .kind .val:has(+ span) {
   margin-right: 12px;
@@ -473,16 +459,11 @@
 }
 
 /* ---------- Relations ---------- */
-/* An animation would keep what a plus opens under the text. */
-.is-writing .trace .col-left {
-  animation: none;
-}
 .is-writing .col-left .col-h {
   align-items: center;
 }
 .col-left .plus {
   margin-block: -4px;
-  margin-left: auto;
 }
 .plus > button {
   display: grid;
@@ -497,10 +478,19 @@
   background: var(--pane);
   color: var(--accent);
 }
+/* The crosses take the space between the relations. */
+.is-writing .col-left .nodes {
+  column-gap: 0;
+  /* The crosses of the last ones stand in the margin of the page, so that no line breaks anew. */
+  margin-right: -24px;
+}
+.is-writing .col-left .node {
+  padding-right: 24px;
+}
 .is-writing .node .x {
   position: absolute;
-  right: 6px;
-  top: 6px;
+  right: 0;
+  top: -2px;
   display: grid;
   place-items: center;
   width: 24px;
@@ -518,17 +508,13 @@
   color: var(--ink);
 }
 .is-writing .node.new {
-  border-color: var(--pill-ok-border);
   background: var(--pill-ok-bg);
-}
-.col-left .ghost + .col-h {
-  margin-top: 24px;
+  box-shadow: 0 0 0 4px var(--pill-ok-bg);
 }
 .ghost > button {
-  width: 100%;
-  padding: 11px 14px;
-  border: 1px dashed var(--field);
-  border-radius: 12px;
+  padding: 5px 12px;
+  border: 1px solid var(--field);
+  border-radius: 7px;
   font-size: 13.5px;
   color: var(--dim);
   text-align: left;
@@ -547,22 +533,6 @@
 .another > button[aria-expanded="true"] {
   color: var(--accent);
 }
-.col-left > :is(.nodes, .ghost) + .another {
-  margin-top: 18px;
-}
-/* An element without relations is one column: where they are added stands beside it, and the text does not move. */
-@container epage (width > 1180px) {
-  .is-writing .trace.noleft.noright {
-    grid-template-columns: minmax(0, 760px) minmax(220px, 290px);
-  }
-  .is-writing .trace.noleft.noright > .col-left {
-    order: 1;
-  }
-  .is-writing .trace.noleft.noright > svg.links {
-    display: none;
-  }
-}
-
 /* ---------- The bar ---------- */
 /* What is written scrolls clear of the top bar and of this one; bar.ts gives its height. */
 html:has(.wr-bar) {
@@ -642,28 +612,27 @@ html:has(.wr-bar) {
     opacity: 1;
   }
 }
-/* The relations are lines above the text there: the bar stays in reach on them too, and a cross on its own line. */
-@container epage (max-width: 1180px) {
-  .is-writing .trace:not(.is-new) {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
+/* In the space below the relations, so that the texts after them do not move. */
+@container epage (width < 1080px) {
+  .is-writing .trace:not(.is-new, .noleft) .col-left {
+    position: relative;
   }
-  .is-writing .trace:not(.is-new) > .sheet {
-    display: contents;
+  .is-writing .trace:not(.is-new, .noleft) .another {
+    position: absolute;
+    top: 100%;
+    left: 0;
   }
-  .is-writing .trace:not(.is-new) .wr-bar {
-    margin-top: 0;
-  }
-  .is-writing .trace:not(.is-new) .node {
-    padding-right: 28px;
-  }
-  .is-writing .trace:not(.is-new) .node .x {
-    top: -2px;
-    right: 0;
+  .is-writing .trace.noleft .another {
+    grid-column: 1 / -1;
   }
 }
-@container epage (max-width: 720px) {
+@container epage (max-width: 600px) {
+  .is-writing .col-left .nodes {
+    margin-right: -16px;
+  }
+  .is-writing .col-left .col-h {
+    gap: 0;
+  }
   .is-writing .crit {
     grid-template-columns: 30px minmax(0, 1fr);
   }

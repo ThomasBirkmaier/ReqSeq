@@ -157,7 +157,7 @@ test("the texts turn into fields where they stood, and nothing moves", async ({ 
   await open(made.route);
   const places = (): Promise<string[]> =>
     page.evaluate(() =>
-      [...document.querySelectorAll(".ehead h1, .card p, .card .sect, .crit")].map((x) => {
+      [...document.querySelectorAll(".ehead h1, .card p:not(.col-left *), .card .sect, .crit")].map((x) => {
         const { left, top } = x.getBoundingClientRect();
         return `${x.textContent.slice(0, 12)} ${left.toFixed(1)} ${top.toFixed(1)}`;
       }),

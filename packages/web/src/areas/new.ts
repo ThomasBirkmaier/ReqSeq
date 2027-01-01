@@ -3,7 +3,7 @@
 // `package`, which can stand several times, one that belongs to these packages. `#/edit/<identifier or short ID>` is an
 // address people may have kept: it leads to the page of the element, to be written on.
 import type { Child } from "../dom.js";
-import { h, icon, s } from "../dom.js";
+import { h, icon } from "../dom.js";
 import { readBeside, showBeside } from "../beside.js";
 import { backOf } from "../element-tabs.js";
 import { loadMarkdownEditor } from "../markdown-editor.js";
@@ -14,7 +14,6 @@ import { el, load, refOf, store } from "../store.js";
 import { NewSheet } from "../writing/new-sheet.js";
 import { TEXT, TITLE } from "../writing/values.js";
 import { begin, end, wantWriting, writtenOn } from "../writing/writing.js";
-import { connect } from "./element.js";
 import { leadingBack, wayBack } from "../way-back.js";
 
 /**
@@ -42,13 +41,9 @@ const pageOf = (topbar: Child, ...body: Child[]): HTMLElement =>
 
 /** The page of an element without anything on it, as the element page draws one (`element.ts`). */
 function emptyPage(kick: HTMLElement, hasRelations: boolean): HTMLElement {
-  const svg = s("svg", { class: "links", "aria-hidden": "true" });
-  const left = h("div", { class: "col-left" });
   const trace = h(
     "div",
-    { class: `trace still noright is-new${hasRelations ? "" : " noleft"}` },
-    svg,
-    left,
+    { class: `trace still is-new${hasRelations ? "" : " noleft"}` },
     h(
       "div",
       { class: "sheet" },
@@ -56,11 +51,11 @@ function emptyPage(kick: HTMLElement, hasRelations: boolean): HTMLElement {
         "article",
         { class: "card", id: "card", "aria-labelledby": "el-title" },
         h("div", { class: "prose", "data-field": TEXT }),
+        h("div", { class: "col-left" }),
         h("div", { class: "meta" }),
       ),
     ),
   );
-  connect(trace, svg, left);
   return pageOf(
     null,
     h(

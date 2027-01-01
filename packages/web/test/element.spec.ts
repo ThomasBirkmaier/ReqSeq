@@ -50,6 +50,14 @@ test("a requirement shows its trace, text and criteria", async ({ page, open, ui
     ).toBeVisible();
     await expect(left.locator(`[data-link="${r.id}"]`)).toHaveCount(1);
   }
+  // What it says comes first; a wide page has room for the relations beside it.
+  const top = async (at: string): Promise<number> => (await page.locator(at).boundingBox())?.y ?? 0;
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1000, height: 800 });
+  expect(await top(".col-left")).toBeGreaterThan(await top("#card .prose"));
+  await page.setViewportSize({ width: 1900, height: 900 });
+  expect(await top(".col-left")).toBe(await top("#card .prose"));
+  await page.setViewportSize(size ?? { width: 1280, height: 800 });
   // An outdated link is marked as such.
   for (const r of out.filter((x) => x.outdated === true)) {
     await expect(left.locator(`.node.warn[data-link="${r.id}"]`)).toContainText("changed since linked");

@@ -86,8 +86,9 @@ test("the list of a package leads to its page as it stands, and the page names t
     // Sorted again, the page of the package stays, although the package is no row of the list.
     await sortBy(page, "Title");
     await expect(page).not.toHaveURL(/sort%3Dstatus/);
-    await expect(named).toHaveCount(Math.min(full.count, 8));
+    await expect(named).toHaveCount(Math.min(full.count, 20));
     await expect(named.last()).toBeVisible();
+    await expect(page.locator(".members .rows-head")).toContainText("Status");
 
     const [first = ""] = await named.evaluateAll((all) => all.map((n) => n.getAttribute("data-id") ?? ""));
     await openAt(page, server.url, `/l/package/${full.ref}`);
