@@ -404,7 +404,7 @@ export class Sheet {
   /** A place for a list under the others. */
   private listPlace(field: string, read: Element): HTMLElement {
     const made = h("div", null, h("h2", { class: "sect" }, this.names.field(field)), read);
-    this.page?.querySelector(".card :is(.pdl, .meta)")?.before(made);
+    this.page?.querySelector(".card :is(.pdl, .col-right, .meta)")?.before(made);
     return made;
   }
 
@@ -1247,7 +1247,7 @@ export class Sheet {
     closePopover(true);
     const { focused } = this;
     const active = document.activeElement;
-    const parts = this.page?.querySelectorAll(".topbar, .ehead, .card, .col-left") ?? [];
+    const parts = this.page?.querySelectorAll(".topbar, .ehead, .card") ?? [];
     this.isSaving = true;
     let settle: (isSaved: boolean) => void = () => undefined;
     this.saving = new Promise((resolve) => {

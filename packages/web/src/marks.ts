@@ -39,3 +39,12 @@ export const validityMark = (
     { class: `cv${kind === "only-in" ? " only" : ""}`, title },
     `${kind === "only-in" ? "Only in" : "Not in"} ${names.join(", ")}`,
   );
+
+/** The ID of an element named in a line, before its title; its type only for assistive technology. */
+export const idAndType = (shown: string, type: string): HTMLElement =>
+  h(
+    "span",
+    { class: shown === "" ? "nk sr" : "nk" },
+    shown,
+    h("span", { class: "sr" }, `${shown === "" ? "" : " "}${type}`),
+  );

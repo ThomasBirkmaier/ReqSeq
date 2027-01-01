@@ -1,7 +1,7 @@
 // The element page (`#/e/<identifier or short ID>`): the element in its trace, its problems, the verification status
 // of each acceptance criterion, a copy of each criterion with its reference, and the decisions on its status.
-// What it points to on the left, the element in the centre, what points to it on the right. The top bar and the head
-// are those of all pages of an element (`element-head.ts`).
+// What it points to, its text, what points to it. The top bar and the head are those of all pages of an element
+// (`element-head.ts`).
 import "../css/element.css";
 import type {
   DataExportCriterionEntry,
@@ -22,11 +22,11 @@ import {
 } from "@reqseq/core/displays";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
-import { copyButton, h, s } from "../dom.js";
+import { copyButton, h } from "../dom.js";
 import { tabHref } from "../element-tabs.js";
 import { keepFocusOn } from "../focus.js";
 import { errorBox } from "../layout.js";
-import { validityMark, verificationMark } from "../marks.js";
+import { idAndType, validityMark, verificationMark } from "../marks.js";
 import type { Metamodel } from "../meaning.js";
 import {
   choiceName,
@@ -39,6 +39,7 @@ import {
   propKey,
   propLabel,
   propOfType,
+  relKind,
   sentence,
   statusName,
   typeName,
@@ -47,23 +48,15 @@ import {
 import { markdown } from "../markdown.js";
 import type { Route } from "../router.js";
 import { addRoute, fromOf, hashOf, isCurrent, parseHash } from "../router.js";
-import {
-  el,
-  hasVariants,
-  refOf,
-  shownId,
-  store,
-  variantLabel,
-  verificationOf,
-  viewSelection,
-} from "../store.js";
+import { el, hasVariants, refOf, shownId, store, variantLabel, viewSelection } from "../store.js";
 import { addedTo, isWanted, openedId, readBeside, showBeside } from "../beside.js";
 import { testReference } from "../test-reference.js";
 import { leadingBack, wayBack } from "../way-back.js";
 import { SAID_BY_TITLE, readable } from "./problems.js";
 import { deriveHref } from "./start.js";
 import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
-import { packageMembers } from "./package-members.js";
+import { elementRows, sectBar } from "../element-rows.js";
+import { isPackage, packageMembers } from "./package-members.js";
 import { unreadCount } from "./unread-results.js";
 import { checkWorkspace } from "../workspace-check.js";
 import { CHANGED_SINCE_STATUS } from "../queues.js";
@@ -218,20 +211,15 @@ const nodeOut = (relation: DataExportRelation, from: string): HTMLElement => {
       href: leadingBack(href, from),
       "data-link": relation.id,
       "data-id": relation.id,
-      "data-warn": outdated,
     },
-    h(
-      "span",
-      { class: "nk" },
-      `${shown} ${typeName(store.mm, target?.type)}`.trim(),
-      invalid ? h("span", { class: "tt-obs" }, statusName(store.mm, target?.status)) : null,
-      outdated ? h("span", { class: "why" }, "changed since linked") : null,
-    ),
+    idAndType(shown, typeName(store.mm, target?.type)),
     title,
+    invalid ? h("span", { class: "tt-obs" }, statusName(store.mm, target?.status)) : null,
+    outdated ? h("span", { class: "why" }, "changed since linked") : null,
   );
 };
 
-/** The left column: the outgoing relations by kind, as the display model of the element page groups them. */
+/** What the element points to: the outgoing relations by kind, as the display model of the element page groups them. */
 function leftColumn(got: ElementGetOutput, from: string): HTMLElement {
   const { element } = got;
   const groups = elementPageDisplay(
@@ -256,17 +244,46 @@ function leftColumn(got: ElementGetOutput, from: string): HTMLElement {
   );
 }
 
+/** The name of a group of relations that lead here; the arrow only where the kind has no name for this direction. */
+const incomingLabel = (kind: string | undefined, property = false): string => {
+  if (kind === undefined) {
+    return "Mentioned in";
+  }
+  const label = relationGroupLabel({ kind, property, direction: "in" }, store.mm);
+  const isNamed = !property && relKind(store.mm, kind)?.["inverse-name"] !== undefined;
+  return isNamed ? label.replace(/^← /, "") : label;
+};
+
+/** Whether a relation kind says the same from both sides, such as “distinct from”. */
+const isMutual = (kind: string): boolean => {
+  const { name, "inverse-name": inverse = name } = relKind(store.mm, kind) ?? {};
+  return inverse === name;
+};
+
+/** `incoming` without the relations of a mutual kind that the element has itself: one side is enough. */
+const withoutMutual = (element: DataExportElement, incoming: Incoming): Incoming =>
+  incoming.flatMap((g) => {
+    if (g.link === "reference" || g.property === true || g.kind === undefined || !isMutual(g.kind)) {
+      return [g];
+    }
+    const elements = g.elements.filter(
+      (n) => !element.relations.some((r) => r.direction === "out" && r.kind === g.kind && r.id === n.id),
+    );
+    const count = g.count - (g.elements.length - elements.length);
+    return count === 0 ? [] : [{ ...g, elements, count }];
+  });
+
 /**
- * The right column: what belongs to a package, then what points to the element, derivations first, one group per kind,
- * in the server's order, and for a need the way to write the next requirement for it.
+ * What comes out of the element, below its text: what belongs to a package, then what points to the element, derivations
+ * first, one group per kind, in the server's order, and for a need the way to write the next requirement for it.
  */
-function rightColumn(
+function followingOf(
   element: DataExportElement,
   from: string,
   incoming: Incoming,
   members: HTMLElement | null,
 ): HTMLElement | null {
-  const ordered = [...incoming].sort(
+  const ordered = [...withoutMutual(element, incoming)].sort(
     (a, b) => Number(b.meaning === "derivation") - Number(a.meaning === "derivation"),
   );
   const derive = isInvalid(store.mm, element.status)
@@ -275,64 +292,39 @@ function rightColumn(
   if (ordered.length === 0 && derive === undefined && members === null) {
     return null;
   }
+  const add =
+    derive === undefined ? null : h("a", { class: "btn sm derive", href: derive.href }, `Add ${derive.name}`);
+  const derivedAt = ordered.findIndex((g) => g.meaning === "derivation");
   return h(
     "div",
     { class: "col-right" },
     members,
-    ordered.map((g) => {
-      const derivation = g.meaning === "derivation";
-      const label = relationGroupLabel(
-        { kind: g.link === "reference" ? undefined : g.kind, property: g.property === true, direction: "in" },
-        store.mm,
-      );
-      return [
-        h("h2", { class: "col-h" }, label, " ", h("b", null, g.count)),
-        h(
-          "div",
-          { class: "nodes" },
-          g.elements.map((n) =>
-            h(
-              "a",
-              {
-                class: "node",
-                href: leadingBack(hashOf("e", refOf(n)), from),
-                "data-link": n.id,
-                "data-id": n.id,
-                "data-right": true,
-              },
-              h(
-                "span",
-                { class: "nk" },
-                `${shownId(n)} ${typeName(store.mm, n.type)}`.trim(),
-                derivation ? verificationMark(verificationOf(n.id)?.status) : null,
-              ),
-              n.title,
-            ),
-          ),
-        ),
-        g.count > g.elements.length
-          ? h("p", { class: "none cut" }, `Only the first ${String(g.elements.length)} are shown.`)
-          : null,
-      ];
-    }),
-    derive === undefined || ordered.some((g) => g.meaning === "derivation")
+    derive === undefined || derivedAt >= 0
       ? null
-      : [
-          h("h2", { class: "col-h" }, relationGroupLabel({ kind: derive.kind, direction: "in" }, store.mm)),
-          h("p", { class: "none" }, "Nothing yet."),
-        ],
-    derive === undefined ? null : h("a", { class: "btn sm derive", href: derive.href }, `Add ${derive.name}`),
+      : [sectBar(incomingLabel(derive.kind), undefined, add), h("p", { class: "none" }, "Nothing yet.")],
+    ordered.map((g, at) => [
+      sectBar(
+        incomingLabel(g.link === "reference" ? undefined : g.kind, g.property === true),
+        g.count,
+        at === derivedAt ? add : null,
+      ),
+      elementRows(g.elements, from),
+      g.count > g.elements.length
+        ? h("p", { class: "none cut" }, `Only the first ${String(g.elements.length)} are shown.`)
+        : null,
+    ]),
   );
 }
 
-/** How many relations of a group stand above the text where the page has one column. */
+/** How many relations of a group show at first: of those above the text, and of those in rows below it. */
 const LINES = 3;
+const ROWS = 8;
 
 /** The relation groups a person unfolded on the element shown last: a redraw leaves them open. */
 let unfolded: { readonly id: string; readonly groups: Set<string> } | undefined;
 
-/** Folds the groups of `column` with many relations, where they stand above the text (`element.css`). */
-function foldLong(column: HTMLElement | null, id: string): void {
+/** Folds the groups of `column` with more than `lines` relations (`element.css`). */
+function foldLong(column: HTMLElement | null, id: string, lines: number): void {
   if (unfolded?.id !== id) {
     unfolded = { id, groups: new Set() };
   }
@@ -340,9 +332,9 @@ function foldLong(column: HTMLElement | null, id: string): void {
   // A package names its first elements only, with a link to the list of all.
   for (const nodes of column?.querySelectorAll<HTMLElement>(":scope > .nodes") ?? []) {
     const count = nodes.childElementCount;
-    const group = `${column?.className ?? ""} ${nodes.previousElementSibling?.firstChild?.textContent ?? ""}`;
+    const group = `${column?.className ?? ""} ${nodes.previousElementSibling?.querySelector(".gname")?.textContent ?? nodes.previousElementSibling?.textContent ?? ""}`;
     // One more line takes no more room than the button.
-    if (count <= LINES + 1 || groups.has(group)) {
+    if (count <= lines + 1 || groups.has(group)) {
       continue;
     }
     nodes.classList.add("folded");
@@ -350,7 +342,7 @@ function foldLong(column: HTMLElement | null, id: string): void {
     more.addEventListener("click", () => {
       groups.add(group);
       nodes.classList.remove("folded");
-      nodes.querySelectorAll<HTMLElement>(".node")[LINES]?.focus();
+      nodes.querySelectorAll<HTMLElement>(".node")[lines]?.focus();
       more.remove();
     });
     nodes.after(more);
@@ -652,7 +644,10 @@ function copiesOf(
  * The text properties of the card: notes, the acceptance criteria, each copied with its reference for a test name
  * (`testReference`), and the numbered lists.
  */
-async function texts(got: ElementGetOutput, from: string): Promise<Child> {
+async function texts(
+  got: ElementGetOutput,
+  from: string,
+): Promise<{ readonly notes: Child; readonly lists: Child }> {
   const e = got.element;
   const mm = store.mm;
   const criteriaKey = propOfType(mm, e.type, "acceptance-criteria");
@@ -683,8 +678,7 @@ async function texts(got: ElementGetOutput, from: string): Promise<Child> {
         : null;
     }),
   );
-  return [
-    notes,
+  const numberedCriteria =
     criteriaKey === undefined
       ? null
       : await numbered(
@@ -695,13 +689,13 @@ async function texts(got: ElementGetOutput, from: string): Promise<Child> {
           e.verification !== undefined && inView,
           copiesOf(got, listOf(criteriaKey).map(itemText)),
           looks,
-        ),
-    await Promise.all(
-      listProps(mm, e.type)
-        .filter((key) => listOf(key).length > 0)
-        .map((key) => numbered(e, key, listOf(key), from)),
-    ),
-  ];
+        );
+  const others = await Promise.all(
+    listProps(mm, e.type)
+      .filter((key) => listOf(key).length > 0)
+      .map((key) => numbered(e, key, listOf(key), from)),
+  );
+  return { notes, lists: [numberedCriteria, others] };
 }
 
 /** The last line of the card: verification method and, folded, the versions ReqSeq compares relations and evidence with. */
@@ -875,25 +869,35 @@ function problemsOf(e: DataExportElement): HTMLElement | null {
 }
 
 /**
- * The card: the content of the element; its head stands above (`element-head.ts`). The links in its texts lead back
- * to `from` (an encoded route).
+ * The content of the element; its head stands above (`element-head.ts`): its text and properties, then what comes out
+ * of it (`following`). The links in its texts lead back to `from` (an encoded route).
  */
-async function card(got: ElementGetOutput, from: string): Promise<HTMLElement> {
+async function card(
+  got: ElementGetOutput,
+  from: string,
+  left: HTMLElement,
+  following: HTMLElement | null,
+): Promise<HTMLElement> {
   const e = got.element;
   const entries = propEntries(store.mm, e);
-  const [prose, more] = await Promise.all([
+  const [prose, { notes, lists }] = await Promise.all([
     field(TEXT, markdown(e.text, e, from, "prose")),
     texts(got, from),
   ]);
-  if (prose.childElementCount === 0) {
+  // The elements in it say what a package is, also without a text.
+  if (prose.childElementCount === 0 && !isPackage(e)) {
     prose.append(h("p", { class: "none" }, "No text yet."));
   }
+  // What it says comes first; where it comes from stands below, or at the end as the place to add the first relation.
+  const hasLeft = left.childElementCount > 0;
   return h(
     "article",
     { class: "card", id: "card", "aria-labelledby": "el-title", "data-id": e.id },
     problemsOf(e),
     prose,
-    more,
+    notes,
+    hasLeft ? left : null,
+    lists,
     entries.length === 0
       ? null
       : h(
@@ -908,64 +912,10 @@ async function card(got: ElementGetOutput, from: string): Promise<HTMLElement> {
             ),
           ),
         ),
+    following,
     meta(e),
+    hasLeft ? null : left,
   );
-}
-
-/** Connectors: one trunk in each gutter, short stubs to each node, joined to the card. Outdated links are dashed. */
-function drawLinks(trace: Element, svg: SVGElement): void {
-  const cardEl = trace.querySelector("#card");
-  if (cardEl === null || getComputedStyle(svg).display === "none") {
-    return;
-  }
-  const box = trace.getBoundingClientRect();
-  const c = cardEl.getBoundingClientRect();
-  const y0 = c.top - box.top + 46;
-  const paths: SVGElement[] = [];
-  const side = (nodes: readonly Element[], toLeft: boolean): void => {
-    if (nodes.length === 0) {
-      return;
-    }
-    const edge = toLeft ? c.left - box.left : c.right - box.left;
-    const nodeEdge = (n: Element): number =>
-      (toLeft ? n.getBoundingClientRect().right : n.getBoundingClientRect().left) - box.left;
-    const xs = nodes.map(nodeEdge);
-    const trunk0 = toLeft ? (Math.max(...xs) + edge) / 2 : (Math.min(...xs) + edge) / 2;
-    for (const n of nodes) {
-      const warn = n.hasAttribute("data-warn");
-      const trunk = trunk0 + (warn ? (toLeft ? -10 : 10) : 0);
-      const r = n.getBoundingClientRect();
-      const y = r.top - box.top + Math.min(r.height / 2, 26);
-      const x = nodeEdge(n);
-      const dir = y > y0 ? 1 : -1;
-      const rr = Math.min(6, Math.abs(y - y0) / 2);
-      const d =
-        Math.abs(y - y0) < 1
-          ? `M${String(x)} ${String(y)} L${String(edge)} ${String(y0)}`
-          : toLeft
-            ? `M${String(x)} ${String(y)} L${String(trunk - rr)} ${String(y)} Q${String(trunk)} ${String(y)} ${String(trunk)} ${String(y - dir * rr)} L${String(trunk)} ${String(y0 + dir * rr)} Q${String(trunk)} ${String(y0)} ${String(trunk + rr)} ${String(y0)} L${String(edge)} ${String(y0)}`
-            : `M${String(edge)} ${String(y0)} L${String(trunk - rr)} ${String(y0)} Q${String(trunk)} ${String(y0)} ${String(trunk)} ${String(y0 + dir * rr)} L${String(trunk)} ${String(y - dir * rr)} Q${String(trunk)} ${String(y)} ${String(trunk + rr)} ${String(y)} L${String(x)} ${String(y)}`;
-      paths.push(s("path", { class: warn ? "warn" : null, d }));
-    }
-  };
-  side([...trace.querySelectorAll(".col-left [data-link]")], true);
-  side([...trace.querySelectorAll(".col-right [data-right]")], false);
-  // Dashed paths last, so a broken link is never hidden under a grey one.
-  paths.sort((a, b) => Number(a.classList.contains("warn")) - Number(b.classList.contains("warn")));
-  svg.replaceChildren(...paths);
-}
-
-let observer: ResizeObserver | undefined;
-
-/** Draws the connectors of `trace` into `svg` as long as the page shows; `left` has the outgoing relations. */
-export function connect(trace: Element, svg: SVGElement, left: Element): void {
-  observer?.disconnect();
-  observer = new ResizeObserver(() => {
-    drawLinks(trace, svg);
-  });
-  observer.observe(trace);
-  // The relations change on it while it is written.
-  observer.observe(left);
 }
 
 async function render(root: HTMLElement, route: Route): Promise<void> {
@@ -988,29 +938,21 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   const from = wayOf(got.element, route);
   // The list says first why the element is in it.
   const pane = await reading;
-  const [cardEl, members] = await Promise.all([
-    card(withoutTold(got, route), from),
-    packageMembers(got.element, from).catch(() => null),
-  ]);
+  const members = await packageMembers(got.element, from).catch(() => null);
+  const left = leftColumn(got, from);
+  const following = followingOf(got.element, from, incoming, members);
+  const cardEl = await card(withoutTold(got, route), from, left, following);
   // A page that finishes after the person moved on must not draw over the new one, and one that is written is drawn
   // again only for a new state of its element.
   if (!isWanted(route) || isWrittenAs(route, got)) {
     return;
   }
   const e = got.element;
-  const left = leftColumn(got, from);
-  const right = rightColumn(got.element, from, incoming, members);
-  foldLong(left, e.id);
-  foldLong(right, e.id);
-  const svg = s("svg", { class: "links", "aria-hidden": "true" });
+  foldLong(left, e.id, LINES);
+  foldLong(cardEl.querySelector<HTMLElement>(".col-right"), e.id, ROWS);
   const trace = h(
     "div",
-    {
-      class: `trace${isStill(route) ? " still" : ""}${right === null ? " noright" : ""}${left.childElementCount === 0 ? " noleft" : ""}`,
-    },
-    svg,
-    left,
-    right,
+    { class: `trace${isStill(route) ? " still" : ""}${left.childElementCount === 0 ? " noleft" : ""}` },
     h("div", { class: "sheet" }, cardEl),
   );
   const page = elementPage(got, { current: "e", route, isWritable: true }, trace);
@@ -1023,13 +965,6 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   document.title = `${shownId(e) === "" ? "" : `${shownId(e)} `}${e.title} · ReqSeq`;
   void fillCriterionStatuses(cardEl, e, route, wayBack(route));
   void fillStatusHintDates(cardEl, e, route);
-  connect(trace, svg, left);
 }
 
 addRoute("e", render);
-
-// The connectors are drawn again only while the element page is shown.
-window.addEventListener("hashchange", () => {
-  observer?.disconnect();
-  observer = undefined;
-});

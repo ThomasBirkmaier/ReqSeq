@@ -1,5 +1,5 @@
-/* The element page: the element as a card in its trace, what it points to on the left, what points to it on
-   the right, joined by connectors. */
+/* The element page: the text on the surface of the page itself, what it points to as lines above it, or beside it where
+   there is room, and what comes out of it in rows below. */
 .topbar {
   display: flex;
   align-items: center;
@@ -8,7 +8,7 @@
   min-height: 60px;
   padding: 8px 28px;
   border-bottom: 1px solid var(--line);
-  background: var(--pane);
+  background: var(--bg);
   position: sticky;
   top: 0;
   z-index: 5;
@@ -39,144 +39,172 @@
   margin-left: auto;
 }
 .trace {
-  display: grid;
-  grid-template-columns: minmax(220px, 290px) minmax(0, 1fr) minmax(240px, 310px);
-  gap: 56px;
   position: relative;
-  align-items: start;
 }
-/* A missing side column gives its space to the card instead of leaving a hole. */
-.trace.noright {
-  grid-template-columns: minmax(220px, 290px) minmax(0, 1fr);
+.sheet {
+  max-width: 820px;
 }
-.trace.noright > .sheet {
-  max-width: 760px;
-}
-.trace.noleft.noright {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 0;
-}
-.trace.noleft.noright > .sheet {
-  width: min(760px, 100%);
-}
-@container epage (width > 1180px) {
-  /* The columns stand beside each other: what it points to, the element, what points to it. */
-  .trace:not(.noleft.noright) > :is(.col-left, .sheet, .col-right) {
-    grid-row: 1;
-  }
-  .trace:not(.noleft.noright) > .col-left {
-    grid-column: 1;
-  }
-  .trace:not(.noleft.noright) > .sheet {
-    grid-column: 2;
-  }
-  .trace > .col-right {
-    grid-column: 3;
-  }
-}
+/* What an element points to, and its properties: the name in one column, the value in the next. */
 .trace .col-left,
-.trace .col-right {
-  animation: enter 260ms var(--ease) 60ms both;
+.pdl > div {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: baseline;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.trace .col-left {
+  margin-top: 24px;
+}
+.trace .col-left:empty {
+  display: none;
 }
 .col-h {
-  font-size: 12.5px;
+  grid-column: 1;
+  font-size: 13px;
   font-weight: 400;
-  color: var(--faint);
-  margin: 0 0 10px;
+  line-height: inherit;
+  color: var(--dim);
+  margin: 0;
   display: flex;
   gap: 8px;
 }
-.col-h b {
-  font-weight: 500;
-  color: var(--dim);
-  font-variant-numeric: tabular-nums;
+.trace .col-left > :not(.col-h) {
+  grid-column: 2;
 }
 .nodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+/* What comes out of an element: a small row for each, its ID, title, type and state in columns close together. */
+.col-right .nodes {
   display: grid;
-  gap: 10px;
+  grid-template-columns: auto minmax(0, max-content) auto auto auto;
+  justify-content: start;
+  gap: 0;
+  font-size: 13px;
+  line-height: 1.4;
 }
-.derive {
+.col-right .node,
+.rows-head {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+.col-right .node {
+  padding: 3px 0;
+}
+.col-right .nodes .nk {
+  margin-right: 14px;
+  font-size: 12.5px;
+}
+.col-right .nodes .nk:empty {
+  margin: 0;
+}
+.col-right .nodes .nt {
+  grid-column: 2;
+}
+.col-right .nodes :is(.ny, .st, .sv, .ns, .pill) {
+  margin: 0 0 0 20px;
+  font-size: 12.5px;
+}
+.col-right .nodes .ny {
+  grid-column: 3;
+  color: var(--dim);
+}
+.col-right .nodes :is(.st, .sv) {
+  grid-column: 4;
+}
+.col-right .nodes :is(.ns, .pill) {
+  grid-column: 5;
   justify-self: start;
-  margin-top: 14px;
 }
-.derive:first-child {
-  margin-top: 0;
+.col-right .nodes .ns {
+  color: var(--dim);
 }
-/* Only one column folds long groups (below). */
-.nodes + .more {
+.col-right .nodes .pill {
+  margin-block: -2px;
+  font-size: 11.5px;
+}
+/* The elements in a package are what its page is for: a table, whose heading names the columns too. */
+.col-right .nodes.is-table {
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  margin-top: 30px;
+  font-size: 14px;
+}
+.is-table > .node {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.rows-head {
+  padding-bottom: 6px;
+}
+.col-right .nodes .rows-head > * {
+  color: var(--faint);
+}
+.card .rows-head .sect {
+  grid-column: 1 / 3;
+  margin: 0;
+}
+.card .rows-head .sect::after {
+  content: none;
+}
+.col-left .nodes.folded > .node:nth-child(n + 4),
+.col-right .nodes.folded > .node:nth-child(n + 9) {
   display: none;
+}
+.nodes + .more {
+  display: block;
   padding: 0;
   text-align: left;
 }
-.nodes + .col-h,
-.nodes + .more + .col-h {
-  margin-top: 24px;
-}
 .node {
   display: block;
-  background: var(--pane);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 11px 14px;
-  font-size: 13.5px;
-  line-height: 1.4;
   position: relative;
+  min-width: 0;
+  border-radius: 4px;
   overflow-wrap: anywhere;
-  transition:
-    border-color 150ms var(--ease),
-    box-shadow 150ms var(--ease);
 }
 a.node:hover {
-  border-color: var(--line-strong);
-  box-shadow: 0 2px 10px -6px rgba(20, 24, 29, 0.25);
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .node .nk {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-  font-size: 12px;
-  color: var(--faint);
-  font-weight: 500;
-  margin-bottom: 2px;
+  margin-right: 6px;
+  color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
-.node .nk .st,
-.node .nk .tt-obs {
-  margin-left: auto;
-  font-weight: 400;
+.node :is(.st, .why, .tt-obs) {
+  margin-left: 8px;
+  font-size: 12.5px;
 }
-.node.warn {
-  border: 1px dashed var(--warn-line);
-  background: var(--node-warn-bg);
+.node .tt-obs {
+  color: var(--faint);
 }
-.node.warn .nk,
 .node .why {
   color: var(--warn);
 }
 .node.bad {
-  border-color: var(--bad-border);
-  background: var(--bad-soft);
+  color: var(--bad);
 }
-.members + .col-h {
-  margin-top: 24px;
-}
-.members .all {
-  display: inline-block;
-  margin-top: 10px;
+.col-right :is(.more, .all) {
+  display: block;
+  margin-top: 8px;
   font-size: 13px;
+  color: var(--accent);
+}
+.members .all:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .none {
   font-size: 13px;
   color: var(--faint);
-}
-.card {
-  background: var(--pane);
-  border: 1px solid var(--line-strong);
-  border-radius: 16px;
-  padding: 30px 34px 26px;
-  box-shadow:
-    0 1px 0 rgba(20, 24, 29, 0.02),
-    0 12px 32px -24px rgba(20, 24, 29, 0.25);
 }
 .kick {
   font-size: 12.5px;
@@ -185,6 +213,7 @@ a.node:hover {
   flex-wrap: wrap;
   gap: 6px 12px;
   align-items: center;
+  min-height: 23px;
   margin-bottom: 8px;
 }
 .kick b {
@@ -192,11 +221,13 @@ a.node:hover {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+/* What the element says is the largest text below its title. */
 .prose {
-  font-size: 15.5px;
-  line-height: 1.6;
+  font-size: 18px;
+  line-height: 1.55;
   margin-top: 12px;
-  max-width: 68ch;
+  max-width: 66ch;
+  text-wrap: pretty;
   overflow-wrap: break-word;
 }
 /* Plain text keeps its line breaks; Markdown gives its own blocks. */
@@ -242,7 +273,7 @@ a.node:hover {
   text-align: left;
 }
 .card :is(.prose, .ct, .rt) :is(h1, h2, h3, h4, h5, h6) {
-  font-size: 15.5px;
+  font-size: 1em;
   font-weight: 600;
   margin-top: 1em;
 }
@@ -267,6 +298,12 @@ a.node:hover {
 }
 .card > :first-child,
 .card > .probs:first-child > .sect {
+  margin-top: 0;
+}
+.card > .prose:empty {
+  display: none;
+}
+.card > .prose:empty + .col-right > .members > :first-child {
   margin-top: 0;
 }
 .card .sect::after {
@@ -417,17 +454,14 @@ a.node:hover {
 }
 .pdl {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 12px 24px;
+  gap: 8px;
   margin-top: 24px;
-  font-size: 13px;
 }
 .pdl dt {
-  color: var(--faint);
-  font-size: 12px;
+  font-size: 13px;
+  color: var(--dim);
 }
 .pdl dd {
-  margin-top: 2px;
   overflow-wrap: anywhere;
 }
 .card .meta {
@@ -459,108 +493,40 @@ a.node:hover {
 .card .unread-hint {
   margin: 4px 0 12px;
 }
-svg.links {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: visible;
-  width: 100%;
-  height: 100%;
-}
-svg.links path {
-  fill: none;
-  stroke: var(--link-stroke);
-  stroke-width: 1.25;
-}
-svg.links path.warn {
-  stroke: var(--warn-line);
-  stroke-dasharray: 4 4;
-}
-@container epage (max-width: 1180px) {
-  .trace,
-  .trace.noright,
-  .trace.noleft.noright {
+@container epage (width >= 1080px) {
+  .trace {
+    --text: min(820px, 100% - 276px);
+  }
+  .sheet {
+    max-width: var(--text);
+  }
+  .trace .col-left {
+    position: absolute;
+    inset: 0 0 auto calc(var(--text) + 56px);
+    max-width: 300px;
+    margin: 0;
     grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
+    gap: 6px;
   }
-  .trace.noright > .sheet {
-    max-width: none;
-  }
-  .trace.noleft > .col-left:empty {
-    display: none;
-  }
-  svg.links {
-    display: none;
-  }
-  /* In one column the relations are short lines above the text: their kind, then one line for each. */
-  .trace:not(.is-new) > :is(.col-left, .col-right) {
-    display: grid;
-    grid-template-columns: 136px minmax(0, 1fr);
-    gap: 6px 16px;
-    padding-inline: 34px;
-    font-size: 13.5px;
-  }
-  .trace:not(.is-new) > .col-left + .col-right {
-    margin-top: -12px;
-  }
-  .trace:not(.is-new) .col-h {
+  .trace .col-left > :not(.col-h) {
     grid-column: 1;
-    align-self: start;
-    margin: 0;
-    line-height: 1.55;
-    font-size: 13px;
   }
-  .trace:not(.is-new) > * > :not(.col-h) {
-    grid-column: 2;
-    margin: 0;
+  .trace .col-left > :not(.col-h) + .col-h {
+    margin-top: 16px;
   }
-  .trace:not(.is-new) .members {
-    display: contents;
-  }
-  .trace:not(.is-new) .members > :not(.col-h) {
-    grid-column: 2;
-    margin: 0;
-  }
-  .trace:not(.is-new) .nodes {
-    gap: 4px;
-  }
-  .trace:not(.is-new) .node {
-    padding: 0;
-    border: 0;
-    border-radius: 4px;
-    background: none;
-    line-height: 1.5;
-  }
-  .trace:not(.is-new) a.node:hover {
-    box-shadow: none;
-    color: var(--accent);
-  }
-  .trace:not(.is-new) .node .nk {
-    display: inline;
-    margin: 0 8px 0 0;
-    font-size: inherit;
-  }
-  .trace:not(.is-new) .node .nk > * {
-    margin-left: 8px;
-    font-size: 12.5px;
-  }
-  .nodes.folded > .node:nth-child(n + 4) {
-    display: none;
-  }
-  .nodes + .more {
-    display: block;
+  .trace .col-left .nodes {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
   }
 }
-@container epage (max-width: 720px) {
+@container epage (max-width: 600px) {
   .topbar {
     padding: 8px 16px;
     gap: 8px;
   }
   .el-acts {
     margin-left: 0;
-  }
-  .trace:not(.is-new) > :is(.col-left, .col-right) {
-    padding-inline: 18px;
   }
   .topbar .back span {
     max-width: 70cqi;
@@ -570,9 +536,6 @@ svg.links path.warn {
   }
   .crumb {
     display: none;
-  }
-  .card {
-    padding: 22px 18px;
   }
   .crit,
   .crit:has(> .crit-end) {
@@ -585,7 +548,17 @@ svg.links path.warn {
   }
 }
 @container epage (max-width: 480px) {
-  .trace:not(.is-new) > :is(.col-left, .col-right) {
+  .trace .col-left,
+  .pdl > div {
     grid-template-columns: 84px minmax(0, 1fr);
+  }
+  /* The type and the state stand under the title. */
+  .col-right .nodes .node :is(.ny, .st, .ns, .pill) {
+    grid-column: 2;
+    justify-self: start;
+    margin-left: 0;
+  }
+  .col-right .rows-head :is(.ny, .sv, .ns) {
+    display: none;
   }
 }

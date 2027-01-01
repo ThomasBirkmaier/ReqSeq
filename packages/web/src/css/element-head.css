@@ -4,22 +4,33 @@
   padding: 24px 28px 64px;
   min-height: calc(100vh - 60px);
 }
-/* One width for all of them, so nothing moves from page to page. */
+/* One width and one left edge for all of them, so nothing moves from page to page. */
 .epage > * {
   max-width: 1480px;
-  margin-inline: auto;
 }
 .epage > .notice {
   margin-bottom: 18px;
 }
-.ehead {
-  margin-bottom: 22px;
+/* The line under the tabs reaches over the whole page. */
+.epage > .ehead {
+  max-width: none;
+  margin: 0 -28px 24px;
+  padding: 0 28px;
+  border-bottom: 1px solid var(--line);
+}
+.epage > .ehead:not(:has(.etabs)) {
+  padding-bottom: 18px;
+}
+.epage > .ehead:has(> h1.sr:only-child) {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .ehead h1 {
-  font-size: 28px;
+  font-size: 25px;
   font-weight: 500;
-  line-height: 1.22;
-  letter-spacing: -0.016em;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
   max-width: 36em;
   overflow-wrap: anywhere;
 }
@@ -61,11 +72,15 @@
   color: var(--dim);
   white-space: nowrap;
 }
-@container epage (max-width: 720px) {
+@container epage (max-width: 600px) {
   .epage {
     padding: 18px 16px 64px;
   }
+  .epage > .ehead {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
   .ehead h1 {
-    font-size: 24px;
+    font-size: 22px;
   }
 }

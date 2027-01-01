@@ -32,8 +32,6 @@
   --pill-ok-border: #b7d6d0;
   --pill-ok-bg: #f1f8f6;
   --link-underline: #9cc7bf;
-  --node-warn-bg: #fffcf7;
-  --link-stroke: #c9ced3;
   --scrim: rgba(20, 24, 29, 0.32);
   --shadow-strong: rgba(0, 0, 0, 0.2);
   --logo-bg: #14181d;
@@ -77,8 +75,6 @@
   --pill-ok-border: #2f544e;
   --pill-ok-bg: #1e302d;
   --link-underline: #3f6c64;
-  --node-warn-bg: #27231e;
-  --link-stroke: #40464d;
   --scrim: rgba(0, 0, 0, 0.5);
   --shadow-strong: rgba(0, 0, 0, 0.45);
   --logo-bg: #cdd1d5;
@@ -117,8 +113,6 @@
     --pill-ok-border: #2f544e;
     --pill-ok-bg: #1e302d;
     --link-underline: #3f6c64;
-    --node-warn-bg: #27231e;
-    --link-stroke: #40464d;
     --scrim: rgba(0, 0, 0, 0.5);
     --shadow-strong: rgba(0, 0, 0, 0.45);
     --logo-bg: #cdd1d5;
