@@ -7,7 +7,7 @@ import type { InputOf, OutputOf } from "../api.js";
 import { ReqSeqError, call, openWorkspace } from "../api.js";
 import { dateTimeText } from "../dates.js";
 import type { Child } from "../dom.js";
-import { announce, h } from "../dom.js";
+import { announce, h, icon } from "../dom.js";
 import { addRailSection, errorBox, frame, prepareRail, railLink, showNotMarked } from "../layout.js";
 import { addQueue } from "../queues.js";
 import type { QueueRow } from "../queues.js";
@@ -15,7 +15,7 @@ import type { Route } from "../router.js";
 import { addPlace } from "../element-tabs.js";
 import { addRoute, fromOf, hashOf, isCurrent } from "../router.js";
 import { el, load, loadAfterWrite, refOf, store } from "../store.js";
-import { absoluteFolder, pathField } from "../shell.js";
+import { absoluteFolder, choosePath, inShell, pathField } from "../shell.js";
 import { mappingFields } from "../reqif-editor.js";
 import type { Mapping } from "../reqif-mapping.js";
 import { problemList as groupedProblems } from "./problems.js";
@@ -49,18 +49,21 @@ const isOpen = (): boolean => open && store.epoch > 0;
 const head = (title: string, sub: string): HTMLElement =>
   h("div", { class: "lh" }, h("h1", { id: "list-h" }, title), sub === "" ? null : h("p", null, sub));
 
-/** A page of this area: in the frame when a workspace is open, else on its own. */
-const page = (key: string, title: string, sub: string, ...body: Child[]): HTMLElement => {
+/** A page of this area under its `top`: in the frame when a workspace is open, else on its own. */
+const pageWith = (key: string, top: HTMLElement, ...body: Child[]): HTMLElement => {
   const content = h(
     "section",
     { class: "wpage", "aria-labelledby": "list-h", "data-ws": store.workspaceName },
-    head(title, sub),
+    top,
     h("div", { class: "wbody" }, body),
   );
   return isOpen()
     ? frame(key, content, { wide: true })
     : h("main", { id: "main", tabindex: -1, class: "wsolo" }, content);
 };
+
+const page = (key: string, title: string, sub: string, ...body: Child[]): HTMLElement =>
+  pageWith(key, head(title, sub), ...body);
 
 let cards = 0;
 
@@ -201,6 +204,15 @@ const resultsPage = (): HTMLElement =>
 // ---------------------------------------------------------------------------------------------------------------
 // Workspaces: open, switch and create
 
+/**
+ * What `workspace.not-found` says of a folder: the folders one level below that hold a workspace, or else, where
+ * a workspace can be created in it, the step to do so.
+ */
+interface NotFound {
+  readonly below?: readonly string[];
+  readonly next?: readonly unknown[];
+}
+
 /** Opens the workspace at `root`, reads it and lets the page draw its overview. */
 async function openAt(root: string): Promise<void> {
   let opened;
@@ -210,7 +222,11 @@ async function openAt(root: string): Promise<void> {
     if (error instanceof ReqSeqError && error.code === "workspace.not-found") {
       throw new ReqSeqError(
         error.status,
-        { code: "ui.no-workspace-here", message: error.message, details: { path: root } },
+        {
+          code: "ui.no-workspace-here",
+          message: error.message,
+          details: { ...(error.details as NotFound), path: root },
+        },
         "open",
       );
     }
@@ -227,8 +243,18 @@ async function openAt(root: string): Promise<void> {
  */
 const PINNABLE = /^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$/;
 
-/** What the page says after `workspace.forget`: its answer, then the paths it took off and those it kept. */
-function forgotten(output: OutputOf<"workspace.forget">): HTMLElement {
+/** The folder a path ends with, as the name of a workspace whose file names none. */
+const folderOf = (root: string): string => root.split(/[\\/]/).findLast((part) => part !== "") ?? root;
+
+/**
+ * What the page says after `workspace.forget`: in one line what it took off, by the `names` of the list, and the
+ * paths it kept. `exists` says that there is a folder left to speak of.
+ */
+function forgotten(
+  output: OutputOf<"workspace.forget">,
+  names: ReadonlyMap<string, string>,
+  exists: boolean,
+): HTMLElement {
   const paths = (label: string, roots: readonly string[]): Child =>
     roots.length === 0
       ? null
@@ -239,17 +265,22 @@ function forgotten(output: OutputOf<"workspace.forget">): HTMLElement {
           " ",
           roots.map((root) => [path(root), " "]),
         );
-  return result(
-    output.answer,
-    paths("Removed from the list:", output.removed),
-    output.removed.length === 0 ? null : h("p", null, "The folders stay as they are."),
+  const removed = output.removed.map((root) => names.get(root) ?? folderOf(root));
+  return h(
+    "div",
+    { class: "wquiet", role: "status" },
+    removed.length === 0
+      ? null
+      : h(
+          "p",
+          null,
+          `Removed ${removed.join(", ")} from the list.`,
+          exists ? " The folder stays as it is." : null,
+        ),
     paths("Not in the list:", output.notInList),
     paths("Kept, because they could not be checked:", output.notChecked),
   );
 }
-
-/** The folder a path ends with, as the name of a workspace whose file names none. */
-const folderOf = (root: string): string => root.split(/[\\/]/).findLast((part) => part !== "") ?? root;
 
 /** The workspace open now, as `tool.info` names it. */
 interface OpenNow {
@@ -281,32 +312,40 @@ async function recentList(now: OpenNow | undefined): Promise<OutputOf<"workspace
  * The card "Recently opened" (SR-131, SR-256): each workspace by its name, opened by a click on it. The one open now
  * stands first and says so; every other one has "Remove", and "Remove not found (n)" in the head while n ≥ 1 asks
  * `workspace.forget` for all whose workspace file is missing, as the command checks them, not for the paths shown.
- * No confirmation: opening a workspace again adds it back. After a removal the card reads the list again. Without
- * another workspace to open, `other`, the field for a path, stands open: it is what a person comes for.
+ * No confirmation: opening a workspace again adds it back. After a removal the card reads the list again. An empty
+ * list shows no card; `drawn` hears after each drawing whether there is one.
  */
 function recentWorkspaces(
   first: OutputOf<"workspace.recent"> | undefined,
   now: OpenNow | undefined,
   out: HTMLElement,
-  other: HTMLElement,
+  drawn: (shown: boolean) => void,
 ): HTMLElement {
   cards += 1;
   const id = `wc-${String(cards)}`;
   const heading = h("h2", { id, tabindex: "-1" }, "Recently opened");
   const actions = h("div", { class: "wcard-actions" });
   const body = h("div", { class: "recent-body" });
-  let removedAny = false;
+  const box = h(
+    "section",
+    { class: "wcard", "aria-labelledby": id },
+    h("div", { class: "wcard-head" }, heading, actions),
+    body,
+  );
+  let names: ReadonlyMap<string, string> = new Map();
 
-  const forget = async (input: InputOf<"workspace.forget">): Promise<HTMLElement> => {
+  const forget = async (input: InputOf<"workspace.forget">, exists: boolean): Promise<HTMLElement> => {
+    const before = names;
     const output = await call("workspace.forget", input);
-    removedAny ||= output.removed.length > 0;
     // The list as it stands now; if it cannot be read, the card keeps what it showed and says so.
     const again = await recentList(now);
     if (again !== undefined) {
       draw(again);
     }
-    heading.focus();
-    const shown = forgotten(output);
+    const shown = forgotten(output, before, exists);
+    if (!box.hasAttribute("hidden")) {
+      heading.focus();
+    }
     if (again === undefined) {
       shown.append(h("p", null, "The list could not be read again; reload the page to see it."));
     }
@@ -324,7 +363,7 @@ function recentWorkspaces(
     const remove = button("Remove", false);
     remove.classList.add("sm");
     remove.setAttribute("aria-label", `Remove ${w.root} from the list`);
-    onPress(remove, out, () => forget({ roots: [w.root] }));
+    onPress(remove, out, () => forget({ roots: [w.root] }, w.exists));
     if (!w.exists) {
       return h(
         "li",
@@ -347,48 +386,35 @@ function recentWorkspaces(
 
   const draw = (recent: OutputOf<"workspace.recent"> | undefined): void => {
     const others = (recent?.workspaces ?? []).filter((w) => w.root !== now?.path);
+    names = new Map(others.map((w) => [w.root, w.name ?? folderOf(w.root)]));
     const missing = others.filter((w) => !w.exists).length;
-    if (missing === others.length) {
-      other.setAttribute("open", "");
-    }
     const bulk = missing === 0 ? null : button(`Remove not found (${String(missing)})`, false);
     if (bulk !== null) {
       bulk.classList.add("sm");
-      onPress(bulk, out, () => forget({ missing: true }));
+      onPress(bulk, out, () => forget({ missing: true }, false));
     }
     actions.replaceChildren(...(bulk === null ? [] : [bulk]));
     body.replaceChildren(
-      now === undefined && others.length === 0
-        ? h(
-            "p",
-            { class: "note" },
-            removedAny
-              ? "The list is empty. Workspaces you open are added to it."
-              : "No workspace was opened yet.",
-          )
-        : h(
-            "ul",
-            { class: "recent" },
-            now === undefined
-              ? null
-              : h(
-                  "li",
-                  { "aria-current": "true" },
-                  h("span", { class: "rw" }, words(now.name, now.path, null)),
-                  h("span", { class: "ropen" }, "Open now"),
-                ),
-            others.map(row),
-          ),
+      h(
+        "ul",
+        { class: "recent" },
+        now === undefined
+          ? null
+          : h(
+              "li",
+              { "aria-current": "true" },
+              h("span", { class: "rw" }, words(now.name, now.path, null)),
+              h("span", { class: "ropen" }, "Open now"),
+            ),
+        others.map(row),
+      ),
     );
+    box.hidden = now === undefined && others.length === 0;
+    drawn(!box.hidden);
   };
 
   draw(first);
-  return h(
-    "section",
-    { class: "wcard", "aria-labelledby": id },
-    h("div", { class: "wcard-head" }, heading, actions),
-    body,
-  );
+  return box;
 }
 
 /** A box to tick with its label, and what it does where the label does not say it. */
@@ -430,16 +456,101 @@ const pins = (running: string | undefined): Child =>
         )
       : null;
 
-/** The card that creates a workspace: folder and name, and under "More options" what has a default. */
-function createCard(info: OutputOf<"tool.info"> | undefined): HTMLElement {
+/**
+ * The name the page proposes for a workspace in the folder `typed`: the folder's, or for a folder `spec` the one of
+ * the project it is in, as words.
+ */
+function nameFor(typed: string): string {
+  const parts = typed.split(/[\\/]/).filter((part) => !["", "~"].includes(part) && !/^[A-Za-z]:$/.test(part));
+  const own = parts.at(-1)?.toLowerCase() === "spec" ? (parts.at(-2) ?? parts.at(-1)) : parts.at(-1);
+  const words = (own ?? "").replace(/[-_]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** What the page says when a folder is not what the person took it for, with the buttons that lead on. */
+const offer = (says: Child, ...buttons: readonly HTMLButtonElement[]): HTMLElement =>
+  h(
+    "div",
+    { class: "notice wok", role: "status" },
+    h("p", null, says),
+    h("div", { class: "wacts" }, buttons),
+  );
+
+/** A button of an offer that opens the workspace at `root`; an error shows below the offer. */
+function openOffer(text: string, root: string): HTMLButtonElement {
+  const control = button(text);
+  const failed = h("div", { "aria-live": "polite" });
+  onPress(control, failed, async () => {
+    control.closest(".notice")?.after(failed);
+    await openAt(root);
+    return null;
+  });
+  return control;
+}
+
+/** At most this many workspaces one level below are offered, as `workspace.not-found` names them. */
+const BELOW_OFFERED = 3;
+
+/** The way on from a `folder` without a workspace, or undefined where the error says all there is to say. */
+function wayOn(error: unknown, folder: string, create: (folder: string) => void): HTMLElement | undefined {
+  if (!(error instanceof ReqSeqError) || error.code !== "ui.no-workspace-here") {
+    return undefined;
+  }
+  const { below = [], next = [] } = error.details as NotFound;
+  const name = h("b", null, folderOf(folder));
+  if (below.length > 0) {
+    const sep = folder.includes("\\") ? "\\" : "/";
+    return offer(
+      below.length === 1
+        ? ["The workspace of ", name, " is in its folder ", h("b", null, below[0]), "."]
+        : [name, " holds more than one workspace, each in a folder of its own."],
+      ...below
+        .slice(0, BELOW_OFFERED)
+        .map((each) => openOffer(`Open ${each}`, `${folder.replace(/[\\/]+$/, "")}${sep}${each}`)),
+    );
+  }
+  if (next.length === 0) {
+    return undefined;
+  }
+  const there = button("Create one there");
+  there.addEventListener("click", () => {
+    create(folder);
+  });
+  return offer(["There is no workspace in ", name, " yet."], there);
+}
+
+/** Whether `workspace.init` refused because the folder is a workspace already. */
+const isWorkspaceAlready = (error: unknown): boolean =>
+  error instanceof ReqSeqError &&
+  error.code === "file.changed-on-disk" &&
+  (error.details as { readonly file?: unknown } | undefined)?.file === "reqseq-workspace.yaml";
+
+/** A step of the page, as the person chose it: its card, and what puts the cursor where the step begins. */
+interface Step {
+  readonly box: HTMLElement;
+  readonly start: () => void;
+}
+
+/** The step that creates a workspace: folder and name, and under "More options" what has a default. */
+function createStep(
+  info: OutputOf<"tool.info"> | undefined,
+): Step & { readonly at: (folder: string) => void } {
   const newField = pathField({
     label: "Folder",
     name: "init-path",
     kind: "folder",
     absolute: true,
-    help: "The full path of a new folder, or of one without a workspace yet. It is created when it is missing.",
+    help: "The full path of the folder that will hold the requirements. A new folder is created for you.",
   });
   const nameField = textField("Name", "init-name");
+  // The name follows the folder until the person gives one.
+  let proposed = "";
+  newField.input.addEventListener("input", () => {
+    if (nameField.input.value === proposed) {
+      proposed = nameFor(newField.input.value);
+      nameField.input.value = proposed;
+    }
+  });
   const metamodelField = textField(
     "Metamodel folder",
     "init-metamodel",
@@ -477,7 +588,7 @@ function createCard(info: OutputOf<"tool.info"> | undefined): HTMLElement {
     const folder = await absoluteFolder(newField.input.value);
     const metamodel = metamodelField.input.value.trim();
     const repository = repositoryField.input.value.trim();
-    const output = await call("workspace.init", {
+    const request = call("workspace.init", {
       path: folder,
       name: nameField.input.value.trim(),
       ...(metamodel === "" && repository === ""
@@ -492,6 +603,18 @@ function createCard(info: OutputOf<"tool.info"> | undefined): HTMLElement {
       practices: practices.input.checked,
       mcpJson: mcp.input.checked,
     });
+    let output;
+    try {
+      output = await request;
+    } catch (error) {
+      if (isWorkspaceAlready(error)) {
+        return offer(
+          [h("b", null, folderOf(folder)), " already has a workspace."],
+          openOffer("Open it", folder),
+        );
+      }
+      throw error;
+    }
     announce(output.answer);
     try {
       // The overview of the new workspace shows the result: set before the opening, which draws it.
@@ -503,7 +626,7 @@ function createCard(info: OutputOf<"tool.info"> | undefined): HTMLElement {
     }
     return null;
   });
-  return card(
+  const box = card(
     "Create a workspace",
     newField.box,
     nameField.box,
@@ -525,6 +648,92 @@ function createCard(info: OutputOf<"tool.info"> | undefined): HTMLElement {
     createButton,
     createOut,
   );
+  return {
+    box,
+    start: () => {
+      newField.input.focus();
+    },
+    at: (folder) => {
+      newField.input.value = folder;
+      newField.input.dispatchEvent(new Event("input", { bubbles: true }));
+      nameField.input.focus();
+    },
+  };
+}
+
+/** The step that opens a workspace: the dialog of the operating system in the desktop shell, else a path. */
+function openStep(create: (folder: string) => void): Step {
+  const out = h("div", { "aria-live": "polite" });
+  const openButton = button("Open", !inShell());
+  const field = pathField({
+    label: "Folder of the workspace",
+    name: "open-path",
+    kind: "folder",
+    absolute: true,
+    typedOnly: true,
+    action: openButton,
+    help: "The full path of the folder of the workspace, or of the project folder it is in. ~ is your home folder.",
+  });
+  const choose = button("Choose folder…");
+  const note = h(
+    "p",
+    { class: "note" },
+    "Choose the folder of the workspace, or the project folder it is in.",
+  );
+  /** Whether a way on is offered: in the desktop shell, another folder is then the second choice. */
+  const offered = (yes: boolean): void => {
+    note.hidden = yes;
+    choose.classList.toggle("primary", !yes);
+    choose.textContent = yes ? "Choose another folder…" : "Choose folder…";
+  };
+
+  /** Opens the workspace in `folder`; where there is none, says so and offers the way on. */
+  const attempt = async (folder: string): Promise<HTMLElement | null> => {
+    offered(false);
+    try {
+      await openAt(folder);
+      return null;
+    } catch (error) {
+      const shown = wayOn(error, folder, create);
+      if (shown === undefined) {
+        throw error;
+      }
+      offered(true);
+      return shown;
+    }
+  };
+  onPress(openButton, out, async () => attempt(await absoluteFolder(field.input.value)));
+  onPress(choose, out, async () => {
+    offered(false);
+    const chosen = await choosePath("folder", field.input.value).catch((error: unknown) => {
+      throw new ReqSeqError(0, { code: "ui.dialog-failed", message: String(error) }, "open");
+    });
+    if (chosen === null) {
+      return null;
+    }
+    field.input.value = chosen;
+    return attempt(chosen);
+  });
+  const box = inShell()
+    ? card(
+        "Open a workspace",
+        note,
+        out,
+        choose,
+        h("details", { class: "wmore" }, h("summary", null, "Type the path instead"), field.box),
+      )
+    : card("Open a workspace", field.box, out);
+  return {
+    box,
+    start: () => {
+      if (inShell()) {
+        choose.focus();
+        choose.click();
+      } else {
+        field.input.focus();
+      }
+    },
+  };
 }
 
 async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
@@ -534,33 +743,65 @@ async function workspacesPage(route: Route): Promise<HTMLElement | undefined> {
     return undefined;
   }
   const out = h("div", { "aria-live": "polite" });
-  const openField = pathField({
-    label: "Folder of the workspace",
-    name: "open-path",
-    kind: "folder",
-    absolute: true,
-    help: "The full path of the folder that holds reqseq-workspace.yaml. ~ stands for your home folder.",
+  const create = createStep(info);
+  const open = openStep((folder) => {
+    show("create");
+    create.at(folder);
   });
-  const openButton = button("Open");
-  onPress(openButton, out, async () => {
-    await openAt(await absoluteFolder(openField.input.value));
-    return null;
-  });
-  const other = h(
-    "details",
-    { class: "wother" },
-    h("summary", { class: "btn" }, "Open another folder"),
-    card("Open a workspace", h("div", { class: "frow" }, openField.box, openButton)),
-  );
+  const steps = { open, create };
+  const openTitle = h("b");
+  const openNote = h("span");
+  /** One of the two ways to a workspace. It stays where it is; its step shows below, in place of the other one. */
+  const way = (key: keyof typeof steps, picture: SVGElement, ...text: Child[]): HTMLButtonElement => {
+    const id = `w-step-${key}`;
+    steps[key].box.id = id;
+    steps[key].box.hidden = true;
+    const control = h(
+      "button",
+      { type: "button", class: "way", "aria-expanded": "false", "aria-controls": id },
+      picture,
+      text,
+    );
+    control.addEventListener("click", () => {
+      show(key);
+      steps[key].start();
+    });
+    return control;
+  };
+  const ways = {
+    open: way("open", icon.folderOpen(), openTitle, openNote),
+    create: way(
+      "create",
+      icon.folderNew(),
+      h("b", null, "Create a workspace"),
+      h("span", null, "Start new in a folder of your choice."),
+    ),
+  };
+  function show(key: keyof typeof steps): void {
+    for (const each of ["open", "create"] as const) {
+      steps[each].box.hidden = each !== key;
+      ways[each].setAttribute("aria-expanded", String(each === key));
+    }
+  }
 
-  return page(
+  const title = h("h1", { id: "list-h" });
+  const sub = h("p");
+  const list = recentWorkspaces(recent, info?.workspace, out, (shown) => {
+    title.textContent = shown ? "Workspaces" : "Welcome to ReqSeq";
+    sub.textContent = shown
+      ? "Continue with one of yours, or open or create another."
+      : "Your requirements live in a workspace, a folder on this computer. How do you want to start?";
+    openTitle.textContent = shown ? "Open another workspace" : "Open a workspace";
+    openNote.textContent = shown ? "One that is not in the list yet." : "You or your team already have one.";
+  });
+  return pageWith(
     "w-open",
-    "Workspaces",
-    info === undefined ? "No workspace is open. Open or create one." : "",
+    h("div", { class: "lh" }, title, sub),
+    list,
     out,
-    recentWorkspaces(recent, info?.workspace, out, other),
-    other,
-    createCard(info),
+    h("div", { class: "ways" }, ways.open, ways.create),
+    open.box,
+    create.box,
   );
 }
 
@@ -577,14 +818,15 @@ const fileName = (name: string): string =>
     .replace(/^-|-$/g, "") || "workspace";
 
 function exportPage(): HTMLElement {
+  const htmlButton = button("Export HTML");
   const html = pathField({
+    action: htmlButton,
     label: "Folder",
     name: "html-out",
     kind: "folder",
     value: `${EXPORTS}/html`,
     help: "A new or empty folder, or one of an earlier HTML export. Missing folders above it are created.",
   });
-  const htmlButton = button("Export HTML");
   const htmlOut = h("div", { "aria-live": "polite" });
   const exporting = "Exporting…";
   onPress(
@@ -608,14 +850,15 @@ function exportPage(): HTMLElement {
     exporting,
   );
 
+  const reqifButton = button("Export ReqIF");
   const reqif = pathField({
+    action: reqifButton,
     label: "File",
     name: "reqif-out",
     value: `${EXPORTS}/${fileName(store.workspaceName)}.reqif`,
     kind: "target",
     help: "Missing folders above the file are created.",
   });
-  const reqifButton = button("Export ReqIF");
   const reqifOut = h("div", { "aria-live": "polite" });
   onPress(
     reqifButton,
@@ -627,13 +870,14 @@ function exportPage(): HTMLElement {
     exporting,
   );
 
+  const jsonButton = button("Export JSON");
   const json = pathField({
+    action: jsonButton,
     label: "Folder",
     name: "json-out",
     kind: "folder",
     value: `${EXPORTS}/json`,
   });
-  const jsonButton = button("Export JSON");
   const jsonOut = h("div", { "aria-live": "polite" });
   onPress(
     jsonButton,
@@ -661,19 +905,14 @@ function exportPage(): HTMLElement {
     card(
       "HTML pages",
       h("p", { class: "note" }, "Pages to read in any browser, without ReqSeq."),
-      h("div", { class: "frow" }, html.box, htmlButton),
+      html.box,
       htmlOut,
     ),
-    card(
-      "ReqIF",
-      h("p", { class: "note" }, "A file for other requirements tools."),
-      h("div", { class: "frow" }, reqif.box, reqifButton),
-      reqifOut,
-    ),
+    card("ReqIF", h("p", { class: "note" }, "A file for other requirements tools."), reqif.box, reqifOut),
     card(
       "JSON",
       h("p", { class: "note" }, "The elements with their relations and verification, for other programs."),
-      h("div", { class: "frow" }, json.box, jsonButton),
+      json.box,
       jsonOut,
     ),
   );
