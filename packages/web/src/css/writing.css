@@ -5,9 +5,12 @@
 }
 .is-writing .topbar > a.back,
 .is-writing .topbar > .walk,
-.is-writing .topbar > .el-acts,
-.is-writing .topbar > .etabs {
+.is-writing .topbar > .el-acts {
   display: none;
+}
+/* The tabs keep their place, so that no text moves; from the title the keyboard goes on to the texts. */
+.is-writing .etabs {
+  visibility: hidden;
 }
 .topbar .wr-more {
   display: flex;
@@ -544,7 +547,7 @@
   margin-top: 18px;
 }
 /* An element without relations is one column: where they are added stands beside it, and the text does not move. */
-@container epage (min-width: 1181px) {
+@container epage (width > 1180px) {
   .is-writing .trace.noleft.noright {
     grid-template-columns: minmax(0, 760px) minmax(220px, 290px);
   }
@@ -635,18 +638,25 @@ html:has(.wr-bar) {
     opacity: 1;
   }
 }
-/* The relations stand below the text there; the bar stays in reach on them too. */
+/* The relations are lines above the text there: the bar stays in reach on them too, and a cross on its own line. */
 @container epage (max-width: 1180px) {
-  .is-writing .trace > .sheet {
+  .is-writing .trace:not(.is-new) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .is-writing .trace:not(.is-new) > .sheet {
     display: contents;
   }
-  .is-writing .trace .card {
-    order: -1;
-    min-width: 0;
-  }
-  .is-writing .trace .wr-bar {
-    order: 1;
+  .is-writing .trace:not(.is-new) .wr-bar {
     margin-top: 0;
+  }
+  .is-writing .trace:not(.is-new) .node {
+    padding-right: 28px;
+  }
+  .is-writing .trace:not(.is-new) .node .x {
+    top: -2px;
+    right: 0;
   }
 }
 @container epage (max-width: 720px) {

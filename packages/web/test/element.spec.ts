@@ -203,6 +203,12 @@ test("each acceptance criterion shows its own verification status", async ({ pag
     const status = found.rows.find((r) => r.criterion === n)?.status ?? "open";
     await expect(page.locator(`.card .crit[data-n="${String(n)}"] .crit-end .st.${status}`)).toHaveCount(1);
   }
+  // The status leads to the evidence of its criterion, which is open and has the focus.
+  const n = String(found.rows.at(-1)?.criterion);
+  await page.locator(`.card .crit[data-n="${n}"] .crit-ev`).click();
+  const row = page.locator(`.erow[data-criterion="${n}"]`);
+  await expect(row).toHaveAttribute("open", "");
+  await expect(row.locator("summary").first()).toBeFocused();
 });
 
 test("each acceptance criterion copies with its reference, and all of them at once", async ({

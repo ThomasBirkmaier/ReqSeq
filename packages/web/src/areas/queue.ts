@@ -27,6 +27,14 @@ import type { ElementCard } from "./element.js";
 import { kickLine, writes } from "../element-head.js";
 import { elementCard, incomingOf, targetOf } from "./element.js";
 
+/** How many acceptance criteria are verified, as the tab with the evidence says it on the element's page. */
+const criteriaVerified = (e: DataExportElement): Child => {
+  const criteria = e.verification?.find((v) => v.view === store.view)?.criteria;
+  return criteria === undefined
+    ? null
+    : h("span", null, `${String(criteria.verified)} of ${String(criteria.total)} criteria verified`);
+};
+
 /** Where the list and the element no longer fit beside each other; `queue.css` has the same width. */
 const narrow = window.matchMedia("(max-width: 1000px)");
 
@@ -563,7 +571,7 @@ async function panelOf(at: At, done: Child): Promise<Panel> {
         barOf(at, read),
         done,
         whyOf(at),
-        kickLine(read.element),
+        kickLine(read.element, criteriaVerified(read.element)),
         h(
           "h1",
           { id: "el-title", "data-vt": refOf(read.element) },

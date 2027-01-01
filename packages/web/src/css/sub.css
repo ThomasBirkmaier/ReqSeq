@@ -1,9 +1,9 @@
-/* The pages of one element other than the element page (its evidence, trace graph, impact): the tabs in the top
-   bar, and the fields and buttons of their forms. The head of the page is element-head.css's. */
+/* The pages of one element other than the element page (its evidence, trace graph, impact): the tabs below
+   the title, and the fields and buttons of their forms. The head of the page is element-head.css's. */
 .etabs {
   display: flex;
-  gap: 2px;
-  margin-left: auto;
+  gap: 4px;
+  margin: 14px 0 0 -12px;
   flex-wrap: wrap;
 }
 .etabs a {
@@ -20,6 +20,15 @@
 .etabs a[aria-current="page"] {
   background: var(--accent-soft);
   color: var(--accent-ink);
+}
+.etabs .tc {
+  margin-left: 7px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--dim);
+}
+.etabs a[aria-current="page"] .tc {
+  color: inherit;
 }
 .epage .sub {
   display: grid;
@@ -109,9 +118,4 @@
 .check input,
 .radio input {
   accent-color: var(--accent);
-}
-@container epage (max-width: 720px) {
-  .etabs {
-    margin-left: 0;
-  }
 }

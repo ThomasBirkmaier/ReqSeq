@@ -23,6 +23,8 @@ import {
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { copyButton, h, s } from "../dom.js";
+import { tabHref } from "../element-tabs.js";
+import { keepFocusOn } from "../focus.js";
 import { errorBox } from "../layout.js";
 import { validityMark, verificationMark } from "../marks.js";
 import type { Metamodel } from "../meaning.js";
@@ -47,7 +49,7 @@ import {
 } from "../meaning.js";
 import { markdown } from "../markdown.js";
 import type { Route } from "../router.js";
-import { addRoute, fromOf, hashOf, isCurrent } from "../router.js";
+import { addRoute, fromOf, hashOf, isCurrent, parseHash } from "../router.js";
 import {
   el,
   hasVariants,
@@ -316,6 +318,37 @@ function rightColumn(element: DataExportElement, from: string, incoming: Incomin
   );
 }
 
+/** How many relations of a group stand above the text where the page has one column. */
+const LINES = 3;
+
+/** The relation groups a person unfolded on the element shown last: a redraw leaves them open. */
+let unfolded: { readonly id: string; readonly groups: Set<string> } | undefined;
+
+/** Folds the groups of `column` with many relations, where they stand above the text (`element.css`). */
+function foldLong(column: HTMLElement | null, id: string): void {
+  if (unfolded?.id !== id) {
+    unfolded = { id, groups: new Set() };
+  }
+  const { groups } = unfolded;
+  for (const nodes of column?.querySelectorAll<HTMLElement>(".nodes") ?? []) {
+    const count = nodes.childElementCount;
+    const group = `${column?.className ?? ""} ${nodes.previousElementSibling?.firstChild?.textContent ?? ""}`;
+    // One more line takes no more room than the button.
+    if (count <= LINES + 1 || groups.has(group)) {
+      continue;
+    }
+    nodes.classList.add("folded");
+    const more = h("button", { type: "button", class: "more" }, `Show all ${String(count)}`);
+    more.addEventListener("click", () => {
+      groups.add(group);
+      nodes.classList.remove("folded");
+      nodes.querySelectorAll<HTMLElement>(".node")[LINES]?.focus();
+      more.remove();
+    });
+    nodes.after(more);
+  }
+}
+
 const nameOfProp = (key: string): string => sentence(propDef(store.mm, key)?.name ?? key);
 
 /** Names the field a text shows, for the page to be written on. */
@@ -490,9 +523,15 @@ const numbered = async (
 /**
  * Fills the status place of each acceptance criterion with its verification status in the chosen view
  * (`criterionStatuses` of `evidence.list`). It runs after the card is drawn, so opening an element waits for no
- * further command; without an answer the criteria stay without a status.
+ * further command; without an answer the criteria stay without a status. Each leads to the evidence of its criterion,
+ * with the way back `from`.
  */
-async function fillCriterionStatuses(cardEl: HTMLElement, e: DataExportElement, route: Route): Promise<void> {
+async function fillCriterionStatuses(
+  cardEl: HTMLElement,
+  e: DataExportElement,
+  route: Route,
+  from: string | null,
+): Promise<void> {
   const slots = [...cardEl.querySelectorAll(".crit-st")];
   if (slots.length === 0) {
     return;
@@ -510,9 +549,17 @@ async function fillCriterionStatuses(cardEl: HTMLElement, e: DataExportElement, 
   const numbers = slots.map((slot) => Number(slot.closest(".crit")?.getAttribute("data-n")));
   const statuses = criterionStatuses(out.display.rows, Math.max(...numbers));
   slots.forEach((slot, at) => {
-    const mark = verificationMark(statuses[(numbers[at] ?? 0) - 1]);
+    const criterion = String(numbers[at] ?? 0);
+    const mark = verificationMark(statuses[Number(criterion) - 1]);
     if (mark !== null) {
-      slot.replaceWith(mark);
+      const href = tabHref("evidence", e, from, { criterion });
+      const link = h("a", { class: "crit-ev", href, title: `Evidence of criterion ${criterion}` }, mark);
+      link.addEventListener("click", (event) => {
+        if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
+          keepFocusOn(parseHash(href).hash, `.erow[data-criterion="${criterion}"] > summary`);
+        }
+      });
+      slot.replaceWith(link);
     }
   });
 }
@@ -573,7 +620,7 @@ async function texts(got: ElementGetOutput, from: string): Promise<Child> {
   ];
 }
 
-/** The last line of the card: verification method and version. */
+/** The last line of the card: verification method and, folded, the versions ReqSeq compares relations and evidence with. */
 function meta(e: DataExportElement): HTMLElement {
   const mm = store.mm;
   const methodKey = propOfType(mm, e.type, "verification-method");
@@ -589,10 +636,17 @@ function meta(e: DataExportElement): HTMLElement {
           `${nameOfProp(methodKey)} `,
           h("b", { "data-value": methodKey }, choiceName(mm, methodKey, method).toLowerCase()),
         ),
-    e.version === undefined ? null : h("span", null, "Version ", h("b", { class: "num" }, e.version)),
-    e.statusVersion === undefined
+    e.version === undefined && e.statusVersion === undefined
       ? null
-      : h("span", null, "Status version ", h("b", { class: "num" }, e.statusVersion)),
+      : h(
+          "details",
+          { "data-open-key": "versions" },
+          h("summary", null, "Versions"),
+          e.version === undefined ? null : h("span", null, "Version ", h("b", { class: "num" }, e.version)),
+          e.statusVersion === undefined
+            ? null
+            : h("span", null, "Status version ", h("b", { class: "num" }, e.statusVersion)),
+        ),
   );
 }
 
@@ -762,7 +816,7 @@ export async function elementCard(
     card: cardEl,
     again: hasStatusHint(element),
     fill: (route) => {
-      void fillCriterionStatuses(cardEl, element, route);
+      void fillCriterionStatuses(cardEl, element, route, from);
       void fillStatusHintDates(cardEl, element, route);
     },
   };
@@ -851,6 +905,8 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   const e = got.element;
   const left = leftColumn(got, from);
   const right = rightColumn(got.element, from, incoming);
+  foldLong(left, e.id);
+  foldLong(right, e.id);
   const svg = s("svg", { class: "links", "aria-hidden": "true" });
   const trace = h(
     "div",
@@ -859,8 +915,8 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     },
     svg,
     left,
-    h("div", { class: "sheet" }, cardEl),
     right,
+    h("div", { class: "sheet" }, cardEl),
   );
   const page = elementPage(got, { current: "e", route, isWritable: true }, trace);
   const drawn = await swapWritten(route, got, page, () =>
@@ -870,7 +926,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     return;
   }
   document.title = `${shownId(e) === "" ? "" : `${shownId(e)} `}${e.title} · ReqSeq`;
-  void fillCriterionStatuses(cardEl, e, route);
+  void fillCriterionStatuses(cardEl, e, route, wayBack(route));
   void fillStatusHintDates(cardEl, e, route);
   connect(trace, svg, left);
 }

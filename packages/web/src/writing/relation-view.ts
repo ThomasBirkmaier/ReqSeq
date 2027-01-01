@@ -42,6 +42,15 @@ export interface RelationViewOptions {
 /** What the metamodel says a kind is for, in one sentence. */
 const aboutKind = (kind: string): string => firstSentence(relKind(store.mm, kind)?.description);
 
+/** A part of the page as it was read, unfolded: the button that unfolds it is not part of the group. */
+const copyOf = (part: Node): Node => {
+  const copy = part.cloneNode(true);
+  if (copy instanceof Element) {
+    copy.classList.remove("folded");
+  }
+  return copy;
+};
+
 const cross = (): SVGElement =>
   s(
     "svg",
@@ -109,9 +118,7 @@ export class RelationView {
     const column = h(
       "div",
       null,
-      this.groups.map(({ kind, parts }) =>
-        kind === undefined ? parts.map((part) => part.cloneNode(true)) : draw(kind),
-      ),
+      this.groups.map(({ kind, parts }) => (kind === undefined ? parts.map(copyOf) : draw(kind))),
       more.map(({ kind }) => draw(kind)),
       rest.length === 0 || this.isComparing ? null : this.another(rest, rest.length === kinds.length),
     );
