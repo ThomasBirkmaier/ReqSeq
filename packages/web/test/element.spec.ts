@@ -56,7 +56,7 @@ test("a requirement shows its trace, text and criteria", async ({ page, open, ui
   await page.setViewportSize({ width: 1000, height: 800 });
   expect(await top(".col-left")).toBeGreaterThan(await top("#card .prose"));
   await page.setViewportSize({ width: 1900, height: 900 });
-  expect(await top(".col-left")).toBe(await top("#card .prose"));
+  expect(await top(".col-left")).toBe(await top("#card"));
   await page.setViewportSize(size ?? { width: 1280, height: 800 });
   // An outdated link is marked as such.
   for (const r of out.filter((x) => x.outdated === true)) {

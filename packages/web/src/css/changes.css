@@ -150,7 +150,7 @@
 }
 .dsec.review > h3 {
   justify-self: stretch;
-  margin: 30px 0 -4px;
+  margin-bottom: -4px;
 }
 .dsec.review > div:empty {
   display: none;
