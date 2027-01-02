@@ -8,7 +8,7 @@ import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
 import { addRailSection, frame, prepareRail } from "../layout.js";
-import { VERIFICATION } from "../marks.js";
+import { VERIFICATION, rowBar } from "../marks.js";
 import {
   initialStatus,
   isInitial,
@@ -61,15 +61,15 @@ const item = (row: QueueRow, from: string, withType: boolean): HTMLElement => {
     { role: "listitem" },
     h(
       "a",
-      { href: rowHref(row, from), "data-id": row.id, class: "it" },
+      { href: rowHref(row, from), "data-id": row.id, class: "it row" },
       h("span", { class: "id" }, shownId(shown)),
       h("span", { class: "t", "data-vt": label }, shown?.title ?? row.id),
-      h("span", null),
       withType
         ? h("span", { class: "m" }, [typeName(store.mm, e?.type), " ", row.meta])
         : row.meta === undefined || row.meta === ""
           ? null
           : h("span", { class: "m" }, row.meta),
+      rowBar(verificationOf(row.id)?.status),
     ),
   );
 };
@@ -191,9 +191,9 @@ async function packagesDegree(): Promise<readonly PackageDegree[]> {
 const SEGMENTS = [
   ["verified", "var(--ok)"],
   ["indirect", "var(--ok-soft)"],
-  ["outdated", "var(--warn-line)"],
-  ["failed", "var(--bad)"],
-  ["open", "var(--line-strong)"],
+  ["outdated", "var(--warn-mark)"],
+  ["failed", "var(--bad-mark)"],
+  ["open", "var(--open-mark)"],
 ] as const;
 
 const segmentWord = (status: string): string =>

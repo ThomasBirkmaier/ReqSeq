@@ -4,6 +4,7 @@
 :root {
   --bg: #eef0f1;
   --pane: #fff;
+  --list: #f6f7f8;
   --sunk: #f6f7f8;
   --ink: #14181d;
   --dim: #4f5962;
@@ -18,12 +19,14 @@
   --accent-soft: #d9ebe7;
   --ok: #0b6b61;
   --ok-soft: #6aa79d;
-  --warn: #8f540c;
-  --warn-line: #d49a4e;
+  --warn: #a64b00;
+  --warn-mark: #d66a00;
   --warn-soft: #fcf3e5;
   --warn-border: #f1dfc2;
   --open: #5b636b;
-  --bad: #a3322a;
+  --open-mark: #aeb6bd;
+  --bad: #b3261e;
+  --bad-mark: #c8322a;
   --bad-soft: #fbecea;
   --bad-border: #f0cdc9;
   --hover: #f7f9f9;
@@ -32,8 +35,6 @@
   --pill-ok-border: #b7d6d0;
   --pill-ok-bg: #f1f8f6;
   --link-underline: #9cc7bf;
-  --node-warn-bg: #fffcf7;
-  --link-stroke: #c9ced3;
   --scrim: rgba(20, 24, 29, 0.32);
   --shadow-strong: rgba(0, 0, 0, 0.2);
   --logo-bg: #14181d;
@@ -47,8 +48,9 @@
 }
 /* Dark: soft contrast, never pure black or white. */
 :root[data-theme="dark"] {
-  --bg: #1a1d21;
+  --bg: #15181b;
   --pane: #212429;
+  --list: #1c1f23;
   --sunk: #272b30;
   --ink: #cdd1d5;
   --dim: #a3aab1;
@@ -63,12 +65,14 @@
   --accent-soft: #263f3a;
   --ok: #6bb8aa;
   --ok-soft: #4c8a80;
-  --warn: #d6a462;
-  --warn-line: #b48a52;
+  --warn: #e39a4a;
+  --warn-mark: #e39a4a;
   --warn-soft: #2d2720;
   --warn-border: #4a3d2a;
   --open: #979ea5;
-  --bad: #de8c82;
+  --open-mark: #626a72;
+  --bad: #f0786c;
+  --bad-mark: #e5675c;
   --bad-soft: #33231f;
   --bad-border: #4d302c;
   --hover: #25292e;
@@ -77,8 +81,6 @@
   --pill-ok-border: #2f544e;
   --pill-ok-bg: #1e302d;
   --link-underline: #3f6c64;
-  --node-warn-bg: #27231e;
-  --link-stroke: #40464d;
   --scrim: rgba(0, 0, 0, 0.5);
   --shadow-strong: rgba(0, 0, 0, 0.45);
   --logo-bg: #cdd1d5;
@@ -87,8 +89,9 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #1a1d21;
+    --bg: #15181b;
     --pane: #212429;
+    --list: #1c1f23;
     --sunk: #272b30;
     --ink: #cdd1d5;
     --dim: #a3aab1;
@@ -103,12 +106,14 @@
     --accent-soft: #263f3a;
     --ok: #6bb8aa;
     --ok-soft: #4c8a80;
-    --warn: #d6a462;
-    --warn-line: #b48a52;
+    --warn: #e39a4a;
+    --warn-mark: #e39a4a;
     --warn-soft: #2d2720;
     --warn-border: #4a3d2a;
     --open: #979ea5;
-    --bad: #de8c82;
+    --open-mark: #626a72;
+    --bad: #f0786c;
+    --bad-mark: #e5675c;
     --bad-soft: #33231f;
     --bad-border: #4d302c;
     --hover: #25292e;
@@ -117,8 +122,6 @@
     --pill-ok-border: #2f544e;
     --pill-ok-bg: #1e302d;
     --link-underline: #3f6c64;
-    --node-warn-bg: #27231e;
-    --link-stroke: #40464d;
     --scrim: rgba(0, 0, 0, 0.5);
     --shadow-strong: rgba(0, 0, 0, 0.45);
     --logo-bg: #cdd1d5;
@@ -263,6 +266,7 @@ main:focus {
 
 /* ---------- Frame: rail, list, main area ---------- */
 .app {
+  background: var(--pane);
   display: grid;
   grid-template-columns: 256px 400px minmax(0, 1fr);
   height: 100vh;
@@ -275,8 +279,9 @@ main:focus {
 }
 /* The rail carries the hairline to the main area, so every page has it, also the wide ones (trace, matrix). */
 .rail {
+  background: var(--bg);
   border-right: 1px solid var(--line);
-  padding: 18px 12px 0;
+  padding: 14px 12px 0;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -292,42 +297,29 @@ main:focus {
   margin: 0 -12px;
   padding: 0 12px 6px;
 }
-.ws {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 10px 10px;
-  font-weight: 600;
-  font-size: 14px;
-}
-.ws svg {
-  flex: none;
-}
-.wsn {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-/* The toggle beside the workspace name folds all sections while all are open, else unfolds all. Its chevrons
-   point apart to unfold and toward each other to fold; its name shows as a label on hover and focus. */
-.rail-all {
+/* The toggle in the line of the first section folds all sections while all are open, else unfolds all. It is as quiet
+   as the chevrons of the sections; its own point apart to unfold and toward each other to fold, and its name shows
+   as a label on hover and focus. */
+.rs .rail-all {
   position: relative;
-  margin-left: auto;
   flex: none;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
-  background: var(--pane);
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  padding: 0;
+  border-radius: 6px;
   color: var(--dim);
   transition:
-    border-color var(--fast),
+    background var(--fast),
     color var(--fast);
 }
-.rail-all:hover,
-.rail-all:focus-visible {
-  border-color: var(--ink);
+.rs .rail-all::before {
+  content: none;
+}
+.rs .rail-all:is(:hover, :focus-visible) {
+  background: var(--rail-hover);
   color: var(--ink);
 }
 .rail-all path {
@@ -384,7 +376,7 @@ main:focus {
 .rail-find {
   display: flex;
   gap: 8px;
-  margin: 0 2px 6px 10px;
+  margin: 0 2px 8px;
 }
 .rail-find > * {
   display: flex;
@@ -422,21 +414,12 @@ main:focus {
   font-size: 11.5px;
   font-weight: 500;
 }
-/* Below the sections and out of their scroll. */
+/* Below the sections and out of their scroll (its menu: workspace-menu.css). */
 .rail-foot {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
   margin: 0 -12px;
-  padding: 6px 12px 8px;
+  padding: 7px 8px 8px;
   border-top: 1px solid var(--line);
-}
-.rail-foot .q {
-  min-height: 30px;
-  font-size: 13px;
-}
-.rail-foot .q:not(:hover, [aria-current="page"]) {
-  color: var(--dim);
+  background: var(--bg);
 }
 /* A section heading stays at the top of the rail while its links scroll under it; the next section pushes it
    away. */
@@ -447,7 +430,13 @@ main:focus {
   position: sticky;
   top: 0;
   z-index: 2;
+  display: flex;
+  align-items: end;
   background: var(--bg);
+}
+.rs h2 {
+  flex: 1;
+  min-width: 0;
 }
 .rs::after {
   content: "";
@@ -595,8 +584,40 @@ main:focus {
   padding: 14px 10px 0;
 }
 
+/* The heading of a section on a page, with its number and a line; `.sect-bar` puts what can be done there at its end. */
+.sect {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--faint);
+  margin: 30px 0 2px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.sect::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.sect-bar {
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 30px 0 2px;
+}
+.sect-bar .sect {
+  flex: 1;
+  margin: 0;
+}
+
+/* Three grounds: what steers is grey (the rail, the head of a page), what is read is light, and a list beside it stands
+   between the two. */
 .list {
-  background: var(--pane);
+  --ground: var(--list);
+  --hover: var(--bg);
+  background: var(--ground);
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -605,6 +626,13 @@ main:focus {
 .lh {
   padding: 20px 22px 14px;
   border-bottom: 1px solid var(--line);
+}
+/* A list with the page for itself is what is read. */
+.app.wide .list {
+  --ground: var(--pane);
+}
+.app.wide .lh {
+  background: var(--bg);
 }
 .lh h1 {
   font-size: 17px;
@@ -630,7 +658,7 @@ main:focus {
   gap: 8px;
   position: sticky;
   top: 0;
-  background: linear-gradient(var(--pane) 80%, transparent);
+  background: linear-gradient(var(--ground, var(--pane)) 80%, transparent);
   z-index: 1;
 }
 .group a:hover {
@@ -675,6 +703,48 @@ main:focus {
   align-items: center;
   overflow-wrap: anywhere;
 }
+/* A row of a list: its verification as a bar at the edge, what counts next at the end of the first line, and below the
+   title what else there is to say. */
+.it.row {
+  column-gap: 0;
+  grid-template-columns: 68px minmax(0, 1fr) auto;
+}
+.list.noid .it.row {
+  grid-template-columns: 0 minmax(0, 1fr) auto;
+}
+.it.row .vbar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--open-mark);
+}
+/* Wider than it shows, so that a pointer finds its words. */
+.it.row .vbar::after {
+  content: "";
+  position: absolute;
+  inset: 0 -12px 0 0;
+}
+.it.row .vbar:is(.verified, .indirect) {
+  background: var(--ok);
+}
+.it.row .vbar.outdated {
+  background: var(--warn-mark);
+}
+.it.row .vbar.failed {
+  background: var(--bad-mark);
+}
+/* The bar is its background, which a forced palette would take. */
+@media (forced-colors: active) {
+  .it.row .vbar {
+    forced-color-adjust: none;
+  }
+}
+.it.row .id {
+  grid-area: 1 / 1;
+}
+.it.row .t {
+  grid-area: 1 / 2;
+}
 .list.noid .it {
   grid-template-columns: 0 minmax(0, 1fr) auto;
   column-gap: 0;
@@ -701,7 +771,7 @@ main:focus {
 /* ---------- Marks ---------- */
 .st {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
   font-size: 12.5px;
   color: var(--c, var(--open));
@@ -709,19 +779,25 @@ main:focus {
 }
 .st::before {
   content: "";
+  align-self: center;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--c, var(--open));
+  background: var(--mark, var(--c, var(--open)));
   flex: none;
 }
 .st.verified,
 .st.indirect {
   --c: var(--ok);
 }
-.st.outdated,
-.st.failed {
+/* Failed is red, outdated orange; the words say it too. */
+.st.outdated {
   --c: var(--warn);
+  --mark: var(--warn-mark);
+}
+.st.failed {
+  --c: var(--bad);
+  --mark: var(--bad-mark);
 }
 .st.open::before {
   background: transparent;
@@ -730,6 +806,16 @@ main:focus {
 .st.indirect::before {
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--ok);
+}
+/* The status of an element in a row is a quiet word; a pill names it where the element itself stands, in its head. */
+.ns {
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.ns.st-invalid {
+  color: var(--faint);
+  text-decoration: line-through;
 }
 .pill {
   display: inline-flex;
@@ -959,7 +1045,8 @@ main:focus {
   }
 }
 
-/* A low window (also a high zoom) has no room beside the parts that stay: the rail scrolls as a whole. */
+/* A low window (also a high zoom) has no room beside the parts that stay: the rail scrolls as a whole,
+   under its foot. */
 @media (max-height: 520px) {
   .rail {
     overflow-y: auto;
@@ -968,13 +1055,20 @@ main:focus {
     flex: none;
     overflow: visible;
   }
+  .rail-foot {
+    position: sticky;
+    bottom: 0;
+    /* Above the heads of the page beside the rail, over which its menu reaches. */
+    z-index: 8;
+  }
 }
 
 /* A forced palette drops the backgrounds and shadows that mark the current page and the active entry of a list. */
 @media (forced-colors: active) {
   .q[aria-current="page"],
   .rail-find > [aria-current="page"],
-  .etabs a[aria-current="page"],
+  .rail-foot button[aria-current="page"],
+  .etabs > [aria-current],
   .finder li.on,
   .pick-list [aria-selected="true"] {
     outline: 2px solid Highlight;

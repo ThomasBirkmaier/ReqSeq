@@ -1,9 +1,11 @@
-// A button that opens its choices below it, as the filter row of a list has them. One is open at a time. It closes on
-// Escape, on a click outside and when the focus moves on, and gives the focus back to its button. A choice that draws
-// the page again keeps it open where the page asks for it (`keepOpen`).
+// A button that opens its choices below it, as the filter row of a list has them, or above it (`rises`), as the foot
+// of the rail does. One is open at a time. It closes on Escape, on a click outside and when the focus moves on, and
+// gives the focus back to its button. A choice that draws the page again keeps it open where the page asks for it
+// (`keepOpen`).
 import { listBeside } from "./beside.js";
 import type { Child } from "./dom.js";
 import { h } from "./dom.js";
+import { STAYED } from "./leaving.js";
 import { parseHash } from "./router.js";
 
 /** The popover open now: its key, on the page of `place`. */
@@ -14,6 +16,7 @@ interface Parts {
   readonly host: HTMLElement;
   readonly button: HTMLButtonElement;
   readonly pop: HTMLElement;
+  readonly rises: boolean;
   readonly onClose: (() => void) | undefined;
 }
 
@@ -74,12 +77,20 @@ document.addEventListener("click", (event) => {
   if (
     parts === undefined ||
     !(event.target instanceof Element) ||
-    event.composedPath().includes(parts.host)
+    event.composedPath().includes(parts.host) ||
+    // A question over the page is answered, which leaves what is under it.
+    event.target.closest("dialog") !== parts.host.closest("dialog")
   ) {
     return;
   }
   // The control that was clicked keeps the focus; a click on nothing leaves it with the button.
   closePopover(event.target.closest("a, button, input, select, textarea, label, summary") === null);
+});
+// The person stays on the page, which a choice would have left.
+window.addEventListener(STAYED, () => {
+  if (current() !== undefined) {
+    closePopover(true);
+  }
 });
 
 // Other parameters are the same page drawn again, and the list beside an element stays the same with another element;
@@ -95,14 +106,19 @@ window.addEventListener("hashchange", (event) => {
   }
 });
 
-const FOCUSABLE = "button, input, summary";
+const FOCUSABLE = "a[href], button, input, summary";
 
 /** Whether Up and Down belong to the field `target`: a number, a date, lines of text, or a search with its own list. */
 const hasOwnArrows = (target: EventTarget | null): boolean =>
   target instanceof Element && target.matches('[type="number"], [type="date"], textarea, [role="combobox"]');
 
 /** Up and Down go through what a popover offers. */
-function step(event: KeyboardEvent, { button, pop }: Parts): void {
+function step(event: KeyboardEvent, { button, pop, rises }: Parts): void {
+  // Above its button, Up leads into the choices from below.
+  const enters = rises && event.key === "ArrowUp" && event.target === button;
+  if (enters && pop.hasAttribute("hidden")) {
+    button.click();
+  }
   if (
     pop.hasAttribute("hidden") ||
     (event.key !== "ArrowDown" && event.key !== "ArrowUp") ||
@@ -114,7 +130,10 @@ function step(event: KeyboardEvent, { button, pop }: Parts): void {
   const all = [...pop.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.checkVisibility());
   const at = all.indexOf(document.activeElement as HTMLElement);
   event.preventDefault();
-  const next = event.key === "ArrowDown" ? all[Math.min(at + 1, all.length - 1)] : (all[at - 1] ?? button);
+  const next =
+    event.key === "ArrowDown"
+      ? all[Math.min(at + 1, all.length - 1)]
+      : (all[at - 1] ?? (enters ? all.at(-1) : button));
   next?.focus();
 }
 
@@ -140,6 +159,8 @@ export interface PopoverOptions {
   readonly set?: boolean;
   /** Whether the choices line up with the right edge of the button. */
   readonly end?: boolean;
+  /** Whether the choices stand above the button, where the page places them. */
+  readonly rises?: boolean;
   /** The choices, made each time it opens. */
   readonly content: () => Child;
   /** Called with the popover and its button once a person opened it. */
@@ -156,6 +177,7 @@ export function popover({
   name,
   set,
   end,
+  rises = false,
   content,
   onOpen,
   onClose,
@@ -169,14 +191,14 @@ export function popover({
   const pop = h("div", { class: "pop", id, role: "group", "aria-label": name, hidden: true });
   const host = h(
     "div",
-    { class: `fb${set === true ? " has" : ""}${end === true ? " end" : ""}` },
+    { class: `fb${set === true ? " has" : ""}${end === true ? " end" : ""}${rises ? " rises" : ""}` },
     button,
     pop,
   );
-  const parts: Parts = { host, button, pop, onClose };
+  const parts: Parts = { host, button, pop, rises, onClose };
   // One that lines up with the right edge of its button grows to the left.
   const settle = (): void => {
-    if (end !== true) {
+    if (end !== true && !rises) {
       fit(pop);
     }
   };

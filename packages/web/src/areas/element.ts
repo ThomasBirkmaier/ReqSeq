@@ -1,32 +1,30 @@
-// The element page (`#/e/<identifier or short ID>`): the element in its trace, its problems, the verification status
+// The element page (`#/e/<identifier or short ID>`): the element in its trace, what there is to do, the verification status
 // of each acceptance criterion, a copy of each criterion with its reference, and the decisions on its status.
-// What it points to on the left, the element in the centre, what points to it on the right. The top bar and the head
-// are those of all pages of an element (`element-head.ts`).
+// What it points to, its text, what points to it. The top bar and the head are those of all pages of an element
+// (`element-head.ts`).
 import "../css/element.css";
 import type {
   DataExportCriterionEntry,
   DataExportElement,
   DataExportRelation,
   ElementGetOutput,
-  Problem,
   TraceNeighbourhoodOutput,
 } from "@reqseq/core";
-import type { CriteriaCopy, ProblemGroupDisplay } from "@reqseq/core/displays";
+import type { CriteriaCopy } from "@reqseq/core/displays";
 import {
   criteriaCopy,
   criterionStatuses,
   elementPageDisplay,
-  elementProblemGroups,
   relationGroupLabel,
   relationText,
 } from "@reqseq/core/displays";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
-import { copyButton, h, s } from "../dom.js";
+import { copyButton, h } from "../dom.js";
 import { tabHref } from "../element-tabs.js";
 import { keepFocusOn } from "../focus.js";
 import { errorBox } from "../layout.js";
-import { validityMark, verificationMark } from "../marks.js";
+import { idAndType, validityMark, verificationMark } from "../marks.js";
 import type { Metamodel } from "../meaning.js";
 import {
   choiceName,
@@ -39,6 +37,7 @@ import {
   propKey,
   propLabel,
   propOfType,
+  relKind,
   sentence,
   statusName,
   typeName,
@@ -47,29 +46,21 @@ import {
 import { markdown } from "../markdown.js";
 import type { Route } from "../router.js";
 import { addRoute, fromOf, hashOf, isCurrent, parseHash } from "../router.js";
-import {
-  el,
-  hasVariants,
-  refOf,
-  shownId,
-  store,
-  variantLabel,
-  verificationOf,
-  viewSelection,
-} from "../store.js";
+import { el, hasVariants, refOf, shownId, store, variantLabel, viewSelection } from "../store.js";
+import type { Added } from "../beside.js";
 import { addedTo, isWanted, openedId, readBeside, showBeside } from "../beside.js";
 import { testReference } from "../test-reference.js";
 import { leadingBack, wayBack } from "../way-back.js";
-import { SAID_BY_TITLE, readable } from "./problems.js";
+import { approvalOf } from "./changes.js";
+import { fillChanges, todoOf } from "./todo.js";
 import { deriveHref } from "./start.js";
-import { elementErrorPage, elementPage, hasStatusHint } from "../element-head.js";
-import { packageMembers } from "./package-members.js";
+import { elementErrorPage, elementPage } from "../element-head.js";
+import { elementRows, sectBar } from "../element-rows.js";
+import { isPackage, packageMembers } from "./package-members.js";
 import { unreadCount } from "./unread-results.js";
 import { checkWorkspace } from "../workspace-check.js";
-import { CHANGED_SINCE_STATUS } from "../queues.js";
 import { oddTexts } from "../writing/properties.js";
 import { TEXT, entriesOf, noteId } from "../writing/values.js";
-import { and } from "../writing/words.js";
 import { failedOn, isStill, isWrittenAs, swapWritten } from "../writing/writing.js";
 
 type Incoming = NonNullable<TraceNeighbourhoodOutput["incoming"]>;
@@ -218,20 +209,15 @@ const nodeOut = (relation: DataExportRelation, from: string): HTMLElement => {
       href: leadingBack(href, from),
       "data-link": relation.id,
       "data-id": relation.id,
-      "data-warn": outdated,
     },
-    h(
-      "span",
-      { class: "nk" },
-      `${shown} ${typeName(store.mm, target?.type)}`.trim(),
-      invalid ? h("span", { class: "tt-obs" }, statusName(store.mm, target?.status)) : null,
-      outdated ? h("span", { class: "why" }, "changed since linked") : null,
-    ),
+    idAndType(shown, typeName(store.mm, target?.type)),
     title,
+    invalid ? h("span", { class: "tt-obs" }, statusName(store.mm, target?.status)) : null,
+    outdated ? h("span", { class: "why" }, "changed since linked") : null,
   );
 };
 
-/** The left column: the outgoing relations by kind, as the display model of the element page groups them. */
+/** What the element points to: the outgoing relations by kind, as the display model of the element page groups them. */
 function leftColumn(got: ElementGetOutput, from: string): HTMLElement {
   const { element } = got;
   const groups = elementPageDisplay(
@@ -256,17 +242,46 @@ function leftColumn(got: ElementGetOutput, from: string): HTMLElement {
   );
 }
 
+/** The name of a group of relations that lead here; the arrow only where the kind has no name for this direction. */
+const incomingLabel = (kind: string | undefined, property = false): string => {
+  if (kind === undefined) {
+    return "Mentioned in";
+  }
+  const label = relationGroupLabel({ kind, property, direction: "in" }, store.mm);
+  const isNamed = !property && relKind(store.mm, kind)?.["inverse-name"] !== undefined;
+  return isNamed ? label.replace(/^← /, "") : label;
+};
+
+/** Whether a relation kind says the same from both sides, such as “distinct from”. */
+const isMutual = (kind: string): boolean => {
+  const known = relKind(store.mm, kind);
+  return known !== undefined && known["inverse-name"] === known.name;
+};
+
+/** `incoming` without the relations of a mutual kind that the element has itself: one side is enough. */
+const withoutMutual = (element: DataExportElement, incoming: Incoming): Incoming =>
+  incoming.flatMap((g) => {
+    if (g.link === "reference" || g.property === true || g.kind === undefined || !isMutual(g.kind)) {
+      return [g];
+    }
+    const elements = g.elements.filter(
+      (n) => !element.relations.some((r) => r.direction === "out" && r.kind === g.kind && r.id === n.id),
+    );
+    const count = g.count - (g.elements.length - elements.length);
+    return count === 0 ? [] : [{ ...g, elements, count }];
+  });
+
 /**
- * The right column: what belongs to a package, then what points to the element, derivations first, one group per kind,
- * in the server's order, and for a need the way to write the next requirement for it.
+ * What comes out of the element, below its text: what belongs to a package, then what points to the element, derivations
+ * first, one group per kind, in the server's order, and for a need the way to write the next requirement for it.
  */
-function rightColumn(
+function followingOf(
   element: DataExportElement,
   from: string,
   incoming: Incoming,
   members: HTMLElement | null,
 ): HTMLElement | null {
-  const ordered = [...incoming].sort(
+  const ordered = [...withoutMutual(element, incoming)].sort(
     (a, b) => Number(b.meaning === "derivation") - Number(a.meaning === "derivation"),
   );
   const derive = isInvalid(store.mm, element.status)
@@ -275,64 +290,39 @@ function rightColumn(
   if (ordered.length === 0 && derive === undefined && members === null) {
     return null;
   }
+  const add =
+    derive === undefined ? null : h("a", { class: "btn sm derive", href: derive.href }, `Add ${derive.name}`);
+  const derivedAt = ordered.findIndex((g) => g.meaning === "derivation");
   return h(
     "div",
     { class: "col-right" },
     members,
-    ordered.map((g) => {
-      const derivation = g.meaning === "derivation";
-      const label = relationGroupLabel(
-        { kind: g.link === "reference" ? undefined : g.kind, property: g.property === true, direction: "in" },
-        store.mm,
-      );
-      return [
-        h("h2", { class: "col-h" }, label, " ", h("b", null, g.count)),
-        h(
-          "div",
-          { class: "nodes" },
-          g.elements.map((n) =>
-            h(
-              "a",
-              {
-                class: "node",
-                href: leadingBack(hashOf("e", refOf(n)), from),
-                "data-link": n.id,
-                "data-id": n.id,
-                "data-right": true,
-              },
-              h(
-                "span",
-                { class: "nk" },
-                `${shownId(n)} ${typeName(store.mm, n.type)}`.trim(),
-                derivation ? verificationMark(verificationOf(n.id)?.status) : null,
-              ),
-              n.title,
-            ),
-          ),
-        ),
-        g.count > g.elements.length
-          ? h("p", { class: "none cut" }, `Only the first ${String(g.elements.length)} are shown.`)
-          : null,
-      ];
-    }),
-    derive === undefined || ordered.some((g) => g.meaning === "derivation")
+    derive === undefined || derivedAt >= 0
       ? null
-      : [
-          h("h2", { class: "col-h" }, relationGroupLabel({ kind: derive.kind, direction: "in" }, store.mm)),
-          h("p", { class: "none" }, "Nothing yet."),
-        ],
-    derive === undefined ? null : h("a", { class: "btn sm derive", href: derive.href }, `Add ${derive.name}`),
+      : [sectBar(incomingLabel(derive.kind), undefined, add), h("p", { class: "none" }, "Nothing yet.")],
+    ordered.map((g, at) => [
+      sectBar(
+        incomingLabel(g.link === "reference" ? undefined : g.kind, g.property === true),
+        g.count,
+        at === derivedAt ? add : null,
+      ),
+      elementRows(g.elements, from),
+      g.count > g.elements.length
+        ? h("p", { class: "none cut" }, `Only the first ${String(g.elements.length)} are shown.`)
+        : null,
+    ]),
   );
 }
 
-/** How many relations of a group stand above the text where the page has one column. */
+/** How many relations of a group show at first: of those above the text, and of those in rows below it. */
 const LINES = 3;
+const ROWS = 8;
 
 /** The relation groups a person unfolded on the element shown last: a redraw leaves them open. */
 let unfolded: { readonly id: string; readonly groups: Set<string> } | undefined;
 
-/** Folds the groups of `column` with many relations, where they stand above the text (`element.css`). */
-function foldLong(column: HTMLElement | null, id: string): void {
+/** Folds the groups of `column` with more than `lines` relations (`element.css`). */
+function foldLong(column: HTMLElement | null, id: string, lines: number): void {
   if (unfolded?.id !== id) {
     unfolded = { id, groups: new Set() };
   }
@@ -340,9 +330,9 @@ function foldLong(column: HTMLElement | null, id: string): void {
   // A package names its first elements only, with a link to the list of all.
   for (const nodes of column?.querySelectorAll<HTMLElement>(":scope > .nodes") ?? []) {
     const count = nodes.childElementCount;
-    const group = `${column?.className ?? ""} ${nodes.previousElementSibling?.firstChild?.textContent ?? ""}`;
+    const group = `${column?.className ?? ""} ${nodes.previousElementSibling?.querySelector(".gname")?.textContent ?? nodes.previousElementSibling?.textContent ?? ""}`;
     // One more line takes no more room than the button.
-    if (count <= LINES + 1 || groups.has(group)) {
+    if (count <= lines + 1 || groups.has(group)) {
       continue;
     }
     nodes.classList.add("folded");
@@ -350,7 +340,7 @@ function foldLong(column: HTMLElement | null, id: string): void {
     more.addEventListener("click", () => {
       groups.add(group);
       nodes.classList.remove("folded");
-      nodes.querySelectorAll<HTMLElement>(".node")[LINES]?.focus();
+      nodes.querySelectorAll<HTMLElement>(".node")[lines]?.focus();
       more.remove();
     });
     nodes.after(more);
@@ -475,6 +465,9 @@ function notInViewNote(e: DataExportElement): HTMLElement {
   return h("p", { class: "none crit-view" }, text);
 }
 
+/** How long the line about a copied reference stays: long enough to read it. */
+const HINT_MS = 6000;
+
 /**
  * A numbered list under its heading: the acceptance criteria, or a text list of the type. With `statusSlots`, each
  * row has a place for its verification status, which `fillCriterionStatuses` fills once the page is drawn. With
@@ -496,8 +489,15 @@ const numbered = async (
     { class: "copied-hint", role: "status", hidden: true },
     "Copied with its reference in brackets. A test with this reference in its name counts for the criterion once its results are read in.",
   );
+  let fading: ReturnType<typeof setTimeout> | undefined;
   const copied = (references: readonly boolean[]) => (): void => {
     hint.hidden = !references.every(Boolean);
+    hint.classList.remove("past");
+    clearTimeout(fading);
+    // It fades but keeps its line, so nothing below it moves.
+    fading = setTimeout(() => {
+      hint.classList.add("past");
+    }, HINT_MS);
   };
   return [
     copy === undefined || items.length === 0
@@ -581,13 +581,15 @@ async function fillCriterionStatuses(
   const statuses = criterionStatuses(out.display.rows, Math.max(...numbers));
   slots.forEach((slot, at) => {
     const criterion = String(numbers[at] ?? 0);
-    const mark = verificationMark(statuses[Number(criterion) - 1]);
+    const status = statuses[Number(criterion) - 1];
+    // The head says already that it is about the evidence.
+    const mark = verificationMark(status, status === "outdated" ? "Outdated" : undefined);
     if (mark !== null) {
       const href = tabHref("evidence", e, from, { criterion });
       const link = h("a", { class: "crit-ev", href, title: `Evidence of criterion ${criterion}` }, mark);
       link.addEventListener("click", (event) => {
         if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
-          keepFocusOn(parseHash(href).hash, `.erow[data-criterion="${criterion}"] > summary`);
+          keepFocusOn(parseHash(href).hash, `.ecrit[data-criterion="${criterion}"]`);
         }
       });
       slot.replaceWith(link);
@@ -652,7 +654,10 @@ function copiesOf(
  * The text properties of the card: notes, the acceptance criteria, each copied with its reference for a test name
  * (`testReference`), and the numbered lists.
  */
-async function texts(got: ElementGetOutput, from: string): Promise<Child> {
+async function texts(
+  got: ElementGetOutput,
+  from: string,
+): Promise<{ readonly notes: Child; readonly lists: Child }> {
   const e = got.element;
   const mm = store.mm;
   const criteriaKey = propOfType(mm, e.type, "acceptance-criteria");
@@ -683,8 +688,7 @@ async function texts(got: ElementGetOutput, from: string): Promise<Child> {
         : null;
     }),
   );
-  return [
-    notes,
+  const numberedCriteria =
     criteriaKey === undefined
       ? null
       : await numbered(
@@ -695,13 +699,13 @@ async function texts(got: ElementGetOutput, from: string): Promise<Child> {
           e.verification !== undefined && inView,
           copiesOf(got, listOf(criteriaKey).map(itemText)),
           looks,
-        ),
-    await Promise.all(
-      listProps(mm, e.type)
-        .filter((key) => listOf(key).length > 0)
-        .map((key) => numbered(e, key, listOf(key), from)),
-    ),
-  ];
+        );
+  const others = await Promise.all(
+    listProps(mm, e.type)
+      .filter((key) => listOf(key).length > 0)
+      .map((key) => numbered(e, key, listOf(key), from)),
+  );
+  return { notes, lists: [numberedCriteria, others] };
 }
 
 /** The last line of the card: verification method and, folded, the versions ReqSeq compares relations and evidence with. */
@@ -734,75 +738,16 @@ function meta(e: DataExportElement): HTMLElement {
   );
 }
 
-/** What ends the hint of an element changed since its status was set (SR-175 AK4): the status stays until a person sets
- * it again (D-030), and the hint also ends when the content matches the status version again (AK6). */
-const statusHintEnds = (e: DataExportElement): string =>
-  `The status stays ${statusName(store.mm, e.status)} until someone sets it again; the hint also ends when the content matches the status version again.`;
-
-/** `got` with what ends the hint of an element changed since its status was set added to its message. */
-const withStatusHintEnds = (got: ElementGetOutput): ElementGetOutput =>
-  hasStatusHint(got.element)
-    ? {
-        ...got,
-        element: {
-          ...got.element,
-          problems: (got.element.problems ?? []).map((p) =>
-            p.code === CHANGED_SINCE_STATUS
-              ? { ...p, message: `${p.message}. ${statusHintEnds(got.element)}` }
-              : p,
-          ),
-        },
-      }
-    : got;
-
-/** `got` without the problems that the list it was opened from already says on its page. */
-function withoutTold(got: ElementGetOutput, route: Route): ElementGetOutput {
-  const isTold = addedTo(route, got.element)?.isTold;
-  return isTold === undefined
-    ? got
-    : {
-        ...got,
-        element: {
-          ...got.element,
-          problems: (got.element.problems ?? []).filter((p) => !isTold(p)),
-        },
-      };
-}
-
-/**
- * Puts the dates into the hint of an element changed since its status was set, as `hint.list` gives them for the
- * element alone (`element.get` dates it only with the dates of every hint). It runs after the card is drawn, so
- * opening an element waits for no Git history (ADR-0005, "Where the date is shown"); without an answer the hint stays
- * undated.
- */
-async function fillStatusHintDates(cardEl: HTMLElement, e: DataExportElement, route: Route): Promise<void> {
-  if (!hasStatusHint(e)) {
-    return;
-  }
-  const dated = await call("hint.list", {
-    ref: e.id,
-    kind: [CHANGED_SINCE_STATUS],
-    limit: 1,
-    offset: 0,
-  }).then(
-    (out) => out.hints[0],
-    () => undefined,
+/** Whether "Approve" stands out in the top bar of `e` as the next thing to do (`element-head.ts`). */
+const isToApprove = (e: DataExportElement, added: Added | undefined): boolean => {
+  const approval = approvalOf(store.mm, e.type);
+  return (
+    (added?.settledBy ?? "status") === "status" &&
+    approval !== undefined &&
+    e.status !== approval &&
+    !isInvalid(store.mm, e.status)
   );
-  const shown = cardEl.querySelector(`.probs li[data-code="${CHANGED_SINCE_STATUS}"] details li`);
-  if (dated === undefined || shown === null || !isCurrent(route) || !cardEl.isConnected) {
-    return;
-  }
-  shown.textContent = `${readable(dated)}. ${statusHintEnds(e)}`;
-}
-
-const SEVERITY_WORDS: Readonly<Record<ProblemGroupDisplay["severity"], string>> = {
-  error: "Error",
-  warning: "Warning",
-  info: "Info",
 };
-
-const severityMark = (severity: ProblemGroupDisplay["severity"]): HTMLElement =>
-  h("span", { class: "sev" }, SEVERITY_WORDS[severity]);
 
 /** The packages `e` belongs to, which an element derived from it starts with. */
 function packagesOf(e: DataExportElement): string[] {
@@ -810,90 +755,37 @@ function packagesOf(e: DataExportElement): string[] {
   return e.relations.flatMap((r) => (r.kind === key && r.direction === "out" ? [r.id] : []));
 }
 
-const MISSING = "element.missing-required";
-
-/** The required properties without a value in one sentence, as the page names them while it is written. */
-const missingOf = (e: DataExportElement, problems: readonly Problem[]): string => {
-  const names = problems.map((p) => (p.key === undefined ? readable(p) : nameOfProp(p.key)));
-  return `Not filled in yet: ${and(names)}.${e.readOnly === true ? "" : ` Add ${names.length === 1 ? "it" : "them"} with Edit.`}`;
-};
-
 /**
- * `problems` as lines, errors first (`elementProblemGroups`): a kind with one problem as that problem, a kind with
- * several as one row headed by the kind that opens on click or with the keyboard. On the card of `own` a hint of
- * `SAID_BY_TITLE` is such a row too, and the required properties without a value are one sentence.
+ * The content of the element; its head stands above (`element-head.ts`): its text and properties, then what comes out
+ * of it (`following`). The links in its texts lead back to `from` (an encoded route).
  */
-export const problemLines = (problems: readonly Problem[], own?: DataExportElement): HTMLElement =>
-  h(
-    "ul",
-    null,
-    elementProblemGroups(problems).map((g) => {
-      const sentence =
-        own !== undefined && g.code === MISSING
-          ? missingOf(own, g.problems)
-          : g.problems.length === 1 && !(own !== undefined && SAID_BY_TITLE.has(g.code))
-            ? g.problems.map(readable)
-            : undefined;
-      return h(
-        "li",
-        { "data-severity": g.severity, "data-code": g.code },
-        sentence !== undefined
-          ? [severityMark(g.severity), h("span", { class: "pm" }, sentence)]
-          : h(
-              "details",
-              // Kept open across a redraw (`refresh` in main.ts), also when the count in its summary changed.
-              { "data-open-key": `problems:${g.code}` },
-              h(
-                "summary",
-                null,
-                severityMark(g.severity),
-                h("span", { class: "pm" }, g.title),
-                g.problems.length === 1 ? null : h("b", null, g.problems.length),
-              ),
-              h(
-                "ul",
-                null,
-                g.problems.map((p) => h("li", null, readable(p))),
-              ),
-            ),
-      );
-    }),
-  );
-
-/** The problems of the element (`problemLines`) under their heading, with their number. */
-function problemsOf(e: DataExportElement): HTMLElement | null {
-  const { problems = [] } = e;
-  const count = elementProblemGroups(problems).reduce((n, g) => n + g.problems.length, 0);
-  return count === 0
-    ? null
-    : h(
-        "section",
-        { class: "probs", "aria-labelledby": "el-probs" },
-        h("h2", { class: "sect", id: "el-probs" }, "Problems ", h("b", null, count)),
-        problemLines(problems, e),
-      );
-}
-
-/**
- * The card: the content of the element; its head stands above (`element-head.ts`). The links in its texts lead back
- * to `from` (an encoded route).
- */
-async function card(got: ElementGetOutput, from: string): Promise<HTMLElement> {
+async function card(
+  got: ElementGetOutput,
+  from: string,
+  left: HTMLElement,
+  following: HTMLElement | null,
+  todo: HTMLElement | null,
+): Promise<HTMLElement> {
   const e = got.element;
   const entries = propEntries(store.mm, e);
-  const [prose, more] = await Promise.all([
+  const [prose, { notes, lists }] = await Promise.all([
     field(TEXT, markdown(e.text, e, from, "prose")),
     texts(got, from),
   ]);
-  if (prose.childElementCount === 0) {
+  // The elements in it say what a package is, also without a text.
+  if (prose.childElementCount === 0 && !isPackage(e)) {
     prose.append(h("p", { class: "none" }, "No text yet."));
   }
+  // What it says comes first; where it comes from stands below, or at the end as the place to add the first relation.
+  const hasLeft = left.childElementCount > 0;
   return h(
     "article",
     { class: "card", id: "card", "aria-labelledby": "el-title", "data-id": e.id },
-    problemsOf(e),
     prose,
-    more,
+    todo,
+    notes,
+    hasLeft ? left : null,
+    lists,
     entries.length === 0
       ? null
       : h(
@@ -908,64 +800,10 @@ async function card(got: ElementGetOutput, from: string): Promise<HTMLElement> {
             ),
           ),
         ),
+    following,
     meta(e),
+    hasLeft ? null : left,
   );
-}
-
-/** Connectors: one trunk in each gutter, short stubs to each node, joined to the card. Outdated links are dashed. */
-function drawLinks(trace: Element, svg: SVGElement): void {
-  const cardEl = trace.querySelector("#card");
-  if (cardEl === null || getComputedStyle(svg).display === "none") {
-    return;
-  }
-  const box = trace.getBoundingClientRect();
-  const c = cardEl.getBoundingClientRect();
-  const y0 = c.top - box.top + 46;
-  const paths: SVGElement[] = [];
-  const side = (nodes: readonly Element[], toLeft: boolean): void => {
-    if (nodes.length === 0) {
-      return;
-    }
-    const edge = toLeft ? c.left - box.left : c.right - box.left;
-    const nodeEdge = (n: Element): number =>
-      (toLeft ? n.getBoundingClientRect().right : n.getBoundingClientRect().left) - box.left;
-    const xs = nodes.map(nodeEdge);
-    const trunk0 = toLeft ? (Math.max(...xs) + edge) / 2 : (Math.min(...xs) + edge) / 2;
-    for (const n of nodes) {
-      const warn = n.hasAttribute("data-warn");
-      const trunk = trunk0 + (warn ? (toLeft ? -10 : 10) : 0);
-      const r = n.getBoundingClientRect();
-      const y = r.top - box.top + Math.min(r.height / 2, 26);
-      const x = nodeEdge(n);
-      const dir = y > y0 ? 1 : -1;
-      const rr = Math.min(6, Math.abs(y - y0) / 2);
-      const d =
-        Math.abs(y - y0) < 1
-          ? `M${String(x)} ${String(y)} L${String(edge)} ${String(y0)}`
-          : toLeft
-            ? `M${String(x)} ${String(y)} L${String(trunk - rr)} ${String(y)} Q${String(trunk)} ${String(y)} ${String(trunk)} ${String(y - dir * rr)} L${String(trunk)} ${String(y0 + dir * rr)} Q${String(trunk)} ${String(y0)} ${String(trunk + rr)} ${String(y0)} L${String(edge)} ${String(y0)}`
-            : `M${String(edge)} ${String(y0)} L${String(trunk - rr)} ${String(y0)} Q${String(trunk)} ${String(y0)} ${String(trunk)} ${String(y0 + dir * rr)} L${String(trunk)} ${String(y - dir * rr)} Q${String(trunk)} ${String(y)} ${String(trunk + rr)} ${String(y)} L${String(x)} ${String(y)}`;
-      paths.push(s("path", { class: warn ? "warn" : null, d }));
-    }
-  };
-  side([...trace.querySelectorAll(".col-left [data-link]")], true);
-  side([...trace.querySelectorAll(".col-right [data-right]")], false);
-  // Dashed paths last, so a broken link is never hidden under a grey one.
-  paths.sort((a, b) => Number(a.classList.contains("warn")) - Number(b.classList.contains("warn")));
-  svg.replaceChildren(...paths);
-}
-
-let observer: ResizeObserver | undefined;
-
-/** Draws the connectors of `trace` into `svg` as long as the page shows; `left` has the outgoing relations. */
-export function connect(trace: Element, svg: SVGElement, left: Element): void {
-  observer?.disconnect();
-  observer = new ResizeObserver(() => {
-    drawLinks(trace, svg);
-  });
-  observer.observe(trace);
-  // The relations change on it while it is written.
-  observer.observe(left);
 }
 
 async function render(root: HTMLElement, route: Route): Promise<void> {
@@ -974,7 +812,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   let got: ElementGetOutput;
   let incoming: Incoming;
   try {
-    got = withStatusHintEnds(await call("element.get", { ref }));
+    got = await call("element.get", { ref });
     incoming = await incomingOf(got.element.id).catch((): Incoming => []);
   } catch (error) {
     const pane = await reading;
@@ -986,31 +824,30 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
     return;
   }
   const from = wayOf(got.element, route);
+  const e = got.element;
+  const { problems = [] } = e;
   // The list says first why the element is in it.
   const pane = await reading;
-  const [cardEl, members] = await Promise.all([
-    card(withoutTold(got, route), from),
-    packageMembers(got.element, from).catch(() => null),
-  ]);
+  const members = await packageMembers(got.element, from).catch(() => null);
+  const left = leftColumn(got, from);
+  const following = followingOf(got.element, from, incoming, members);
+  const added = addedTo(route, e);
+  const todo = todoOf(e, problems, {
+    done: added?.done,
+    isOnPage: true,
+    isLeading: added?.isLeading !== true && !isToApprove(e, added),
+  });
+  const cardEl = await card(got, from, left, following, todo);
   // A page that finishes after the person moved on must not draw over the new one, and one that is written is drawn
   // again only for a new state of its element.
   if (!isWanted(route) || isWrittenAs(route, got)) {
     return;
   }
-  const e = got.element;
-  const left = leftColumn(got, from);
-  const right = rightColumn(got.element, from, incoming, members);
-  foldLong(left, e.id);
-  foldLong(right, e.id);
-  const svg = s("svg", { class: "links", "aria-hidden": "true" });
+  foldLong(left, e.id, LINES);
+  foldLong(cardEl.querySelector<HTMLElement>(".col-right"), e.id, ROWS);
   const trace = h(
     "div",
-    {
-      class: `trace${isStill(route) ? " still" : ""}${right === null ? " noright" : ""}${left.childElementCount === 0 ? " noleft" : ""}`,
-    },
-    svg,
-    left,
-    right,
+    { class: `trace${isStill(route) ? " still" : ""}${left.childElementCount === 0 ? " noleft" : ""}` },
     h("div", { class: "sheet" }, cardEl),
   );
   const page = elementPage(got, { current: "e", route, isWritable: true }, trace);
@@ -1022,14 +859,7 @@ async function render(root: HTMLElement, route: Route): Promise<void> {
   }
   document.title = `${shownId(e) === "" ? "" : `${shownId(e)} `}${e.title} · ReqSeq`;
   void fillCriterionStatuses(cardEl, e, route, wayBack(route));
-  void fillStatusHintDates(cardEl, e, route);
-  connect(trace, svg, left);
+  void fillChanges(e, problems);
 }
 
 addRoute("e", render);
-
-// The connectors are drawn again only while the element page is shown.
-window.addEventListener("hashchange", () => {
-  observer?.disconnect();
-  observer = undefined;
-});

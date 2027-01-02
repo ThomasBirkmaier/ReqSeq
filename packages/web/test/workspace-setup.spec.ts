@@ -8,7 +8,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 import type { CommandTypes } from "@reqseq/core";
 import { Workspace, invoke } from "@reqseq/core";
-import { drawn, expect, open, test } from "./fixtures.js";
+import { createCard, drawn, expect, open, test } from "./fixtures.js";
 import { runOn, startUi } from "./start-ui.js";
 
 /** A folder of its own for a test, removed by `done`. */
@@ -80,7 +80,7 @@ async function create(
     readonly practices?: boolean;
   },
 ): Promise<void> {
-  const card = page.getByRole("region", { name: "Create a workspace" });
+  const card = await createCard(page);
   await card.getByLabel("Folder", { exact: true }).fill(fields.folder);
   await card.getByLabel("Name", { exact: true }).fill(fields.name);
   await moreOptions(card);
@@ -429,7 +429,7 @@ test("[SR-270/AK-b4sq] [SR-270/AK-vv1p] the practices are offered unchecked, wri
     await gitRoot(repo);
     await page.goto(server.url);
     await drawn(page, "/w/open");
-    const card = page.getByRole("region", { name: "Create a workspace" });
+    const card = await createCard(page);
     await moreOptions(card);
     const box = card.getByLabel("Write the practices for requirements work");
     await expect(box).not.toBeChecked();
@@ -441,7 +441,8 @@ test("[SR-270/AK-b4sq] [SR-270/AK-vv1p] the practices are offered unchecked, wri
     await expect(workspaceName(page)).toHaveText("Plain");
     await expect(fs.lstat(path.join(repo, "reqseq-practices"))).rejects.toThrow();
 
-    await page.getByRole("link", { name: "Workspaces" }).click();
+    await page.locator('[data-ctl="workspace-menu"]').click();
+    await page.getByRole("link", { name: "Open or create workspace…" }).click();
     await drawn(page, "/w/open");
     await create(page, { folder: path.join(repo, "spec"), name: "Spec", practices: true });
     await expect(workspaceName(page)).toHaveText("Spec");

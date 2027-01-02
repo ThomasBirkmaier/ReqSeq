@@ -4,6 +4,7 @@
 import type { DataExportElement, RelationOptionsOutput } from "@reqseq/core";
 import type { Child } from "../dom.js";
 import { h, icon, s } from "../dom.js";
+import { idAndType } from "../marks.js";
 import { firstSentence, relKind, typeName } from "../meaning.js";
 import type { Target } from "../pick.js";
 import { targetOf } from "../pick.js";
@@ -157,10 +158,7 @@ export class RelationView {
       className: read?.className ?? "node",
       content:
         read === undefined
-          ? [
-              h("span", { class: "nk" }, `${target.shown} ${typeName(store.mm, target.type)}`.trim()),
-              target.title,
-            ]
+          ? [idAndType(target.shown, typeName(store.mm, target.type)), target.title]
           : [...read.cloneNode(true).childNodes],
     };
   }
@@ -203,16 +201,7 @@ export class RelationView {
     remove.addEventListener("click", () => {
       this.remove(kind, id);
     });
-    return h(
-      "div",
-      {
-        class: `${className}${isNew ? " new" : ""}`,
-        "data-link": id,
-        "data-warn": this.nodes.get(`${kind} ${id}`)?.hasAttribute("data-warn"),
-      },
-      content,
-      remove,
-    );
+    return h("div", { class: `${className}${isNew ? " new" : ""}`, "data-link": id }, content, remove);
   }
 
   private remove(kind: string, id: string): void {

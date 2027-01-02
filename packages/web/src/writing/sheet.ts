@@ -346,6 +346,7 @@ export class Sheet {
     page.querySelector(".topbar")?.append(...this.head);
     page.querySelector(".sheet")?.append(this.bar.element);
     page.classList.add("is-writing");
+    page.querySelector(".etabs")?.toggleAttribute("inert", true);
     this.update();
   }
 
@@ -404,7 +405,7 @@ export class Sheet {
   /** A place for a list under the others. */
   private listPlace(field: string, read: Element): HTMLElement {
     const made = h("div", null, h("h2", { class: "sect" }, this.names.field(field)), read);
-    this.page?.querySelector(".card :is(.pdl, .meta)")?.before(made);
+    this.page?.querySelector(".card :is(.pdl, .col-right, .meta)")?.before(made);
     return made;
   }
 
@@ -504,6 +505,7 @@ export class Sheet {
       each.remove();
     }
     this.page?.classList.remove("is-writing");
+    this.page?.querySelector(".etabs")?.removeAttribute("inert");
     this.cells.forEach(({ editor }) => {
       editor.destroy();
     });
@@ -1247,7 +1249,7 @@ export class Sheet {
     closePopover(true);
     const { focused } = this;
     const active = document.activeElement;
-    const parts = this.page?.querySelectorAll(".topbar, .ehead, .card, .col-left") ?? [];
+    const parts = this.page?.querySelectorAll(".topbar, .ehead, .card") ?? [];
     this.isSaving = true;
     let settle: (isSaved: boolean) => void = () => undefined;
     this.saving = new Promise((resolve) => {
@@ -1345,6 +1347,18 @@ export class Sheet {
   /** Escape goes back from the changes to the fields; it leaves only a page without changes. */
   escape(): void {
     if (!this.isSaving && !this.preview.back() && !this.isUnsaved) {
+      this.onLeft(this.isBehind);
+    }
+  }
+
+  /** A click beside everything ends writing like "Done"; with changes the bar shows that they are not saved yet. */
+  clickAway(): void {
+    if (this.isSaving) {
+      return;
+    }
+    if (this.isUnsaved) {
+      this.bar.point();
+    } else {
       this.onLeft(this.isBehind);
     }
   }

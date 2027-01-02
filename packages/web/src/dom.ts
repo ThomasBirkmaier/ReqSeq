@@ -103,6 +103,24 @@ export const copyButton = (
   return button;
 };
 
+/** A folder in lines, from the paths `d`. */
+const folder = (...d: readonly string[]): SVGElement =>
+  s(
+    "svg",
+    {
+      width: 26,
+      height: 26,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": 1.5,
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true",
+    },
+    d.map((each) => s("path", { d: each })),
+  );
+
 /** The icons the pages use, drawn with `s`. */
 export const icon = {
   forward: (): SVGElement =>
@@ -129,6 +147,18 @@ export const icon = {
         "stroke-width": 1.6,
         "stroke-linecap": "round",
         "stroke-linejoin": "round",
+      }),
+    ),
+  close: (): SVGElement =>
+    s(
+      "svg",
+      { width: 16, height: 16, viewBox: "0 0 16 16", "aria-hidden": "true" },
+      s("path", {
+        d: "M3.5 3.5l9 9M12.5 3.5l-9 9",
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": 1.6,
+        "stroke-linecap": "round",
       }),
     ),
   menu: (): SVGElement =>
@@ -172,6 +202,16 @@ export const icon = {
       { width: 14, height: 14, viewBox: "0 0 16 16", "aria-hidden": "true" },
       s("path", { class: "c1", d: "M4.5 6.5 8 3l3.5 3.5" }),
       s("path", { class: "c2", d: "M4.5 9.5 8 13l3.5-3.5" }),
+    ),
+  folderOpen: (): SVGElement =>
+    folder(
+      "M3 18.5V6a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.5h7.8A1.5 1.5 0 0 1 20 8.5V10",
+      "M3 18.5 5.6 11A1.5 1.5 0 0 1 7 10h13.4a1 1 0 0 1 1 1.3l-2.2 7.2a1.4 1.4 0 0 1-1.3 1H4a1 1 0 0 1-1-1Z",
+    ),
+  folderNew: (): SVGElement =>
+    folder(
+      "M20.5 11V8.5A1.5 1.5 0 0 0 19 7h-8L9 4.5H4.5A1.5 1.5 0 0 0 3 6v12a1.5 1.5 0 0 0 1.5 1.5H12",
+      "M17.5 14.5v6M14.5 17.5h6",
     ),
   logo: (): SVGElement =>
     s(

@@ -6,16 +6,10 @@
   align-items: center;
   font-size: 13.5px;
 }
-.gframe {
-  background: var(--sunk);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  overflow: hidden;
-}
 /* A picture too wide for its frame scrolls sideways; the page scrolls down. */
 .gscroll {
   overflow-x: auto;
-  padding: 14px 20px 20px;
+  padding-bottom: 4px;
 }
 /* The columns share the width; `--column` and `--span` of a block count them. */
 .gcanvas,
@@ -233,24 +227,12 @@
   border-style: dashed;
 }
 /* The other relations of the marked element. */
-.garound {
-  padding: 18px 28px 24px;
-  background: var(--pane);
-  border-top: 1px solid var(--line);
-}
-.garound header {
-  display: flex;
+.garound .sect-bar {
   flex-wrap: wrap;
-  gap: 8px 14px;
-  align-items: center;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
-.garound header h2 {
-  margin-right: auto;
-  font-size: 15px;
-  font-weight: 500;
-}
-.garound header b {
+.garound .sect b {
+  color: var(--ink);
   font-weight: 600;
 }
 .ggroups {
@@ -315,24 +297,23 @@
 .grow.more {
   color: var(--accent-ink);
 }
-.dist,
-.olderrec {
-  background: var(--pane);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  overflow: hidden;
-}
 .dist .it.obs .t {
   text-decoration: line-through;
 }
 /* Room for the type name, which stands where an element has no identifier. */
 .dist .it {
   grid-template-columns: 116px minmax(0, 1fr) auto;
+  padding-inline: 0;
+  border-bottom-color: var(--line);
+}
+.dist :last-child > .it {
+  border-bottom: 0;
+}
+.sub :is(.dist, .olderrec) .sect-bar {
+  margin-top: 8px;
 }
 .dist.gone > summary {
-  position: static;
-  align-items: center;
-  padding: 12px 22px;
+  margin-top: 8px;
   cursor: pointer;
   list-style: none;
 }
@@ -351,13 +332,9 @@
   transform: rotate(45deg);
 }
 .dist.gone > summary:hover {
-  background: var(--hover);
+  color: var(--ink);
 }
 @container epage (max-width: 720px) {
-  .gscroll,
-  .garound {
-    padding-inline: 14px;
-  }
   .glegend {
     margin-left: 0;
   }
@@ -367,11 +344,11 @@
 }
 .olderrec ul {
   list-style: none;
-  padding: 0 22px 14px;
+  padding: 0;
   font-size: 13px;
   display: grid;
   gap: 4px;
 }
 .olderrec .note {
-  padding: 0 22px 8px;
+  padding: 0 0 8px;
 }

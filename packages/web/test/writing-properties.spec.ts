@@ -225,6 +225,11 @@ test("a click on a value opens what it can be, and only the change is sent", asy
   await begin(page, open, made);
   const set: Record<string, unknown> = {};
   for (const { key, choices = [] } of single(world, "choice")) {
+    // What is rarely needed waits behind "More", which stays open.
+    const more = control(page, "more-properties");
+    if (!(await value(page, key).isVisible())) {
+      await more.click();
+    }
     await value(page, key).click();
     const last = choices.at(-1);
     await expect(panel(page).locator(".opt")).toHaveText(choices.map(({ name }) => name));
@@ -282,6 +287,40 @@ test("the empty properties are one line, and a text or a target added there is s
   const { properties } = (await get(ui, made)).element;
   expect(properties[note]).toBe("Because.");
   expect(properties[packages]).toHaveLength(1);
+});
+
+test("properties that are rarely needed wait behind More, each with what it is for", async ({
+  page,
+  open,
+  world,
+}) => {
+  const rare = world.mm.properties.filter(
+    ({ key, meaning }) =>
+      (meaning === "emergent" || meaning === "statement") &&
+      world.type.properties.includes(key) &&
+      !world.type.required.includes(key),
+  );
+  test.skip(rare.length === 0, "The metamodel has no such property");
+  await begin(page, open, take(world));
+  const more = control(page, "more-properties");
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  for (const { key } of rare) {
+    await expect(control(page, `add-${key}`)).toBeHidden();
+  }
+  // The line is drawn again when a panel in it closes, and the button keeps the focus that moved to it.
+  await value(page, "owner").click();
+  await expect(panel(page)).toHaveCount(1);
+  await more.focus();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  for (const { key, description = "" } of rare) {
+    await expect(control(page, `add-${key}`)).toBeVisible();
+    await expect(page.locator(".wr-props .rare")).toContainText(
+      (description.replaceAll("`", "").split(". ")[0] ?? "").trim(),
+    );
+  }
 });
 
 test("a relation is added and removed where it is read, and only that is sent", async ({
@@ -1031,7 +1070,7 @@ test("what was written in a text that is a list in the file now is said, and ano
   await expect(button(page, "Undo")).toHaveCount(0);
 });
 
-test("the panels and the relations are accessible, also in a narrow window above the text", async ({
+test("the panels and the relations are accessible, also in a narrow window below the text", async ({
   page,
   open,
   ui,
@@ -1054,11 +1093,11 @@ test("the panels and the relations are accessible, also in a narrow window above
   await expect(panel(page).getByRole("combobox")).toBeInViewport();
   await check();
   await page.keyboard.press("Enter");
-  const above = await page.evaluate(() => {
+  const isBelow = await page.evaluate(() => {
     const topOf = (at: string): number => document.querySelector(at)?.getBoundingClientRect().top ?? 0;
-    return topOf(".node.new") < topOf(".card");
+    return topOf(".node.new") > topOf(".card .prose");
   });
-  expect(above).toBe(true);
+  expect(isBelow).toBe(true);
   await expect(button(page, "Save")).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

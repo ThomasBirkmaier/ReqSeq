@@ -1,6 +1,6 @@
 // The quick finder: ⌘K (Ctrl+K) on every workspace page, or the search field of the rail, opens a box that finds a
-// list (a queue, a type, a package, a saved filter, a perspective) by its name and an element by `element.search`;
-// Enter opens it, and the last entry opens the whole search.
+// list (a queue, a type, a package, a saved filter, a perspective) or a page of the workspace menu by its name, and an
+// element by `element.search`; Enter opens it, and the last entry opens the whole search.
 import "../css/palette.css";
 import { call } from "../api.js";
 import { h } from "../dom.js";
@@ -10,6 +10,7 @@ import { allQueues } from "../queues.js";
 import { hashOf } from "../router.js";
 import { refOf, shownId, store, viewSelection } from "../store.js";
 import { savedData } from "./lists.js";
+import { MENU_PAGES } from "./workspace-menu.js";
 
 interface Entry {
   readonly label: string;
@@ -50,6 +51,7 @@ async function listEntries(): Promise<Entry[]> {
       hint: "Perspective",
       href: hashOf("l", "perspective", p.name),
     })),
+    ...MENU_PAGES.map(({ name, href }) => ({ label: name, hint: "Page", href })),
   ];
 }
 
@@ -63,12 +65,12 @@ function openFinder(): void {
   const input = h("input", {
     type: "search",
     role: "combobox",
-    "aria-label": "Find a list or an element",
+    "aria-label": "Find a list, a page or an element",
     "aria-controls": "finder-list",
     "aria-expanded": "true",
     "aria-autocomplete": "list",
     autocomplete: "off",
-    placeholder: "Find a list or an element",
+    placeholder: "Find a list, a page or an element",
   });
   const listbox = h("ul", { id: "finder-list", role: "listbox", "aria-label": "Found" });
   const status = h("p", { class: "fhint", "aria-live": "polite" });

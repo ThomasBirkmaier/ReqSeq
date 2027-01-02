@@ -9,6 +9,7 @@ import { isWanted, openedId, readBeside, showBeside } from "../beside.js";
 import { elementErrorPage, elementPage } from "../element-head.js";
 import { addElementTab, tabHref } from "../element-tabs.js";
 import { dateTimeText } from "../dates.js";
+import { sectBar } from "../element-rows.js";
 import { errorBox } from "../layout.js";
 import { isInvalid, propDef, relKind, sentence, statusName, typeName } from "../meaning.js";
 import type { Route } from "../router.js";
@@ -145,12 +146,7 @@ function affectedList(affected: readonly Affected[], from: string, part: boolean
     );
   return [
     [...by].map(([distance, list]) =>
-      h(
-        "section",
-        { class: "dist" },
-        h("h2", { class: "group" }, stepsText(distance), h("b", null, list.length)),
-        rows(list),
-      ),
+      h("section", { class: "dist" }, sectBar(stepsText(distance), list.length), rows(list)),
     ),
     obsolete.length === 0
       ? null
@@ -160,7 +156,7 @@ function affectedList(affected: readonly Affected[], from: string, part: boolean
           { class: "dist gone", "data-open-key": "impact:obsolete", open: by.size === 0 },
           h(
             "summary",
-            { class: "group" },
+            { class: "sect" },
             `${words.join(" or ")}${part ? " on this page" : ""}`,
             h("b", null, obsolete.length),
           ),
@@ -213,7 +209,7 @@ async function renderImpact(root: HTMLElement, route: Route): Promise<void> {
           : h(
               "section",
               { class: "olderrec" },
-              h("h2", { class: "group" }, "Evidence of older versions", h("b", null, answer.records.length)),
+              sectBar("Evidence of older versions", answer.records.length),
               h(
                 "p",
                 { class: "note" },

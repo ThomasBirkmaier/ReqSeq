@@ -50,6 +50,14 @@ test("a requirement shows its trace, text and criteria", async ({ page, open, ui
     ).toBeVisible();
     await expect(left.locator(`[data-link="${r.id}"]`)).toHaveCount(1);
   }
+  // What it says comes first; a wide page has room for the relations beside it.
+  const top = async (at: string): Promise<number> => (await page.locator(at).boundingBox())?.y ?? 0;
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1000, height: 800 });
+  expect(await top(".col-left")).toBeGreaterThan(await top("#card .prose"));
+  await page.setViewportSize({ width: 1900, height: 900 });
+  expect(await top(".col-left")).toBe(await top("#card"));
+  await page.setViewportSize(size ?? { width: 1280, height: 800 });
   // An outdated link is marked as such.
   for (const r of out.filter((x) => x.outdated === true)) {
     await expect(left.locator(`.node.warn[data-link="${r.id}"]`)).toContainText("changed since linked");
@@ -203,12 +211,10 @@ test("each acceptance criterion shows its own verification status", async ({ pag
     const status = found.rows.find((r) => r.criterion === n)?.status ?? "open";
     await expect(page.locator(`.card .crit[data-n="${String(n)}"] .crit-end .st.${status}`)).toHaveCount(1);
   }
-  // The status leads to the evidence of its criterion, which is open and has the focus.
+  // The status leads to the evidence of its criterion, which has the focus.
   const n = String(found.rows.at(-1)?.criterion);
   await page.locator(`.card .crit[data-n="${n}"] .crit-ev`).click();
-  const row = page.locator(`.erow[data-criterion="${n}"]`);
-  await expect(row).toHaveAttribute("open", "");
-  await expect(row.locator("summary").first()).toBeFocused();
+  await expect(page.locator(`.ecrit[data-criterion="${n}"]`)).toBeFocused();
 });
 
 test("each acceptance criterion copies with its reference, and all of them at once", async ({
@@ -242,14 +248,20 @@ test("each acceptance criterion copies with its reference, and all of them at on
   await expect(page.locator("#live")).toHaveText(`Criterion ${String(texts.length)} copied.`);
   await expect(last).toHaveText("Copied");
   expect(await clipboard()).toBe(expected.at(-1));
-  await expect(page.locator(".copied-hint")).toContainText("A test with this reference in its name counts");
+  const hint = page.locator(".copied-hint");
+  await expect(hint).toContainText("A test with this reference in its name counts");
+  const height = (await hint.boundingBox())?.height;
+  // It goes by itself and nothing below it moves; copying again brings it back.
+  await expect(hint).toBeHidden({ timeout: 10_000 });
+  expect(await hint.evaluate((x) => x.getBoundingClientRect().height)).toBe(height);
   await page.getByRole("button", { name: "Copy all criteria" }).press("Enter");
   await expect(page.locator("#live")).toHaveText("All criteria copied.");
+  await expect(hint).toBeVisible();
   expect(await clipboard()).toBe(expected.join("\n"));
   expect(await clipboard()).toMatch(/^\[[^\]]+\/AK-[^\]]+\] /m);
 });
 
-test("the problems of an element stand on its page, several of one kind in one row that opens and stays open", async ({
+test("what there is to do stands below the text, several problems of one kind in one line that opens and stays open", async ({
   page,
   open,
   ui,
@@ -270,18 +282,25 @@ test("the problems of an element stand on its page, several of one kind in one r
       throw new Error("The element has no two problems of one kind");
     }
     await expect(page.locator("#live")).toContainText("The page is up to date.");
-    const rows = page.locator(".card .probs > ul > li");
-    // Errors first, one row per kind, as core orders them.
-    await expect(rows).toHaveCount(groups.length);
-    expect(await rows.evaluateAll((li) => li.map((x) => x.getAttribute("data-severity")))).toEqual(
-      groups.map((g) => g.severity),
+    // A numbered line for each thing to do, the errors first, and as many as the tab says.
+    const lines = page.locator(".card .todo .do");
+    const shownLines = await lines.evaluateAll((all) => all.map((x) => x.getAttribute("data-severity")));
+    expect(shownLines.length).toBeGreaterThan(0);
+    expect(shownLines).toEqual([
+      ...shownLines.filter((x) => x === "error"),
+      ...shownLines.filter((x) => x !== "error"),
+    ]);
+    await expect(page.locator(".etabs").getByRole("link", { name: /^Element/ })).toContainText(
+      `${String(shownLines.length)} to do`,
     );
+    const top = async (at: string): Promise<number> => (await page.locator(at).boundingBox())?.y ?? 0;
+    expect(await top(".card .todo")).toBeGreaterThan(await top(".card .prose"));
     // A message names an element by the ID people know.
     const { identifier = element.shortId, shortId } = element;
     const shown = (p: { readonly message: string }): string =>
       p.message.replace(`${shortId} (${identifier})`, identifier).replace(shortId, identifier);
-    const row = page.locator(`.card .probs > ul > li[data-code="${several.code}"]`);
-    await expect(row.locator("summary")).toContainText(several.title);
+    const row = page.locator(`.card .todo .do[data-code="${several.code}"]`);
+    await expect(row.locator("h3")).toContainText(several.title);
     await expect(row.locator("summary")).toContainText(String(several.problems.length));
     const messages = row.locator("details li");
     await expect(messages.first()).toBeHidden();

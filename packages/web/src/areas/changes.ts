@@ -13,16 +13,17 @@ import type { Child } from "../dom.js";
 import { announce, h } from "../dom.js";
 import { keepFocusOn, rememberOpener } from "../focus.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
-import { statusPill } from "../marks.js";
+import { statusPill, statusWord } from "../marks.js";
 import { markedWords } from "../marked-words.js";
 import type { Metamodel } from "../meaning.js";
+import { isUsual, plainWords } from "../problem-words.js";
 import {
   cap,
   isInitial,
   isInvalid,
+  kindName,
   propDef,
   propsOf,
-  relKind,
   sentence,
   statusName,
   typeDef,
@@ -36,6 +37,7 @@ import { addRoute, hashOf, isCurrent, parseHash } from "../router.js";
 import type { ElementPart } from "../store.js";
 import { el, loadAfterWrite, refOf, shownId, store, variantName } from "../store.js";
 import { leadingBack } from "../way-back.js";
+import { todoOf } from "./todo.js";
 
 type Entry = OutputOf<"baseline.get">["elements"][number];
 type Changes = OutputOf<"baseline.changes">;
@@ -244,9 +246,28 @@ export const flashBox = (route: Route): HTMLElement | null => {
   );
 };
 
+/** What ReqSeq reports on a write, each kind once per element and with the element it is about. */
+function notesOn(problems: readonly Problem[]): { readonly severity: string; readonly text: string }[] {
+  const about = new Map<string, Problem[]>();
+  for (const p of problems) {
+    const key = JSON.stringify([p.elementId, p.code]);
+    about.set(key, [...(about.get(key) ?? []), p]);
+  }
+  return [...about.values()].flatMap((own) => {
+    const [{ code, elementId } = { code: "", elementId: undefined }] = own;
+    const plain = plainWords(code, own);
+    const shown = plain === undefined ? own : own.slice(0, 1);
+    const name = label(el(elementId), "");
+    return shown.map((p) => ({
+      severity: p.severity,
+      text: [name, plain ?? p.message].filter((x) => x !== "").join(" · "),
+    }));
+  });
+}
+
 /** Keeps the message of a write for the page of the route `route`, which shows it with `flashBox`. */
 export const setFlash = (route: string, text: string, problems: readonly Problem[]): void => {
-  flash = { route, text, notes: problems.map((p) => p.message) };
+  flash = { route, text, notes: notesOn(problems).map((n) => n.text) };
 };
 
 /** What a page does after a decision was written: `text` says what, `problems` are ReqSeq's notes on it. */
@@ -495,36 +516,10 @@ function approveDialog(ids: readonly string[]): void {
   statusDialog("Approve", targets, left);
 }
 
-/**
- * The confirmation of "Approve again" (SR-175 AK3): the element gets the status it already has, so ReqSeq records its
- * current version as the status version. The page offers it only where ReqSeq reports the element as changed since
- * its status was set, so which status counts is ReqSeq's rule, not the page's.
- */
-function approveAgainDialog(e: ElementPart, version: string | undefined): void {
-  statusDialog(
-    "Approve again",
-    e.status === undefined ? [] : [{ id: e.id, status: e.status }],
-    [],
-    h(
-      "p",
-      { class: "note" },
-      version === undefined
-        ? "ReqSeq records the current version as the status version."
-        : [
-            "ReqSeq records the current version ",
-            h("b", { class: "num" }, version),
-            " as the status version.",
-          ],
-      " The change shows in the merge request like any other change.",
-    ),
-  );
-}
-
 function statusDialog(
   title: string,
   targets: readonly StatusTarget[],
   left: readonly { id: string; why: string }[],
-  after: Child = null,
 ): void {
   const confirm =
     targets.length === 0
@@ -550,7 +545,6 @@ function statusDialog(
           : "Only people set a status. Check the elements and the status they get.",
       ),
       targetList(targets, left),
-      after,
     ],
     confirm,
   });
@@ -941,7 +935,7 @@ function previewOf(
       : h(
           "ul",
           { class: "problems" },
-          out.problems.map((p) => h("li", { class: p.severity }, p.message)),
+          notesOn(out.problems).map((n) => h("li", { class: n.severity }, n.text)),
         ),
   );
 }
@@ -1044,7 +1038,7 @@ function row(entry: Entry, baseline: string, current: string | undefined): HTMLE
       },
       h("span", { class: "id" }, shownId(e)),
       h("span", { class: "t" }, e?.title ?? entry.id),
-      h("span", null, statusPill(e?.status)),
+      h("span", null, statusWord(e?.status)),
     ),
   );
 }
@@ -1120,6 +1114,8 @@ function baselinePicker(data: Since, chosen: string): HTMLElement {
 }
 
 function summary(data: Since, route: Route): HTMLElement {
+  const problems = data.changes.problems ?? [];
+  const notes = problems.filter((p) => !isUsual(p));
   const b = data.changes.baseline;
   if (b === undefined) {
     return h("div");
@@ -1158,12 +1154,19 @@ function summary(data: Since, route: Route): HTMLElement {
           { class: "note" },
           "The baseline does not store which elements it selected, so ReqSeq cannot tell which were added or are no longer in it.",
         ),
-    (data.changes.problems ?? []).length === 0
+    problems.some(isUsual)
+      ? h(
+          "p",
+          { class: "note" },
+          "The repository is at another commit than the baseline. The comparison reads the files as they are now.",
+        )
+      : null,
+    notes.length === 0
       ? null
       : h(
           "ul",
           { class: "problems" },
-          (data.changes.problems ?? []).map((p) => h("li", { class: p.severity }, p.message)),
+          notes.map((p) => h("li", { class: p.severity }, p.message)),
         ),
     h(
       "p",
@@ -1180,9 +1183,6 @@ function summary(data: Since, route: Route): HTMLElement {
 /** A wording old and new, marked word by word. */
 const wording = (before: string | undefined, after: string | undefined): HTMLElement =>
   h("div", { class: "wd" }, markedWords(before ?? "", after ?? ""));
-
-const kindName = (key: string): string =>
-  relKind(store.mm, key)?.name ?? sentence(propDef(store.mm, key)?.name ?? key);
 
 /** A criterion's own validity as words: "only in Coast, Desert" or "not in Coast" (SR-261, D-020). */
 const validityWords = (validity: Validity): string =>
@@ -1211,7 +1211,12 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
   const parts: HTMLElement[] = [];
   if (diff.text !== undefined) {
     parts.push(
-      h("section", { class: "dsec" }, h("h3", null, "Text"), wording(diff.text.before, diff.text.after)),
+      h(
+        "section",
+        { class: "dsec" },
+        h("h3", { class: "sect" }, "Text"),
+        wording(diff.text.before, diff.text.after),
+      ),
     );
   }
   if (diff.criteria.length > 0) {
@@ -1219,7 +1224,7 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
       h(
         "section",
         { class: "dsec" },
-        h("h3", null, "Acceptance criteria"),
+        h("h3", { class: "sect" }, "Acceptance criteria"),
         diff.criteria.map((c) => {
           const head =
             c.before === undefined
@@ -1245,7 +1250,7 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
       h(
         "section",
         { class: "dsec" },
-        h("h3", null, "Properties"),
+        h("h3", { class: "sect" }, "Properties"),
         diff.properties.map((p) =>
           h(
             "div",
@@ -1266,7 +1271,7 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
       h(
         "section",
         { class: "dsec" },
-        h("h3", null, "Relations"),
+        h("h3", { class: "sect" }, "Relations"),
         h(
           "ul",
           { class: "drel" },
@@ -1279,7 +1284,7 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
             return h(
               "li",
               { class: added ? "add" : "rem" },
-              h("span", { class: "dk" }, `${added ? "Added" : "Removed"} · ${kindName(r.kind)}`),
+              h("span", { class: "dk" }, `${added ? "Added" : "Removed"} · ${kindName(store.mm, r.kind)}`),
               target === undefined
                 ? h("span", null, words)
                 : h(
@@ -1299,36 +1304,15 @@ function differenceOf(diff: Difference, route: Route): HTMLElement[] {
   return parts;
 }
 
-/** The open links to review among the hints of one element, and the button that marks them reviewed. */
-export function linksToReview(all: readonly Problem[], done: Written = written): HTMLElement | null {
-  const hints = all.filter((x) => x.hintId !== undefined);
-  if (hints.length === 0) {
-    return null;
-  }
-  const ids = [...new Set(hints.map((x) => x.hintId ?? ""))];
-  const button = actButton(`Mark ${plural(ids.length, "link", "links")} as reviewed`, async () => {
-    try {
-      await call("hint.confirm", { hintIds: ids, expected: ids.length });
-      done(`Marked ${plural(ids.length, "link", "links")} as reviewed.`);
-    } catch (error) {
-      failed.replaceChildren(problemBox(error));
-    }
-  });
-  button.classList.remove("primary");
-  const failed = h("div");
-  return h(
-    "section",
-    { class: "dsec" },
-    h("h3", null, "Links to review"),
-    h("p", { class: "note" }, "These links point to an element that changed after the link was made."),
-    h(
-      "ul",
-      { class: "problems" },
-      hints.map((x) => h("li", { class: x.severity }, x.message)),
-    ),
-    h("p", null, button),
-    failed,
-  );
+/**
+ * What counts to the version of an element, old against new: its relations do not. A change of the text alone needs no
+ * heading.
+ */
+export function wordingDifference(diff: Difference): HTMLElement[] {
+  const { text, criteria, properties } = diff;
+  return text !== undefined && criteria.length + properties.length === 0
+    ? [wording(text.before, text.after)]
+    : differenceOf({ ...diff, addedRelations: [], removedRelations: [] }, parseHash(location.hash));
 }
 
 /** The difference of an entry since the baseline, as `baseline.compare` gives it. */
@@ -1348,24 +1332,11 @@ async function differenceBody(baseline: string, entry: Entry, route: Route): Pro
 }
 
 /**
- * The decisions on one element: approve, set its status, supersede it; none for a superseded one. The difference
- * here and the element page offer them, so a status can be set before the first baseline too. With `again` (the
- * element page, where ReqSeq reports the element as changed since its status was set) "Approve again" comes first;
- * `version` is the current version it records. `inPlace` is given where the element was opened from a queue
- * (`queue.ts`).
+ * The decisions on one element: approve, set its status, supersede it; none for a superseded one. The difference here
+ * and the element page offer them, so a status can be set before the first baseline too. `inPlace` is given where the
+ * element was opened from a queue (`queue.ts`).
  */
-export function decisions(
-  e: ElementPart | undefined,
-  {
-    again = false,
-    version,
-    inPlace,
-  }: {
-    readonly again?: boolean;
-    readonly version?: string | undefined;
-    readonly inPlace?: StatusInPlace | undefined;
-  } = {},
-): HTMLButtonElement[] {
+export function decisions(e: ElementPart | undefined, inPlace?: StatusInPlace): HTMLButtonElement[] {
   if (e === undefined || isInvalid(store.mm, e.status)) {
     return [];
   }
@@ -1376,22 +1347,6 @@ export function decisions(
   };
   const approval = approvalOf(store.mm, e.type);
   return [
-    // Primary unless "Approve" shows too (a type with another status to approve).
-    ...(again
-      ? [
-          button(
-            "Approve again",
-            () => {
-              if (inPlace === undefined || e.status === undefined) {
-                approveAgainDialog(e, version);
-              } else {
-                inPlace.ask({ id: e.id, status: e.status });
-              }
-            },
-            approval === undefined || e.status === approval,
-          ),
-        ]
-      : []),
     ...(approval !== undefined && e.status !== approval
       ? [
           button(
@@ -1433,27 +1388,34 @@ async function detail(data: Since, baseline: string, entry: Entry, route: Route)
   return h(
     "article",
     { class: "cpanel cdetail", "aria-labelledby": "cd-title", "data-id": entry.id },
+    h(
+      "header",
+      { class: "chead" },
+      h(
+        "p",
+        { class: "kick" },
+        [shownId(e), typeName(store.mm, e?.type), `${state} since ${baseline}`]
+          .filter((x) => x !== "")
+          .join(" · "),
+      ),
+      h("a", { class: "cback link", href: changesHref(route.params.get("b") ?? undefined) }, "All changes"),
+      h("h1", { id: "cd-title" }, e?.title ?? entry.id),
+      h(
+        "div",
+        { class: "cacts" },
+        statusPill(e?.status),
+        actions,
+        e === undefined
+          ? null
+          : h("a", { class: "btn sm", href: via(hashOf("e", refOf(e)), route) }, "Open element"),
+      ),
+    ),
     flashBox(route),
-    h(
-      "p",
-      { class: "kick" },
-      [shownId(e), typeName(store.mm, e?.type), `${state} since ${baseline}`]
-        .filter((x) => x !== "")
-        .join(" · "),
-    ),
-    h("a", { class: "cback link", href: changesHref(route.params.get("b") ?? undefined) }, "All changes"),
-    h("h1", { id: "cd-title" }, e?.title ?? entry.id),
-    h(
-      "div",
-      { class: "cacts" },
-      statusPill(e?.status),
-      actions,
-      e === undefined
-        ? null
-        : h("a", { class: "btn sm", href: via(hashOf("e", refOf(e)), route) }, "Open element"),
-    ),
     body,
-    linksToReview(data.hints.filter((x) => x.elementId === entry.id)),
+    todoOf(
+      e ?? { id: entry.id, shortId: entry.id },
+      data.hints.filter((x) => x.elementId === entry.id && x.hintId !== undefined),
+    ),
   );
 }
 

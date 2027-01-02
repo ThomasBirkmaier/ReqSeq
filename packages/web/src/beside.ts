@@ -3,8 +3,7 @@
 // person goes from row to row. An area gives its lists with `addListPane`. A narrow window hides the list and shows
 // the way back to it (`beside.css`).
 import "./css/beside.css";
-import type { Problem } from "@reqseq/core";
-import type { StatusInPlace } from "./areas/changes.js";
+import type { StatusInPlace, Written } from "./areas/changes.js";
 import type { Child } from "./dom.js";
 import { h } from "./dom.js";
 import { hasTab, tabHref } from "./element-tabs.js";
@@ -45,14 +44,16 @@ export interface Added {
   readonly note: (isAlone?: boolean) => Child;
   /** The title the list shows for it. */
   readonly title?: string | undefined;
-  /** Whether the note says `problem`, so that the element page does not repeat it. */
-  readonly isTold?: (problem: Problem) => boolean;
   /** What takes the element out of the list; the actions of a page stand out only where they do. */
   readonly settledBy?: "status" | "evidence" | "edit" | "links";
+  /** Whether the button of its note stands out as the next thing to do. */
+  readonly isLeading?: boolean;
   /** What stands in the top bar in place of `acts`, its buttons. */
   readonly putActs?: (acts: HTMLElement) => HTMLElement;
   /** How a status is set there. */
   readonly inPlace?: StatusInPlace;
+  /** What the page does after something else was settled there. */
+  readonly done?: Written;
 }
 
 /**
@@ -187,6 +188,17 @@ function keepTab(box: HTMLElement): void {
 }
 
 /**
+ * Puts `aside` to the right of the page shown in `root`, in place of what stands there; without one, what stands there
+ * goes. It takes the room of the list (`beside.css`), and goes with the page.
+ */
+export function putAside(root: ParentNode, aside?: HTMLElement): void {
+  root.querySelector(".epanel + .side")?.remove();
+  if (aside !== undefined) {
+    root.querySelector(".epanel")?.after(aside);
+  }
+}
+
+/**
  * Puts `page`, a page of the element `id`, into the frame, beside `pane` when its list could be read; resolves with
  * whether it did. A list that is on the page already stays, and only the element changes. The title of `travels`
  * moves from its place on the page before (`motion.ts`).
@@ -203,6 +215,7 @@ export async function showBeside(
   const hash = listBeside(route)?.hash;
   const top = scrolledTo(root, hash);
   if (shown !== null && pane !== undefined && root.contains(pane.box)) {
+    putAside(root);
     shown.replaceChildren(page);
     leadNewBack(root);
   } else {

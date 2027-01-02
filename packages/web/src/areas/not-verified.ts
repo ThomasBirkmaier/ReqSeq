@@ -5,7 +5,7 @@ import type { DataExportRowVerification } from "@reqseq/core";
 import { call } from "../api.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
-import { referencesAsWords, statusPill, verificationMark } from "../marks.js";
+import { referencesAsWords, statusWord, verificationMark } from "../marks.js";
 import { isInitial, isInvalid, reqWords, typeDef, typesWith } from "../meaning.js";
 import { PAGE } from "../pages.js";
 import type { Route } from "../router.js";
@@ -127,8 +127,12 @@ export function notVerifiedSection(
     { class: "nv", "aria-labelledby": id },
     h(
       "div",
-      { class: "nv-head" },
-      h("h2", { id, tabindex: -1 }, `${reqWords(store.mm)} not verified`),
+      { class: "sect-bar" },
+      h(
+        "h2",
+        { class: "sect", id, tabindex: -1 },
+        h("span", { class: "gname" }, `${reqWords(store.mm)} not verified`),
+      ),
       h(
         "a",
         { class: "link", href: verificationList(OPEN) },
@@ -156,7 +160,7 @@ export function notVerifiedSection(
             "div",
             { class: "nv-marks" },
             h("span", { "data-untested": element.id }),
-            isInitial(store.mm, element.status) ? statusPill(element.status) : null,
+            isInitial(store.mm, element.status) ? statusWord(element.status) : null,
             verificationMark(status),
           ),
           missing(row),

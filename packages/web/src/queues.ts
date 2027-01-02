@@ -19,7 +19,6 @@ import {
   typeName,
   typePlural,
 } from "./meaning.js";
-import { verificationMark } from "./marks.js";
 import type { ElementPart } from "./store.js";
 import { allPages, PAGE } from "./pages.js";
 import { dateText } from "./dates.js";
@@ -121,7 +120,7 @@ export async function queueData(): Promise<QueueData> {
               where: {
                 all: [
                   { status: settled },
-                  { verification: ["open"], ...(hasVariants() ? { variant: store.view } : {}) },
+                  { verification: ["failed", "open"], ...(hasVariants() ? { variant: store.view } : {}) },
                 ],
               },
             },
@@ -189,9 +188,16 @@ const hintRows = (code: string, meta: (hints: readonly Problem[]) => Child): Que
 
 const single = (rows: readonly QueueRow[]): readonly QueueGroup[] => [{ title: null, rows }];
 
+const isFailed = (id: string): boolean => verificationOf(id)?.status === "failed";
+
 const criteriaMeta = (id: string): string => {
   const v = verificationOf(id);
-  return v?.total === undefined ? "" : `${String(v.verified)} of ${String(v.total)} criteria verified`;
+  return [
+    isFailed(id) ? "Failed" : "",
+    v?.total === undefined ? "" : `${String(v.verified)} of ${String(v.total)} criteria verified`,
+  ]
+    .filter((part) => part !== "")
+    .join(", ");
 };
 
 const queues = new Map<string, Queue>();
@@ -252,10 +258,12 @@ addQueue({
   sub: () =>
     `${settledWords(store.mm)} elements with at least one criterion without passed evidence for the current version.`,
   settledBy: "evidence",
+  // What only has outdated evidence is in "Evidence outdated". A failed check is the worst, so it comes first.
   groups: () =>
     single(
       current()
         .settledOpen.filter((id) => store.verification.get(id)?.verification !== undefined)
+        .sort((a, b) => Number(isFailed(b)) - Number(isFailed(a)))
         .map((id) => {
           const meta = criteriaMeta(id);
           return meta === "" ? { id } : { id, meta, note: `${meta}.` };
@@ -293,7 +301,10 @@ addQueue({
     single(
       hintRows("relation.outdated", (hints) =>
         hints
-          .map((hint) => `${hint.targetIdentifier ?? hint.targetShortId ?? ""} changed since it was linked`)
+          .map(
+            (hint) =>
+              `${hint.targetIdentifier ?? hint.targetTitle ?? hint.targetShortId ?? ""} changed since it was linked`,
+          )
           .join(", "),
       ),
     ),
@@ -324,29 +335,30 @@ const typeRank = (type: string | undefined): number =>
         ? 3
         : 2;
 
+const toDecide = () =>
+  [...store.byId.values()].filter(
+    (e) => isInitial(store.mm, e.status) && !hasMeaning(store.mm, e.type, "package"),
+  );
+
 addQueue({
   key: "drafts",
-  // Elements in the status new elements get (the metamodel marks it initial).
+  // Elements in the status new elements get (the metamodel marks it initial), without the packages: a package holds
+  // elements and says nothing to decide; its page and its list still show and set its status.
   title: () => {
     const name = statusName(store.mm, initialStatus(store.mm));
     return `${name === "Draft" ? "Drafts" : name} to decide`;
   },
   sub: () => {
-    const count = [...store.byId.values()].filter((e) => isInitial(store.mm, e.status)).length;
+    const count = toDecide().length;
     return `${String(count)} still ${statusName(store.mm, initialStatus(store.mm))}. Read one, then decide or leave it.`;
   },
   empty: () => "Nothing left to decide.",
   head: 5,
   groups: () => {
     const by = new Map<string, QueueRow[]>();
-    for (const e of store.byId.values()) {
-      if (isInitial(store.mm, e.status)) {
-        const type = e.type ?? "";
-        by.set(type, [
-          ...(by.get(type) ?? []),
-          { id: e.id, meta: verificationMark(verificationOf(e.id)?.status) },
-        ]);
-      }
+    for (const e of toDecide()) {
+      const type = e.type ?? "";
+      by.set(type, [...(by.get(type) ?? []), { id: e.id }]);
     }
     return [...by]
       .sort((a, b) => typeRank(a[0]) - typeRank(b[0]))

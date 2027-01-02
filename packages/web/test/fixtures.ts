@@ -64,13 +64,24 @@ export async function open(page: Page, url: string, route = "/q/overview"): Prom
   await drawn(page, route);
 }
 
-/** The field for the folder of a workspace to open; it is folded while there are recent workspaces to choose. */
-export async function folderField(page: Page): Promise<Locator> {
-  const fold = page.locator("details.wother");
-  if ((await fold.getAttribute("open")) === null) {
-    await fold.locator("summary").click();
+/** Presses one of the two ways to a workspace, unless its step shows already. */
+async function takeWay(page: Page, name: RegExp): Promise<void> {
+  const way = page.locator(".way").filter({ hasText: name });
+  if ((await way.getAttribute("aria-expanded")) !== "true") {
+    await way.click();
   }
+}
+
+/** The field for the folder of a workspace to open, which shows once the person chose to open one. */
+export async function folderField(page: Page): Promise<Locator> {
+  await takeWay(page, /^Open (a|another) workspace/);
   return page.getByLabel("Folder of the workspace");
+}
+
+/** The step that creates a workspace, which shows once the person chose to create one. */
+export async function createCard(page: Page): Promise<Locator> {
+  await takeWay(page, /^Create a workspace/);
+  return page.getByRole("region", { name: "Create a workspace" });
 }
 
 export { expect };

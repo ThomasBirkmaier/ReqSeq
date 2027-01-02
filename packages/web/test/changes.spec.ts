@@ -33,6 +33,10 @@ test("the list names every element that changed since the newest baseline", asyn
   if (since === undefined) {
     await expect(page.getByRole("heading", { level: 1, name: "No baseline yet" })).toBeVisible();
     await expect(page.locator("#main").getByRole("link", { name: "Check before a baseline" })).toBeVisible();
+    // The page has no list, so the panel takes the room beside the rail, also in a narrower window.
+    await page.setViewportSize({ width: 1100, height: 800 });
+    const width = await page.locator(".cpanel").evaluate((panel) => panel.getBoundingClientRect().width);
+    expect(width).toBeGreaterThan(800);
     return;
   }
   await expect(page.getByRole("heading", { level: 1, name: `Changes since ${since.name}` })).toBeVisible();
@@ -44,6 +48,13 @@ test("the list names every element that changed since the newest baseline", asyn
   // The rail counts the same elements.
   const rail = page.getByRole("navigation", { name: "Workspace" });
   await expect(rail.locator('[data-num="q:changes"]')).toHaveText(String(since.listed.length));
+  // A repository at another commit than the baseline is a note and no warning.
+  const { problems = [] } = await ui.run("baseline.changes", {});
+  const isElsewhere = problems.some(({ code }) => code === "baseline.repository-commit-differs");
+  await expect(page.getByText("The repository is at another commit than the baseline.")).toHaveCount(
+    isElsewhere ? 1 : 0,
+  );
+  await expect(page.getByText(/^Repository .+ is at /)).toHaveCount(0);
 });
 
 test("another baseline can be chosen", async ({ page, open, ui }) => {
@@ -284,7 +295,15 @@ test("a requirement that waits for its children names them on the check before a
 });
 
 /** The hints whose dates and versions open on click. */
-const FOLDED: readonly string[] = ["element.changed-since-status", "evidence.outdated"];
+const FOLDED: readonly string[] = ["element.changed-since-status", "evidence.outdated", "relation.outdated"];
+/** What a page says in plain words, without ReqSeq's message. */
+const PLAIN: Readonly<Record<string, string>> = {
+  "element.missing-required": "Not filled in yet: ",
+  "trace.no-parent": "It derives from nothing yet.",
+  "element.criterion-key-missing": "no key yet",
+};
+/** What a person writes in on the page of the element. */
+const WRITTEN_IN: readonly string[] = [...Object.keys(PLAIN), "relation.too-few"];
 
 test("the check before a baseline shows each element once, with its messages and the way to it", async ({
   page,
@@ -301,11 +320,12 @@ test("the check before a baseline shows each element once, with its messages and
     const own = loud.filter((p) => p.elementId === id);
     const group = list.locator(`:scope > .pgroups > .pgroup[data-id="${id}"]`);
     await expect(group).toHaveCount(1);
-    // Each message has a line; those of a hint its title says it all of stand in one, which opens on click.
+    // Each message has a line; the values missing stand in one, and each kind of hint that opens on click.
     const isFolded = ({ code }: { readonly code: string }) => FOLDED.includes(code);
     const folded = new Set(own.filter(isFolded).map(({ code }) => code));
+    const missing = own.filter((p) => p.code === "element.missing-required").length;
     await expect(group.locator(".msgs > li")).toHaveCount(
-      own.filter((p) => !isFolded(p)).length + folded.size,
+      own.filter((p) => !isFolded(p)).length - Math.max(0, missing - 1) + folded.size,
     );
     const details = group.locator(".msgs > li > details");
     await expect(details).toHaveCount(folded.size);
@@ -320,7 +340,10 @@ test("the check before a baseline shows each element once, with its messages and
         group
           .locator(".msgs > li")
           .filter({ hasText: word })
-          .filter({ hasText: read(p.message) }),
+          .filter({
+            hasText:
+              p.code === "relation.outdated" ? (p.targetTitle ?? "") : (PLAIN[p.code] ?? read(p.message)),
+          }),
         p.message,
       ).not.toHaveCount(0);
     }
@@ -329,7 +352,11 @@ test("the check before a baseline shows each element once, with its messages and
       await expect(group).toContainText(element.identifier);
       await expect(group).not.toContainText(element.shortId);
     }
-    await expect(group.getByRole("link", { name: /^Open/ })).toHaveAttribute("href", /\?from=%2Fr$/);
+    const isMissing = own.some((p) => WRITTEN_IN.includes(p.code));
+    const isLinks = own.every((p) => p.code === "relation.outdated");
+    await expect(
+      group.getByRole("link", { name: isMissing ? /^Edit/ : isLinks ? /^Review links/ : /^Open/ }),
+    ).toHaveAttribute("href", isLinks ? /\?from=%2Fq%2Flinks$/ : /\?from=%2Fr$/);
   }
   // A message about no element is there too, with its text.
   for (const p of loud.filter((x) => x.elementId === undefined).slice(0, 10)) {
@@ -459,3 +486,25 @@ for (const scheme of ["light", "dark"] as const) {
     expect(problems, problems.join("\n")).toEqual([]);
   });
 }
+
+test("a narrower window keeps the changes beside the rail, and then the list or the difference", async ({
+  page,
+  open,
+  ui,
+}) => {
+  const first = (await newest(ui.run))?.listed[0];
+  test.skip(first === undefined, "The workspace has no change since a baseline");
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await open("/c");
+  const left = async (selector: string): Promise<number> =>
+    (await page.locator(selector).boundingBox())?.x ?? 0;
+  expect(await left(".cpanel")).toBeGreaterThan(await left(".mainarea .list"));
+  await page.locator(".crow a[data-id]").first().click();
+  await expect(page.locator(".cdetail")).toBeVisible();
+  expect(await left(".cdetail")).toBeGreaterThan(await left(".mainarea .list"));
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(page.locator(".mainarea .list")).toBeHidden();
+  await expect(page.locator(".cback")).toBeVisible();
+  const rail = await page.locator(".rail").boundingBox();
+  expect(await left(".cdetail")).toBeGreaterThanOrEqual((rail?.x ?? 0) + (rail?.width ?? 0));
+});

@@ -8,6 +8,7 @@ import { call } from "../api.js";
 import { dateText } from "../dates.js";
 import type { Child } from "../dom.js";
 import { h } from "../dom.js";
+import { sectBar } from "../element-rows.js";
 import { frame, prepareRail } from "../layout.js";
 import { isInvalid, packageWord, reqWords, typesWith } from "../meaning.js";
 import { swap } from "../motion.js";
@@ -18,6 +19,7 @@ import { el, store, variantName, viewSelection } from "../store.js";
 import { RELEASE, actButton, changesHref, dialog, flashBox, plural, written } from "./changes.js";
 import { fillUntested, notVerified, notVerifiedSection } from "./not-verified.js";
 import { countSentence, isNote, problemList } from "./problems.js";
+import { isUsual } from "../problem-words.js";
 import { PIN_FINDINGS } from "./workspace-parts.js";
 
 type Prepared = OutputOf<"baseline.prepare">;
@@ -170,7 +172,7 @@ function changesLine(b: Prepared["baseline"], problems: Prepared["problems"]): H
 }
 
 const section = (part: string, title: string, ...body: Child[]): HTMLElement =>
-  h("section", { class: "rmsgs", "data-part": part }, h("h2", null, title), body);
+  h("section", { class: "rmsgs", "data-part": part }, sectBar(title), body);
 
 function createForm(): HTMLElement {
   const name = h("input", {
@@ -280,11 +282,12 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
   }
   const view = { from: ["r"], pinned: PIN_FINDINGS };
   // ReqSeq keeps what it says about the baselines apart from what the check of the workspace found (SR-242 AK3).
-  const onBaselines = [...(prep.baseline?.problems ?? []), ...(prep.baselineFiles?.problems ?? [])];
+  const onBaselines = [...(prep.baseline?.problems ?? []), ...(prep.baselineFiles?.problems ?? [])].filter(
+    (p) => !isUsual(p),
+  );
   const page = h(
     "div",
     { class: "release" },
-    h("h1", null, "Ready for a baseline?"),
     h(
       "div",
       { class: "rlines" },
@@ -326,7 +329,19 @@ async function renderRelease(root: HTMLElement, route: Route): Promise<void> {
         : section(BASELINES, "About the baselines", problemList(onBaselines, view)),
     ),
   );
-  await swap(root, frame(RELEASE, h("div", { class: "release-wrap" }, page), { wide: true }));
+  await swap(
+    root,
+    frame(
+      RELEASE,
+      h(
+        "div",
+        { class: "release-wrap" },
+        h("header", { class: "rhead" }, h("h1", null, "Ready for a baseline?")),
+        page,
+      ),
+      { wide: true },
+    ),
+  );
   document.title = "Check before a baseline · ReqSeq";
   if (prep.withoutPassedTest > 0) {
     void fillUntested(page, route);

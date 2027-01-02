@@ -35,9 +35,10 @@ type Created = OutputOf<"workspace.init">;
  * The output of the `workspace.init` this page ran last, until another page is opened or the workspace gets an element;
  * `elements` is how many it had when it was shown first.
  */
-let created: { readonly output: Created; readonly name: string; elements?: number } | undefined;
-export function setCreated(output: Created | undefined, name = ""): void {
-  created = output === undefined ? undefined : { output, name };
+let created:
+  { readonly output: Created; readonly name: string; readonly folder: string; elements?: number } | undefined;
+export function setCreated(output: Created | undefined, name = "", folder = ""): void {
+  created = output === undefined ? undefined : { output, name, folder };
 }
 /** Of the workspace shown: another one can be open by now. */
 function createdNow(): Created | undefined {
@@ -88,8 +89,14 @@ function copyButton(label: string, text: string): HTMLButtonElement {
 }
 
 /** The pages of the next steps after `workspace.init` (SR-226 AK2), by command, with the command's title. */
-const NEXT_STEPS: Readonly<Record<string, { readonly title: string; readonly href: string }>> = {
-  "metamodel.get": { title: "Show metamodel", href: hashOf("w", "settings", "metamodel") },
+const NEXT_STEPS: Readonly<
+  Record<string, { readonly title: string; readonly about?: string; readonly href: string }>
+> = {
+  "metamodel.get": {
+    title: "Show metamodel",
+    about: "the types, properties, relations and statuses elements can have",
+    href: hashOf("w", "settings", "metamodel"),
+  },
   "workspace.connectAgent": { title: "Connect AI agent", href: hashOf("w", "settings", "agents") },
   "element.create": { title: "Create element", href: "#/new" },
 };
@@ -175,7 +182,11 @@ export function createdResult(output: Created): HTMLElement {
           "p",
           { class: "wnext" },
           "Next: ",
-          steps.map((s, at) => [at === 0 ? null : " · ", h("a", { href: s.href }, s.title)]),
+          steps.map((s, at) => [
+            at === 0 ? null : " · ",
+            h("a", { href: s.href }, s.title),
+            s.about === undefined ? null : ` (${s.about})`,
+          ]),
         ),
   );
 }
@@ -362,6 +373,9 @@ export async function startPage(): Promise<HTMLElement | undefined> {
             "section",
             { "aria-labelledby": "created-h", class: "wcreated" },
             h("h2", { id: "created-h" }, "Workspace created"),
+            created === undefined || created.folder === ""
+              ? null
+              : h("p", { class: "note" }, "In the folder ", path(created.folder), "."),
             createdResult(output),
             store.byId.size === 0 ? null : showOverview(),
           ),

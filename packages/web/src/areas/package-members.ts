@@ -2,16 +2,15 @@
 // which leads back to the page of the package (lists.ts).
 import { call } from "../api.js";
 import { h } from "../dom.js";
-import { verificationMark } from "../marks.js";
-import { hasMeaning, listOrder, propKey, propLabel, statusName, typeName } from "../meaning.js";
+import { elementRows, sectBar, sectHeading } from "../element-rows.js";
+import { hasMeaning, listOrder, propKey, propLabel, statusName } from "../meaning.js";
 import { PAGE } from "../pages.js";
 import { hashOf } from "../router.js";
 import type { ElementPart } from "../store.js";
-import { refOf, shownId, store, verificationOf, viewSelection } from "../store.js";
-import { leadingBack } from "../way-back.js";
+import { store, viewSelection } from "../store.js";
 
 /** The most elements the page of a package names. */
-const HEAD = 8;
+const HEAD = 20;
 
 /** Whether `e` is a package, so that elements can belong to it. */
 export const isPackage = (e: Pick<ElementPart, "type">): boolean => hasMeaning(store.mm, e.type, "package");
@@ -37,40 +36,19 @@ export async function packageMembers(
   const [{ partial = [], total }, invalid] = await Promise.all([read(false, HEAD), read(true, PAGE)]);
   const names = new Set((invalid.partial ?? []).map((m) => statusName(store.mm, m.status).toLowerCase()));
   const list = hashOf("l", "package", e.shortId);
-  const heading = h("h2", { class: "col-h" }, "Elements in it ", h("b", null, total));
   return h(
     "div",
     { class: "members" },
-    heading,
+    partial.length === 0
+      ? sectBar("Elements in it", total)
+      : elementRows(partial, from, sectHeading("Elements in it", total)),
     total + invalid.total === 0
       ? h(
           "p",
           { class: "none" },
           `None. An element joins through its field “${propLabel(store.mm, propKey(store.mm, "packages") ?? "")}”.`,
         )
-      : h(
-          "div",
-          { class: "nodes" },
-          partial.map((m) =>
-            h(
-              "a",
-              {
-                class: "node",
-                href: leadingBack(hashOf("e", refOf(m)), from),
-                "data-id": m.id,
-                "data-link": m.id,
-                "data-right": true,
-              },
-              h(
-                "span",
-                { class: "nk" },
-                `${shownId(m)} ${typeName(store.mm, m.type)}`.trim(),
-                verificationMark(verificationOf(m.id)?.status),
-              ),
-              m.title,
-            ),
-          ),
-        ),
+      : null,
     total > partial.length ? h("a", { class: "all", href: list }, `Show all ${String(total)}`) : null,
     invalid.total > 0
       ? h("a", { class: "all", href: list }, `${String(invalid.total)} ${[...names].join(" or ")}`)

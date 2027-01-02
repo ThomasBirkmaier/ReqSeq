@@ -10,6 +10,7 @@ import { addPlace } from "../element-tabs.js";
 import { addRailSection, errorBox, frame, prepareRail } from "../layout.js";
 import { namesOf, reqWords, typeName, typesWith } from "../meaning.js";
 import type { Route } from "../router.js";
+import { sectBar } from "../element-rows.js";
 import { addRoute, fromOf, hashOf, isCurrent, parseHash } from "../router.js";
 import { el, hasVariants, loadAfterWrite, refOf, shownId, store } from "../store.js";
 import { leadingBack } from "../way-back.js";
@@ -61,7 +62,7 @@ const group = (title: string, count: number, sub: string, rows: Child): HTMLElem
   h(
     "section",
     { class: "vgroup" },
-    h("h2", { class: "group" }, title, h("b", null, count)),
+    sectBar(title, count),
     h("p", { class: "gsub" }, sub),
     count === 0 ? h("p", { class: "none" }, "None.") : h("div", { role: "list" }, rows),
   );

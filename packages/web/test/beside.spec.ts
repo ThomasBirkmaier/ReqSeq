@@ -269,7 +269,7 @@ test("a list beside an element has no WCAG 2.1 AA violations", async ({ page, op
   expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html ?? ""}`)).toEqual([]);
 });
 
-test("beside a list the relations are lines above the text, a long group folded; a wide page has them at both sides", async ({
+test("what leads to an element stands in rows below its text, a long group folded", async ({
   page,
   open,
   ui,
@@ -278,23 +278,19 @@ test("beside a list the relations are lines above the text, a long group folded;
   const incoming = elements.flatMap((e) =>
     e.relations.filter((r) => r.direction === "out" && r.property !== true).map((r) => `${r.kind}\n${r.id}`),
   );
-  const many = incoming.find((key) => incoming.filter((x) => x === key).length > 4);
+  const many = incoming.find((key) => incoming.filter((x) => x === key).length > 9);
   const need = elements.find((e) => e.id === many?.split("\n")[1]);
-  test.skip(need === undefined, "No element has more than four incoming relations.");
+  test.skip(need === undefined, "No element has more than nine incoming relations.");
   await open(`/e/${need?.id ?? ""}?from=${encodeURIComponent("/l/all")}`);
   const top = async (at: string): Promise<number> => (await page.locator(at).first().boundingBox())?.y ?? 0;
   const more = page.locator(".col-right .more").first();
   await expect(more).toBeVisible();
-  expect(await top(".col-right")).toBeLessThan(await top("#card"));
+  expect(await top(".col-right")).toBeGreaterThan(await top("#card .prose"));
+  expect(await top("#card .meta")).toBeGreaterThan(await top(".col-right"));
   const nodes = page.locator(".col-right .nodes.folded").first().locator(".node");
   const count = await nodes.count();
-  await expect(nodes.filter({ visible: true })).toHaveCount(3);
+  await expect(nodes.filter({ visible: true })).toHaveCount(8);
   await expect(more).toHaveText(`Show all ${String(count)}`);
-  await page.setViewportSize({ width: 1900, height: 900 });
-  await expect(more).toBeHidden();
-  await expect(nodes.filter({ visible: true })).toHaveCount(count);
-  expect(await top(".col-right .node")).toBeGreaterThanOrEqual(await top("#card"));
-  await page.setViewportSize({ width: 1280, height: 800 });
   const folded = await page.locator(".col-right .more").count();
   await more.click();
   await expect(page.locator(".col-right .more")).toHaveCount(folded - 1);
@@ -310,6 +306,19 @@ test("beside a list the relations are lines above the text, a long group folded;
   await page.evaluate(() => {
     window.scrollTo(0, 0);
   });
-  expect(await top("#card")).toBeGreaterThan(420);
+  expect(await top("#card .meta")).toBeGreaterThan(420);
   await expect(page.locator(".wr-bar")).toBeInViewport({ ratio: 1 });
+});
+
+test("the menu of the workspace lies over the list beside the element", async ({ page, open }) => {
+  await open("/l/all");
+  await expect(title(page)).toBeVisible();
+  await page.locator('[data-ctl="workspace-menu"]').click();
+  const menu = page.locator(".rail-foot .pop");
+  await expect(menu).toBeVisible();
+  const isOnTop = await menu.evaluate((pop) => {
+    const { right, top, height } = pop.getBoundingClientRect();
+    return pop.contains(document.elementFromPoint(right - 4, top + height / 2));
+  });
+  expect(isOnTop).toBe(true);
 });

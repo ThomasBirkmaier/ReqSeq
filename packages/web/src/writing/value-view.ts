@@ -5,6 +5,8 @@ import { h } from "../dom.js";
 import {
   allowedTypes,
   choiceName,
+  firstSentence,
+  isRare,
   kindProps,
   propAbout,
   propDef,
@@ -64,6 +66,8 @@ export class ValueView {
   /** While the changes are shown: what stands in the place of each value, and what that was made of. */
   private readonly compared = new Map<HTMLElement, Element>();
   private isComparing = false;
+  /** Whether the properties few need show. */
+  private isMore = false;
   private drawn = "";
 
   /** Takes the place of what `page` shows of the values. */
@@ -121,6 +125,9 @@ export class ValueView {
 
   focus(key: string): void {
     const host = this.places.get(key)?.host ?? this.add;
+    if (host === this.add && isRare(store.mm, key) && !this.isMore) {
+      host.querySelector<HTMLElement>('[data-ctl="more-properties"]')?.click();
+    }
     (host === this.add
       ? host.querySelector<HTMLElement>(`[data-ctl="${CSS.escape(`add-${key}`)}"]`)
       : host.querySelector("button")
@@ -204,7 +211,7 @@ export class ValueView {
     if (!this.hasList && this.list.childElementCount === 0) {
       this.list.remove();
     } else if (!this.list.isConnected) {
-      this.add.parentElement?.querySelector(":scope > .meta")?.before(this.list);
+      this.add.parentElement?.querySelector(":scope > :is(.col-right, .meta)")?.before(this.list);
     }
   }
 
@@ -212,11 +219,42 @@ export class ValueView {
   private showEmpty(): void {
     const texts = new Set(this.options.emptyTexts());
     const values = new Set(this.keys.filter((key) => !this.places.has(key)));
-    const buttons = (typeDef(store.mm, this.options.element.type)?.properties ?? []).flatMap((key) =>
-      texts.has(key) ? [this.textButton(key)] : values.has(key) ? [this.addButton(key)] : [],
+    const buttons = (keys: readonly string[]): HTMLElement[] =>
+      keys.flatMap((key) =>
+        texts.has(key) ? [this.textButton(key)] : values.has(key) ? [this.addButton(key)] : [],
+      );
+    const all = typeDef(store.mm, this.options.element.type)?.properties ?? [];
+    const usual = buttons(all.filter((key) => !isRare(store.mm, key)));
+    const rare = all.flatMap((key) =>
+      isRare(store.mm, key)
+        ? buttons([key]).map((button) =>
+            h(
+              "div",
+              null,
+              button,
+              h("span", null, firstSentence(propAbout(store.mm, key)).replaceAll("`", "")),
+            ),
+          )
+        : [],
     );
-    this.add.hidden = buttons.length === 0;
-    this.add.replaceChildren(...buttons);
+    this.add.hidden = usual.length + rare.length === 0;
+    this.add.replaceChildren(...usual, ...(rare.length === 0 ? [] : this.more(rare)));
+  }
+
+  /** The button that shows the properties few need, and those, each with what it is for. */
+  private more(rare: readonly HTMLElement[]): HTMLElement[] {
+    const list = h("div", { class: "rare", hidden: !this.isMore }, rare);
+    const toggle = h(
+      "button",
+      { type: "button", "data-ctl": "more-properties", "aria-expanded": String(this.isMore) },
+      "More",
+    );
+    toggle.addEventListener("click", () => {
+      this.isMore = !this.isMore;
+      list.hidden = !this.isMore;
+      toggle.setAttribute("aria-expanded", String(this.isMore));
+    });
+    return [h("div", { class: "add others" }, toggle), list];
   }
 
   // ---------- The buttons ----------
@@ -243,7 +281,7 @@ export class ValueView {
     const isUnchanged = isSame(value, this.options.inFile(key)) && read !== "";
     const text = isUnchanged ? read : value.map((x) => this.textOf(key, x)).join(", ");
     const none = isKind
-      ? `Choose ${name.toLowerCase()}`
+      ? `Choose ${name.toLowerCase()} (required)`
       : isRequired(this.options.element.type, key)
         ? "Not set, required"
         : "Not set";
@@ -295,7 +333,12 @@ export class ValueView {
       this.show();
       // The buttons of the line are new ones, and this one can be a value now.
       if (next !== undefined && active?.isConnected === false) {
-        this.focus(next.replace(/^add-/, ""));
+        const same = this.add.querySelector<HTMLElement>(`[data-ctl="${CSS.escape(next)}"]`);
+        if (same === null) {
+          this.focus(next.replace(/^add-/, ""));
+        } else {
+          same.focus();
+        }
       }
     };
     const host = this.button(key, h("span", null, propLabel(store.mm, key)), "add", () => {

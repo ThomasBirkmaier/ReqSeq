@@ -8,7 +8,7 @@ import type { Page } from "@playwright/test";
 import type { CommandRunner } from "@reqseq/api";
 import type { InvokeContext, MetamodelGetOutput } from "@reqseq/core";
 import { getCommandRuntime, rememberWorkspace } from "@reqseq/core";
-import { drawn, expect, folderField, open as openUrl, test } from "./fixtures.js";
+import { createCard, drawn, expect, folderField, open as openUrl, test } from "./fixtures.js";
 import { createWorkspace, runOn, runner, startUi, withOsCache } from "./start-ui.js";
 
 const SETTINGS = ["workspace", "agents", "metamodel", "appearance", "about"].map((a) => `/w/settings/${a}`);
@@ -30,7 +30,9 @@ test("without a workspace only the page to open one is shown, and opening one sh
   try {
     await page.goto(server.url);
     await drawn(page, "/w/open");
-    await expect(page.getByRole("heading", { level: 1, name: "Workspaces" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: /^(Welcome to ReqSeq|Workspaces)$/ }),
+    ).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Workspace" })).toHaveCount(0);
     // Any other page leads back to it.
     await page.evaluate(() => {
@@ -112,31 +114,44 @@ test("[SR-256/AK-mh43] [SR-256/AK-t34c] recent workspaces are removed one by one
         ).toHaveCount(0);
         await expect(card.getByRole("button", { name: /^Remove .* from the list$/ })).toHaveCount(3);
 
+        // A folder that is there again when the button is pressed stays in the list, and the page says so.
+        for (const back of [moved, deleted]) {
+          await fs.mkdir(back);
+          await fs.writeFile(path.join(back, "reqseq-workspace.yaml"), "reqseq-workspace: 1\nname: Back\n");
+        }
+        await card.getByRole("button", { name: "Remove not found (2)" }).click();
+        await expect(status).toHaveText("Nothing to remove: every workspace in the list was found.");
+        for (const gone of [moved, deleted]) {
+          await fs.rm(gone, { recursive: true });
+        }
+        await page.reload();
+        await drawn(page, "/w/open");
+
         await card.getByRole("button", { name: `Remove ${other} from the list` }).click();
-        await expect(status).toContainText("Removed from the list:");
-        await expect(status).toContainText(other);
+        await expect(status).toHaveText("Removed Other from the list. The folder stays as it is.");
         await expect(rows).toHaveCount(3);
         await expect(card.getByText(other)).toHaveCount(0);
 
         await card.getByRole("button", { name: "Remove not found (2)" }).click();
-        await expect(status).toContainText(`${moved} ${deleted}`);
+        await expect(status).toHaveText("Removed moved, deleted from the list.");
         await expect(rows).toHaveCount(1);
         await expect(card.getByRole("button", { name: /Remove not found/ })).toHaveCount(0);
         // The bulk action asks for those the command finds missing, not for the paths the page showed.
-        expect(forgets).toEqual([{ roots: [other] }, { missing: true }]);
+        expect(forgets).toEqual([{ missing: true }, { roots: [other] }, { missing: true }]);
       } finally {
         await server.close();
       }
 
-      // Without an open workspace, every entry can be removed; an empty list then says so in its own words.
+      // Without an open workspace, every entry can be removed; an empty list is not shown.
       const none = await startUi(undefined, recording);
       try {
         await page.goto(none.url);
         await drawn(page, "/w/open");
         const card = page.getByRole("region", { name: "Recently opened" });
         await card.getByRole("button", { name: `Remove ${workspace.root} from the list` }).click();
-        await expect(card.getByText("The list is empty. Workspaces you open are added to it.")).toBeVisible();
-        await expect(card.getByText("No workspace was opened yet.")).toHaveCount(0);
+        await expect(page.getByRole("status")).toContainText("from the list. The folder stays as it is.");
+        await expect(card).toBeHidden();
+        await expect(page.getByRole("heading", { level: 1, name: "Welcome to ReqSeq" })).toBeVisible();
       } finally {
         await none.close();
       }
@@ -156,12 +171,140 @@ test("one click on a recent workspace, named by its name, opens it", async ({ pa
       try {
         await openUrl(page, server.url, "/w/open");
         const { name } = await runOn(second.root)("workspace.status");
-        // With another workspace to choose, the field for a folder is folded.
-        await expect(page.getByLabel("Folder of the workspace")).toBeHidden();
         const row = page.getByRole("region", { name: "Recently opened" }).getByRole("button", { name });
         await row.filter({ hasNotText: "Remove" }).click();
         await drawn(page, "/q/overview");
         await expect(workspaceName(page)).toHaveText(name);
+      } finally {
+        await server.close();
+      }
+    });
+  } finally {
+    await first.cleanup();
+    await second.cleanup();
+  }
+});
+
+test("the menu of the rail switches to a recent workspace, and asks first where text is not saved", async ({
+  page,
+}) => {
+  const [first, second] = [await createWorkspace("no-identifier"), await createWorkspace("orbit")];
+  const gone = await scratch();
+  try {
+    await withOsCache(async () => {
+      await rememberWorkspace(first.root);
+      await rememberWorkspace(gone.dir);
+      await rememberWorkspace(second.root);
+      const server = await startUi(first.root);
+      try {
+        await openUrl(page, server.url, "/new");
+        const { name: here } = await runOn(first.root)("workspace.status");
+        const { name: there } = await runOn(second.root)("workspace.status");
+        const title = page.getByRole("textbox", { name: "Title" });
+        await title.fill("Not saved yet");
+
+        // Only the other workspace that is still there is offered.
+        const opener = page.locator('[data-ctl="workspace-menu"]');
+        const others = page.getByRole("group", { name: "Switch to" }).getByRole("button");
+        await opener.click();
+        await expect(others).toHaveText([there]);
+        await others.click();
+        await page.getByRole("button", { name: "Keep editing" }).click();
+        await expect(title).toHaveText("Not saved yet");
+        await expect(workspaceName(page)).toHaveText(here);
+        await expect(opener).toBeFocused();
+
+        // One that does not open leaves the page with its text, and the menu says why, also after it was closed.
+        const file = path.join(second.root, "reqseq-workspace.yaml");
+        const right = await fs.readFile(file, "utf8");
+        await opener.click();
+        await expect(others).toHaveText([there]);
+        await fs.writeFile(file, "name: [");
+        for (const isClosed of [false, true]) {
+          await others.click();
+          const route = "**/ui/workspace";
+          if (isClosed) {
+            await page.route(route, async (request) => {
+              await page.keyboard.press("Escape");
+              await request.continue();
+            });
+          }
+          await page.getByRole("button", { name: "Leave without saving" }).click();
+          await expect(page.locator(".rail-foot .wm-out")).toContainText("reqseq-workspace.yaml");
+          await expect(title).toHaveText("Not saved yet");
+          await page.unroute(route);
+        }
+        await fs.writeFile(file, right);
+        await opener.click();
+        await expect(others).toBeHidden();
+
+        await opener.click();
+        await others.click();
+        await page.getByRole("button", { name: "Leave without saving" }).click();
+        await drawn(page, "/q/overview");
+        await expect(workspaceName(page)).toHaveText(there);
+        await expect(others).toBeHidden();
+        // And back, without a question.
+        await opener.click();
+        await expect(others).toHaveText([here]);
+        await others.click();
+        await expect(workspaceName(page)).toHaveText(here);
+      } finally {
+        await server.close();
+      }
+    });
+  } finally {
+    await gone.done();
+    await first.cleanup();
+    await second.cleanup();
+  }
+});
+
+test("a switch that fails says why, also where the menu was drawn again or its entry is gone", async ({
+  page,
+}) => {
+  const first = await createWorkspace("no-identifier");
+  const second = await createWorkspace("orbit");
+  try {
+    await withOsCache(async () => {
+      await rememberWorkspace(first.root);
+      await rememberWorkspace(second.root);
+      const server = await startUi(first.root);
+      const run = runOn(first.root);
+      const file = path.join(second.root, "reqseq-workspace.yaml");
+      const route = "**/ui/workspace";
+      const reason = page.locator(".rail-foot .wm-out");
+      const other = page.getByRole("group", { name: "Switch to" }).getByRole("button");
+      try {
+        const { partial = [] } = await run("element.list", { fields: ["title"], limit: 1 });
+        const id = partial[0]?.id ?? "";
+        await openUrl(page, server.url, `/e/${id}`);
+        for (const isClosed of [false, true]) {
+          await page.locator('[data-ctl="workspace-menu"]').click();
+          await expect(other).toHaveCount(1);
+          const before = await reason.elementHandle();
+          await fs.rename(file, `${file}.away`);
+          await page.route(route, async (request) => {
+            if (isClosed) {
+              await page.keyboard.press("Escape");
+            } else {
+              const { fileSha256 } = await run("element.get", { ref: id });
+              await run("element.update", {
+                ref: id,
+                text: "Changed meanwhile.",
+                expectedFileSha256: fileSha256,
+              });
+              await expect.poll(() => before.evaluate((box) => box.isConnected)).toBe(false);
+            }
+            await request.continue();
+          });
+          await other.click();
+          await expect(reason).toContainText("reqseq-workspace.yaml");
+          await page.unroute(route);
+          await fs.rename(`${file}.away`, file);
+          await page.keyboard.press("Escape");
+          await expect(reason).toBeHidden();
+        }
       } finally {
         await server.close();
       }
@@ -185,17 +328,199 @@ test("the open workspace stands once in the list, also when it was marked by ano
       try {
         await openUrl(page, server.url);
         await rememberWorkspace(link);
+        // The menu of the rail does not offer it as another one.
+        await page.locator('[data-ctl="workspace-menu"]').click();
+        await expect(page.locator(".wm-path")).toHaveText(workspace.root);
+        await expect(page.getByRole("group", { name: "Switch to" })).toHaveCount(0);
         await openUrl(page, server.url, "/w/open");
         const list = page.getByRole("region", { name: "Recently opened" });
         await expect(list.getByRole("listitem")).toHaveCount(1);
         await expect(list.getByRole("listitem")).toContainText("Open now");
-        // Without another one, the field for a folder is open.
-        await expect(page.getByLabel("Folder of the workspace")).toBeVisible();
       } finally {
         await server.close();
       }
     });
   } finally {
+    await folder.done();
+    await workspace.cleanup();
+  }
+});
+
+test("the first start offers two ways, each shows its step, and both stay", async ({ page }) => {
+  await withOsCache(async () => {
+    const server = await startUi();
+    try {
+      await page.goto(server.url);
+      await drawn(page, "/w/open");
+      const opening = page.getByRole("button", { name: /^Open a workspace/ });
+      const creating = page.getByRole("button", { name: /^Create a workspace/ });
+      const openStep = page.getByRole("region", { name: "Open a workspace" });
+      const createStep = page.getByRole("region", { name: "Create a workspace" });
+      await expect(opening).toBeVisible();
+      await expect(creating).toBeVisible();
+      for (const part of [openStep, createStep, page.getByRole("region", { name: "Recently opened" })]) {
+        await expect(part).toBeHidden();
+      }
+      for (const [pressed, shown, other] of [
+        [opening, openStep, createStep],
+        [creating, createStep, openStep],
+        [creating, createStep, openStep],
+      ] as const) {
+        await pressed.click();
+        await expect(shown).toBeVisible();
+        await expect(other).toBeHidden();
+        await expect(opening).toBeVisible();
+        await expect(creating).toBeVisible();
+        await expect(pressed).toHaveAttribute("aria-expanded", "true");
+        await expect(shown.getByRole("combobox").first()).toBeFocused();
+      }
+      const axe = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .analyze();
+      expect(axe.violations.map((v) => v.id)).toEqual([]);
+      await page.setViewportSize({ width: 390, height: 800 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("a folder that is not the one meant leads on: a workspace below, none yet, or one already", async ({
+  page,
+}) => {
+  const folder = await scratch();
+  try {
+    const project = path.join(folder.dir, "brakes");
+    await fs.mkdir(path.join(project, "spec"), { recursive: true });
+    await runOn(folder.dir)("workspace.init", {
+      path: path.join(project, "spec"),
+      name: "Brakes",
+      skill: false,
+    });
+    const empty = path.join(folder.dir, "weather-station");
+    await fs.mkdir(empty);
+    const server = await startUi();
+    try {
+      await page.goto(server.url);
+      await drawn(page, "/w/open");
+      const step = page.getByRole("region", { name: "Open a workspace" });
+      const open = step.getByRole("button", { name: "Open", exact: true });
+      // None yet: the step to create one takes the folder and proposes its name.
+      await (await folderField(page)).fill(empty);
+      await open.click();
+      await expect(step.getByRole("status")).toContainText("There is no workspace in weather-station yet.");
+      await step.getByRole("button", { name: "Create one there" }).click();
+      const creating = await createCard(page);
+      await expect(creating.getByLabel("Folder", { exact: true })).toHaveValue(empty);
+      await expect(creating.getByLabel("Name", { exact: true })).toHaveValue("Weather station");
+      await expect(creating.getByLabel("Name", { exact: true })).toBeFocused();
+      // Typing replaces the proposed name, also after a click into the field; a second click sets the cursor.
+      const name = creating.getByLabel("Name", { exact: true });
+      await creating.getByLabel("Folder", { exact: true }).focus();
+      await name.click();
+      await page.keyboard.type("Harbour");
+      await expect(name).toHaveValue("Harbour");
+      await name.fill("Weather station");
+      await creating.getByLabel("Folder", { exact: true }).focus();
+      await name.click();
+      await name.click({ position: { x: 300, y: 10 } });
+      await page.keyboard.type(" 2");
+      await expect(name).toHaveValue("Weather station 2");
+      // One already.
+      await creating.getByLabel("Folder", { exact: true }).fill(path.join(project, "spec"));
+      await creating.getByRole("button", { name: "Create and open" }).click();
+      await expect(creating.getByRole("status")).toContainText("spec already has a workspace.");
+      await expect(creating.getByRole("button", { name: "Open it" })).toBeVisible();
+      // The project folder, with the workspace one level below.
+      await (await folderField(page)).fill(project);
+      await open.click();
+      await expect(step.getByRole("status")).toContainText("The workspace of brakes is in its folder spec.");
+      await step.getByRole("button", { name: "Open spec" }).click();
+      await drawn(page, "/q/overview");
+      await expect(workspaceName(page)).toHaveText("Brakes");
+    } finally {
+      await server.close();
+    }
+  } finally {
+    await folder.done();
+  }
+});
+
+test("a step being filled in stays when another tab opens a workspace", async ({ page, context }) => {
+  const workspace = await createWorkspace("no-identifier");
+  const server = await startUi();
+  try {
+    await page.goto(server.url);
+    await drawn(page, "/w/open");
+    const creating = await createCard(page);
+    await creating.getByLabel("Folder", { exact: true }).fill("/work/brake-pads");
+    const other = await context.newPage();
+    await other.goto(server.url);
+    await drawn(other, "/w/open");
+    await (await folderField(other)).fill(workspace.root);
+    await other
+      .getByRole("region", { name: "Open a workspace" })
+      .getByRole("button", { name: "Open", exact: true })
+      .click();
+    await drawn(other, "/q/overview");
+    await expect(workspaceName(page)).toBeVisible();
+    await expect(creating.getByLabel("Folder", { exact: true })).toHaveValue("/work/brake-pads");
+    await expect(creating.getByLabel("Name", { exact: true })).toHaveValue("Brake pads");
+    await expect(creating).toBeVisible();
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
+test("in the desktop shell the way to open a workspace starts with the folder dialog", async ({ page }) => {
+  const workspace = await createWorkspace("no-identifier");
+  const folder = await scratch();
+  const server = await startUi();
+  try {
+    // The desktop shell as the page sees it: each dialog gives the next answer.
+    await page.addInitScript(
+      (answers) => {
+        Object.assign(window, {
+          isTauri: true,
+          __TAURI_INTERNALS__: {
+            invoke: (command: string) => {
+              if (command !== "pick_folder") {
+                return Promise.reject(new Error(command));
+              }
+              const next = answers.shift();
+              return next === undefined ? Promise.reject(new Error("no dialog")) : Promise.resolve(next);
+            },
+          },
+        });
+      },
+      [null, folder.dir, null, workspace.root] as (string | null)[],
+    );
+    await page.goto(server.url);
+    await drawn(page, "/w/open");
+    const step = page.getByRole("region", { name: "Open a workspace" });
+    // Cancelled: the step stays and shows the field for a path as the other way.
+    await page.getByRole("button", { name: /^Open a workspace/ }).click();
+    await expect(step.getByRole("button", { name: "Choose folder…" })).toBeFocused();
+    await expect(page.getByLabel("Folder of the workspace")).toBeVisible();
+    // A folder without a workspace.
+    await step.getByRole("button", { name: "Choose folder…" }).click();
+    await expect(step.getByRole("button", { name: "Create one there" })).toBeVisible();
+    await step.getByRole("button", { name: "Choose another folder…" }).click();
+    await expect(step.getByRole("button", { name: "Create one there" })).toHaveCount(0);
+    // A workspace opens at once.
+    await step.getByRole("button", { name: "Choose folder…" }).click();
+    await drawn(page, "/q/overview");
+    await expect(workspaceName(page)).toHaveText((await runOn(workspace.root)("workspace.status")).name);
+    // A dialog that fails says so, and how to go on.
+    await page.locator('[data-ctl="workspace-menu"]').click();
+    await page.getByRole("link", { name: "Open or create workspace…" }).click();
+    await drawn(page, "/w/open");
+    await page.getByRole("button", { name: /^Open another workspace/ }).click();
+    await expect(page.getByRole("alert")).toContainText("The folder dialog did not open.");
+  } finally {
+    await server.close();
     await folder.done();
     await workspace.cleanup();
   }
@@ -207,13 +532,15 @@ test("a folder without a workspace is refused in plain words", async ({ page }) 
   try {
     await page.goto(server.url);
     await drawn(page, "/w/open");
-    await (await folderField(page)).fill(folder.dir);
+    await (await folderField(page)).fill(path.join(folder.dir, "missing", "folder"));
     await page
       .getByRole("region", { name: "Open a workspace" })
       .getByRole("button", { name: "Open", exact: true })
       .click();
     await expect(page.getByRole("alert")).toContainText("There is no workspace in this folder.");
-    await expect(page.getByRole("heading", { level: 1, name: "Workspaces" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: /^(Welcome to ReqSeq|Workspaces)$/ }),
+    ).toBeVisible();
     // A relative path is refused: the server and the commands would resolve it from different folders.
     await (await folderField(page)).fill("some/folder");
     await page
@@ -234,8 +561,16 @@ test("a new workspace is created in the folder named and opened", async ({ page 
     await page.goto(server.url);
     await drawn(page, "/w/open");
     const root = path.join(folder.dir, "new-space");
+    await createCard(page);
+    // The name follows the folder, for a folder `spec` the project it is in, until the person gives one.
+    const named = page.getByLabel("Name", { exact: true });
+    await page.getByLabel("Folder", { exact: true }).fill("/work/brake-controller/spec");
+    await expect(named).toHaveValue("Brake controller");
     await page.getByLabel("Folder", { exact: true }).fill(root);
-    await page.getByLabel("Name", { exact: true }).fill("Brakes");
+    await expect(named).toHaveValue("New space");
+    await named.fill("Brakes");
+    await page.getByLabel("Folder", { exact: true }).fill(`${root}/`);
+    await expect(named).toHaveValue("Brakes");
     // A folder and a name are enough; what has a default is folded.
     await expect(page.getByLabel("Metamodel folder")).toBeHidden();
     await page.getByText(/^More options/).click();
@@ -301,6 +636,7 @@ test("a workspace whose metamodel repository is missing opens read only and its 
     await drawn(page, "/w/problems");
     await expect(page.locator('.msgs[data-severity="error"]')).toContainText(invalid?.message ?? "");
 
+    await rail.locator('[data-ctl="workspace-menu"]').click();
     await rail.getByRole("link", { name: "Settings" }).click();
     await drawn(page, "/w/settings");
     await expect(

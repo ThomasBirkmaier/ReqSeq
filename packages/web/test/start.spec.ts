@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { drawn, expect, open as openAt, test } from "./fixtures.js";
+import { createCard, drawn, expect, open as openAt, test } from "./fixtures.js";
 import { runOn, startUi } from "./start-ui.js";
 
 const title = (page: Page) => page.getByRole("textbox", { name: "Title", exact: true });
@@ -75,8 +75,8 @@ test("an empty workspace leads to its first need, and from there to a requiremen
     await page.keyboard.type("Rent by phone");
     await create(page).click();
     await expect(page.locator(".ehead h1")).toHaveText("Rent by phone");
-    await expect(page.locator(".probs")).toContainText(
-      "Not filled in yet: Requirement type and Acceptance criteria. Add them with Edit.",
+    await expect(page.locator(".todo h3").first()).toHaveText(
+      "Not filled in yet: Requirement type and Acceptance criteria",
     );
     const { partial = [] } = await run("element.list", { fields: ["title", "type", "relations"] });
     const need = partial.find((e) => e.title === "Rent a bike");
@@ -228,6 +228,7 @@ test("creating a workspace over elements that are there says what it wrote and l
     await fs.rm(file);
     await page.goto(server.url);
     await drawn(page, "/w/open");
+    await createCard(page);
     await page.getByLabel("Folder", { exact: true }).fill(dir);
     await page.getByLabel("Name", { exact: true }).fill("Bikes");
     await page.getByRole("button", { name: "Create and open" }).click();
@@ -293,7 +294,7 @@ test("what derives from an element, or is created from the list of a package, st
 
     // The finder tells the list of the package from the package, and counts what it found.
     await page.keyboard.press("Control+k");
-    await page.getByRole("combobox", { name: "Find a list or an element" }).fill("Renting");
+    await page.getByRole("combobox", { name: "Find a list, a page or an element" }).fill("Renting");
     await expect(page.locator(".finder [role=status], .finder .fhint")).toHaveText("1 element found.");
     await expect(page.locator("#finder-list [role=option] .fk")).toHaveText([
       "Elements in it",

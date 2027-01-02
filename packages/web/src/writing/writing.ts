@@ -207,6 +207,37 @@ document.addEventListener("keydown", (event) => {
     current.escape();
   }
 });
+
+/** What a click is meant for, and where a near miss still is: a control, a text that is written, and the bar. */
+const MEANT = "a, button, input, select, textarea, label, summary, .pop, .me-box, .crit, .wr-bar, dialog";
+/** What is open over the page: a click outside closes that first. */
+const OVER = "dialog[open], .app.menu-open, .pop:not([hidden]), .me-pop:not([hidden]), .me-linking";
+
+const isFree = ({ target }: Event): boolean => target instanceof Element && target.closest(MEANT) === null;
+
+/** The press of the pointer on a free place while a page was written. */
+let pressed: { readonly sheet: Sheet; readonly x: number; readonly y: number } | undefined;
+
+// A click on a free place ends writing. Marking text is none, whether it begins or ends there.
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    const sheet = isFree(event) && document.querySelector(OVER) === null ? current : undefined;
+    pressed = sheet && { sheet, x: event.clientX, y: event.clientY };
+  },
+  { capture: true },
+);
+document.addEventListener("click", (event) => {
+  const from = pressed;
+  pressed = undefined;
+  if (from === undefined || from.sheet !== current || event.defaultPrevented || !isFree(event)) {
+    return;
+  }
+  if (Math.hypot(event.clientX - from.x, event.clientY - from.y) < 5) {
+    current.clickAway();
+  }
+});
+
 // The undo of a menu or of a touch keyboard comes without a key.
 document.addEventListener(
   "beforeinput",

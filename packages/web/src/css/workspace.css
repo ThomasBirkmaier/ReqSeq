@@ -1,7 +1,6 @@
 /* The workspace area: workspaces, problems, export, ReqIF import (the settings: settings.css). Forms and cards are its own;
    colours, type and buttons come from base.css. */
 .wpage {
-  background: var(--pane);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -18,6 +17,9 @@
   border: 1px solid var(--line);
   border-radius: 16px;
 }
+.wsolo .wbody {
+  padding-bottom: 24px;
+}
 .wbody {
   overflow-y: auto;
   flex: 1;
@@ -29,12 +31,14 @@
   max-width: 920px;
 }
 .wcard {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 16px 18px;
+  padding: 4px 0 24px;
+  border-bottom: 1px solid var(--line);
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+.wcard:not(:has(~ .wcard:not([hidden]))) {
+  border-bottom: 0;
 }
 .wcard h2 {
   font-size: 15px;
@@ -105,14 +109,16 @@
   font-family: var(--mono);
   font-size: 13px;
 }
-/* In the desktop shell a path field has a button for the dialog of the operating system (SR-253). */
+/* A path field with its buttons: the dialog of the operating system in the desktop shell (SR-253), and the one that
+   takes the path. */
 .pathrow {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }
 .pathrow input {
-  flex: 1;
+  flex: 1 1 200px;
 }
 .pathrow .btn {
   height: 34px;
@@ -133,19 +139,74 @@
   font-size: 12.5px;
   color: var(--dim);
 }
-.frow {
-  display: flex;
-  gap: 10px;
-  align-items: start;
-}
-.frow > .btn {
-  margin-top: 23px;
-}
 .wpage .radio {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 13.5px;
+}
+
+/* The two ways to a workspace, each a button over the step it shows. */
+.ways {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.way {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 14px;
+  align-items: start;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: var(--pane);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 18px;
+  cursor: pointer;
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+.way:hover {
+  background: var(--hover);
+  border-color: var(--field);
+}
+.way svg {
+  grid-row: span 2;
+  color: var(--accent);
+}
+.way b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.way span {
+  font-size: 13px;
+  color: var(--dim);
+}
+.way[aria-expanded="true"] {
+  background: var(--sel);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.wcard > .btn {
+  justify-self: start;
+}
+.wacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+/* What a removal from the list says, without a box. */
+.wquiet {
+  font-size: 13px;
+  color: var(--dim);
+}
+@media (max-width: 560px) {
+  .ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Results */
@@ -290,16 +351,6 @@
   font-weight: 500;
   color: var(--accent);
 }
-.wother > summary {
-  width: max-content;
-  list-style: none;
-}
-.wother > summary::-webkit-details-marker {
-  display: none;
-}
-.wother > .wcard {
-  margin-top: 12px;
-}
 .wmore > summary {
   cursor: pointer;
   font-size: 13.5px;
@@ -345,13 +396,6 @@
 }
 
 @media (max-width: 720px) {
-  .frow {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .frow > .btn {
-    margin-top: 0;
-  }
   .wbody {
     padding: 14px 16px 40px;
   }

@@ -7,6 +7,7 @@ import { h } from "./dom.js";
 import type { ElementPart } from "./store.js";
 import { el, refOf } from "./store.js";
 import { queueOf } from "./queues.js";
+import { itemsOf } from "./todo-items.js";
 import type { Route } from "./router.js";
 import { HOME, hashOf, parseHash } from "./router.js";
 import { addElementPage, leadingBack } from "./way-back.js";
@@ -17,6 +18,7 @@ export interface ElementHead {
   readonly shortId: string;
   readonly type?: string;
   readonly verification?: DataExportElement["verification"];
+  readonly problems?: DataExportElement["problems"];
 }
 
 export interface ElementTab {
@@ -31,7 +33,18 @@ export interface ElementTab {
   readonly count?: (e: ElementHead) => { readonly text: string; readonly words: string } | undefined;
 }
 
-const tabs: ElementTab[] = [{ route: "e", name: "Element", order: 0 }];
+const tabs: ElementTab[] = [
+  {
+    route: "e",
+    name: "Element",
+    order: 0,
+    count: ({ problems }) => {
+      const count = itemsOf(problems).length;
+      const text = `${String(count)} to do`;
+      return count === 0 ? undefined : { text, words: text };
+    },
+  },
+];
 
 export function addElementTab(tab: ElementTab): void {
   addElementPage(tab.route);

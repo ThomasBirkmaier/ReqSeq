@@ -313,8 +313,12 @@ function groupsPart(
     box.replaceChildren(
       h(
         "header",
-        null,
-        h("h2", null, "Other relations of ", h("b", null, name), name === title ? null : ` · ${title}`),
+        { class: "sect-bar" },
+        h(
+          "h2",
+          { class: "sect" },
+          h("span", null, "Other relations of ", h("b", null, name), name === title ? null : ` · ${title}`),
+        ),
         ...actions.filter((x) => x !== null),
       ),
       h("div", { class: "ggroups" }, content),

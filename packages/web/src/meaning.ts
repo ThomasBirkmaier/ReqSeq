@@ -62,16 +62,6 @@ export const isInitial = (mm: Metamodel, status: string | undefined): boolean =>
   statusDef(mm, status)?.initial === true;
 export const isInvalid = (mm: Metamodel, status: string | undefined): boolean =>
   statusDef(mm, status)?.invalid === true;
-/** Whether `status` is settled and the only settled one an element of `type` can have. */
-export const isOnlySettled = (
-  mm: Metamodel,
-  type: string | undefined,
-  status: string | undefined,
-): boolean => {
-  const own = typeDef(mm, type)?.statuses;
-  const settled = settledStatuses(mm).filter((key) => own === undefined || own.includes(key));
-  return settled.length === 1 && settled[0] === status;
-};
 /** The look of a status pill by its role in the metamodel, never by its key. */
 export const statusRole = (
   mm: Metamodel,
@@ -90,6 +80,9 @@ export const statusRole = (
 /** "Glossary Term" becomes "Glossary term": type and property names in sentence case. */
 export const sentence = (name: string): string =>
   name.replace(/(?<=\s)([A-Z])(?=[a-z])/g, (c) => c.toLowerCase());
+/** What a page calls the relation kind, or the property with targets, of `key`. */
+export const kindName = (mm: Metamodel, key: string): string =>
+  relKind(mm, key)?.name ?? sentence(propDef(mm, key)?.name ?? key);
 /** A name inside a sentence: "System requirement" becomes "system requirement", "ECU" stays. */
 export const inText = (name: string): string => name.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase());
 export const typeName = (mm: Metamodel, key: string | undefined): string =>
@@ -151,6 +144,16 @@ export const statementProp = (mm: Metamodel, type: string | undefined): string |
 export const propLabel = (mm: Metamodel, key: string): string => {
   const d = propDef(mm, key);
   return d?.meaning === "validity" ? "Applies to" : sentence(d?.name ?? key);
+};
+
+/**
+ * The properties few requirements need: a mark for what does not follow from the children, and the supplier's statement
+ * on an imported requirement. Where an element can get a value they stand apart, each with what it is for.
+ */
+const RARE: ReadonlySet<PropertyMeaning> = new Set(["emergent", "statement"]);
+export const isRare = (mm: Metamodel, key: string): boolean => {
+  const meaning = propDef(mm, key)?.meaning;
+  return meaning !== undefined && RARE.has(meaning);
 };
 
 /** What the metamodel says a property is for; empty where it says nothing. */
