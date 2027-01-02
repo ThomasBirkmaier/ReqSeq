@@ -1,5 +1,5 @@
 reqseq-workspace: 1
-reqseq-version: 0.22.0
+reqseq-version: 0.23.0
 name: Practices of ReqSeq
 repositories:
   - { name: practices, url: "", main: true }
