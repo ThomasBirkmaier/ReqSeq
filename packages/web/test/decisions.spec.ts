@@ -236,7 +236,8 @@ test("Approve again records the current version of an element changed since its 
   const before = await ui.run("element.get", { ref: entry.id });
   await ui.run("element.update", {
     ref: entry.id,
-    text: `${before.element.text ?? ""}\n\nChanged after its status was set.`,
+    // With two references outside a link, which are two warnings of one kind.
+    text: `${before.element.text ?? ""}\n\nChanged after its status was set, see reqseq:NO-SUCH-ONE and reqseq:NO-SUCH-TWO.`,
     expectedFileSha256: before.fileSha256,
   });
   const changed = await ui.run("element.get", { ref: entry.id });
@@ -269,10 +270,15 @@ test("Approve again records the current version of an element changed since its 
     name: isApproved ? "Approve again" : `Set to ${name} again`,
     exact: true,
   });
+  // The row with the two warnings stays open while the lines around it are drawn again.
+  const warnings = page.locator('.todo .do[data-code="relation.not-a-link"] details');
+  await warnings.locator("summary").click();
+  await expect(warnings.locator("li")).toHaveCount(2);
   await again.click();
   // The question stands in the line and names the element and the status.
   await expect(line).toContainText(` to ${name} again? It then holds for the text as it is now.`);
   await expect(line).toContainText(before.element.identifier ?? before.element.title);
+  await expect(warnings.locator("li").last()).toBeVisible();
   // Cancel writes nothing, and the focus is back on the button.
   await expect(line.getByRole("button", { name: "Cancel" })).toBeFocused();
   await line.getByRole("button", { name: "Cancel" }).click();

@@ -80,7 +80,10 @@ const nameOf = (e: Doer): string => (shownId(e) === "" ? `“${e.title ?? e.shor
 /** What draws a section again. A page can be made and thrown away while another one shows, so each has its own. */
 const redraws = new WeakMap<Element, () => HTMLElement>();
 
-/** Draws the lines again where they stand, with the focus on the control `focus`, or where it was. */
+/**
+ * Draws the lines again where they stand, with the focus on the control `focus`, or where it was. A row with more
+ * messages stays open; for a change `folds` says it.
+ */
 function redrawLines(focus?: string): void {
   const box = document.querySelector(".todo");
   const again = box === null ? undefined : redraws.get(box);
@@ -90,7 +93,14 @@ function redrawLines(focus?: string): void {
   const { activeElement } = document;
   const had = activeElement instanceof HTMLElement && box.contains(activeElement) ? activeElement : undefined;
   const control = focus ?? had?.dataset["ctl"];
+  const opened = box.querySelectorAll<HTMLElement>('details[open] > [data-ctl^="todo-more "]');
   const next = again();
+  for (const { dataset } of opened) {
+    next
+      .querySelector(`[data-ctl="${CSS.escape(dataset["ctl"] ?? "")}"]`)
+      ?.closest("details")
+      ?.toggleAttribute("open", true);
+  }
   box.replaceWith(next);
   if (control !== undefined) {
     next.querySelector<HTMLElement>(`[data-ctl="${CSS.escape(control)}"]`)?.focus({ preventScroll: true });
